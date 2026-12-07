@@ -15,7 +15,7 @@ use protocol::spore_network::{End, Level, Point, Scope, Weave};
 use serde_json::Value;
 
 use super::pick::{PickSpore, Rule};
-use super::{edit::Command, Results, RunSpec, Take};
+use super::{edit::Command, Finish, Results, RunSpec, Take};
 use crate::authoring::{self, Use};
 use crate::builtin;
 
@@ -315,9 +315,33 @@ pub fn project(
     Ok(weave)
 }
 
-/// A canvas event spore's play on the slot's canvas (#1114): the thread the fired end starts names the producer,
-/// and the results take the run's ticket at once – the same save as every chapter edit. The render backend is not
-/// wired yet, so the run finishes as a failed version marked `builtin::NOT_WIRED` until the run wiring lands.
+/// The most deliveries one chain of the canvas's own events may start on a use (#1151): as the event
+/// graph's hop cap ends loops (`deck_events::graph::MAX_HOPS`), a listener wired to an event every run
+/// of this canvas produces stops spinning here.
+const MAX_EVENT_HOPS: u32 = 16;
+
+/// A canvas's own event name as its Here start spore's kind (`canvas.failed` → `event:canvas:failed`).
+fn event_kind(name: &str) -> String {
+    format!("event:{}", name.replacen('.', ":", 1))
+}
+
+/// The slot a canvas use's run and delivery belong to: the chapter address and the scene and
+/// representation naming the level.
+struct Slot<'a> {
+    chapter: &'a str,
+    scene: &'a str,
+    representation: &'a str,
+}
+
+impl Slot<'_> {
+    fn level(&self) -> String {
+        level(self.scene, self.representation)
+    }
+}
+
+/// A canvas event spore's play on the slot's canvas (#1114): the thread the fired end starts names the
+/// target – a pick's "Pick now" inlet takes the pick event, any other inlet starts the producer's run –
+/// and the canvas's own events the run produces are delivered to the use's listeners (`deliver`).
 /// `near` is the producer's bottom-left in canvas rems, as the canvas last measured it.
 pub fn run(
     doc: &mut Value,
@@ -327,38 +351,156 @@ pub fn run(
     fire: &End,
     near: Point,
 ) -> Result<bool, String> {
-    let level = level(scene, representation);
     let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) else {
         return Err("The slot has no canvas to run.".into());
     };
     let weave = authored(doc, scene, representation, &canvas, representation)?;
-    let producer = weave
+    let to = weave
         .threads
         .iter()
         .find(|t| &t.from == fire)
-        .map(|t| t.to.spore.clone())
+        .map(|t| t.to.clone())
         .ok_or_else(|| "The event starts nothing on this canvas.".to_string())?;
-    let mut results = read(doc, chapter, &level)?.unwrap_or_else(|| Results::new(owner(chapter, &level)));
+    let slot = Slot { chapter, scene, representation };
+    let produced = fire_at(doc, &slot, &canvas, &weave, &to, near)?;
+    deliver(doc, &slot, &canvas, &weave, produced).map(|_| true)
+}
+
+/// One wire end an event reaches – the event spore's own play or a delivered event (#1151): the pick
+/// spore's "Pick now" inlet delivers the pick event (the use's policy says the rule, `event_pick`),
+/// any other inlet starts the wired producer's run. The canvas's own events this produces come back
+/// for the caller's `deliver`.
+fn fire_at(
+    doc: &mut Value,
+    slot: &Slot<'_>,
+    canvas: &str,
+    weave: &Weave,
+    to: &End,
+    near: Point,
+) -> Result<Vec<&'static str>, String> {
+    if to.port == super::pick::EVENT {
+        let level = slot.level();
+        let mut results = read(doc, slot.chapter, &level)?
+            .unwrap_or_else(|| Results::new(owner(slot.chapter, &level)));
+        let rule = results.policy().rule();
+        if let Some(picker) = PickSpore::in_weave(weave, &to.spore, rule) {
+            if results.event_pick(&picker).is_some() {
+                record_based(doc, slot.scene, slot.representation, &results)?;
+                store(doc, &level, &results)?;
+                return Ok(vec!["canvas.picked"]);
+            }
+            // a pick event that picks nothing ends the delivery here
+            return Ok(Vec::new());
+        }
+    }
+    run_once(doc, slot, canvas, weave, to.spore.clone(), near)
+}
+
+/// One run of `producer` on the slot's canvas: the run's ticket at once and – the render backend is
+/// still a stub – the failed, honestly marked version, the same chapter-draft save as every edit.
+/// Returns the canvas's own events the run produced (TRANSFORMS §7): `canvas.started`, or
+/// `canvas.refused` when the run is refused before it starts (a broken wire, an empty source –
+/// refused, not failed), `canvas.failed` on the stub's finish; `canvas.succeeded` and
+/// `canvas.picked` once real takes land and the pick moves.
+fn run_once(
+    doc: &mut Value,
+    slot: &Slot<'_>,
+    canvas: &str,
+    weave: &Weave,
+    producer: String,
+    near: Point,
+) -> Result<Vec<&'static str>, String> {
+    let level = slot.level();
+    let mut results = read(doc, slot.chapter, &level)?
+        .unwrap_or_else(|| Results::new(owner(slot.chapter, &level)));
     let started = results
         .restart(Some(RunSpec {
-            canvas,
+            canvas: canvas.into(),
             version: 1,
-            from: seen(doc, scene, representation),
-            producer: producer.clone(),
+            from: seen(doc, slot.scene, slot.representation),
+            producer,
             near,
         }))
-        .started
-        .ok_or_else(|| "The run did not start.".to_string())?;
-    let picker =
-        PickSpore::in_weave(&weave, "pick", Rule::Latest).unwrap_or_default();
-    let _ = results.finish(
+        .started;
+    let Some(started) = started else {
+        store(doc, &level, &results)?;
+        return Ok(vec!["canvas.refused"]);
+    };
+    let picker = PickSpore::in_weave(weave, "pick", Rule::Latest).unwrap_or_default();
+    let finished = results.finish(
         &started,
         vec![Take::Failed(builtin::NOT_WIRED.into())],
         &picker,
     );
-    record_based(doc, scene, representation, &results)?;
+    record_based(doc, slot.scene, slot.representation, &results)?;
     store(doc, &level, &results)?;
-    Ok(true)
+    let mut produced = vec!["canvas.started"];
+    match finished {
+        Finish::Finished { picked, .. } => {
+            produced.push("canvas.succeeded");
+            if picked.is_some() {
+                produced.push("canvas.picked");
+            }
+        }
+        _ => produced.push("canvas.failed"),
+    }
+    Ok(produced)
+}
+
+/// The canvas's own events delivered to the use's weave (TRANSFORMS §7, #1151): every Here start
+/// spore (`event:canvas:<name>`) listening to a produced event fires its wires through `fire_at`, and
+/// what those runs produce is delivered the same way. A chain ends at `MAX_EVENT_HOPS`; `first` is
+/// what the run the caller just made produced.
+fn deliver(
+    doc: &mut Value,
+    slot: &Slot<'_>,
+    canvas: &str,
+    weave: &Weave,
+    first: Vec<&'static str>,
+) -> Result<(), String> {
+    let mut queue = first;
+    let mut hops = 0u32;
+    while let Some(name) = queue.pop() {
+        let kind = event_kind(name);
+        let targets: Vec<End> = weave
+            .spores
+            .iter()
+            .filter(|spore| spore.kind == kind)
+            .filter_map(|spore| {
+                crate::weave::event_outlet(spore).map(|port| End {
+                    spore: spore.id.clone(),
+                    port: port.id.clone(),
+                })
+            })
+            .flat_map(|fire| {
+                weave
+                    .threads
+                    .iter()
+                    .filter(move |thread| thread.from == fire)
+                    .map(|thread| thread.to.clone())
+            })
+            .collect();
+        if targets.is_empty() {
+            continue;
+        }
+        hops += 1;
+        if hops > MAX_EVENT_HOPS {
+            break;
+        }
+        for to in targets {
+            // the producer's hand-placed point when the canvas has one (the play's own run takes
+            // the measured one); a delivered run's versions land at the origin corner else
+            let near = weave
+                .canvas
+                .as_ref()
+                .and_then(|doc| doc.placed.as_ref())
+                .and_then(|placed| placed.get(&to.spore))
+                .cloned()
+                .unwrap_or(Point { x: 0.0, y: 0.0 });
+            queue.extend(fire_at(doc, slot, canvas, weave, &to, near)?);
+        }
+    }
+    Ok(())
 }
 
 /// The results document back into the chapter under the slot's level, key order stable across equivalent edits.
@@ -390,11 +532,26 @@ pub fn edit(
     let Some(mut results) = read(doc, chapter, &level)? else {
         return Err("There are no owned results for this canvas use.".into());
     };
+    let before = results.picked().map(|item| item.id);
     if !results.apply_command(command) {
         return Ok(false);
     }
+    let picked = results.picked().map(|item| item.id);
     record_based(doc, scene, representation, &results)?;
     store(doc, &level, &results)?;
+    // a version picked is one of the canvas's own events (§7): the Here listeners fire
+    if picked.is_some() && picked != before {
+        if let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) {
+            let weave = authored(doc, scene, representation, &canvas, representation)?;
+            deliver(
+                doc,
+                &Slot { chapter, scene, representation },
+                &canvas,
+                &weave,
+                vec!["canvas.picked"],
+            )?;
+        }
+    }
     Ok(true)
 }
 

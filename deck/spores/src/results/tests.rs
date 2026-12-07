@@ -1161,7 +1161,9 @@ fn an_event_spore_added_from_the_menu_plays_the_run_it_is_wired_to() {
         let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
         let spore = weave.spores.iter().find(|s| s.id == kind.replace(':', "-")).unwrap();
         assert_eq!(crate::weave::event_outlet(spore).unwrap().id, "events", "{kind} carries its play");
-        assert!(spore.detail.as_deref().unwrap().contains("not wired yet"), "{kind} says honestly what is missing");
+        if kind == "event:changed" {
+            assert!(spore.detail.as_deref().unwrap().contains("not wired yet"), "{kind} says honestly what is missing");
+        }
         assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Connect {
             from: End { spore: kind.replace(':', "-"), port: "events".into() },
             to: End { spore: "render".into(), port: "start".into() },
@@ -1463,4 +1465,123 @@ fn an_orphan_stays_and_archives_or_deletes_on_demand() {
     assert!(story::delete_canvas(&mut doc, &first).unwrap());
     assert!(story::canvas_doc(&doc, &first).unwrap().is_none());
     assert_eq!(story::orphans(&doc), Vec::<String>::new());
+}
+
+#[test]
+fn a_canvas_own_event_fires_the_here_start_spore_listening_to_it() {
+    use crate::authoring::edit::Command;
+    use protocol::spore_network::End;
+
+    let chapter = "chapter:catpope:3";
+    let base = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let listen = |doc: &mut serde_json::Value, id: &str, kind: &str, at: f64| {
+        let canvas = story::canvas_doc(doc, id).unwrap().unwrap();
+        let listener = canvas.free_spore_id(kind);
+        assert!(story::canvas_edit(doc, chapter, "story-25", "render", &Command::Add {
+            spore: crate::builtin::candidate_spore(
+                &crate::builtin::candidates().into_iter().find(|c| c.id == kind).unwrap(),
+                &listener,
+                id,
+            ),
+            at: Point { x: at, y: 0.0 },
+            join: None,
+        }).unwrap());
+        listener
+    };
+    let wire = |doc: &mut serde_json::Value, from: &str, to: &str, port: &str| {
+        story::canvas_edit(doc, chapter, "story-25", "render", &Command::Connect {
+            from: End { spore: from.into(), port: "events".into() },
+            to: End { spore: to.into(), port: port.into() },
+        }).unwrap()
+    };
+    let fire = End { spore: "by-hand".into(), port: "events".into() };
+
+    // A listener for an event the stub never produces stays silent: only the played run lands.
+    let mut doc = base.clone();
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    let quiet = listen(&mut doc, &id, "event:canvas:succeeded", 10.0);
+    assert!(wire(&mut doc, &quiet, "render", "start"));
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(stored.items().len(), 1, "canvas.succeeded was never produced: nothing delivered");
+
+    // A wired pick inlet takes the event instead of a run: a failed run picks nothing, starts none.
+    let mut doc = base.clone();
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    let picks = listen(&mut doc, &id, "event:canvas:failed", 10.0);
+    assert!(wire(&mut doc, &picks, "pick", pick::EVENT));
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(stored.items().len(), 1, "the event reached the pick, not a producer");
+    assert_eq!(stored.items()[0].producer, "render");
+
+    // A run refused before it starts fires "refused", not "failed" (§7): its listener runs.
+    let mut doc = base.clone();
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    let refused = listen(&mut doc, &id, "event:canvas:refused", 10.0);
+    let canvas = story::canvas_doc(&doc, &id).unwrap().unwrap();
+    let second = canvas.free_spore_id("Render");
+    assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Add {
+        spore: crate::builtin::candidate_spore(
+            &crate::builtin::candidates().into_iter().find(|c| c.id == "render").unwrap(),
+            &second,
+            &id,
+        ),
+        at: Point { x: 20.0, y: 0.0 },
+        join: None,
+    }).unwrap());
+    assert!(wire(&mut doc, &refused, &second, "start"));
+    // an invalid anchor refuses the start; the delivered "refused" runs the second producer
+    let bad = Point { x: f64::NAN, y: 0.0 };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, bad).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(stored.items().len(), 1, "the refused run left no take; the listener's run did");
+    assert_eq!(stored.items()[0].producer, second);
+    assert!(matches!(&stored.items()[0].take, Take::Failed(_)), "the delivered run fails honestly too");
+}
+
+#[test]
+fn a_canvas_event_loop_ends_at_the_hop_cap() {
+    use crate::authoring::edit::Command;
+    use protocol::spore_network::End;
+
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Add {
+        spore: crate::builtin::candidate_spore(
+            &crate::builtin::candidates().into_iter().find(|c| c.id == "event:canvas:failed").unwrap(),
+            "on-failed",
+            &id,
+        ),
+        at: Point { x: 10.0, y: 0.0 },
+        join: None,
+    }).unwrap());
+    // the stub always fails: a listener on canvas.failed reruns it – the hop cap ends the loop
+    assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Connect {
+        from: End { spore: "on-failed".into(), port: "events".into() },
+        to: End { spore: "render".into(), port: "start".into() },
+    }).unwrap());
+    let fire = End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(stored.items().len(), 17, "the play's run plus the 16 hops the cap allows");
 }

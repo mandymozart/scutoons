@@ -155,7 +155,8 @@ fn carried(kind: &str) -> (sp::Signal, Option<Vec<sp::CarriedKind>>) {
 /// stands for the "Listen to an event…" scope page in the add menu and is never instantiated; under the
 /// "here" scope sit `event:changed` (an address's change – the wired rerun of §4, its subscription not
 /// wired yet) and `event:canvas:<name>` (this canvas's own events – started, succeeded, failed, refused,
-/// a version picked; their publisher is not wired yet). Every one still carries its play.
+/// a version picked – delivered to the use's listeners by `results::story::deliver`). Every one still
+/// carries its play.
 pub fn candidates() -> Vec<spore_checks::Candidate> {
     use sp::{Direction::*, InterfaceAccepts::*, Signal::*};
     let candidate = |id: &str, label: &str, family: sp::Family, items| {
@@ -220,7 +221,7 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
         ),
         "event:address" => Some("browsed by scope – the address picker is not wired yet (#1151)"),
         id if id.starts_with("event:canvas:") => Some(
-            "the canvas's own event – its publisher is not wired yet (#1151); the play starts the run by hand",
+            "the canvas's own event – fires when this canvas's run says so; the play starts the run by hand",
         ),
         "render" => Some(NOT_WIRED),
         _ => None,
