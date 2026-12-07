@@ -26,6 +26,10 @@ pub enum Pick {
     /// where a video node plays: the targets offered
     Plays(usize, Vec<String>),
     Group(usize, Vec<Option<String>>),
+    /// the surface a target lies on (`None` = it stands alone), the candidates by id
+    LiesOn(usize, Vec<Option<String>>),
+    /// a surface's paper preset, by its row in SURFACE_PRESETS
+    SurfacePreset(usize),
     PlacementList(Vec<deck_space::placement_edit::Update>),
     PlacementDiff(Box<deck_space::placement_edit::Update>),
 }
@@ -46,11 +50,16 @@ pub enum Adding {
     Group,
     Stack,
     Layer,
+    /// the experience items (XD1): the printed thing, the picture a phone finds on it, the floor anchor (#714)
+    Target,
+    Surface,
+    Geo,
 }
 
 /// the rows of Build's Add at the scene, the tree's picked level apart
 fn adding_rows() -> Vec<(Adding, Item)> {
-    let mut list: Vec<Adding> = HOLDER_KINDS.iter().map(|k| Adding::Slot(*k)).collect();
+    let mut list: Vec<Adding> = vec![Adding::Target, Adding::Surface, Adding::Geo];
+    list.extend(HOLDER_KINDS.iter().map(|k| Adding::Slot(*k)));
     list.extend(video_kinds().into_iter().map(Adding::Video));
     list.extend([Adding::Light, Adding::Group]);
     list.push(Adding::Stack);
@@ -58,6 +67,9 @@ fn adding_rows() -> Vec<(Adding, Item)> {
     list.into_iter()
         .map(|a| {
             let item = match &a {
+                Adding::Target => Item { id: 0, label: "Target".into(), detail: "the picture the phone finds".into() },
+                Adding::Surface => Item { id: 0, label: "Surface".into(), detail: "the printed thing: a sheet or a wall".into() },
+                Adding::Geo => Item { id: 0, label: "Geo location marker".into(), detail: "a surveyed floor anchor".into() },
                 Adding::Light => Item { id: 0, label: "Light".into(), detail: "directional light".into() },
                 Adding::Group => Item { id: 0, label: "Group".into(), detail: "transform parts together".into() },
                 Adding::Slot(k) => Item { id: 0, label: format!("slot · {}", k.as_str()), detail: "a placeholder: filled by a use, previewed here".into() },
@@ -70,34 +82,51 @@ fn adding_rows() -> Vec<(Adding, Item)> {
         .collect()
 }
 
-/// the rows of Build's Add at the scene
-#[cfg(test)]
-pub fn adding() -> (Vec<Adding>, Vec<Item>) {
-    adding_at(Part::Scene).expect("the scene itself offers them all")
+fn is_experience_item(a: &Adding) -> bool {
+    matches!(a, Adding::Target | Adding::Surface | Adding::Geo)
 }
 
-/// the Add rows that fit the tree's picked level: the scene itself offers them all, a picked slot only the slot kinds,
-/// a picked video node the video kinds, a layer the parallax ones, a scene part the parts; `None` where nothing can be
-/// added (a picked member: the members are authored, not added from the tree)
-pub fn adding_at(part: Part) -> Option<(Vec<Adding>, Vec<Item>)> {
+/// the rows of Build's Add at the scene
+#[cfg(test)]
+pub fn adding(view: &SceneView) -> (Vec<Adding>, Vec<Item>) {
+    let (list, items, _) = adding_at(Part::Scene, view).expect("the scene itself offers them all");
+    (list, items)
+}
+
+/// the Add rows that fit the tree's picked level, section headers included ("Experience items", then "As in any
+/// scene" – XD1): the scene itself offers them all, a picked slot only the slot kinds, a picked video node the video
+/// kinds, a layer the parallax ones, a part that holds parts (a group) the parts; `None` where nothing can be added (a
+/// picked member: the members are authored, not added from the tree). The third return is the items' disabled rows (the
+/// headers).
+pub fn adding_at(part: Part, view: &SceneView) -> Option<(Vec<Adding>, Vec<Item>, Vec<usize>)> {
+    // a picked part that holds parts (a group) takes light and group under it; other parts take nothing
+    let holds = matches!(part, Part::Free(i) if view.edit.doc.parts.get(i).is_some_and(|p| p.can_parent()));
     let fits = |a: &Adding| match (part, a) {
         (Part::Scene, _) => true,
         (Part::Slot(_), Adding::Slot(_)) => true,
         (Part::Video(_), Adding::Video(_)) => true,
         (Part::Layer(_), Adding::Stack | Adding::Layer) => true,
-        (Part::Free(_), Adding::Light | Adding::Group) => true,
+        (Part::Free(_), Adding::Light | Adding::Group) => holds,
         _ => false,
     };
     let mut list = Vec::new();
     let mut items = Vec::new();
+    let mut disabled = Vec::new();
+    let mut section: Option<bool> = None;
     for (a, mut item) in adding_rows() {
-        if fits(&a) {
-            item.id = list.len();
-            list.push(a);
-            items.push(item);
+        if !fits(&a) {
+            continue;
         }
+        if part == Part::Scene && section != Some(is_experience_item(&a)) {
+            section = Some(is_experience_item(&a));
+            disabled.push(items.len());
+            items.push(Item { id: usize::MAX, label: if is_experience_item(&a) { "Experience items".into() } else { "As in any scene".into() }, detail: String::new() });
+        }
+        item.id = list.len();
+        list.push(a);
+        items.push(item);
     }
-    (!list.is_empty()).then_some((list, items))
+    (!list.is_empty()).then_some((list, items, disabled))
 }
 
 /// pills on one line; where each landed with its field
@@ -138,8 +167,138 @@ pub fn inspect_slot(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, 
     out
 }
 
+/// a millimetre value's field: typed, metres underneath (XD2 – "sizes are in millimetres, as they are printed")
+fn mm_field(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, label: &str, metres: f32, field: Field, hot: Option<Field>, out: &mut Vec<(Rect, Field)>) {
+    let x_w = 62.0;
+    controls::label(d, t, area.x, *y + (t.size.row - t.size.label * 1.25) * 0.5, label, t.color.muted);
+    let r = Rect { x: area.x + x_w, y: *y, w: area.w - x_w - t.size.row, h: t.size.row - 4.0 };
+    let shown = metres * 1000.0;
+    let rect = controls::field(d, t, r, &format!("{} mm", crate::number(shown)), ("field", if hot == Some(field) { "on" } else { "rest" }), false);
+    out.push((rect, field));
+    *y += t.size.row;
+}
+
+/// The inspector of target `index` (XD2): its printed image and size in mm, the surface it lies on with its corner,
+/// the recognition data, what it sends, and whether it is in the experience.
+fn inspect_target(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, index: usize, hot: Option<Field>, edits: bool) -> Vec<(Rect, Field)> {
+    let mut out = Vec::new();
+    let Some(part) = view.edit.doc.parts.get(index) else { return out };
+    let PartContent::Target { width, height, image, corner, enabled, recognition, recognition_off } = part.content.clone() else { return out };
+    let mut y = area.y;
+    y += controls::section(d, t, area.x, y, area.w, "TARGET", true);
+    controls::row(d, t, area, &mut y, "id", &part.id);
+    if let Some(label) = part.label.as_deref().filter(|l| !l.is_empty()) {
+        controls::row(d, t, area, &mut y, "label", label);
+    }
+    y += controls::section(d, t, area.x, y, area.w, "PRINTED IMAGE", false);
+    controls::row(d, t, area, &mut y, "image", image.strip_prefix("image:").unwrap_or(&image).split('/').next_back().unwrap_or("–"));
+    if edits {
+        pills(d, t, area, &mut y, &["Pick", "Clear"], &[Field::ItemImage, Field::ItemImageClear], &mut out);
+        mm_field(d, t, area, &mut y, "width", width, Field::ItemSize(0), hot, &mut out);
+        mm_field(d, t, area, &mut y, "height", height, Field::ItemSize(1), hot, &mut out);
+    } else {
+        controls::row(d, t, area, &mut y, "size", &format!("{} × {} mm", crate::number(width * 1000.), crate::number(height * 1000.)));
+    }
+    y += controls::section(d, t, area.x, y, area.w, "LIES ON", false);
+    let on = part.parent.as_deref().and_then(|id| view.edit.doc.parts.iter().find(|p| p.id == id));
+    let surface = on.map_or_else(|| "no surface – stands alone".to_string(), |s| s.label.clone().unwrap_or_else(|| s.id.clone()));
+    if edits {
+        let r = controls::field(d, t, Rect { x: area.x + 62.0, y, w: area.w - 62.0, h: t.size.row - 4.0 }, &surface, ("select", "rest"), true);
+        out.push((r, Field::ItemLiesOn));
+        y += t.size.row;
+        if corner.is_some() {
+            controls::label(d, t, area.x, y + (t.size.row - t.size.label * 1.25) * 0.5, "from its corner", t.color.muted);
+            for (axis, v) in corner.unwrap_or([0.; 2]).into_iter().enumerate() {
+                let r = Rect { x: area.x + 62.0 + axis as f32 * (area.w - 62.0) * 0.5, y, w: (area.w - 62.0) * 0.5 - 4.0, h: t.size.row - 4.0 };
+                let rect = controls::field(d, t, r, &format!("{} mm", crate::number(v * 1000.)), ("field", "rest"), false);
+                out.push((rect, Field::ItemCorner(axis)));
+            }
+            y += t.size.row;
+        }
+    } else {
+        controls::row(d, t, area, &mut y, "surface", &surface);
+        if let Some([u, v]) = corner {
+            controls::row(d, t, area, &mut y, "from its corner", &format!("{} mm · {} mm", crate::number(u * 1000.), crate::number(v * 1000.)));
+        }
+    }
+    y += controls::section(d, t, area.x, y, area.w, "RECOGNITION", false);
+    match &recognition {
+        Some(prepared) => {
+            controls::row(d, t, area, &mut y, "prepared", &format!("{} ({} × {} px)", prepared.image.strip_prefix("image:").unwrap_or(&prepared.image), prepared.source_width_px, prepared.source_height_px));
+        }
+        None => controls::row(d, t, area, &mut y, "prepared", "none – the printed picture is tracked"),
+    }
+    if edits {
+        let r = Rect { x: area.x + area.w - t.size.row * 1.8, y, w: t.size.row * 1.8, h: t.size.row - 8.0 };
+        controls::label(d, t, area.x, y + (t.size.row - t.size.label * 1.25) * 0.5, "made ahead", t.color.muted);
+        let rect = controls::switch(d, t, r, !recognition_off);
+        out.push((rect, Field::ItemRecognition));
+        y += t.size.row;
+    } else {
+        controls::row(d, t, area, &mut y, "made ahead", if recognition.is_some() && !recognition_off { "on" } else { "off" });
+    }
+    y += controls::section(d, t, area.x, y, area.w, "SENDS", false);
+    for event in ["found", "lost", "tap"] {
+        controls::row(d, t, area, &mut y, event, "not woven");
+    }
+    let r = Rect { x: area.x + area.w - t.size.row * 1.8, y: y + 4.0, w: t.size.row * 1.8, h: t.size.row - 8.0 };
+    controls::label(d, t, area.x, y + (t.size.row - t.size.label * 1.25) * 0.5 + 4.0, "in the experience", t.color.muted);
+    let rect = controls::switch(d, t, r, enabled);
+    out.push((rect, Field::ItemEnabled));
+    y += t.size.row + 4.0;
+    if edits {
+        pills(d, t, area, &mut y, &["Remove"], &[Field::ItemRemove], &mut out);
+    }
+    out
+}
+
+/// The inspector of surface `index` (XD2): its paper preset or own size in mm, lying or on a wall, its place.
+fn inspect_surface(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, index: usize, hot: Option<Field>, edits: bool) -> Vec<(Rect, Field)> {
+    let mut out = Vec::new();
+    let Some(part) = view.edit.doc.parts.get(index) else { return out };
+    let PartContent::Surface { width, height } = part.content else { return out };
+    let mut y = area.y;
+    y += controls::section(d, t, area.x, y, area.w, "SURFACE", true);
+    controls::row(d, t, area, &mut y, "id", &part.id);
+    if let Some(label) = part.label.as_deref().filter(|l| !l.is_empty()) {
+        controls::row(d, t, area, &mut y, "label", label);
+    }
+    let preset = deck_space::scene_parts::SURFACE_PRESETS.iter().find(|(_, w, h)| (*w - width).abs() < 0.001 && (*h - height).abs() < 0.001);
+    let preset_name = preset.map_or("own size", |(name, _, _)| name);
+    if edits {
+        controls::label(d, t, area.x, y + (t.size.row - t.size.label * 1.25) * 0.5, "preset", t.color.muted);
+        let r = controls::field(d, t, Rect { x: area.x + 62.0, y, w: area.w - 62.0, h: t.size.row - 4.0 }, preset_name, ("select", "rest"), true);
+        out.push((r, Field::ItemPreset));
+        y += t.size.row;
+        mm_field(d, t, area, &mut y, "width", width, Field::ItemSize(0), hot, &mut out);
+        mm_field(d, t, area, &mut y, "height", height, Field::ItemSize(1), hot, &mut out);
+        controls::label(d, t, area.x, y + (t.size.row - t.size.label * 1.25) * 0.5, "it", t.color.muted);
+        let hangs = part.transform.rotation[0].to_radians().cos().abs() < 0.5;
+        for (k, rect) in controls::segments(d, t, (area.x + 62.0, y, t.size.row - 4.0), &["lies", "hangs on a wall"], usize::from(hangs), (0., 0.)).into_iter().enumerate() {
+            out.push((rect, Field::ItemHang(k)));
+        }
+        y += t.size.row;
+        for (axis, v) in part.transform.position.into_iter().enumerate() {
+            let field = Field::Knob(axis);
+            let rect = controls::scrub(d, t, Rect { x: area.x, y, w: area.w, h: t.size.row }, &format!("place {}", ["X", "Y", "Z"][axis]), &format!("{} m", crate::number(v)), 0.5, hot == Some(field));
+            out.push((rect, field));
+            y += t.size.row;
+        }
+        pills(d, t, area, &mut y, &["Remove"], &[Field::ItemRemove], &mut out);
+    } else {
+        controls::row(d, t, area, &mut y, "preset", preset_name);
+        controls::row(d, t, area, &mut y, "size", &format!("{} × {} mm", crate::number(width * 1000.), crate::number(height * 1000.)));
+    }
+    out
+}
+
 pub fn inspect_part(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, index: usize, hot: Option<Field>, edits: bool) -> Vec<(Rect, Field)> {
     let Some(part) = view.edit.doc.parts.get(index) else { return Vec::new() };
+    match part.content {
+        PartContent::Target { .. } => return inspect_target(d, t, area, view, index, hot, edits),
+        PartContent::Surface { .. } => return inspect_surface(d, t, area, view, index, hot, edits),
+        _ => {}
+    }
     let mut out = Vec::new();
     let mut y = area.y;
     y += controls::section(d, t, area.x, y, area.w, &part.content.name().to_uppercase(), true);
@@ -147,13 +306,46 @@ pub fn inspect_part(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, 
     if let Some(file) = part.content.file() {
         controls::row(d, t, area, &mut y, "file", file);
     }
+    if let PartContent::Geo { latitude, longitude, height, facing, target } = &part.content {
+        controls::row(d, t, area, &mut y, "latitude", &format!("{latitude}°"));
+        controls::row(d, t, area, &mut y, "longitude", &format!("{longitude}°"));
+        if let Some(h) = height {
+            controls::row(d, t, area, &mut y, "above the floor", &format!("{} m", crate::number(*h)));
+        }
+        if let Some(f) = facing {
+            controls::row(d, t, area, &mut y, "facing", &format!("{f}° from north"));
+        }
+        if let Some(target) = target {
+            controls::row(d, t, area, &mut y, "marker", target);
+        }
+    }
+    if let PartContent::Light { colour, intensity } = &part.content {
+        if edits {
+            let field = Field::Knob(9);
+            let rect = controls::scrub(d, t, Rect { x: area.x, y, w: area.w, h: t.size.row }, "Intensity", &crate::number(*intensity), 0.5, hot == Some(field));
+            out.push((rect, field));
+            y += t.size.row;
+            for (channel, v) in colour.into_iter().enumerate() {
+                let field = Field::Knob(10 + channel);
+                let rect = controls::scrub(d, t, Rect { x: area.x, y, w: area.w, h: t.size.row }, &format!("Colour {}", ["R", "G", "B"][channel]), &crate::number(*v), 0.5, hot == Some(field));
+                out.push((rect, field));
+                y += t.size.row;
+            }
+        } else {
+            controls::row(d, t, area, &mut y, "intensity", &crate::number(*intensity));
+            controls::row(d, t, area, &mut y, "colour", &format!("{} {} {}", crate::number(colour[0]), crate::number(colour[1]), crate::number(colour[2])));
+        }
+    }
     controls::row(d, t, area, &mut y, "parent", part.parent.as_deref().unwrap_or("Scene root"));
-    let edits = edits && part.content.free();
-    if edits {
-        pills(d, t, area, &mut y, &["Set group"], &[Field::Parent], &mut out);
+    let anchor = !part.content.free();
+    if edits && !anchor {
+        pills(d, t, area, &mut y, &["Set group", "Remove"], &[Field::Parent, Field::ItemRemove], &mut out);
     }
     let tr = &part.transform;
     for (group, (name, values)) in [("Position", tr.position), ("Rotation", tr.rotation), ("Scale", tr.scale)].into_iter().enumerate() {
+        if anchor && group == 2 {
+            continue;
+        }
         for (axis, v) in values.into_iter().enumerate() {
             if y + t.size.row > area.y + area.h { return out; }
             let field = Field::Knob(group * 3 + axis);
@@ -166,6 +358,9 @@ pub fn inspect_part(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, 
                 controls::row(d, t, area, &mut y, &label, &crate::number(v));
             }
         }
+    }
+    if edits && anchor {
+        pills(d, t, area, &mut y, &["Remove"], &[Field::ItemRemove], &mut out);
     }
     out
 }
@@ -261,6 +456,34 @@ impl crate::App {
         let done = view.edit.fill_layer(l, path);
         self.scene_changed(done, path.map_or_else(|| "the layer is an empty place".to_string(), |p| format!("{p} fills the layer")), x, y);
     }
+
+    /// an item's printed width (axis 0) or height (axis 1) typed in millimetres – the scene keeps metres underneath
+    pub(crate) fn scene_item_size(&mut self, i: usize, axis: usize, text: &str) {
+        let (x, y) = self.cursor;
+        let Some(view) = self.scene.as_mut() else { return };
+        let Ok(mm) = text.trim().parse::<f32>() else { return self.refuse("type the size in millimetres".into(), x, y) };
+        let Some((mut w, mut h)) = view.edit.doc.parts.get(i).and_then(|p| match p.content {
+            PartContent::Surface { width, height } | PartContent::Target { width, height, .. } => Some((width, height)),
+            _ => None,
+        }) else { return };
+        if axis == 0 { w = mm / 1000. } else { h = mm / 1000. }
+        let done = view.edit.set_item_size(i, w, h);
+        self.scene_changed(done, format!("{} × {} mm", crate::number(w * 1000.), crate::number(h * 1000.)), x, y);
+    }
+
+    /// a target's corner on its surface typed in millimetres (0 = right, 1 = down)
+    pub(crate) fn scene_item_corner(&mut self, i: usize, axis: usize, text: &str) {
+        let (x, y) = self.cursor;
+        let Some(view) = self.scene.as_mut() else { return };
+        let Ok(mm) = text.trim().parse::<f32>() else { return self.refuse("type the place in millimetres".into(), x, y) };
+        let Some(mut c) = view.edit.doc.parts.get(i).and_then(|p| match p.content {
+            PartContent::Target { corner, .. } => corner,
+            _ => None,
+        }) else { return };
+        c[axis] = mm / 1000.;
+        let done = view.edit.set_target_corner(i, c);
+        self.scene_changed(done, format!("{} mm · {} mm", crate::number(c[0] * 1000.), crate::number(c[1] * 1000.)), x, y);
+    }
 }
 
 /// a video knob dragged by `dx` from `v0`: the core sets it
@@ -282,14 +505,55 @@ impl crate::App {
         self.menu = Some(crate::Menu { ta, from: None, far: None, rigs: false, add: Vec::new(), far_new: None, scene: Some(pick), preset: None });
     }
 
+    /// the scene's parts onto the stage – through the phone when the tool says so (tracked poses, what stands on a
+    /// target not found is not drawn)
+    pub(crate) fn apply_scene_parts(&mut self) {
+        let Some(view) = self.scene.as_ref() else { return };
+        if view.phone {
+            self.stage.space.set_parts_found(&view.edit.doc.parts, &view.tracking);
+        } else {
+            self.stage.space.set_parts(&view.edit.doc.parts);
+        }
+    }
+
+    /// the tools pill's "through the phone" (XD1)
+    pub(crate) fn scene_phone(&mut self, on: bool) {
+        let Some(view) = self.scene.as_mut() else { return };
+        view.phone = on;
+        self.apply_scene_parts();
+        self.note(if on { "through the phone: a found target carries what stands on it".into() } else { "the editor view".into() });
+    }
+
+    /// the selected target found or lost by hand – the same `apply` the phone adapter feeds (deck-space scene_targets.rs)
+    pub(crate) fn scene_found_by_hand(&mut self) {
+        let (x, y) = self.cursor;
+        let Some(view) = self.scene.as_mut() else { return };
+        let Some(id) = view.sel_target().map(str::to_string) else {
+            return self.refuse("pick a target in the tree first".into(), x, y);
+        };
+        let found = view.tracking.seen(&id);
+        let input = if found {
+            deck_space::scene_targets::TargetInput::Lost { target: id.clone() }
+        } else {
+            deck_space::scene_targets::TargetInput::Found { target: id.clone(), pose: None }
+        };
+        match view.tracking.apply(&view.edit.doc, input) {
+            Some(event) => {
+                self.apply_scene_parts();
+                self.note(format!("{} {event:?}", id).to_lowercase());
+            }
+            None => self.note(if found { format!("{id}: already lost") } else { format!("{id}: stays silent (off or unknown)") }),
+        }
+    }
+
     /// the tree footer's plus: what fits the picked level – everything at the scene itself, a picked slot the slot
     /// kinds, a video node the video kinds, a layer the parallax ones, a part the parts (#1123)
     pub(crate) fn scene_add(&mut self, x: f32, y: f32) {
         let Some(view) = self.scene.as_ref() else { return };
-        let Some((list, items)) = adding_at(view.sel) else {
+        let Some((list, items, disabled)) = adding_at(view.sel, view) else {
             return self.refuse("a member is authored, not added here: nothing fits this level".into(), x, y);
         };
-        self.scene_menu(Typeahead::new(items, x, y), Pick::Add(list));
+        self.scene_menu(Typeahead::new(items, x, y).with_disabled(disabled), Pick::Add(list));
     }
 
     /// a change the core made or refused: the members again and the stage, or the core's words
@@ -341,9 +605,71 @@ impl crate::App {
             }
             (Field::Parent, Part::Free(i)) if !self.play.playing() => {
                 let mut groups = vec![None];
-                groups.extend(view.edit.doc.parts.iter().enumerate().filter(|(j, p)| *j != i && p.content == PartContent::Group).map(|(_, p)| Some(p.id.clone())));
-                let items = groups.iter().enumerate().map(|(id, group)| Item { id, label: group.as_deref().unwrap_or("Scene root").into(), detail: String::new() }).collect();
+                groups.extend(view.edit.doc.parts.iter().enumerate().filter(|(j, p)| *j != i && p.can_parent()).map(|(_, p)| Some(p.id.clone())));
+                let items = groups.iter().enumerate().map(|(id, group)| {
+                    let label = group.as_deref().map_or("Scene root".to_string(), |id| view.edit.doc.parts.iter().find(|p| p.id == id).map(|p| p.label.clone().unwrap_or_else(|| p.id.clone())).unwrap_or_else(|| id.to_string()));
+                    Item { id, label, detail: String::new() }
+                }).collect();
                 self.scene_menu(Typeahead::new(items, x, y), Pick::Group(i, groups));
+            }
+            (Field::ItemImage, Part::Free(i)) if !self.play.playing() => self.pick_item_image(i),
+            (Field::ItemImageClear, Part::Free(i)) => {
+                let done = view.edit.set_target_image(i, String::new());
+                self.scene_changed(done, "the printed image is off – a Library pick sets it".into(), x, y);
+            }
+            (Field::ItemSize(axis), Part::Free(i)) => {
+                let Some(part) = view.edit.doc.parts.get(i) else { return };
+                let now = match &part.content {
+                    PartContent::Surface { width, height } | PartContent::Target { width, height, .. } => *[width, height].get(axis).unwrap_or(&&0.) * 1000.,
+                    _ => return,
+                };
+                self.begin_edit(crate::Editing::SceneItemSize(i, axis), crate::Hit::SceneField(f), crate::number(now));
+            }
+            (Field::ItemCorner(axis), Part::Free(i)) => {
+                let now = view.edit.doc.parts.get(i).and_then(|p| match &p.content {
+                    PartContent::Target { corner: Some(c), .. } => Some(c[axis] * 1000.),
+                    _ => None,
+                }).unwrap_or_default();
+                self.begin_edit(crate::Editing::SceneItemCorner(i, axis), crate::Hit::SceneField(f), crate::number(now));
+            }
+            (Field::ItemLiesOn, Part::Free(i)) if !self.play.playing() => {
+                let mut surfaces = vec![None];
+                surfaces.extend(view.edit.doc.parts.iter().enumerate().filter(|(j, p)| *j != i && matches!(p.content, PartContent::Surface { .. })).map(|(_, p)| Some(p.id.clone())));
+                if surfaces.len() == 1 {
+                    return self.refuse("no surface in the scene yet – add one first".into(), x, y);
+                }
+                let items = surfaces.iter().enumerate().map(|(id, s)| {
+                    let label = s.as_deref().map_or("no surface – stands alone".to_string(), |id| view.edit.doc.parts.iter().find(|p| p.id == id).and_then(|p| p.label.clone()).unwrap_or_else(|| id.to_string()));
+                    Item { id, label, detail: String::new() }
+                }).collect();
+                self.scene_menu(Typeahead::new(items, x, y), Pick::LiesOn(i, surfaces));
+            }
+            (Field::ItemPreset, Part::Free(i)) => {
+                let items = deck_space::scene_parts::SURFACE_PRESETS.iter().enumerate().map(|(id, (name, w, h))| Item { id, label: (*name).to_string(), detail: format!("{} × {} mm", crate::number(w * 1000.), crate::number(h * 1000.)) }).collect();
+                self.scene_menu(Typeahead::new(items, x, y), Pick::SurfacePreset(i));
+            }
+            (Field::ItemHang(k), Part::Free(i)) => {
+                let Some(mut tr) = view.edit.doc.parts.get(i).map(|p| p.transform) else { return };
+                tr.rotation[0] = if k == 1 { 90. } else { 0. };
+                let done = view.edit.set_part_transform(i, tr);
+                self.scene_changed(done, if k == 1 { "hangs on a wall".into() } else { "lies".into() }, x, y);
+            }
+            (Field::ItemRecognition, Part::Free(i)) => {
+                let now = view.edit.doc.parts.get(i).and_then(|p| match p.content { PartContent::Target { recognition_off, .. } => Some(recognition_off), _ => None }).unwrap_or(false);
+                let done = view.edit.set_target_recognition_off(i, !now);
+                self.scene_changed(done, if now { "the prepared data is used".into() } else { "the printed picture is tracked".into() }, x, y);
+            }
+            (Field::ItemEnabled, Part::Free(i)) => {
+                let now = view.edit.doc.parts.get(i).and_then(|p| match p.content { PartContent::Target { enabled, .. } => Some(enabled), _ => None }).unwrap_or(true);
+                let done = view.edit.set_target_enabled(i, !now);
+                self.scene_changed(done, if now { "out of the experience – its place and children stay".into() } else { "in the experience".into() }, x, y);
+            }
+            (Field::ItemRemove, Part::Free(i)) => {
+                let done = view.edit.remove_part(i);
+                if done.is_ok() {
+                    view.sel = Part::Scene;
+                }
+                self.scene_changed(done, "the item left the scene".into(), x, y);
             }
             (Field::Remove, Part::Slot(s)) => {
                 let done = view.edit.remove_slot(s);
@@ -468,6 +794,14 @@ impl crate::App {
                 let Some(parent) = groups.get(id) else { return };
                 (view.edit.set_part_parent(i, parent.clone()), "group membership updated".into())
             }
+            Pick::LiesOn(i, surfaces) => {
+                let Some(surface) = surfaces.get(id) else { return };
+                (view.edit.set_part_parent(i, surface.clone()), surface.as_ref().map_or("stands alone".into(), |s| format!("lies on {s}")))
+            }
+            Pick::SurfacePreset(i) => {
+                let Some((name, w, h)) = deck_space::scene_parts::SURFACE_PRESETS.get(id) else { return };
+                (view.edit.set_item_size(i, *w, *h), format!("{name}: {} × {} mm", crate::number(w * 1000.), crate::number(h * 1000.)))
+            }
             Pick::PlacementList(updates) => {
                 if let Some(update) = updates.into_iter().nth(id) { self.scene_placement_diff(update, x, y); }
                 return;
@@ -488,14 +822,28 @@ impl crate::App {
                     }
                     Err(e) => (Err(e), String::new()),
                 },
+                Some(Adding::Target | Adding::Surface | Adding::Geo) => {
+                    let content = match list.get(id) {
+                        Some(Adding::Target) => PartContent::Target { width: 0.297, height: 0.420, image: String::new(), corner: None, enabled: true, recognition: None, recognition_off: false },
+                        Some(Adding::Geo) => PartContent::Geo { latitude: 0., longitude: 0., height: None, facing: None, target: None },
+                        _ => PartContent::Surface { width: 0.210, height: 0.297 },
+                    };
+                    let done = view.edit.add_part(content, [0.; 3], None).map(|i| view.sel = Part::Free(i));
+                    (done, "experience item added".into())
+                }
                 Some(kind @ (Adding::Light | Adding::Group)) => {
                     let content = match kind {
                         Adding::Light => PartContent::Light { colour: [1.; 3], intensity: 1. },
                         _ => PartContent::Group,
                     };
                     let at = if *kind == Adding::Group { [0.; 3] } else { self.stage.space.camera.target.to_array() };
-                    let done = view.edit.add_part(content, at, None).map(|i| view.sel = Part::Free(i));
-                    (done, "scene part added".into())
+                    // picked on a part that holds parts (a group): the new item stands under it
+                    let parent = match view.sel {
+                        Part::Free(i) => view.edit.doc.parts.get(i).filter(|p| p.can_parent()).map(|p| p.id.clone()),
+                        _ => None,
+                    };
+                    let done = view.edit.add_part(content, at, parent.clone()).map(|i| view.sel = Part::Free(i));
+                    (done, parent.map_or_else(|| "scene part added".into(), |p| format!("added under {p}")))
                 }
                 Some(Adding::Video(k)) => match view.edit.add_video(k) {
                     Ok(v) => {
@@ -628,10 +976,13 @@ mod tests {
     /// preview, filled through the core it plays; a video node shows where it plays and its knobs
     #[test]
     fn a_slot_and_a_video_node_in_the_scenes_panel() {
-        let (list, items) = adding();
-        assert_eq!(list.len(), items.len());
-        assert!(items.iter().any(|i| i.label == "slot · character") && items.iter().any(|i| i.label == "video · test_pattern") && items.iter().any(|i| i.label == "layers · parallax stack") && items.iter().any(|i| i.label == "layer · empty"));
         let (mut view, _, _) = SceneView::open(duet(), None).expect("it plays");
+        let (list, items) = adding(&view);
+        assert_eq!(list.len() + 2, items.len(), "the two section headers take a row");
+        assert_eq!(items.first().map(|i| i.label.as_str()), Some("Experience items"));
+        assert!(items.iter().any(|i| i.label == "As in any scene"));
+        assert!(items.iter().any(|i| i.label == "Target") && items.iter().any(|i| i.label == "Surface") && items.iter().any(|i| i.label == "Geo location marker"));
+        assert!(items.iter().any(|i| i.label == "slot · character") && items.iter().any(|i| i.label == "video · test_pattern") && items.iter().any(|i| i.label == "layers · parallax stack") && items.iter().any(|i| i.label == "layer · empty"));
         let s = view.edit.add_slot(AddressKind::Item).unwrap();
         view.sel = Part::Slot(s);
         let (mut d, t) = (DrawList::new(0.6), Tokens::default());
@@ -663,7 +1014,8 @@ mod tests {
     /// video kinds, a layer only the parallax adds, a part only the parts, the scene everything; a member nothing
     #[test]
     fn the_plus_offers_what_fits_the_picked_level() {
-        let (all, _) = adding();
+        let (mut view, _, _) = SceneView::open(duet(), None).expect("it plays");
+        let (all, _) = adding(&view);
         let kinds = |list: &[Adding]| -> Vec<&'static str> {
             list.iter().map(|a| match a {
                 Adding::Slot(_) => "slot",
@@ -672,18 +1024,29 @@ mod tests {
                 Adding::Group => "group",
                 Adding::Stack => "stack",
                 Adding::Layer => "layer",
+                Adding::Target => "target",
+                Adding::Surface => "surface",
+                Adding::Geo => "geo",
             }).collect()
         };
         assert_eq!(kinds(&all).len(), all.len());
-        let (slots, items) = adding_at(Part::Slot(0)).expect("a slot's level adds slots");
+        assert_eq!(&kinds(&all)[..3], ["target", "surface", "geo"], "the experience items lead at the scene");
+        let (_, scene_items, headers) = adding_at(Part::Scene, &view).unwrap();
+        assert_eq!(scene_items[headers[0]].label, "Experience items");
+        assert_eq!(scene_items[headers[1]].label, "As in any scene");
+        let (slots, items, _) = adding_at(Part::Slot(0), &view).expect("a slot's level adds slots");
         assert!(slots.iter().all(|a| matches!(a, Adding::Slot(_))) && slots.len() == HOLDER_KINDS.len(), "{slots:?}");
         assert_eq!(items.iter().map(|i| i.id).collect::<Vec<_>>(), (0..slots.len()).collect::<Vec<_>>(), "the items name the rows");
-        let (videos, _) = adding_at(Part::Video(0)).expect("a video's level adds video nodes");
+        let (videos, _, _) = adding_at(Part::Video(0), &view).expect("a video's level adds video nodes");
         assert!(videos.iter().all(|a| matches!(a, Adding::Video(_))) && !videos.is_empty());
-        let (layers, _) = adding_at(Part::Layer(0)).expect("a layer's level adds layers");
+        let (layers, _, _) = adding_at(Part::Layer(0), &view).expect("a layer's level adds layers");
         assert_eq!(kinds(&layers), ["stack", "layer"]);
-        let (parts, _) = adding_at(Part::Free(0)).expect("a part's level adds parts");
-        assert_eq!(kinds(&parts), ["light", "group"]);
-        assert!(adding_at(Part::Member(0)).is_none(), "the members are authored, not added from the tree");
+        // a group holds parts under it; a model, image or light holds nothing
+        let group = view.edit.add_part(PartContent::Group, [0.; 3], None).unwrap();
+        let (parts, _, _) = adding_at(Part::Free(group), &view).expect("a group's level adds parts");
+        assert_eq!(kinds(&parts), ["light", "group"], "a group's level keeps the parts alone");
+        let model = view.edit.add_part(PartContent::Model { file: "model:a.glb".into() }, [0.; 3], None).unwrap();
+        assert!(adding_at(Part::Free(model), &view).is_none(), "a part that holds nothing adds nothing");
+        assert!(adding_at(Part::Member(0), &view).is_none(), "the members are authored, not added from the tree");
     }
 }

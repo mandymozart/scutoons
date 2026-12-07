@@ -20,7 +20,9 @@ pub type ScreenLine = ((f32, f32), (f32, f32), bool);
 impl Space {
     /// where the stage's floor is: the first member's spot, else under the scene's being
     pub fn floor_point(&self) -> Vec3 {
-        self.cast.first().map_or(self.being.anchor - Vec3::Y * self.lift, |c| c.feet - c.at)
+        self.cast.first().map_or(self.being.anchor - Vec3::Y * self.lift, |c| {
+            c.parent.as_deref().and_then(|id| super::parts::item_frame(&self.parts, id)).map_or(c.feet - c.at, |frame| frame.transform_point3(Vec3::ZERO))
+        })
     }
 
     /// where the pointer's ray at view pixel (`x`, `y`) meets the level `height` (in front of the eye)
@@ -79,7 +81,10 @@ impl Space {
         let c = self.cast.get_mut(g.member)?;
         let spot = c.feet - c.at;
         c.feet = Vec3::from(p);
-        c.at = c.feet - spot;
+        c.at = match c.parent.as_deref().and_then(|id| super::parts::item_frame(&self.parts, id)) {
+            Some(frame) => frame.inverse().transform_point3(c.feet),
+            None => c.feet - spot,
+        };
         c.being.anchor = c.feet + Vec3::Y * lift;
         Some((c.at.to_array(), guides))
     }

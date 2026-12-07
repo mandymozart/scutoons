@@ -137,6 +137,24 @@ final class AssetRegistry
         return $asset && $rendition ? ['asset' => $asset, 'rendition' => $rendition] : null;
     }
 
+    /**
+     * The Library kinds of exact immutable rendition paths, including previous versions.
+     * @param list<string> $paths
+     * @return array<string, string>
+     */
+    public function fileKinds(array $paths): array
+    {
+        $kinds = [];
+        foreach (array_chunk($paths, 500) as $chunk) {
+            $slots = implode(',', array_fill(0, count($chunk), '?'));
+            foreach ($this->db->all("SELECT r.path, a.kind FROM asset_renditions r JOIN assets a ON a.id = r.asset_id
+                WHERE r.path IN ($slots) ORDER BY r.id", $chunk) as $row) {
+                $kinds[(string) $row['path']] = (string) $row['kind'];
+            }
+        }
+        return array_intersect_key($kinds, array_fill_keys($paths, true));
+    }
+
     /** @return list<string> every path of the current versions (the files content may reference) */
     public function currentPaths(?string $assetId = null): array
     {

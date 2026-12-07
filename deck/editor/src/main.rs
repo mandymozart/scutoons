@@ -608,7 +608,7 @@ impl TreeKind {
 fn scene_tree_kind(part: deck_space::scene_edit::Part) -> TreeKind {
     use deck_space::scene_edit::Part;
     match part {
-        Part::Scene => TreeKind::Scene,
+        Part::Experience | Part::Scene => TreeKind::Scene,
         Part::Member(_) => TreeKind::Member,
         Part::Slot(_) => TreeKind::Slot,
         Part::Video(_) => TreeKind::Video,
@@ -814,6 +814,10 @@ enum Editing {
     Height,
     /// a layer's picture
     SceneLayer(usize),
+    /// an experience item's printed size in mm: the part, the axis (0 width, 1 height)
+    SceneItemSize(usize, usize),
+    /// a target's corner on its surface in mm: the part, the axis (0 right, 1 down)
+    SceneItemCorner(usize, usize),
     /// the Log panel's find
     LogFind,
     /// the master BPM on the toolbar's pill
@@ -1494,6 +1498,8 @@ impl App {
             tools::Press::Grid => self.grid.toggle(),
             tools::Press::Frame => self.stage.space.frame_all(),
             tools::Press::Look(l) => self.look_to(l),
+            tools::Press::Phone(on) => self.scene_phone(on),
+            tools::Press::Found => self.scene_found_by_hand(),
             tools::Press::Menu(_) => {}
         }
     }
@@ -2472,6 +2478,8 @@ impl App {
             Editing::Focal => self.dop_focal(&text),
             Editing::Height => self.dop_height(&text),
             Editing::SceneLayer(l) => self.scene_layer(l, &text),
+            Editing::SceneItemSize(i, axis) => self.scene_item_size(i, axis, &text),
+            Editing::SceneItemCorner(i, axis) => self.scene_item_corner(i, axis, &text),
             Editing::LogFind => self.log.find = text,
             Editing::Tempo => self.tempo_typed(&text),
         }
@@ -4623,7 +4631,8 @@ impl App {
                     show::Workspace::Home | show::Workspace::Media | show::Workspace::Story => tools::Set::Quiet,
                 }
             };
-            let state = tools::State { tool: self.tools.tool, two_d: self.show.two_d, grid: self.grid.settings().grid, look };
+            let (phone, found) = self.scene.as_ref().map_or((false, false), |v| (v.phone, v.sel_target().is_some_and(|id| v.tracking.seen(id))));
+            let state = tools::State { tool: self.tools.tool, two_d: self.show.two_d, grid: self.grid.settings().grid, look, phone, found };
             let panels = match self.workspace {
                 _ if module_tab => &mut self.module.panels,
                 show::Workspace::Stage => &mut self.build,

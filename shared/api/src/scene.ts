@@ -113,7 +113,7 @@ export type Handle = [number, number];
 export type Holder = {
 	/** a spawn zone's arrangement of its members within the spot (required with `take: many`) */
 	arrange?: Arrange | null;
-	/** where it stands from its spot, metres (x across, y up, z deep): a member moved on the stage */
+	/** where it stands from its spot or parent, in metres (x across, y up, z deep) */
 	at?: [number, number, number] | null;
 	/** character's idle – a name the file lacks is named at load (figure.rs `choose`) and the model plays its own */
 	clip?: string | null;
@@ -131,6 +131,8 @@ export type Holder = {
 	max?: number | null;
 	/** the modules on its member's slots (deck-catalog `slot`: an item's `motion`, on top of its spot) */
 	module?: Attach[];
+	/** the item whose frame it stands in, instead of a set spot */
+	parent?: string | null;
 	/** the rig preset (`rig-preset:<id>`) its rig plays on; `values` set single knobs over it */
 	preset?: string | null;
 	/** fillers for the editor and the browser (a spawn zone may preview several) */
@@ -295,6 +297,12 @@ export type Phones = {
 
 export type Projection = 'perspective' | 'orthographic';
 
+export type Recognition = {
+	image: string;
+	sourceHeightPx: number;
+	sourceWidthPx: number;
+};
+
 /** What a move does once it arrived: stays, runs again from its start, or runs back and forth – until another move, a cut, a hand on the view or the row's end. A move in beats or bars repeats on the bar line. */
 export type Repeat = 'once' | 'loop' | 'ping_pong';
 
@@ -396,8 +404,12 @@ export type ScenePart = {
 	scale?: [number, number, number];
 	turn?: [number, number, number];
 	corner?: [number, number] | null;
+	enabled?: boolean;
 	height: number;
+	image: string;
 	kind: 'target';
+	recognition?: Recognition | null;
+	recognitionOff?: boolean;
 	width: number;
 	[key: string]: unknown;
 } | {
@@ -407,7 +419,12 @@ export type ScenePart = {
 	parent?: string | null;
 	scale?: [number, number, number];
 	turn?: [number, number, number];
+	facing?: number | null;
+	height?: number | null;
 	kind: 'geo';
+	latitude: number;
+	longitude: number;
+	target?: string | null;
 	[key: string]: unknown;
 };
 

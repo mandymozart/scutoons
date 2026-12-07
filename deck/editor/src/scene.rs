@@ -24,6 +24,13 @@ pub struct SceneView {
     pub sel: Part,
     /// the member opened as its rig (the stage plays its rig alone)
     pub inside: Option<usize>,
+    /// the experience this scene was opened through (`<id>`, its title): the tree's level above the scene
+    /// (decision 4 of the XR plan; `None` until #1139 opens experiences)
+    pub experience: Option<(String, String)>,
+    /// through the phone: the stage as a phone finds it – a found target places what stands on it (XD1)
+    pub phone: bool,
+    /// the targets found (by hand in the editor, by the adapter on a deck): the tracking state the stage reads
+    pub tracking: deck_space::scene_targets::Tracking,
     /// what the tree's first lines stand for this frame
     pub rows: Vec<Part>,
     /// the stage plays it as edited (Show's sheet may have played another meanwhile)
@@ -94,7 +101,7 @@ impl SceneView {
         let set = |l: &str| k.and_then(|k| k.set(l));
         let (edit, resolved) = SceneEdit::open(doc, base, &rig, &set).map_err(|p| format!("scene:{id}: {}", p.join("; ")))?;
         let notes = note.into_iter().chain(resolved.notes).collect();
-        let mut view = SceneView { edit, kept, catalog, sel: Part::Scene, inside: None, rows: Vec::new(), shown: true, auto: save.unwrap_or_else(|| crate::autosave::Autosave::new(base)), marks: Vec::new(), dop: Default::default(), take_editor: None, carry: None, posters: Vec::new(), poster_rects: Vec::new(), presets: Vec::new(), apply_reports: resolved.report, opened: OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) };
+        let mut view = SceneView { edit, kept, catalog, sel: Part::Scene, inside: None, experience: None, phone: false, tracking: Default::default(), rows: Vec::new(), shown: true, auto: save.unwrap_or_else(|| crate::autosave::Autosave::new(base)), marks: Vec::new(), dop: Default::default(), take_editor: None, carry: None, posters: Vec::new(), poster_rects: Vec::new(), presets: Vec::new(), apply_reports: resolved.report, opened: OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) };
         let scene = view.scene()?;
         Ok((view, scene, notes))
     }
@@ -185,6 +192,13 @@ impl SceneView {
             _ => None,
         }
     }
+
+    /// the selected tree row's target id, when the row is a target
+    pub fn sel_target(&self) -> Option<&str> {
+        let Part::Free(i) = self.sel else { return None };
+        let part = self.edit.doc.parts.get(i)?;
+        matches!(part.content, deck_space::scene_parts::PartContent::Target { .. }).then_some(part.id.as_str())
+    }
 }
 
 impl SceneView {
@@ -196,24 +210,35 @@ impl SceneView {
             None => lines,
             Some(m) => lines.into_iter().filter(|l| matches!(l.part, Part::Scene) || l.part == Part::Member(m)).collect(),
         };
+        let experience = if self.inside.is_none() { self.experience.clone() } else { None };
         self.rows = shown.iter().map(|l| l.part).collect();
-        shown
+        if experience.is_some() {
+            self.rows.insert(0, Part::Experience);
+        }
+        let mut rows: Vec<controls::TreeRow> = shown
             .into_iter()
             .map(|l| {
                 let (open, icon) = match l.part {
-                    Part::Scene => (Some(true), "nodes"),
+                    Part::Experience | Part::Scene => (Some(true), "nodes"),
                     Part::Member(m) => (Some(self.inside == Some(m)), "folder"),
                     Part::Slot(_) => (None, "target"),
                     Part::Video(_) => (None, "video"),
                     Part::Layer(_) => (None, "layers"),
-                    Part::Free(i) => match self.edit.doc.parts[i].content {
+                    Part::Free(i) => match &self.edit.doc.parts[i].content {
                         deck_space::scene_parts::PartContent::Group => (Some(true), "folder"),
+                        deck_space::scene_parts::PartContent::Surface { .. } => (Some(true), "layers"),
+                        deck_space::scene_parts::PartContent::Target { .. } => (Some(true), "target"),
+                        deck_space::scene_parts::PartContent::Geo { .. } => (Some(true), "globe"),
                         _ => (None, self.edit.doc.parts[i].content.name()),
                     },
                 };
-                controls::TreeRow { depth: l.depth, label: l.label, detail: l.detail, icon, open, selected: self.inside.is_none() && self.sel == l.part }
+                controls::TreeRow { depth: l.depth + usize::from(experience.is_some()), label: l.label, detail: l.detail, icon, open, selected: self.inside.is_none() && self.sel == l.part }
             })
-            .collect()
+            .collect();
+        if let Some((_, title)) = &experience {
+            rows.insert(0, controls::TreeRow { depth: 0, label: title.clone(), detail: "experience".into(), icon: "layers", open: Some(true), selected: false });
+        }
+        rows
     }
 }
 
@@ -257,6 +282,25 @@ pub enum Field {
     Detach(usize),
     /// the selected member's rig preset select: opens the whole list (every preset, none first)
     PresetMenu,
+    /// an experience item's printed picture: picked from the Library, or taken off
+    ItemImage,
+    ItemImageClear,
+    /// the item's printed width (0) or height (1) in millimetres, typed (XD2)
+    ItemSize(usize),
+    /// a target's corner on its surface, right (0) or down (1) in millimetres, typed
+    ItemCorner(usize),
+    /// the surface a target lies on, picked
+    ItemLiesOn,
+    /// a surface's paper preset, picked
+    ItemPreset,
+    /// how a surface stands: lies (0) or hangs on a wall (1)
+    ItemHang(usize),
+    /// a target's prepared recognition data used
+    ItemRecognition,
+    /// a target in the experience (tracked) or out
+    ItemEnabled,
+    /// the item taken out
+    ItemRemove,
 }
 
 /// the selected member's holder, where its slots are
@@ -529,6 +573,19 @@ impl crate::App {
         match view.sel {
             Part::Free(p) => {
                 let Some(part) = view.edit.doc.parts.get(p) else { return };
+                if let deck_space::scene_parts::PartContent::Light { colour, intensity } = part.content {
+                    if i == 9 {
+                        let intensity = (v0 * ((x - x0) / 160.).clamp(-8., 8.).exp()).max(0.);
+                        if view.edit.set_light(p, colour, intensity).is_ok() { self.apply_scene_parts(); }
+                        return;
+                    }
+                    if (10..=12).contains(&i) {
+                        let mut colour = colour;
+                        colour[i - 10] = (v0 + (x - x0) * 0.005).clamp(0., 1.);
+                        if view.edit.set_light(p, colour, intensity).is_ok() { self.apply_scene_parts(); }
+                        return;
+                    }
+                }
                 let mut t = part.transform;
                 let axis = i % 3;
                 match i / 3 {
@@ -537,7 +594,7 @@ impl crate::App {
                     2 => t.scale[axis] = v0 * ((x - x0) / 160.).clamp(-8., 8.).exp(),
                     _ => return,
                 }
-                if view.edit.set_part_transform(p, t).is_ok() { self.stage.space.set_parts(&view.edit.doc.parts); }
+                if view.edit.set_part_transform(p, t).is_ok() { self.apply_scene_parts(); }
                 return;
             }
             Part::Video(v) => return crate::scene_parts::video_knob_to(view, v, i, x - x0, v0),
@@ -608,7 +665,16 @@ impl crate::App {
         let view = self.scene.as_ref()?;
         match view.sel {
             Part::Free(p) => {
-                let t = view.edit.doc.parts.get(p)?.transform;
+                let part = view.edit.doc.parts.get(p)?;
+                if let deck_space::scene_parts::PartContent::Light { colour, intensity } = part.content {
+                    if i == 9 {
+                        return Some(intensity);
+                    }
+                    if (10..=12).contains(&i) {
+                        return Some(colour[i - 10]);
+                    }
+                }
+                let t = part.transform;
                 return [t.position, t.rotation, t.scale].get(i / 3).map(|row| row[i % 3]);
             }
             Part::Video(v) => return view.edit.video_knobs(v).get(i).map(|k| k.value),

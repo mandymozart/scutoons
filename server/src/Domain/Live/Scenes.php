@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Scutoons\Domain\Live;
 
 use Scutoons\Domain\ApiError;
+use Scutoons\Domain\Assets\AssetRegistry;
 use Scutoons\Domain\Catalog\CatalogValidator;
 use Scutoons\Domain\Catalog\CatalogStore;
 use Scutoons\Domain\Catalog\PublishOrder;
@@ -36,6 +37,7 @@ final class Scenes
         private readonly SceneContent $content,
         private readonly PlacementVersions $placements,
         private readonly Database $db,
+        private readonly AssetRegistry $assets,
     ) {
     }
 
@@ -76,6 +78,20 @@ final class Scenes
         }
         $instruments = array_map(fn(mixed $e) => $e instanceof stdClass ? ($e->data ?? null) : null, array_values((array) ($rigs->instruments ?? [])));
         return $this->catalog->moduleDescriptors(array_values(array_unique([...$ids, ...CatalogValidator::moduleKinds($instruments)])));
+    }
+
+    /** @return ?array<string, string> the available file kinds when a scene names Library images */
+    private function targetFileKinds(stdClass $doc): ?array
+    {
+        $paths = [];
+        foreach (is_array($doc->item ?? null) ? $doc->item : [] as $item) {
+            if (!$item instanceof stdClass || ($item->kind ?? null) !== 'target') continue;
+            foreach ([$item->image ?? null, $item->recognition->image ?? null] as $image) {
+                if (!is_string($image)) continue;
+                $paths[] = str_starts_with($image, 'image:') ? substr($image, strlen('image:')) : $image;
+            }
+        }
+        return $paths === [] || !$this->assets->available() ? null : $this->assets->fileKinds(array_values(array_unique($paths)));
     }
 
     /**
@@ -141,7 +157,7 @@ final class Scenes
                 // Use the same JSON map contract as the scene-content endpoint.
                 $rigs->placements = json_decode(CatalogStore::encode((object) $entries));
             }
-            $problems = $this->core->sceneProblems((string) $key->id, $doc, $this->modules($doc, $rigs), $rigs);
+            $problems = $this->core->sceneProblems((string) $key->id, $doc, $this->modules($doc, $rigs), $rigs, $this->targetFileKinds($doc));
             if ($problems !== []) throw new ApiError(422, 'invalid_scene', 'This scene has problems a deck would not play.', ['problems' => $problems]);
             return $this->store->publishStamped($key, $row, $doc, $before !== json_encode($doc));
         });

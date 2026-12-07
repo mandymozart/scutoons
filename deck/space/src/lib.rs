@@ -72,6 +72,7 @@ pub mod scene_layers;
 pub mod scene_parts;
 pub mod scene_modules;
 pub mod scene_slots;
+pub mod scene_targets;
 pub mod scene_video;
 pub mod scene_play;
 pub mod pick_play;
