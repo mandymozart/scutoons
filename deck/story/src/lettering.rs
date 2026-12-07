@@ -212,6 +212,7 @@ impl Lettering {
         (spec.text.as_str(), spec.fit.as_str(), spec.font.as_str(), spec.align.as_str(), spec.valign.as_str()).hash(&mut h);
         (spec.size.to_bits(), spec.rect.2.map(f32::to_bits), spec.rect.3.map(f32::to_bits), spec.line_height.to_bits()).hash(&mut h);
         (spec.letter_spacing.to_bits(), spec.weight.to_bits(), slice.0.to_bits(), slice.1.to_bits()).hash(&mut h);
+        spec.pad.map(|(x, y)| (x.to_bits(), y.to_bits())).hash(&mut h);
         h.finish()
     }
 

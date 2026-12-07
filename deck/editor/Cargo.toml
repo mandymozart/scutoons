@@ -60,6 +60,7 @@ deck-show = { path = "../show" }
 deck-spores = { path = "../spores" }
 # #531: the Session sheet – deck-ui's panel model, the viewer's address (deck-link `app_url`: DECK_APP, else scutoons.com)
 deck-ui = { path = "../ui", features = ["editor"] }
+deck-story = { path = "../story" }
 # the editor's sign-in: the decks' handshake as the kind editor (sign_in.rs)
 deck-link = { path = "../link", default-features = false, features = ["net"] }
 protocol = { workspace = true }

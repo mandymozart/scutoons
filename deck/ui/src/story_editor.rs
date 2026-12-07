@@ -246,7 +246,7 @@ pub struct Story {
     lettering: deck_story::lettering::Lettering,
     /// each text box's rastered letters for the kit atlas by picture key; rebuilt when the page's
     /// slices change (page.rs `refresh_lettering`)
-    lettering_sets: BTreeMap<u64, (std::sync::Arc<deck_story::lettering::Set>, u32, u32, Vec<u8>)>,
+    lettering_sets: BTreeMap<u64, (u32, u32, Vec<u8>)>,
     /// the slices' fingerprint the sets were built for
     lettering_doc: Option<u64>,
     pub status: Option<String>,

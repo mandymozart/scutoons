@@ -51,7 +51,10 @@ thumbnails.
   the states through `Tokens::kit(name, state)`); its tests fail on a missing colour, size, signal, outlet or group key
   and on a state naming no token – the component tables are free: a state the deck never asks for passes. A
   `tokens.toml` beside the editor overrides it live. A build with only `deck/` in its context hands this folder in as
-  `DECK_KIT` (Cross.toml, the Dockerfiles). The deck's kit page: `deck-editor --kit`.
+  `DECK_KIT` (Cross.toml, the Dockerfiles). The deck's kit page: `deck-editor --kit`, with Controls and Stage tabs.
+  Stage shows text-box specimens through `deck-story::text_box` and deck-kit's `editor::text_box`: the same
+  Parley lettering, frames, shapes, tails, paints and transforms used by native page cells and outlet compositing.
+  The web `/kit` Stage tab retains the slice canvas's interactive state columns.
 
 ## Components and their states
 

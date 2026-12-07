@@ -39,8 +39,30 @@ pub fn head(d: &mut DrawList, t: &Tokens, x: f32, y: f32, h: f32, name: &str, no
     d.sans(x, y + h * 0.5 + t.size.font * 0.15, t.size.small, note, t.color.muted);
 }
 
-/// The page over the whole window `(w, h)`: the stage's ground, the title, the states' heads and every row.
-pub fn draw(d: &mut DrawList, t: &Tokens, (w, h): (f32, f32)) {
+#[path = "kit_text_boxes.rs"]
+pub(crate) mod text_boxes;
+
+pub fn draw(ui: &mut crate::ui::Ui, t: &Tokens, (w, h): (f32, f32)) {
+    let pad = t.size.rem(1.4);
+    let tabs = [
+        Rect { x: w - t.size.rem(15.0), y: pad, w: t.size.rem(7.0), h: t.size.row },
+        Rect { x: w - t.size.rem(8.0), y: pad, w: t.size.rem(6.0), h: t.size.row },
+    ];
+    let stage = ui.kit_stage(tabs);
+    let d: &mut DrawList = ui;
+    if stage {
+        d.rect(0.0, 0.0, w, h, t.color.stage);
+        d.sans(pad, pad, t.size.title, "Kit: Text boxes", t.color.text);
+        text_boxes::draw(d, t, Rect { x: pad, y: pad + t.size.row * 2.0, w: w - 2.0 * pad, h: h - 2.0 * pad - t.size.row * 2.0 });
+    } else {
+        controls_page(d, t, (w, h));
+    }
+    for (i, name) in ["Controls", "Stage"].iter().enumerate() {
+        controls::pill_tab(d, t, (tabs[i].x, tabs[i].y, tabs[i].h), None, name, if stage == (i == 1) { "on" } else { "rest" });
+    }
+}
+
+fn controls_page(d: &mut DrawList, t: &Tokens, (w, h): (f32, f32)) {
     d.rect(0.0, 0.0, w, h, t.color.stage);
     let (pad, ch) = (t.size.rem(1.4), t.size.row);
     d.sans(pad, pad, t.size.title, "Kit · palette D", t.color.text);
@@ -423,7 +445,7 @@ mod tests {
         for theme in [Theme::Night, Theme::Day] {
             let t = Tokens::new(theme, 14.0);
             let mut d = DrawList::new(0.6);
-            draw(&mut d, &t, (1600.0, 1300.0));
+            controls_page(&mut d, &t, (1600.0, 1300.0));
             let known = palette(&t.color);
             // by its red, green and blue: a token see-through is the token
             let near = |c: [f32; 4]| c[3] == 0.0 || known.iter().any(|k| (0..3).all(|i| (k[i] - c[i]).abs() < 2e-3));

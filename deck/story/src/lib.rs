@@ -19,6 +19,7 @@ pub mod neutral;
 pub mod neutralize;
 // a slice's text boxes on the text engine (#1112): parley layout, cached, one for Story and the reader
 pub mod lettering;
+pub mod text_box;
 // a chapter's reachability graph + the toon's variable/label facts (@scutoons/content reach.ts, #1169)
 pub mod reach;
 pub mod script;

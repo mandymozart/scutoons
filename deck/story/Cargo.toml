@@ -21,3 +21,4 @@ schemars = { version = "1", optional = true }
 # reader; the letters' coverage is rastered with the workspace's own ab_glyph (no second rasteriser)
 parley = { version = "0.14", default-features = false, features = ["std"] }
 ab_glyph = { version = "0.2" }
+tiny-skia = { version = "0.11", default-features = false, features = ["std"] }

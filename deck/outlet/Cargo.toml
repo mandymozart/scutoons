@@ -19,6 +19,7 @@ deck-core = { workspace = true }
 serde.workspace = true
 # a slice's dialog: a string or a locale map, a colour or a gradient
 serde_json.workspace = true
+deck-story = { path = "../story" }
 # the plane, crops, scaling and overlays – no decoders (the adapter decodes: deck-native in Rust, a browser its own)
 image = { version = "0.25", default-features = false }
 # the reader's fonts on the CPU (assets/: Bangers, IBM Plex Mono – SIL OFL)

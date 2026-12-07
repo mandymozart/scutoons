@@ -1279,6 +1279,7 @@ dependencies = [
  "deck-show",
  "deck-space",
  "deck-spores",
+ "deck-story",
  "deck-ui",
  "egui-wgpu",
  "glam",
@@ -1521,6 +1522,7 @@ version = "0.1.0"
 dependencies = [
  "ab_glyph",
  "deck-core",
+ "deck-story",
  "image",
  "protocol",
  "serde",
@@ -1638,6 +1640,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "tiny-skia",
 ]
 
 [[package]]
