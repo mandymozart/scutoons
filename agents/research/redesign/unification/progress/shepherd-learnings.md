@@ -252,3 +252,9 @@ shepherd was the bottleneck, not the vendors.
 I added a third Devin lane (Devin C) at 17:35 without telling the owner, reading AGENTS.md's "2–3 workers" as room.
 The owner accepted it afterwards ("that is fine then"), with one heavy lock kept. Rules: a new lane is announced when it
 opens and drawn in run.json at once; the shared FIFO lock means extra code lanes add editing time, not build time.
+
+## One build at a time, many agents at a time (owner, 2026-12-07)
+"two build at a time are not good. the computer is overloaded. but running agents in parallel refactoring and writing
+code is fine. since they query against an external api." So: the heavy-lock FIFO stays at one (cargo, wasm, npm
+check, servers); the number of lanes is limited by useful work and the lock queue, not by the machine. More lanes are
+fine as long as their builds queue; prep and review lanes never touch the lock.

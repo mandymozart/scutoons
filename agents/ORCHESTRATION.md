@@ -66,6 +66,9 @@ follow a pointer, that is a finding, not a reason to paste. Grep the area's deci
   else** (the 2026-12-07 sweep found ~30 such folders on a full D:). Disk low (< 30 GB free on C:): when
   `heavy-lock.mjs status` shows nobody holding or waiting, `npm run deck:target -- --clear --all`; otherwise
   `--clear` (gone worktrees only).
+- **One heavy job at a time, any number of agents** (owner 2026-12-07: *"two build at a time are not good. the computer is
+  overloaded. but running agents in parallel refactoring and writing code is fine. since they query against an external
+  api."*). Every cargo, wasm, `npm run check`, test suite and server goes through `scripts/heavy-lock.mjs run`; never two.
 - **After every merge: free the merged build** (owner 2026-11-14: "yes. do that." – the drive runs full). `--clear` only deletes the build of a worktree
   that is gone, so: `git worktree remove <the merged worker's worktree>` (no `--force`: a dirty one stays and is named in the merge note; a locked
   Agent-tool worktree: `git worktree unlock` first; the branch stays), then `npm run deck:target -- --clear`. Never `--all` while a worker builds.
