@@ -708,6 +708,8 @@ enum Hit {
     BackgroundColour,
     /// the rig's body model in the inspector: a click types the `.glb`'s path
     BodyModel,
+    /// the rig's policy in the inspector: a click types the `module:<id>`'s id – a new one writes its first files
+    Policy,
     /// the rig's presets (rig_presets.rs): the select opens the whole list, save the working state as one, save the
     /// loaded one
     PresetMenu,
@@ -795,6 +797,8 @@ enum Editing {
     SceneBackground,
     /// the rig's body model
     BodyModel,
+    /// the rig's policy module's id
+    Policy,
     /// a new rig preset's name
     PresetName,
     Focal,
@@ -1722,6 +1726,7 @@ impl App {
             Hit::BackgroundColour => Help::new("Colour", "Choose the background's colour: the palette, your recent colours, saturation and brightness over the hue, or the eyedropper – a click takes the colour under the pointer on the stage, Esc cancels."),
             Hit::Background => Help::new("Background", "The stage's background while this rig plays: a colour (#rrggbb) or a media path (an image laid over the stage). Empty = its modules', else black; a scene or a show over it wins."),
             Hit::BodyModel => Help::new("Body", "The model the stage draws where this rig stands: a .glb's path from the CDN's root (characters/<id>/<file>.glb). Click to type it; empty takes the body off – the rig stands as its being. Ctrl+z takes it back."),
+            Hit::Policy => Help::new("Policy", "The control module driving this rig's tracks (its `module:<id>`): click and type its id to attach it; a new id writes the policy's first files as the module's draft and attaches it – build it to hear it drive. Empty takes the policy off – the tables alone drive. Ctrl+z takes it back."),
             Hit::PresetMenu => Help::new("Preset", "Opens the whole list: every preset, none first where the line has it. A pick loads it – the rig's into its working state, whose knobs stay on this machine until you save them; a member's plays its rig on it. Ctrl+z takes it back."),
             Hit::PresetSaveAs => Help::new("Save as preset", "Saves every knob of the rig, or the selected track's, as a new preset draft of yours, under the name you type."),
             Hit::PresetSave => Help::new("Save preset", "Saves the knobs into the loaded preset – on a track into its own instrument preset, for every rig that plays it. A factory preset is never changed: this makes a preset of yours that names it as its origin."),
@@ -2265,6 +2270,10 @@ impl App {
                 let now = self.stage.bundle.rig.body.as_ref().map(|b| b.model.clone()).unwrap_or_default();
                 self.begin_edit(Editing::BodyModel, Hit::BodyModel, now);
             }
+            Hit::Policy => {
+                let now = self.stage.bundle.rig.policy.as_ref().map(|p| p.module.clone()).unwrap_or_default();
+                self.begin_edit(Editing::Policy, Hit::Policy, now);
+            }
             Hit::PresetMenu => self.open_presets(x, y),
             Hit::PresetSaveAs => {
                 let name = format!("preset {}", self.rigs.presets(&self.stage.bundle.rig.subject).len() + 1);
@@ -2410,6 +2419,7 @@ impl App {
             }
             Editing::Background => self.rig_background(&text),
             Editing::BodyModel => self.rig_body_model(&text),
+            Editing::Policy => self.rig_policy(&text),
             Editing::SceneBackground => self.scene_background(&text),
             Editing::PresetName => self.preset_save_as(&text, e.preset),
             Editing::Focal => self.dop_focal(&text),
@@ -2521,6 +2531,46 @@ impl App {
             }
             Err(e) => self.refuse(e, x, y),
         }
+    }
+
+    /// the rig's policy as typed: the `module:<id>`'s id. A catalog module attaches by its document's own descriptor; a
+    /// new id writes the policy's first files as the module's draft (the core's `rig_policy_template`, the Creator's
+    /// "New policy" rig-session.svelte.ts policyFiles + attachPolicy, #1146) and attaches it by the descriptor the
+    /// build will declare; empty takes the policy off. The core's op (deck-space edit.rs `SetPolicy`), the bundle check
+    /// and the replay are the same channel as the rig's body and background.
+    fn rig_policy(&mut self, text: &str) {
+        let (x, y) = self.cursor;
+        let id = text.trim();
+        let (module, descriptor) = match id.is_empty() {
+            true => (None, None),
+            false => match self.policy_descriptor(id) {
+                Ok(d) => (Some(id), d),
+                Err(e) => return self.refuse(e, x, y),
+            },
+        };
+        match self.stage.bundle.policy_set(module, descriptor.as_ref()).and_then(wires::checked) {
+            Ok(next) => {
+                let before = self.stage.bundle.clone();
+                if self.take(next, x, y) {
+                    self.undo.push(before);
+                }
+            }
+            Err(e) => self.refuse(e, x, y),
+        }
+    }
+
+    /// the descriptor a policy's attach carries: the module document's own of the catalog (none while it is unbuilt –
+    /// the check names it then), else – `id` names no module yet – the one `rig_policy_descriptor` says the core's
+    /// template build will declare, the template's `lib.rs` saved as `module:<id>`'s first draft
+    fn policy_descriptor(&mut self, id: &str) -> Result<Option<deck_catalog::Descriptor>, String> {
+        if let Some(m) = self.rigs.module_docs().iter().find(|m| m.get("id").and_then(|i| i.as_str()) == Some(id)) {
+            return Ok(m.get("descriptor").and_then(|v| serde_json::from_value::<deck_catalog::Descriptor>(v.clone()).ok()));
+        }
+        let lib = self.stage.bundle.library();
+        let face = self.stage.bundle.rig.describe(&lib).map_err(|e| format!("{e:#}"))?;
+        let files = deck_space::rig::template::rig_policy_template(&face, id);
+        self.module.create(&format!("module:{id}"), serde_json::json!({ "id": id, "name": id, "files": files }));
+        Ok(Some(deck_space::rig::template::rig_policy_descriptor(&face, id)))
     }
 
     fn scene_background(&mut self, text: &str) {
@@ -4243,6 +4293,7 @@ impl App {
                                 inspector::Field::Background => Hit::Background,
                                 inspector::Field::BackgroundColour => Hit::BackgroundColour,
                                 inspector::Field::Body => Hit::BodyModel,
+                                inspector::Field::Policy => Hit::Policy,
                                 inspector::Field::PresetMenu => Hit::PresetMenu,
                                 inspector::Field::PresetSaveAs => Hit::PresetSaveAs,
                                 inspector::Field::PresetSave => Hit::PresetSave,
