@@ -11,9 +11,35 @@ pub mod evaluate;
 pub mod json;
 pub mod parse;
 pub mod registry;
+pub mod xr;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod xr_tests;
+
+/// What one use of the language allows – one parser and one evaluator read it
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dialect {
+    /// a text with `{…}` longer than this (UTF-16 units) isn't evaluated …
+    pub text: usize,
+    /// … and is then shown as it is, with a warning (else: shows nothing, an error)
+    pub shows_overlong: bool,
+    /// `{a|b}`, `{&…}`, `{~…}`, `{!…}`, `{$…}`
+    pub lists: bool,
+    /// functions and dotted names
+    pub namespaces: bool,
+    /// the text is Markdown source: only `\{` `\}` `\|` are escapes here, a printed value is escaped
+    pub markdown: bool,
+    /// an evaluated text also reports the parser's warnings
+    pub warnings: bool,
+}
+
+/// the texts and conditions of a story
+pub const STORY: Dialect = Dialect { text: limits::TEXT, shows_overlong: false, lists: true, namespaces: true, markdown: false, warnings: false };
+
+/// the texts and rules of an XR experience: plain variables only
+pub const XR: Dialect = Dialect { text: 50000, shows_overlong: true, lists: false, namespaces: false, markdown: true, warnings: true };
 
 /// `Span` (ast.ts): UTF-16 offsets, `end` exclusive
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +76,22 @@ pub enum BinaryOp {
 }
 
 impl BinaryOp {
+    pub const ALL: [BinaryOp; 13] = [
+        BinaryOp::Or,
+        BinaryOp::And,
+        BinaryOp::Eq,
+        BinaryOp::Ne,
+        BinaryOp::Lt,
+        BinaryOp::Le,
+        BinaryOp::Gt,
+        BinaryOp::Ge,
+        BinaryOp::Add,
+        BinaryOp::Sub,
+        BinaryOp::Mul,
+        BinaryOp::Div,
+        BinaryOp::Rem,
+    ];
+
     /// the op as ink writes it (`or` is normalized to `||` at parse time)
     pub fn as_str(self) -> &'static str {
         match self {
