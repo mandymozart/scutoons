@@ -2,6 +2,7 @@
 //! woven between them, the canvas's groups and notes – painted and touched the same way in the deck editor and, through
 //! wasm, in the creator's Spores tab. The painting (`paint`, `card`) moved here from the editor's Show node view; a host
 //! hands the widget its state through `Seen` and maps what was pressed (`Hit`) to its own documents.
+pub mod authoring;
 pub mod builtin;
 pub mod card;
 pub mod focus;

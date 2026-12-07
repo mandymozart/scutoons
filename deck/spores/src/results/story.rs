@@ -3,13 +3,15 @@
 //! The chapter draft is the truth: the story editor's one draft mechanism carries it like every chapter edit, so a
 //! collaborator's pick lands with the usual save and reload. A weave is never stored – the canvas is projected from
 //! the document and the results are laid over it (projection.rs). The authored spores and wires come from the
-//! canvas the representation's `ref` names (`generator:<id>`): the shipped canvases are authored in code
-//! (`crate::builtin`, TRANSFORMS §6); stored canvas documents are a later unit.
+//! canvas the representation's `ref` names (`generator:<id>`): a stored canvas document in the chapter's
+//! `canvases` map (`crate::authoring`, TRANSFORMS §6a) first, then the shipped canvases authored in code
+//! (`crate::builtin`, TRANSFORMS §6).
 use protocol::spore_network::{End, Level, Point, Scope, Weave};
 use serde_json::Value;
 
 use super::pick::{PickSpore, Rule};
 use super::{edit::Command, Results, RunSpec, Take};
+use crate::authoring::{self, Use};
 use crate::builtin;
 
 /// The slot's level inside the chapter: `<scene>/<representation>` names the one canvas of that slot – the results
@@ -111,7 +113,14 @@ fn seen(doc: &Value, scene: &str, representation: &str) -> u32 {
 }
 
 /// The slot's authored canvas only: the spores and threads of the canvas its `ref` names, no results laid over.
-fn authored(doc: &Value, scene: &str, representation: &str, canvas: &str, label: &str) -> Weave {
+/// A stored canvas document (`canvases`) authors from itself; anything else asks the shipped canvases.
+fn authored(
+    doc: &Value,
+    scene: &str,
+    representation: &str,
+    canvas: &str,
+    label: &str,
+) -> Result<Weave, String> {
     let mut weave = Weave {
         scope: Scope::Story,
         context: level(scene, representation),
@@ -125,8 +134,12 @@ fn authored(doc: &Value, scene: &str, representation: &str, canvas: &str, label:
         problems: Vec::new(),
         canvas: None,
     };
-    builtin::author(&mut weave, canvas, base(doc, scene, representation).as_ref(), label);
-    weave
+    let base = base(doc, scene, representation);
+    match authoring::read(doc, canvas)? {
+        Some(stored) => authoring::author(&mut weave, &stored, base.as_ref(), label),
+        None => builtin::author(&mut weave, canvas, base.as_ref(), label),
+    }
+    Ok(weave)
 }
 
 /// The slot's one canvas: the authored level of the `story` scope (the canvas the representation's `ref` names –
@@ -142,7 +155,7 @@ pub fn project(
 ) -> Result<Weave, String> {
     let level = level(scene, representation);
     let mut weave = match canvas(doc, scene, representation) {
-        Some(canvas) => authored(doc, scene, representation, canvas, label),
+        Some(canvas) => authored(doc, scene, representation, canvas, label)?,
         None => Weave {
             scope: Scope::Story,
             context: level.clone(),
@@ -180,7 +193,7 @@ pub fn run(
     let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) else {
         return Err("The slot has no canvas to run.".into());
     };
-    let weave = authored(doc, scene, representation, &canvas, representation);
+    let weave = authored(doc, scene, representation, &canvas, representation)?;
     let producer = weave
         .threads
         .iter()
@@ -243,4 +256,96 @@ pub fn edit(
     }
     store(doc, &level, &results)?;
     Ok(true)
+}
+
+/// Open a canvas by its `generator:<id>` ref: the stored document the chapter's `canvases` map holds,
+/// or none (a shipped canvas, or a ref that names no stored canvas). A broken or foreign document is
+/// refused, never opened.
+pub fn canvas_doc(doc: &Value, canvas: &str) -> Result<Option<authoring::CanvasDoc>, String> {
+    authoring::read(doc, canvas)
+}
+
+/// How the slot holds the canvas its `ref` names (TRANSFORMS §6a.1): `Use::Home` when the stored
+/// canvas's home is this slot (it may change the weave), `Use::Instance` when it shares it locked –
+/// "Clone it first". `None` when the slot's `ref` names no canvas.
+pub fn canvas_use(
+    doc: &Value,
+    chapter: &str,
+    scene: &str,
+    representation: &str,
+) -> Result<Option<Use>, String> {
+    let Some(canvas) = canvas(doc, scene, representation) else {
+        return Ok(None);
+    };
+    let slot = owner(chapter, &level(scene, representation));
+    match authoring::read(doc, canvas)? {
+        Some(stored) => Ok(Some(stored.use_at(&slot))),
+        None if builtin::ships(canvas) => Ok(Some(Use::Instance)),
+        None => Ok(None),
+    }
+}
+
+/// Use a canvas as the slot's instance (§6a.1, the default a pick gives): the slot's `ref` names the
+/// same `generator:<id>`, the weave stays shared and locked. `true` = the document changed.
+/// Refused when `canvas` names no canvas the chapter holds and none the platform ships.
+pub fn use_as_instance(
+    doc: &mut Value,
+    scene: &str,
+    representation: &str,
+    canvas: &str,
+) -> Result<bool, String> {
+    if rep_of(doc, scene, representation).is_none() {
+        return Err("The slot is no representation of this scene.".into());
+    }
+    if authoring::read(doc, canvas)?.is_none() && !builtin::ships(canvas) {
+        return Err(format!("{canvas} is no canvas."));
+    }
+    let rep = rep_of_mut(doc, scene, representation).ok_or("The slot is no representation of this scene.")?;
+    if rep.get("ref").and_then(Value::as_str) == Some(canvas) {
+        return Ok(false);
+    }
+    rep["ref"] = Value::String(canvas.into());
+    Ok(true)
+}
+
+/// Clone the slot's canvas for the slot (§6a.1: "Clone it first"; §6a.3: the clone is named after
+/// its slot and carries "clone of" as a note): the authored weave copied – never the source, the
+/// runs, the versions or the pick – stored in the chapter's `canvases` under a collision-safe
+/// `generator:<id>`, its home this slot, and the slot's `ref` pointed at it. The slot's results stay
+/// (an in-place clone keeps the runs it made here). Returns the clone's address; `None` when the
+/// slot's `ref` names no canvas.
+pub fn clone_for_slot(
+    doc: &mut Value,
+    chapter: &str,
+    scene: &str,
+    representation: &str,
+) -> Result<Option<String>, String> {
+    let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) else {
+        return Ok(None);
+    };
+    let source = authoring::resolve(
+        doc,
+        &canvas,
+        base(doc, scene, representation).as_ref(),
+        representation,
+    )?;
+    let name = authoring::free_name(doc, representation);
+    let id = authoring::free_id(doc, representation);
+    let home = owner(chapter, &level(scene, representation));
+    let clone = authoring::clone(&source, &name, &id, &home)?;
+    authoring::store(doc, &clone)?;
+    let rep = rep_of_mut(doc, scene, representation).ok_or("The slot is no representation of this scene.")?;
+    rep["ref"] = Value::String(clone.id.clone());
+    Ok(Some(clone.id))
+}
+
+fn rep_of_mut<'a>(doc: &'a mut Value, scene: &str, id: &str) -> Option<&'a mut Value> {
+    doc.get_mut("scenes")?
+        .as_array_mut()?
+        .iter_mut()
+        .find(|s| s.get("id").and_then(Value::as_str) == Some(scene))?
+        .get_mut("representations")?
+        .as_array_mut()?
+        .iter_mut()
+        .find(|r| r.get("id").and_then(Value::as_str) == Some(id))
 }
