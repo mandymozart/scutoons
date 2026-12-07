@@ -144,3 +144,13 @@ board JSON, mailbox tails, worktree HEADs), never trust stored narrative.
 #1119, #1084, #1100, #1097, #1164, #1107 — most were "already done in the
 unification branch, never closed". A periodic done-when-vs-code sweep
 (read-only audit: issue body → file/test evidence) recovered ~10 of them.
+
+
+## Mailbox dispatch format is part of the contract (2026-12-07)
+
+Vendor watchers discover work by parsing `## list-<id>-<lane>-<short>` HEADINGS in the to-<vendor>.md tail. Bare `marker:` lines are silently missed — Mistral sat idle on two dispatches posted the wrong way; a heading repost got ACKs. Also: Claude A had ALREADY returned bug-2+bug-3 commits while the marker waited — check from-<vendor>.md for unclaimed RETURNs, not just missing ACKs.
+
+Shepherd must therefore:
+- Dispatch ONLY as `## ` heading sections in the mailbox file; a one-line marker anywhere else is dead code.
+- After posting, poll for ACK within one watcher cycle; no ACK = check heading format first, watcher liveness second.
+- Read the RETURN tail before calling a lane idle — returns can outrun the ack bookkeeping.
