@@ -732,7 +732,16 @@
    "state": "dispatched",
    "current": 1184,
    "task": "#1184 u2: the shot's picture slot (u1 merged 2352fe58d)",
-   "queue": [],
+   "queue": [
+    {
+     "n": 1178,
+     "note": "optional inputs (Mistral prep first)"
+    },
+    {
+     "n": 1181,
+     "note": "Inspector beside a canvas (after #1177)"
+    }
+   ],
    "recorded_at": "2026-12-07T20:32:44+01:00",
    "dispatch_id": "list-20261207-claude-a-1184u2",
    "mailbox": "from-claude.md",
@@ -748,7 +757,16 @@
    "state": "dispatched",
    "current": 1179,
    "task": "#1179 u2: server storage, /validate, migration (u1 in main f3c994e90)",
-   "queue": [],
+   "queue": [
+    {
+     "n": 1180,
+     "note": "inheritance on the canvas (L, after #1179 u2; Mistral prep running)"
+    },
+    {
+     "n": 1186,
+     "note": "MCP reads and writes a canvas"
+    }
+   ],
    "recorded_at": "2026-12-07T20:32:44+01:00",
    "dispatch_id": "list-20261207-claude-b-1179u2",
    "mailbox": "from-claude.md",
@@ -761,11 +779,11 @@
    "name": "Mistral A",
    "role": "worker",
    "color": "#fa520f",
-   "state": "dispatched",
+   "state": "working",
    "current": 1184,
-   "task": "READ-ONLY review of #1184 merge (no prompt/light/review/note)",
+   "task": "3 read-only/doc items: #248 VR note, #272/#273 prep, review of today's merges (+#1184 review)",
    "queue": [],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
+   "recorded_at": "2026-12-07T20:37:48+01:00",
    "dispatch_id": "list-20261207-mistral-a-1184review",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
@@ -777,11 +795,11 @@
    "name": "Mistral B",
    "role": "worker",
    "color": "#fa520f",
-   "state": "dispatched",
+   "state": "working",
    "current": 1180,
-   "task": "READ-ONLY prep for #1180: overwrite vs copy, what replaces 'Clone it first'",
+   "task": "3 read-only items: #1178 prep, #1181/#1182 prep, #1183 critical path (+#1180 prep)",
    "queue": [],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
+   "recorded_at": "2026-12-07T20:37:48+01:00",
    "dispatch_id": "list-20261207-mistral-b-1180prep",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
@@ -796,7 +814,16 @@
    "state": "working",
    "current": 1187,
    "task": "#1187: a shot's stored light becomes a light object",
-   "queue": [],
+   "queue": [
+    {
+     "n": 672,
+     "note": "remove the creator's PWA (~25 spots, Mistral list on the issue)"
+    },
+    {
+     "n": 659,
+     "note": "remainder: group-bar.svelte + dev checks"
+    }
+   ],
    "recorded_at": "2026-12-07T20:32:44+01:00",
    "dispatch_id": "list-20261207-devin-a-1187",
    "mailbox": "from-devin.md",
@@ -812,7 +839,16 @@
    "state": "working",
    "current": 1177,
    "task": "#1177: variables and own values (lane workspace scutoons-lanes/devin-b)",
-   "queue": [],
+   "queue": [
+    {
+     "n": 1182,
+     "note": "a run for one part (after #1177)"
+    },
+    {
+     "n": 1176,
+     "note": "u2 host details"
+    }
+   ],
    "recorded_at": "2026-12-07T20:32:44+01:00",
    "dispatch_id": "list-20261207-devin-b-1177",
    "mailbox": "from-devin.md",
@@ -828,7 +864,16 @@
    "state": "working",
    "current": 1041,
    "task": "#1041 + #1040: deck playback bugs before #1091",
-   "queue": [],
+   "queue": [
+    {
+     "n": 272,
+     "note": "crossfade"
+    },
+    {
+     "n": 273,
+     "note": "directed transitions"
+    }
+   ],
    "recorded_at": "2026-12-07T20:32:44+01:00",
    "dispatch_id": "list-20261207-devin-c-1041-1040",
    "mailbox": "from-devin.md",
