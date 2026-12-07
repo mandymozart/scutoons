@@ -8,6 +8,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+#[cfg(not(target_arch = "wasm32"))]
+mod keys;
 mod render;
 #[cfg(test)]
 mod tests;
@@ -19,6 +21,9 @@ pub use render::PlayheadTime;
 pub struct Stage {
     replies: BTreeMap<String, Result<Value, String>>,
     asked: BTreeSet<String>,
+    /// counts the rows' changes
+    #[cfg(not(target_arch = "wasm32"))]
+    revision: u64,
     fixture: Option<Fixture>,
     selected: Option<String>,
     frame: Option<Result<Frame, String>>,
@@ -63,12 +68,25 @@ impl Stage {
     pub fn answer(&mut self, path: String, result: Result<Value, String>) {
         self.asked.remove(&path);
         self.replies.insert(path, result);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.revision += 1;
+        }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn refresh_draft(&mut self, id: &str, reply: Value) {
-        self.answer(format!("/scenes/{id}?draft=1"), Ok(reply));
+        self.keep_draft(id, reply);
         self.frame = None;
+    }
+
+    /// a row saved here: the shown scene has its curves already (`sync_keys`) and is not built again
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn keep_draft(&mut self, id: &str, reply: Value) {
+        if let Some(fixture) = &mut self.fixture {
+            fixture.scenes.insert(format!("scene:{id}"), reply["content"].clone());
+        }
+        self.answer(format!("/scenes/{id}?draft=1"), Ok(reply));
         self.prepared = None;
     }
 
@@ -141,47 +159,7 @@ impl Stage {
 
     fn prepare_scene(&self, reference: &str) -> Result<Frame, Waiting> {
         let root = scene_ref(reference)?;
-        let mut rows = HashMap::new();
-        let mut next = vec![root.clone()];
-        while let Some(r) = next.pop() {
-            if rows.contains_key(&r) {
-                continue;
-            }
-            let doc = match self.document(&r) {
-                Ok(doc) => doc,
-                // Some scenes refer to a base version that the API no longer serves.
-                Err(Waiting::Error(_)) if r.version.is_some() && r != root => {
-                    rows.insert(r, None);
-                    continue;
-                }
-                Err(waiting) => return Err(waiting),
-            };
-            if let Some(based) = &doc.based {
-                let base = scene_ref(&format!("scene:{}", based.on))?;
-                if let Some(version) = based.seen {
-                    next.push(SceneRef {
-                        version: Some(version),
-                        ..base.clone()
-                    });
-                }
-                next.push(base);
-            }
-            rows.insert(r, Some(doc));
-        }
-        let get = |id: &str, version| {
-            rows.get(&SceneRef {
-                id: id.into(),
-                version,
-            })
-            .and_then(Clone::clone)
-        };
-        let doc = get(&root.id, root.version)
-            .ok_or_else(|| Waiting::Error(format!("{reference}: scene not found")))?;
-        let doc = scene_based::resolve_with(&doc, &|id| get(id, None), &|id, version| {
-            get(id, Some(version))
-        })
-        .map_err(|why| Waiting::Error(why.join("\n")))?
-        .doc;
+        let doc = self.resolved(&root, &|_| None)?.doc;
         let fillers = BTreeMap::new();
         let first = scene_resolve::resolve(
             &doc,
@@ -216,8 +194,54 @@ impl Stage {
         scene_frame(root.id, resolved.scene, content, doc)
     }
 
-    fn document(&self, r: &SceneRef) -> Result<SceneDocument, Waiting> {
-        let value = if let Some(fixture) = &self.fixture {
+    /// The scene over its bases; `draft` gives a row's newer draft than the one read here.
+    fn resolved<'a>(&'a self, root: &SceneRef, draft: &dyn Fn(&str) -> Option<&'a Value>) -> Result<scene_based::Resolved, Waiting> {
+        let mut rows = HashMap::new();
+        let mut next = vec![root.clone()];
+        while let Some(r) = next.pop() {
+            if rows.contains_key(&r) {
+                continue;
+            }
+            let doc = match self.document(&r, draft) {
+                Ok(doc) => doc,
+                // Some scenes refer to a base version that the API no longer serves.
+                Err(Waiting::Error(_)) if r.version.is_some() && r != *root => {
+                    rows.insert(r, None);
+                    continue;
+                }
+                Err(waiting) => return Err(waiting),
+            };
+            if let Some(based) = scene_based::inherited_base(&doc) {
+                let base = scene_ref(&format!("scene:{}", based.on))?;
+                if let Some(version) = based.seen {
+                    next.push(SceneRef {
+                        version: Some(version),
+                        ..base.clone()
+                    });
+                }
+                next.push(base);
+            }
+            rows.insert(r, Some(doc));
+        }
+        let get = |id: &str, version| {
+            rows.get(&SceneRef {
+                id: id.into(),
+                version,
+            })
+            .and_then(Clone::clone)
+        };
+        let doc = get(&root.id, root.version)
+            .ok_or_else(|| Waiting::Error(format!("{root}: scene not found")))?;
+        scene_based::resolve_with(&doc, &|id| get(id, None), &|id, version| {
+            get(id, Some(version))
+        })
+        .map_err(|why| Waiting::Error(why.join("\n")))
+    }
+
+    fn document<'a>(&'a self, r: &SceneRef, draft: &dyn Fn(&str) -> Option<&'a Value>) -> Result<SceneDocument, Waiting> {
+        let value = if let Some(value) = r.version.is_none().then(|| draft(&r.id)).flatten() {
+            value
+        } else if let Some(fixture) = &self.fixture {
             let value = fixture
                 .scenes
                 .get(&r.to_string())

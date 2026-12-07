@@ -1,3 +1,4 @@
+use super::edits::{KeyChange, KeyEdit, KeyLayer, SceneKeys};
 use super::{DraftTarget, Level, Pick, Read, Story};
 use deck_core::tempo::Config;
 use deck_core::units::Unit;
@@ -5,7 +6,7 @@ use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::timeline::{Clip, CutEdit, Event, KeyRow, Timeline};
 use deck_story::story::Representation;
-use projection::{ranges, CurveLane, MediaSlot};
+use projection::{camera_of, ranges, CurveLane, MediaSlot};
 use serde_json::{json, Value};
 
 mod probe;
@@ -112,13 +113,14 @@ impl StoryLine {
         let label = self.level.label();
         let mut lanes = vec![label.into()];
         lanes.extend(curves.iter().map(|row| {
-            row.field
-                .strip_prefix("camera.shot.")
-                .and_then(|part| part.strip_suffix(".distance"))
-                .map_or_else(
-                    || row.field.clone(),
-                    |camera| format!("Distance · {camera}"),
-                )
+            let name = camera_of(&row.field).map_or_else(
+                || row.field.clone(),
+                |camera| format!("Distance · {camera}"),
+            );
+            match &row.layer {
+                Some(layer) if layer.added => format!("Added: {name}"),
+                _ => name,
+            }
         }));
         let clip_labels: Vec<_> = items.iter().map(|(label, _)| label.clone()).collect();
         if self.ranges != ranges
@@ -126,8 +128,8 @@ impl StoryLine {
             || self
                 .curves
                 .iter()
-                .map(|r| &r.field)
-                .ne(curves.iter().map(|r| &r.field))
+                .map(lane_of)
+                .ne(curves.iter().map(lane_of))
             || self.curve_target != target
             || self.line.duration() != duration
         {
@@ -159,6 +161,8 @@ impl StoryLine {
                 row.distance,
                 edit_keys,
             );
+            let (base, styles) = row.layer.as_ref().map_or_else(Default::default, |layer| (layer.base.clone(), layer.styles.clone()));
+            self.line.sync_key_base(i + 1, base, styles);
         }
         self.curves = curves;
         self.curve_target = target;
@@ -211,7 +215,14 @@ impl StoryLine {
             self.clip_labels.clear();
             self.media_revision = None;
         }
+        let mark = self.line.take_mark_choice();
         if let Some(target) = self.curve_target.clone() {
+            if let (DraftTarget::Scene(scene), Some(choice)) = (&target, mark) {
+                if let Some(row) = choice.lane.checked_sub(1).and_then(|i| self.curves.get(i)) {
+                    let change = KeyChange::Mark { key: choice.key, take: choice.take };
+                    story.ask_key_edit(KeyEdit { scene: scene.clone(), field: row.field.clone(), change });
+                }
+            }
             for (i, row) in self.curves.iter_mut().enumerate() {
                 let Some(curve) = self
                     .line
@@ -221,6 +232,11 @@ impl StoryLine {
                 else {
                     continue;
                 };
+                if let (DraftTarget::Scene(scene), Some(_)) = (&target, &row.layer) {
+                    let change = KeyChange::Curve(curve.clone());
+                    story.ask_key_edit(KeyEdit { scene: scene.clone(), field: row.field.clone(), change });
+                    continue;
+                }
                 if story.edit_timeline(target.clone(), "Edit Story camera curve", |doc| {
                     doc["curve"][&row.field] = serde_json::to_value(curve).ok()?;
                     Some(())
@@ -339,6 +355,10 @@ impl StoryLine {
         }
         hits
     }
+}
+
+fn lane_of(row: &CurveLane) -> (&str, bool) {
+    (&row.field, row.layer.as_ref().is_some_and(|layer| layer.added))
 }
 
 fn find<'a>(rows: &'a mut Value, id: &str) -> Option<&'a mut Value> {
