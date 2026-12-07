@@ -10,6 +10,7 @@ pub fn kind_of_thing(t: ThingType) -> Kind {
         ThingType::Toon => Kind::Toon,
         ThingType::Character => Kind::Character,
         ThingType::Scene => Kind::Scene,
+        ThingType::Experience => Kind::Experience,
         ThingType::Show => Kind::Show,
         ThingType::Place => Kind::Place,
         ThingType::Item => Kind::Item,

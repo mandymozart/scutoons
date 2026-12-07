@@ -12,6 +12,8 @@ pub enum View {
     Rig,
     /// a scene's slots, layers and Modules in Build
     Scene,
+    /// an experience's list of scenes
+    Experience,
 }
 
 /// what a reference node shows of its asset
@@ -55,6 +57,8 @@ pub enum Outcome {
     FreePart,
     /// the Modules of the scene's camera or a member
     Modules,
+    /// one more scene of the experience, last in its list
+    ExperienceScene,
 }
 
 impl Outcome {
@@ -64,7 +68,7 @@ impl Outcome {
         matches!(
             self,
             Outcome::Piece | Outcome::Track | Outcome::Slot | Outcome::Layer | Outcome::Modules
-                | Outcome::FreePart | Outcome::MakeSlot { .. }
+                | Outcome::FreePart | Outcome::MakeSlot { .. } | Outcome::ExperienceScene
         )
     }
 
@@ -85,6 +89,7 @@ impl Outcome {
             Outcome::MakeSlot { .. } => "a new slot",
             Outcome::FreePart => "a scene part",
             Outcome::Modules => "a member's Modules",
+            Outcome::ExperienceScene => "a scene of the experience",
         }
     }
 }
@@ -95,6 +100,7 @@ impl View {
             View::ShowRow => "in a Show row",
             View::Rig => "on a rig",
             View::Scene => "on a scene",
+            View::Experience => "on an experience",
         }
     }
 }
@@ -104,7 +110,7 @@ pub fn plan(view: View, kind: Kind) -> Result<Outcome, String> {
     use Kind::*;
     use Outcome::*;
     let why = match (view, kind) {
-        (_, Toon | Show | Generator | Kanon | Person) => "a drop of one does nothing yet: a double click opens it",
+        (_, Toon | Experience | Show | Generator | Kanon | Person) => "a drop of one does nothing yet: a double click opens it",
         (_, Preset) => "a preset goes on a PRESET line in the inspector",
         (View::ShowRow, Scene | Character | Item | Place) => return Ok(Piece),
         (View::ShowRow, Model) => return Ok(Reference(Preview::Model)),
@@ -130,6 +136,9 @@ pub fn plan(view: View, kind: Kind) -> Result<Outcome, String> {
         (View::Scene, Video | Model) => return Ok(FreePart),
         (View::Scene, Module) => return Ok(Modules),
         (View::Scene, _) => "its slots take characters and items, its layers pictures, the Modules of its camera and members modules",
+
+        (View::Experience, Kind::Scene) => return Ok(ExperienceScene),
+        (View::Experience, _) => "an experience lists scenes",
     };
     Err(format!("{} cannot be dropped {}: {why}", kind.word(), view.at()))
 }
@@ -182,7 +191,7 @@ mod tests {
         assert_eq!(ok(Kind::Module), Err("modules cannot be dropped in a Show row: a row holds pieces: scenes, characters, items and places".into()));
         assert_eq!(ok(Kind::Instrument), Err("instruments cannot be dropped in a Show row: a row holds pieces: scenes, characters, items and places".into()));
         assert_eq!(ok(Kind::Rig), Err("rigs cannot be dropped in a Show row: a row holds pieces: scenes, characters, items and places".into()));
-        assert_eq!(table(View::ShowRow).iter().filter(|(_, r)| r.is_err()).count(), 9);
+        assert_eq!(table(View::ShowRow).iter().filter(|(_, r)| r.is_err()).count(), 10);
         assert_eq!(ok(Kind::Show), Err("shows cannot be dropped in a Show row: a drop of one does nothing yet: a double click opens it".into()));
     }
 
@@ -211,7 +220,7 @@ mod tests {
         assert_eq!(ok(Kind::Image), Ok(Outcome::Layer));
         assert_eq!(ok(Kind::Module), Ok(Outcome::Modules));
         let refused: Vec<Kind> = table(View::Scene).into_iter().filter(|(_, r)| r.is_err()).map(|(k, _)| k).collect();
-        assert_eq!(refused, [Kind::Toon, Kind::Scene, Kind::Show, Kind::Place, Kind::Instrument, Kind::Rig, Kind::Preset, Kind::Generator, Kind::Kanon, Kind::Person, Kind::Audio, Kind::Animation, Kind::File]);
+        assert_eq!(refused, [Kind::Toon, Kind::Scene, Kind::Experience, Kind::Show, Kind::Place, Kind::Instrument, Kind::Rig, Kind::Preset, Kind::Generator, Kind::Kanon, Kind::Person, Kind::Audio, Kind::Animation, Kind::File]);
         assert_eq!(ok(Kind::Audio), Err("audio cannot be dropped on a scene: its slots take characters and items, its layers pictures, the Modules of its camera and members modules".into()));
     }
 
@@ -233,6 +242,13 @@ mod tests {
     }
 
     #[test]
+    fn an_experience_takes_scenes_only() {
+        assert_eq!(lands(View::Experience, Kind::Scene), Ok(Outcome::ExperienceScene));
+        assert_eq!(plan(View::Experience, Kind::Character), Err("characters cannot be dropped on an experience: an experience lists scenes".into()));
+        assert_eq!(table(View::Experience).iter().filter(|(_, r)| r.is_ok()).count(), 1);
+    }
+
+    #[test]
     fn a_planned_outcome_not_built_yet_is_refused_in_its_words() {
         assert_eq!(lands(View::ShowRow, Kind::Place), Ok(Outcome::Piece));
         assert_eq!(lands(View::Rig, Kind::Module), Ok(Outcome::Track));
@@ -240,7 +256,7 @@ mod tests {
         assert_eq!(lands(View::Rig, Kind::Character), Err("characters on a rig will become a world node – not yet".into()));
         assert_eq!(lands(View::Rig, Kind::Model), Err("3d models on a rig will become a body on a node – not yet".into()));
         assert_eq!(lands(View::Rig, Kind::Scene), plan(View::Rig, Kind::Scene).map(|_| Outcome::Track), "a refusal stays the plan's");
-        for view in [View::ShowRow, View::Rig, View::Scene] {
+        for view in [View::ShowRow, View::Rig, View::Scene, View::Experience] {
             for (k, r) in table(view) {
                 assert_eq!(lands(view, k).is_ok(), r.as_ref().is_ok_and(|o| o.built()), "{view:?} {k:?}");
             }
