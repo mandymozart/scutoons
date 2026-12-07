@@ -17,10 +17,6 @@ export type TabId =
 	/** the character's views: its sheet (one picture), its 3D place – any of them, and Expressions, can take the stage */
 	| 'sheet'
 	| '3d'
-	/** the Generate workspace: the spore canvas, the spores to weave in, a generator's runs */
-	| 'canvas'
-	| 'spores'
-	| 'runs'
 	| 'toon'
 	| 'inspector'
 	| 'kanon'
@@ -33,7 +29,7 @@ export type TabId =
 	| 'voice'
 	| 'cast'
 	| 'generations'
-	/** #763: the front item's weave of the spore network (its own id: 'spores' is the Generate workspace's list) */
+	/** #763: the front item's weave of the spore network (its own id: 'spores' was the retired Generate workspace's list) */
 	| 'weave'
 	| 'preview'
 	| 'log'
@@ -130,7 +126,6 @@ export const PRESETS: Record<WorkspaceKind | 'home', Preset> = {
 	},
 	// the writing page (lap 2 C14): the text on the stage, the Outline and the Facts (with the Versions) folded at rest
 	text: { panels: [left(['outline', 'tree'], FOLDED), { ...right(['facts', 'history', 'log'], FOLDED, 20), size: { w: 22, h: 20 } }] },
-	generate: { main: 'weave', panels: [left(['weave']), right(['runs', 'log'], FOLDED), library()] },
 	help: { panels: [] }
 };
 

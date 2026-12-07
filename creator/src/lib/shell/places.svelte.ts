@@ -51,7 +51,6 @@ class Places {
 			area(AREAS.map, m['creator.map'](), 'map karte places'),
 			area(AREAS.scenes, m['creator.scenes'](), 'scenes szenen deck'),
 			area(AREAS.spores, m['shell.panel_spores'](), 'spores sporen'),
-			area(AREAS.generate, m['shell.ws_generate'](), 'generate generator spore canvas ai generieren'),
 			...CATALOG_PAGE_KINDS.map((kind) => ({ ...area(`catalog:${kind}`, CATALOG_LABELS[kind](), `catalog katalog ${kind.replace('-', ' ')}`), hint: m['creator.catalog'](), group: 'catalog' as const })),
 			area(AREAS.guide, m['creator.style_guide'](), 'style guide design help')
 		];

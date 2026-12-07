@@ -1,13 +1,12 @@
 // The shell's pure parts (lib/shell): addresses ↔ routes, the tabs, this machine's settings.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AREAS, FILE_ICONS, addressOf, hrefOf, iconOf, isGone, isRemovedXrPath, pickedInArea, resolveTyped, startsAtTop, scopeOf, workspaceOf } from '../src/lib/shell/address.ts';
+import { AREAS, FILE_ICONS, addressOf, hrefOf, iconOf, isGone, isRemovedPath, pickedInArea, resolveTyped, startsAtTop, scopeOf, workspaceOf } from '../src/lib/shell/address.ts';
 import { EMPTY, MAX_TABS, close, closeAll, closeOthers, keepIn, pageLabel, readTabs, rename, retarget, stepTab, visit } from '../src/lib/shell/tabs.ts';
 import { NO_USE, ROW, emptyWorkspace, entered, findSeed, fits, readUse, startHref, startKinds, workspaceClick, workspaceFor, workspaceList, workspaceRow } from '../src/lib/shell/workspaces.ts';
 import { showWhole, stepWhole, wholeIn } from '../src/lib/shell/strip.ts';
 import { DEFAULTS, clampScale, readSettings, readViews } from '../src/lib/shell/settings.ts';
 import { PRESETS, availableTabs, panelSpecs, presetStart, tabIdOf } from '../src/lib/shell/presets.ts';
-import { addSpore, hooksOf, removeSpore } from '../src/lib/editor/spores.ts';
 import { clampSplit, isCanvas, freeRoom, roomAround } from '../src/lib/shell/stage.ts';
 import { ago, firstRing, greetName, isWelcome, rowStep, stepRing, workspaceCards } from '../src/lib/shell/dashboard.ts';
 import { NO_CRAFTS, asksCrafts, readCrafts, showsTextLanguage } from '../src/lib/shell/crafts.ts';
@@ -28,7 +27,7 @@ test('a route reads as the address of the item it edits; Home is none', () => {
 	assert.equal(addressOf('/characters', '?id=catpope'), 'character:catpope');
 	assert.equal(addressOf('/characters', '?tab=moods'), AREAS.characters, 'the mood words are a panel tab, not a page');
 	assert.equal(addressOf('/characters', '?tab=wanted'), AREAS.characters, 'Wanted pictures is a Library filter now: the old address passes like the list');
-	assert.equal(addressOf('/generate'), 'generator:new');
+	assert.equal(addressOf('/generate'), null, 'the Generate workspace is gone (#1115): its old URL opens no tab');
 	assert.equal(addressOf('/map', '?location=crypt'), AREAS.map);
 	assert.equal(addressOf('/scenes'), AREAS.scenes);
 	assert.equal(addressOf('/scenes/duet'), 'scene:duet');
@@ -51,7 +50,6 @@ test('an address leads back to its page, and every route round-trips', () => {
 		['/catpope/chapter/3', ''],
 		['/catpope/chapter/3/storyboard', ''],
 		['/characters', '?id=catpope'],
-		['/generate', ''],
 		['/map', ''],
 		['/scenes/duet', ''],
 		['/spores', ''],
@@ -93,9 +91,9 @@ test('the removed XR workspace has no routes, typed links or stored tabs and pic
 	for (const { address, href } of tabs) {
 		assert.equal(hrefOf(address), null);
 		assert.equal(resolveTyped(address), null);
-		assert.ok(isRemovedXrPath(href));
+		assert.ok(isRemovedPath(href));
 	}
-	assert.ok(!isRemovedXrPath('/catalog/items'));
+	assert.ok(!isRemovedPath('/catalog/items'));
 	assert.equal(workspaceOf('experience:poster-catpope'), null);
 	assert.deepEqual(startKinds(['experience', 'scene']), ['scene']);
 	assert.deepEqual(readTabs({ tabs, front: tabs[1].address }, isGone), EMPTY);
@@ -243,8 +241,8 @@ test('an address as the Log’s scope: a toon’s items under the toon, a chapte
 });
 
 test('every workspace kind has a preset; canvas views fill their cell', () => {
-	for (const kind of ['home', 'toon', 'chapter', 'storyboard', 'character', 'catalog', 'map', 'scene', 'spores', 'sound', 'text', 'generate', 'help']) assert.ok(PRESETS[kind as keyof typeof PRESETS], kind);
-	assert.ok(isCanvas('weave') && isCanvas('preview') && isCanvas('sheet') && isCanvas('3d') && isCanvas('canvas') && !isCanvas('log') && !isCanvas('expressions'));
+	for (const kind of ['home', 'toon', 'chapter', 'storyboard', 'character', 'catalog', 'map', 'scene', 'spores', 'sound', 'text', 'help']) assert.ok(PRESETS[kind as keyof typeof PRESETS], kind);
+	assert.ok(isCanvas('weave') && isCanvas('preview') && isCanvas('sheet') && isCanvas('3d') && !isCanvas('log') && !isCanvas('expressions'));
 	assert.equal(clampSplit(0.9), 0.75);
 	assert.equal(clampSplit(Number.NaN), 0.5);
 });
@@ -289,7 +287,8 @@ test('one workspace model: a main view on the stage + panels; a main view always
 		assert.deepEqual(presetStart(kind as keyof typeof PRESETS), { stage: { layout: 'one', slots: [preset.main] } });
 	}
 	assert.equal(PRESETS.character.main, 'sheet');
-	assert.equal(PRESETS.generate.main, 'weave');
+	assert.equal(PRESETS.spores.main, 'weave');
+	assert.ok(!('generate' in PRESETS), 'the Generate workspace is gone (#1115)');
 });
 
 test('the character workspace: views as tabs (Sheet on the stage, Expressions, 3D), no Tree; the old Moods tabs open Expressions', () => {
@@ -373,23 +372,15 @@ test('a removed workspace leaves stored state quietly: tabs, uses, picks naming 
 	assert.deepEqual(readUse({ uses: { character: 2 }, last: { character: { address: 'characters:wanted', href: '/characters?tab=wanted' } } }), { uses: { character: 2 }, last: {} });
 	assert.deepEqual(readPicks([{ id: 'item:characters:wanted', kind: 'item', label: 'Wanted', icon: 'users', address: 'characters:wanted', href: '/characters?tab=wanted' }]), []);
 	assert.ok(!fits('characters:wanted', 'character'));
-	assert.ok(ROW.includes('generate'));
-	assert.equal(workspaceRow(NO_USE, []).find((r) => r.kind === 'generate')?.href, '/generate', 'Generate opens its read-only weave');
-	assert.equal(workspaceOf('generator:new'), 'generate');
+	// the Generate workspace is gone (#1115): a slot's generation is its own spore canvas (#1114), no workspace of its own
+	assert.ok(!(ROW as readonly string[]).includes('generate'));
+	assert.equal(workspaceOf('generator:new'), null);
+	assert.ok(isGone('generator:new') && !isGone('generator:shot-1'), 'the tab goes; a Library generator a slot holds stays');
+	assert.ok(isRemovedPath('/generate') && isRemovedPath('/generate?x=1') && !isRemovedPath('/generated-toon'));
+	assert.equal(hrefOf('generator:new'), null);
 });
 
-test('the spore canvas stub: spores woven in with unique ids, gen-AI ones counted as hooks', () => {
-	let s = addSpore([], 'library');
-	s = addSpore(s, 'image');
-	s = addSpore(s, 'image');
-	assert.deepEqual(s.map((x) => x.id), ['library-1', 'image-1', 'image-2']);
-	assert.equal(hooksOf(s), 2);
-	s = removeSpore(s, 'image-1');
-	assert.deepEqual(addSpore(s, 'image').map((x) => x.id), ['library-1', 'image-2', 'image-3'], 'never a taken id');
-	assert.deepEqual(addSpore(s, 'nonsense'), s);
-});
-
-test('the dashboard: the front workspace first, then most used; each card shows what is open in it', () => {
+test('the spore canvas stub: spores woven in with unique ids, gen-AI ones couns what is open in it', () => {
 	const tabs = [
 		{ address: 'chapter:catpope:3', href: '/catpope/chapter/3', label: 'Chapter 3' },
 		{ address: 'scene:duet', href: '/scenes/duet', label: 'Duet' },
@@ -441,8 +432,7 @@ test('every workspace is reachable (#887): crafts order the switcher and Search,
 	);
 	const all = workspaceList(NO_USE, [], illustrator);
 	assert.deepEqual(all.slice(0, 3).map((r) => r.kind), illustrator, 'the crafts\' first');
-	assert.deepEqual([...all.map((r) => r.kind)].sort(), [...ROW].sort(), 'then every other, XR and Generate too');
-	assert.equal(all.find((r) => r.kind === 'generate')?.href, '/generate');
+	assert.deepEqual([...all.map((r) => r.kind)].sort(), [...ROW].sort(), 'then every other');
 	const cards = workspaceCards({ uses: { map: 2 }, last: {} }, [], null, false, illustrator);
 	assert.equal(cards.length, ROW.length, 'the switcher: every workspace, used or not');
 	assert.equal(cards[0].kind, 'map', 'most used first');
