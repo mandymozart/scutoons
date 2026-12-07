@@ -24,6 +24,9 @@ pub struct SceneView {
     pub sel: Part,
     /// the member opened as its rig (the stage plays its rig alone)
     pub inside: Option<usize>,
+    /// the experience this scene was opened through (`<id>`, its title): the tree's level above the scene
+    /// (decision 4 of the XR plan; `None` until #1139 opens experiences)
+    pub experience: Option<(String, String)>,
     /// what the tree's first lines stand for this frame
     pub rows: Vec<Part>,
     /// the stage plays it as edited (Show's sheet may have played another meanwhile)
@@ -94,7 +97,7 @@ impl SceneView {
         let set = |l: &str| k.and_then(|k| k.set(l));
         let (edit, resolved) = SceneEdit::open(doc, base, &rig, &set).map_err(|p| format!("scene:{id}: {}", p.join("; ")))?;
         let notes = note.into_iter().chain(resolved.notes).collect();
-        let mut view = SceneView { edit, kept, catalog, sel: Part::Scene, inside: None, rows: Vec::new(), shown: true, auto: save.unwrap_or_else(|| crate::autosave::Autosave::new(base)), marks: Vec::new(), dop: Default::default(), take_editor: None, carry: None, posters: Vec::new(), poster_rects: Vec::new(), presets: Vec::new(), apply_reports: resolved.report, opened: OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) };
+        let mut view = SceneView { edit, kept, catalog, sel: Part::Scene, inside: None, experience: None, rows: Vec::new(), shown: true, auto: save.unwrap_or_else(|| crate::autosave::Autosave::new(base)), marks: Vec::new(), dop: Default::default(), take_editor: None, carry: None, posters: Vec::new(), poster_rects: Vec::new(), presets: Vec::new(), apply_reports: resolved.report, opened: OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) };
         let scene = view.scene()?;
         Ok((view, scene, notes))
     }
@@ -196,24 +199,35 @@ impl SceneView {
             None => lines,
             Some(m) => lines.into_iter().filter(|l| matches!(l.part, Part::Scene) || l.part == Part::Member(m)).collect(),
         };
+        let experience = if self.inside.is_none() { self.experience.clone() } else { None };
         self.rows = shown.iter().map(|l| l.part).collect();
-        shown
+        if experience.is_some() {
+            self.rows.insert(0, Part::Experience);
+        }
+        let mut rows: Vec<controls::TreeRow> = shown
             .into_iter()
             .map(|l| {
                 let (open, icon) = match l.part {
-                    Part::Scene => (Some(true), "nodes"),
+                    Part::Experience | Part::Scene => (Some(true), "nodes"),
                     Part::Member(m) => (Some(self.inside == Some(m)), "folder"),
                     Part::Slot(_) => (None, "target"),
                     Part::Video(_) => (None, "video"),
                     Part::Layer(_) => (None, "layers"),
-                    Part::Free(i) => match self.edit.doc.parts[i].content {
+                    Part::Free(i) => match &self.edit.doc.parts[i].content {
                         deck_space::scene_parts::PartContent::Group => (Some(true), "folder"),
+                        deck_space::scene_parts::PartContent::Surface { .. } => (Some(true), "layers"),
+                        deck_space::scene_parts::PartContent::Target { .. } => (Some(true), "target"),
+                        deck_space::scene_parts::PartContent::Geo { .. } => (Some(true), "globe"),
                         _ => (None, self.edit.doc.parts[i].content.name()),
                     },
                 };
-                controls::TreeRow { depth: l.depth, label: l.label, detail: l.detail, icon, open, selected: self.inside.is_none() && self.sel == l.part }
+                controls::TreeRow { depth: l.depth + usize::from(experience.is_some()), label: l.label, detail: l.detail, icon, open, selected: self.inside.is_none() && self.sel == l.part }
             })
-            .collect()
+            .collect();
+        if let Some((_, title)) = &experience {
+            rows.insert(0, controls::TreeRow { depth: 0, label: title.clone(), detail: "experience".into(), icon: "layers", open: Some(true), selected: false });
+        }
+        rows
     }
 }
 
@@ -257,6 +271,25 @@ pub enum Field {
     Detach(usize),
     /// the selected member's rig preset select: opens the whole list (every preset, none first)
     PresetMenu,
+    /// an experience item's printed picture: picked from the Library, or taken off
+    ItemImage,
+    ItemImageClear,
+    /// the item's printed width (0) or height (1) in millimetres, typed (XD2)
+    ItemSize(usize),
+    /// a target's corner on its surface, right (0) or down (1) in millimetres, typed
+    ItemCorner(usize),
+    /// the surface a target lies on, picked
+    ItemLiesOn,
+    /// a surface's paper preset, picked
+    ItemPreset,
+    /// how a surface stands: lies (0) or hangs on a wall (1)
+    ItemHang(usize),
+    /// a target's prepared recognition data used
+    ItemRecognition,
+    /// a target in the experience (tracked) or out
+    ItemEnabled,
+    /// the item taken out
+    ItemRemove,
 }
 
 /// the selected member's holder, where its slots are

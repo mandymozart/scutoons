@@ -26,6 +26,10 @@ pub enum Pick {
     /// where a video node plays: the targets offered
     Plays(usize, Vec<String>),
     Group(usize, Vec<Option<String>>),
+    /// the surface a target lies on (`None` = it stands alone), the candidates by id
+    LiesOn(usize, Vec<Option<String>>),
+    /// a surface's paper preset, by its row in SURFACE_PRESETS
+    SurfacePreset(usize),
     PlacementList(Vec<deck_space::placement_edit::Update>),
     PlacementDiff(Box<deck_space::placement_edit::Update>),
 }
@@ -160,8 +164,138 @@ pub fn inspect_slot(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, 
     out
 }
 
+/// a millimetre value's field: typed, metres underneath (XD2 – "sizes are in millimetres, as they are printed")
+fn mm_field(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, label: &str, metres: f32, field: Field, hot: Option<Field>, out: &mut Vec<(Rect, Field)>) {
+    let x_w = 62.0;
+    controls::label(d, t, area.x, *y + (t.size.row - t.size.label * 1.25) * 0.5, label, t.color.muted);
+    let r = Rect { x: area.x + x_w, y: *y, w: area.w - x_w - t.size.row, h: t.size.row - 4.0 };
+    let shown = metres * 1000.0;
+    let rect = controls::field(d, t, r, &format!("{} mm", crate::number(shown)), ("field", if hot == Some(field) { "on" } else { "rest" }), false);
+    out.push((rect, field));
+    *y += t.size.row;
+}
+
+/// The inspector of target `index` (XD2): its printed image and size in mm, the surface it lies on with its corner,
+/// the recognition data, what it sends, and whether it is in the experience.
+fn inspect_target(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, index: usize, hot: Option<Field>, edits: bool) -> Vec<(Rect, Field)> {
+    let mut out = Vec::new();
+    let Some(part) = view.edit.doc.parts.get(index) else { return out };
+    let PartContent::Target { width, height, image, corner, enabled, recognition, recognition_off } = part.content.clone() else { return out };
+    let mut y = area.y;
+    y += controls::section(d, t, area.x, y, area.w, "TARGET", true);
+    controls::row(d, t, area, &mut y, "id", &part.id);
+    if let Some(label) = part.label.as_deref().filter(|l| !l.is_empty()) {
+        controls::row(d, t, area, &mut y, "label", label);
+    }
+    y += controls::section(d, t, area.x, y, area.w, "PRINTED IMAGE", false);
+    controls::row(d, t, area, &mut y, "image", image.strip_prefix("image:").unwrap_or(&image).split('/').next_back().unwrap_or("–"));
+    if edits {
+        pills(d, t, area, &mut y, &["Pick", "Clear"], &[Field::ItemImage, Field::ItemImageClear], &mut out);
+        mm_field(d, t, area, &mut y, "width", width, Field::ItemSize(0), hot, &mut out);
+        mm_field(d, t, area, &mut y, "height", height, Field::ItemSize(1), hot, &mut out);
+    } else {
+        controls::row(d, t, area, &mut y, "size", &format!("{} × {} mm", crate::number(width * 1000.), crate::number(height * 1000.)));
+    }
+    y += controls::section(d, t, area.x, y, area.w, "LIES ON", false);
+    let on = part.parent.as_deref().and_then(|id| view.edit.doc.parts.iter().find(|p| p.id == id));
+    let surface = on.map_or_else(|| "no surface – stands alone".to_string(), |s| s.label.clone().unwrap_or_else(|| s.id.clone()));
+    if edits {
+        let r = controls::field(d, t, Rect { x: area.x + 62.0, y, w: area.w - 62.0, h: t.size.row - 4.0 }, &surface, ("select", "rest"), true);
+        out.push((r, Field::ItemLiesOn));
+        y += t.size.row;
+        if corner.is_some() {
+            controls::label(d, t, area.x, y + (t.size.row - t.size.label * 1.25) * 0.5, "from its corner", t.color.muted);
+            for (axis, v) in corner.unwrap_or([0.; 2]).into_iter().enumerate() {
+                let r = Rect { x: area.x + 62.0 + axis as f32 * (area.w - 62.0) * 0.5, y, w: (area.w - 62.0) * 0.5 - 4.0, h: t.size.row - 4.0 };
+                let rect = controls::field(d, t, r, &format!("{} mm", crate::number(v * 1000.)), ("field", "rest"), false);
+                out.push((rect, Field::ItemCorner(axis)));
+            }
+            y += t.size.row;
+        }
+    } else {
+        controls::row(d, t, area, &mut y, "surface", &surface);
+        if let Some([u, v]) = corner {
+            controls::row(d, t, area, &mut y, "from its corner", &format!("{} mm · {} mm", crate::number(u * 1000.), crate::number(v * 1000.)));
+        }
+    }
+    y += controls::section(d, t, area.x, y, area.w, "RECOGNITION", false);
+    match &recognition {
+        Some(prepared) => {
+            controls::row(d, t, area, &mut y, "prepared", &format!("{} ({} × {} px)", prepared.image.strip_prefix("image:").unwrap_or(&prepared.image), prepared.source_width_px, prepared.source_height_px));
+        }
+        None => controls::row(d, t, area, &mut y, "prepared", "none – the printed picture is tracked"),
+    }
+    if edits {
+        let r = Rect { x: area.x + area.w - t.size.row * 1.8, y, w: t.size.row * 1.8, h: t.size.row - 8.0 };
+        controls::label(d, t, area.x, y + (t.size.row - t.size.label * 1.25) * 0.5, "made ahead", t.color.muted);
+        let rect = controls::switch(d, t, r, !recognition_off);
+        out.push((rect, Field::ItemRecognition));
+        y += t.size.row;
+    } else {
+        controls::row(d, t, area, &mut y, "made ahead", if recognition.is_some() && !recognition_off { "on" } else { "off" });
+    }
+    y += controls::section(d, t, area.x, y, area.w, "SENDS", false);
+    for event in ["found", "lost", "tap"] {
+        controls::row(d, t, area, &mut y, event, "not woven");
+    }
+    let r = Rect { x: area.x + area.w - t.size.row * 1.8, y: y + 4.0, w: t.size.row * 1.8, h: t.size.row - 8.0 };
+    controls::label(d, t, area.x, y + (t.size.row - t.size.label * 1.25) * 0.5 + 4.0, "in the experience", t.color.muted);
+    let rect = controls::switch(d, t, r, enabled);
+    out.push((rect, Field::ItemEnabled));
+    y += t.size.row + 4.0;
+    if edits {
+        pills(d, t, area, &mut y, &["Remove"], &[Field::ItemRemove], &mut out);
+    }
+    out
+}
+
+/// The inspector of surface `index` (XD2): its paper preset or own size in mm, lying or on a wall, its place.
+fn inspect_surface(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, index: usize, hot: Option<Field>, edits: bool) -> Vec<(Rect, Field)> {
+    let mut out = Vec::new();
+    let Some(part) = view.edit.doc.parts.get(index) else { return out };
+    let PartContent::Surface { width, height } = part.content else { return out };
+    let mut y = area.y;
+    y += controls::section(d, t, area.x, y, area.w, "SURFACE", true);
+    controls::row(d, t, area, &mut y, "id", &part.id);
+    if let Some(label) = part.label.as_deref().filter(|l| !l.is_empty()) {
+        controls::row(d, t, area, &mut y, "label", label);
+    }
+    let preset = deck_space::scene_parts::SURFACE_PRESETS.iter().find(|(_, w, h)| (*w - width).abs() < 0.001 && (*h - height).abs() < 0.001);
+    let preset_name = preset.map_or("own size", |(name, _, _)| name);
+    if edits {
+        controls::label(d, t, area.x, y + (t.size.row - t.size.label * 1.25) * 0.5, "preset", t.color.muted);
+        let r = controls::field(d, t, Rect { x: area.x + 62.0, y, w: area.w - 62.0, h: t.size.row - 4.0 }, preset_name, ("select", "rest"), true);
+        out.push((r, Field::ItemPreset));
+        y += t.size.row;
+        mm_field(d, t, area, &mut y, "width", width, Field::ItemSize(0), hot, &mut out);
+        mm_field(d, t, area, &mut y, "height", height, Field::ItemSize(1), hot, &mut out);
+        controls::label(d, t, area.x, y + (t.size.row - t.size.label * 1.25) * 0.5, "it", t.color.muted);
+        let hangs = part.transform.rotation[0].to_radians().cos().abs() < 0.5;
+        for (k, rect) in controls::segments(d, t, (area.x + 62.0, y, t.size.row - 4.0), &["lies", "hangs on a wall"], usize::from(hangs), (0., 0.)).into_iter().enumerate() {
+            out.push((rect, Field::ItemHang(k)));
+        }
+        y += t.size.row;
+        for (axis, v) in part.transform.position.into_iter().enumerate() {
+            let field = Field::Knob(axis);
+            let rect = controls::scrub(d, t, Rect { x: area.x, y, w: area.w, h: t.size.row }, &format!("place {}", ["X", "Y", "Z"][axis]), &format!("{} m", crate::number(v)), 0.5, hot == Some(field));
+            out.push((rect, field));
+            y += t.size.row;
+        }
+        pills(d, t, area, &mut y, &["Remove"], &[Field::ItemRemove], &mut out);
+    } else {
+        controls::row(d, t, area, &mut y, "preset", preset_name);
+        controls::row(d, t, area, &mut y, "size", &format!("{} × {} mm", crate::number(width * 1000.), crate::number(height * 1000.)));
+    }
+    out
+}
+
 pub fn inspect_part(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, index: usize, hot: Option<Field>, edits: bool) -> Vec<(Rect, Field)> {
     let Some(part) = view.edit.doc.parts.get(index) else { return Vec::new() };
+    match part.content {
+        PartContent::Target { .. } => return inspect_target(d, t, area, view, index, hot, edits),
+        PartContent::Surface { .. } => return inspect_surface(d, t, area, view, index, hot, edits),
+        _ => {}
+    }
     let mut out = Vec::new();
     let mut y = area.y;
     y += controls::section(d, t, area.x, y, area.w, &part.content.name().to_uppercase(), true);
@@ -169,13 +303,29 @@ pub fn inspect_part(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, 
     if let Some(file) = part.content.file() {
         controls::row(d, t, area, &mut y, "file", file);
     }
+    if let PartContent::Geo { latitude, longitude, height, facing, target } = &part.content {
+        controls::row(d, t, area, &mut y, "latitude", &format!("{latitude}°"));
+        controls::row(d, t, area, &mut y, "longitude", &format!("{longitude}°"));
+        if let Some(h) = height {
+            controls::row(d, t, area, &mut y, "above the floor", &format!("{} m", crate::number(*h)));
+        }
+        if let Some(f) = facing {
+            controls::row(d, t, area, &mut y, "facing", &format!("{f}° from north"));
+        }
+        if let Some(target) = target {
+            controls::row(d, t, area, &mut y, "marker", target);
+        }
+    }
     controls::row(d, t, area, &mut y, "parent", part.parent.as_deref().unwrap_or("Scene root"));
-    let edits = edits && part.content.free();
-    if edits {
+    let anchor = !part.content.free();
+    if edits && !anchor {
         pills(d, t, area, &mut y, &["Set group"], &[Field::Parent], &mut out);
     }
     let tr = &part.transform;
     for (group, (name, values)) in [("Position", tr.position), ("Rotation", tr.rotation), ("Scale", tr.scale)].into_iter().enumerate() {
+        if anchor && group == 2 {
+            continue;
+        }
         for (axis, v) in values.into_iter().enumerate() {
             if y + t.size.row > area.y + area.h { return out; }
             let field = Field::Knob(group * 3 + axis);
@@ -188,6 +338,9 @@ pub fn inspect_part(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, 
                 controls::row(d, t, area, &mut y, &label, &crate::number(v));
             }
         }
+    }
+    if edits && anchor {
+        pills(d, t, area, &mut y, &["Remove"], &[Field::ItemRemove], &mut out);
     }
     out
 }
@@ -283,6 +436,34 @@ impl crate::App {
         let done = view.edit.fill_layer(l, path);
         self.scene_changed(done, path.map_or_else(|| "the layer is an empty place".to_string(), |p| format!("{p} fills the layer")), x, y);
     }
+
+    /// an item's printed width (axis 0) or height (axis 1) typed in millimetres – the scene keeps metres underneath
+    pub(crate) fn scene_item_size(&mut self, i: usize, axis: usize, text: &str) {
+        let (x, y) = self.cursor;
+        let Some(view) = self.scene.as_mut() else { return };
+        let Ok(mm) = text.trim().parse::<f32>() else { return self.refuse("type the size in millimetres".into(), x, y) };
+        let Some((mut w, mut h)) = view.edit.doc.parts.get(i).and_then(|p| match p.content {
+            PartContent::Surface { width, height } | PartContent::Target { width, height, .. } => Some((width, height)),
+            _ => None,
+        }) else { return };
+        if axis == 0 { w = mm / 1000. } else { h = mm / 1000. }
+        let done = view.edit.set_item_size(i, w, h);
+        self.scene_changed(done, format!("{} × {} mm", crate::number(w * 1000.), crate::number(h * 1000.)), x, y);
+    }
+
+    /// a target's corner on its surface typed in millimetres (0 = right, 1 = down)
+    pub(crate) fn scene_item_corner(&mut self, i: usize, axis: usize, text: &str) {
+        let (x, y) = self.cursor;
+        let Some(view) = self.scene.as_mut() else { return };
+        let Ok(mm) = text.trim().parse::<f32>() else { return self.refuse("type the place in millimetres".into(), x, y) };
+        let Some(mut c) = view.edit.doc.parts.get(i).and_then(|p| match p.content {
+            PartContent::Target { corner, .. } => corner,
+            _ => None,
+        }) else { return };
+        c[axis] = mm / 1000.;
+        let done = view.edit.set_target_corner(i, c);
+        self.scene_changed(done, format!("{} mm · {} mm", crate::number(c[0] * 1000.), crate::number(c[1] * 1000.)), x, y);
+    }
 }
 
 /// a video knob dragged by `dx` from `v0`: the core sets it
@@ -363,9 +544,71 @@ impl crate::App {
             }
             (Field::Parent, Part::Free(i)) if !self.play.playing() => {
                 let mut groups = vec![None];
-                groups.extend(view.edit.doc.parts.iter().enumerate().filter(|(j, p)| *j != i && p.content == PartContent::Group).map(|(_, p)| Some(p.id.clone())));
-                let items = groups.iter().enumerate().map(|(id, group)| Item { id, label: group.as_deref().unwrap_or("Scene root").into(), detail: String::new() }).collect();
+                groups.extend(view.edit.doc.parts.iter().enumerate().filter(|(j, p)| *j != i && p.can_parent()).map(|(_, p)| Some(p.id.clone())));
+                let items = groups.iter().enumerate().map(|(id, group)| {
+                    let label = group.as_deref().map_or("Scene root".to_string(), |id| view.edit.doc.parts.iter().find(|p| p.id == id).map(|p| p.label.clone().unwrap_or_else(|| p.id.clone())).unwrap_or_else(|| id.to_string()));
+                    Item { id, label, detail: String::new() }
+                }).collect();
                 self.scene_menu(Typeahead::new(items, x, y), Pick::Group(i, groups));
+            }
+            (Field::ItemImage, Part::Free(i)) if !self.play.playing() => self.pick_item_image(i),
+            (Field::ItemImageClear, Part::Free(i)) => {
+                let done = view.edit.set_target_image(i, String::new());
+                self.scene_changed(done, "the printed image is off – a Library pick sets it".into(), x, y);
+            }
+            (Field::ItemSize(axis), Part::Free(i)) => {
+                let Some(part) = view.edit.doc.parts.get(i) else { return };
+                let now = match &part.content {
+                    PartContent::Surface { width, height } | PartContent::Target { width, height, .. } => *[width, height].get(axis).unwrap_or(&&0.) * 1000.,
+                    _ => return,
+                };
+                self.begin_edit(crate::Editing::SceneItemSize(i, axis), crate::Hit::SceneField(f), crate::number(now));
+            }
+            (Field::ItemCorner(axis), Part::Free(i)) => {
+                let now = view.edit.doc.parts.get(i).and_then(|p| match &p.content {
+                    PartContent::Target { corner: Some(c), .. } => Some(c[axis] * 1000.),
+                    _ => None,
+                }).unwrap_or_default();
+                self.begin_edit(crate::Editing::SceneItemCorner(i, axis), crate::Hit::SceneField(f), crate::number(now));
+            }
+            (Field::ItemLiesOn, Part::Free(i)) if !self.play.playing() => {
+                let mut surfaces = vec![None];
+                surfaces.extend(view.edit.doc.parts.iter().enumerate().filter(|(j, p)| *j != i && matches!(p.content, PartContent::Surface { .. })).map(|(_, p)| Some(p.id.clone())));
+                if surfaces.len() == 1 {
+                    return self.refuse("no surface in the scene yet – add one first".into(), x, y);
+                }
+                let items = surfaces.iter().enumerate().map(|(id, s)| {
+                    let label = s.as_deref().map_or("no surface – stands alone".to_string(), |id| view.edit.doc.parts.iter().find(|p| p.id == id).and_then(|p| p.label.clone()).unwrap_or_else(|| id.to_string()));
+                    Item { id, label, detail: String::new() }
+                }).collect();
+                self.scene_menu(Typeahead::new(items, x, y), Pick::LiesOn(i, surfaces));
+            }
+            (Field::ItemPreset, Part::Free(i)) => {
+                let items = deck_space::scene_parts::SURFACE_PRESETS.iter().enumerate().map(|(id, (name, w, h))| Item { id, label: (*name).to_string(), detail: format!("{} × {} mm", crate::number(w * 1000.), crate::number(h * 1000.)) }).collect();
+                self.scene_menu(Typeahead::new(items, x, y), Pick::SurfacePreset(i));
+            }
+            (Field::ItemHang(k), Part::Free(i)) => {
+                let Some(mut tr) = view.edit.doc.parts.get(i).map(|p| p.transform) else { return };
+                tr.rotation[0] = if k == 1 { 90. } else { 0. };
+                let done = view.edit.set_part_transform(i, tr);
+                self.scene_changed(done, if k == 1 { "hangs on a wall".into() } else { "lies".into() }, x, y);
+            }
+            (Field::ItemRecognition, Part::Free(i)) => {
+                let now = view.edit.doc.parts.get(i).and_then(|p| match p.content { PartContent::Target { recognition_off, .. } => Some(recognition_off), _ => None }).unwrap_or(false);
+                let done = view.edit.set_target_recognition_off(i, !now);
+                self.scene_changed(done, if now { "the prepared data is used".into() } else { "the printed picture is tracked".into() }, x, y);
+            }
+            (Field::ItemEnabled, Part::Free(i)) => {
+                let now = view.edit.doc.parts.get(i).and_then(|p| match p.content { PartContent::Target { enabled, .. } => Some(enabled), _ => None }).unwrap_or(true);
+                let done = view.edit.set_target_enabled(i, !now);
+                self.scene_changed(done, if now { "out of the experience – its place and children stay".into() } else { "in the experience".into() }, x, y);
+            }
+            (Field::ItemRemove, Part::Free(i)) => {
+                let done = view.edit.remove_part(i);
+                if done.is_ok() {
+                    view.sel = Part::Scene;
+                }
+                self.scene_changed(done, "the item left the scene".into(), x, y);
             }
             (Field::Remove, Part::Slot(s)) => {
                 let done = view.edit.remove_slot(s);
@@ -489,6 +732,14 @@ impl crate::App {
             Pick::Group(i, groups) => {
                 let Some(parent) = groups.get(id) else { return };
                 (view.edit.set_part_parent(i, parent.clone()), "group membership updated".into())
+            }
+            Pick::LiesOn(i, surfaces) => {
+                let Some(surface) = surfaces.get(id) else { return };
+                (view.edit.set_part_parent(i, surface.clone()), surface.as_ref().map_or("stands alone".into(), |s| format!("lies on {s}")))
+            }
+            Pick::SurfacePreset(i) => {
+                let Some((name, w, h)) = deck_space::scene_parts::SURFACE_PRESETS.get(id) else { return };
+                (view.edit.set_item_size(i, *w, *h), format!("{name}: {} × {} mm", crate::number(w * 1000.), crate::number(h * 1000.)))
             }
             Pick::PlacementList(updates) => {
                 if let Some(update) = updates.into_iter().nth(id) { self.scene_placement_diff(update, x, y); }

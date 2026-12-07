@@ -606,7 +606,7 @@ impl TreeKind {
 fn scene_tree_kind(part: deck_space::scene_edit::Part) -> TreeKind {
     use deck_space::scene_edit::Part;
     match part {
-        Part::Scene => TreeKind::Scene,
+        Part::Experience | Part::Scene => TreeKind::Scene,
         Part::Member(_) => TreeKind::Member,
         Part::Slot(_) => TreeKind::Slot,
         Part::Video(_) => TreeKind::Video,
@@ -809,6 +809,10 @@ enum Editing {
     Height,
     /// a layer's picture
     SceneLayer(usize),
+    /// an experience item's printed size in mm: the part, the axis (0 width, 1 height)
+    SceneItemSize(usize, usize),
+    /// a target's corner on its surface in mm: the part, the axis (0 right, 1 down)
+    SceneItemCorner(usize, usize),
     /// the Log panel's find
     LogFind,
     /// the master BPM on the toolbar's pill
@@ -2457,6 +2461,8 @@ impl App {
             Editing::Focal => self.dop_focal(&text),
             Editing::Height => self.dop_height(&text),
             Editing::SceneLayer(l) => self.scene_layer(l, &text),
+            Editing::SceneItemSize(i, axis) => self.scene_item_size(i, axis, &text),
+            Editing::SceneItemCorner(i, axis) => self.scene_item_corner(i, axis, &text),
             Editing::LogFind => self.log.find = text,
             Editing::Tempo => self.tempo_typed(&text),
         }

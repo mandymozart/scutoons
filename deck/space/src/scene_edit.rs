@@ -35,6 +35,8 @@ pub struct Member {
 /// What a line of the tree stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Part {
+    /// the experience the scene was opened through: the tree's level above it (the editor only; the document is #1139's)
+    Experience,
     Scene,
     /// an authored member, by its place in `members`
     Member(usize),

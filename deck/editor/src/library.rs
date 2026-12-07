@@ -217,6 +217,8 @@ const SEEN: usize = 60;
 enum PickTarget {
     Layer(crate::slots::LayerTarget),
     StoryPiece(crate::slots::StoryTarget),
+    /// an experience item's printed picture (a target's `image:`)
+    Item(crate::slots::ItemTarget),
 }
 
 impl PickTarget {
@@ -224,7 +226,7 @@ impl PickTarget {
     /// (`generator:` tiles – canvases are Library things, TRANSFORMS §6)
     fn kinds(&self) -> Vec<Kind> {
         match self {
-            Self::Layer(_) => vec![Kind::Image],
+            Self::Layer(_) | Self::Item(_) => vec![Kind::Image],
             Self::StoryPiece(target) => match target.piece {
                 deck_ui::story_editor::Piece::Song => vec![Kind::Audio, Kind::Generator],
                 deck_ui::story_editor::Piece::Sketch | deck_ui::story_editor::Piece::Still => vec![Kind::Image, Kind::Generator],
@@ -239,6 +241,7 @@ impl PickTarget {
     fn what(&self) -> String {
         match self {
             Self::Layer(t) => format!("Layer {} · Pictures", t.layer + 1),
+            Self::Item(t) => format!("{} · Printed picture", t.name),
             Self::StoryPiece(t) => format!("{} · {}", t.piece.label(), self.kinds().iter().map(|k| k.word()).collect::<Vec<_>>().join("/")),
         }
     }
@@ -909,6 +912,26 @@ impl crate::App {
         tracing::debug!("Library picture pick opened for layer {}", layer + 1);
     }
 
+    /// An experience item's Inspector asked for its printed picture: the same full Library pick, answered to
+    /// `set_target_image`.
+    pub(crate) fn pick_item_image(&mut self, part: usize) {
+        let Some(target) = self.scene.as_ref().and_then(|v| crate::slots::ItemTarget::capture(v, part)) else { return };
+        let Some(place) = self.build.floats.places().get(PANEL).copied() else { return };
+        self.library.pick = Some(AssetPick {
+            target: PickTarget::Item(target),
+            browse: std::mem::take(&mut self.library.browser),
+            full: self.build.full.replace(PANEL.into()),
+            stage: self.build.stage.clone(),
+            place,
+            clone_canvas: false,
+            show_all: false,
+        });
+        self.build.floats.reopen(PANEL);
+        self.session.set_full(deck_ui::workspaces::Workspace::Scene, Some(PANEL));
+        self.library.dirty = true;
+        tracing::debug!("Library picture pick opened for item {}", part + 1);
+    }
+
     /// The Story Inspector asked for an existing file of `piece`'s kind: the same full Library pick, answered
     /// to `story.attach_piece` (the shared model writes the draft; the usual save and reload follow).
     pub(crate) fn pick_story_piece(&mut self, piece: deck_ui::story_editor::Piece) {
@@ -941,6 +964,11 @@ impl crate::App {
                     && self.build.full.as_deref() == Some(PANEL)
                     && self.scene.as_ref().is_some_and(|v| target.matches(v))
             }
+            PickTarget::Item(target) => {
+                self.workspace == crate::show::Workspace::Stage && !self.play.playing()
+                    && self.build.full.as_deref() == Some(PANEL)
+                    && self.scene.as_ref().is_some_and(|v| target.matches(v))
+            }
             PickTarget::StoryPiece(target) => {
                 self.workspace == crate::show::Workspace::Story
                     && self.story_editor.panels.full.as_deref() == Some(PANEL)
@@ -957,7 +985,7 @@ impl crate::App {
         self.library.dirty = true;
         // Escape takes the full panel back to a float. Restore the layout of the workspace which opened it.
         let (panels, ws) = match &pick.target {
-            PickTarget::Layer(_) => (&mut self.build, deck_ui::workspaces::Workspace::Scene),
+            PickTarget::Layer(_) | PickTarget::Item(_) => (&mut self.build, deck_ui::workspaces::Workspace::Scene),
             PickTarget::StoryPiece(_) => (&mut self.story_editor.panels, deck_ui::workspaces::Workspace::Story),
         };
         panels.floats.restore(&[(PANEL.to_string(), pick.place)].into());
@@ -974,10 +1002,11 @@ impl crate::App {
         if !self.pick_live(pick) {
             return self.end_pick();
         }
-        enum Picked { Layer(usize), StoryPiece(deck_ui::story_editor::Piece) }
+        enum Picked { Layer(usize), StoryPiece(deck_ui::story_editor::Piece), Item(usize) }
         let usage = match &pick.target {
             PickTarget::Layer(t) => Picked::Layer(t.layer),
             PickTarget::StoryPiece(t) => Picked::StoryPiece(t.piece),
+            PickTarget::Item(t) => Picked::Item(t.part),
         };
         // a canvas tile (`generator:<id>`) is no Library file: the pick routes through the core's
         // canvas ops – an instance (the default) or a clone as the header's switch says (§6a.1)
@@ -1001,6 +1030,15 @@ impl crate::App {
                     Picked::StoryPiece(piece) => {
                         tracing::debug!("Library {address} picked for a story {}", piece.kind());
                         self.story_editor.story.attach_piece(piece, &address);
+                    }
+                    Picked::Item(part) => {
+                        tracing::debug!("Library picture {path} picked for item {part}");
+                        let (x, y) = self.cursor;
+                        if let Some(view) = self.scene.as_mut() {
+                            let done = view.edit.set_target_image(part, format!("image:{path}"));
+                            self.stage.space.set_parts(&view.edit.doc.parts);
+                            self.scene_changed(done, format!("{path} is the printed picture"), x, y);
+                        }
                     }
                 }
             }
