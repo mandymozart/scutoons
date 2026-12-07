@@ -224,10 +224,10 @@ def lane_snapshot(lane):
 
 
 owner_set = set(run["status"].get("owner", []))
-worked = {e["n"] for e in run["running"] if e.get("state") not in {"parked", "queued", "returned"}}
+worked = {e["n"] for e in run["running"] if e.get("state") not in {"parked", "queued", "returned"} and e["n"] not in closed}
 for _lane in run.get("lanes", []):
     _cur = _lane.get("current")
-    if _cur and lane_snapshot(_lane)[0] in {"working", "reviewing", "planning"}:
+    if _cur and _cur not in closed and lane_snapshot(_lane)[0] in {"working", "reviewing", "planning"}:
         worked.add(_cur)
 
 def state(n, k):
