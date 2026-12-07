@@ -4,10 +4,12 @@ use super::{Figures, Frame, PlayheadTime, Portraits, Rect, SceneLook, Target, Th
 use crate::story::{Shot, StoryScene};
 use crate::story_stage::{Stage, Waiting};
 
+/// a scene and its frame, boxed: a frame is too large to pass over the main thread's stack twice
+type Side = (String, Result<Box<Frame>, String>);
+
 #[derive(Default)]
 pub(in crate::story_stage) struct Compared {
-    /// boxed: a frame is too large to pass over the main thread's stack twice
-    sides: [Option<(String, Result<Box<Frame>, String>)>; 2],
+    sides: [Option<Side>; 2],
     start: Option<f32>,
 }
 
