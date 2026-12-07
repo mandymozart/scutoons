@@ -372,7 +372,8 @@ impl App {
             let point = self
                 .rig_spores
                 .control_point(spore, item)
-                .expect("painted face control");
+                .or_else(|| self.rig_spores.pin_point(&format!("{spore}.{item}"), false))
+                .expect("painted face control or audio pin");
             assert!(self.rig_spores.press(point, false, true, true));
             assert!(self.rig_spores.take_release(true));
             self.rig_spores.release(point, &self.stage.bundle, true);

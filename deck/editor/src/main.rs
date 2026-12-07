@@ -886,6 +886,8 @@ struct App {
     rig_spores: rig_spores::RigSpores,
     pore_hits: Vec<(Rect, usize)>,
     pore_view: Option<Rect>,
+    /// #1157: each body pore's stage port (its index in `stage.ports`), resolved once per bundle
+    pore_ports: Option<(deck_space::rig::Bundle, Vec<Option<usize>>)>,
     hardware_venue: String,
     mods: ModifiersState,
     cursor: (f32, f32),
@@ -1205,6 +1207,7 @@ fn run() -> Result<i32> {
         rig_spores: rig_spores::RigSpores::with_language(args.spores_language),
         pore_hits: Vec::new(),
         pore_view: None,
+        pore_ports: None,
         hardware_venue: deck_native::stage_environment::StageEnvironment::read(&deck_native::stage_environment::StageEnvironment::path())
             .map_or_else(|_| String::new(), |environment| environment.active),
         panel: Panel { tab: args.tab, field: text::Field::with("Grüße an die Bühne – type here"), drag: None, hits: Vec::new(), field_rect: Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, advance: 8.0 },
@@ -3174,6 +3177,13 @@ impl App {
         }
         let Some(index) = self.pore_hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, index)| *index) else { return false };
         let Some(pore) = self.stage.bundle.rig.body.as_ref().and_then(|body| body.pores.get(index)) else { return false };
+        // #1157: a socket pore is a port – its mark is here and the Wire side's press takes the cable, not a control
+        if self.stage.bundle.body_pore_port(pore).ok()
+            .and_then(|(address, input)| self.stage.ports.iter().find(|p| p.address == address && p.input == input))
+            .is_some_and(|port| port.ty != "control")
+        {
+            return false;
+        }
         let done = self.stage.bundle.spores(&pore.context).map_err(|why| format!("{why:#}")).and_then(|weave| {
             let item = weave.spores.iter().find(|spore| spore.id == pore.spore)
                 .and_then(|spore| spore.interface.as_ref()?.items.iter().find(|item| item.id == pore.item))
@@ -3746,9 +3756,25 @@ impl App {
         self.pore_hits.clear();
         self.pore_view = (self.workspace == show::Workspace::Stage && stage_w > 0.0 && stage_h > 0.0)
             .then_some(Rect { x: stage_x, y: top, w: stage_w, h: stage_h });
+        let mut pore_anchors = Vec::new();
         if let (Some(view), Some(body)) = (self.pore_view, &self.stage.bundle.rig.body) {
+            // #1157: which stage port each pore anchors – resolved on a bundle change, not per frame
+            if self.pore_ports.as_ref().is_none_or(|(base, _)| *base != self.stage.bundle) {
+                let map = body.pores.iter().map(|pore| {
+                    self.stage.bundle.body_pore_port(pore).ok()
+                        .and_then(|(address, input)| self.stage.ports.iter().position(|p| p.address == address && p.input == input))
+                }).collect();
+                self.pore_ports = Some((self.stage.bundle.clone(), map));
+            }
             let matrix = self.stage.space.camera.view_proj(view.w / view.h);
             for (index, at) in self.stage.space.body_pore_points(body, self.started.elapsed().as_secs_f32()) {
+                // the socket's port dot and hose end sit on the model (the Wire side and the canvas edit the same cable)
+                if let Some(port) = self.pore_ports.as_ref().and_then(|(_, map)| map.get(index)).copied().flatten() {
+                    let q = &self.stage.ports[port];
+                    if let Some(node) = self.stage.node_ids.iter().position(|n| *n == q.node) {
+                        pore_anchors.push(deck_space::space::being::PoreAnchor { node, port: q.name.clone(), input: q.input, at });
+                    }
+                }
                 let clip = matrix * at.extend(1.0);
                 if clip.w <= 0.0 || clip.z < 0.0 || clip.z > clip.w { continue; }
                 let x = view.x + (clip.x / clip.w + 1.0) * view.w * 0.5;
@@ -3758,6 +3784,7 @@ impl App {
                 self.pore_hits.push((Rect { x: x - 8.0, y: y - 8.0, w: 16.0, h: 16.0 }, index));
             }
         }
+        self.stage.space.being.set_pore_anchors(pore_anchors);
         self.marks.clear();
         self.clusters.clear();
         let (pad, font, row) = (t.size.pad, t.size.font, t.size.row);

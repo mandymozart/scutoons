@@ -568,9 +568,11 @@ impl super::Bundle {
 
     pub fn place_body_pore(&self, pore: super::body::BodyPore) -> Result<Self, String> {
         let weave = self.spores(&pore.context).map_err(|why| format!("{why:#}"))?;
-        let valid = weave.spores.iter().find(|spore| spore.id == pore.spore).and_then(|spore| spore.interface.as_ref())
-            .is_some_and(|interface| interface.items.iter().any(|item| item.id == pore.item && item.signal == sp::Signal::Control && item.dir == sp::Direction::In));
-        if !valid { return Err("A pore needs an addressable control input.".into()); }
+        // a control input operates its control; an audio inlet or outlet anchors its socket (#1157)
+        let valid = weave.spores.iter().find(|spore| spore.id == pore.spore)
+            .is_some_and(|spore| spore.ports.iter().any(|port| port.id == pore.item
+                && (port.signal == sp::Signal::Audio || (port.signal == sp::Signal::Control && port.dir == sp::Direction::In))));
+        if !valid { return Err("A pore needs an addressable control input or audio socket.".into()); }
         let mut next = self.clone();
         let body = next.rig.body.as_mut().ok_or("This rig has no authored body model.")?;
         body.pores.retain(|existing| (existing.context.as_str(), existing.spore.as_str(), existing.item.as_str())
@@ -578,6 +580,29 @@ impl super::Bundle {
         body.pores.push(pore);
         if let Some(problem) = body.problems().into_iter().next() { return Err(problem); }
         Ok(next)
+    }
+
+    /// The stage port a body pore anchors (#1157): its wiring address (the same end a Spores cable edits) and side.
+    pub fn body_pore_port(&self, pore: &super::body::BodyPore) -> Result<(String, bool), String> {
+        let view = self.spore_wire_view(&pore.context)?;
+        let end = self.member_end(&pore.context, &sp::End { spore: pore.spore.clone(), port: pore.item.clone() });
+        let node = view.nodes.iter().find(|node| node.id == end.spore)
+            .ok_or("The pore's spore is not on this canvas.")?;
+        let input = if node.inputs.iter().any(|port| port.name == end.port) {
+            true
+        } else if node.outputs.iter().any(|port| port.name == end.port) {
+            false
+        } else {
+            match node.interface.as_ref()
+                .and_then(|interface| interface.items.iter().find(|item| item.id == end.port))
+                .map(|item| item.dir)
+            {
+                Some(sp::Direction::In) => true,
+                Some(sp::Direction::Out) => false,
+                None => return Err("The pore's socket is not on this canvas.".into()),
+            }
+        };
+        Ok((wire_endpoint(&view, &end, input)?, input))
     }
 
     /// Change the presentation of one spore, leaving its Interface and sibling faces intact.
@@ -779,6 +804,42 @@ mod tests {
         let unknown = sum.stubs.iter().find(|stub| stub.side == sp::Direction::In && stub.signal == sp::Signal::Audio).unwrap();
         assert!(unknown.bus.as_ref().is_some_and(|bus| bus.label.is_empty() && bus.channels == Some(2)));
         assert!(sum.problems.iter().any(|problem| problem.at == unknown.thread && problem.text.contains("incoming audio bus")));
+    }
+
+    /// #1157: an audio inlet or outlet anchors a socket on the body mesh; the hose and the card edit the one cable
+    #[test]
+    fn a_body_pore_anchors_an_audio_socket_and_the_mesh_edits_the_same_cable() {
+        use crate::rig::body::{Body, BodyPore};
+        let mut bundle = Bundle::core("character.catpope").unwrap().unwrap();
+        bundle.rig.body = Some(Body { model: "coat.glb".into(), height: None, pores: Vec::new() });
+        let pore = |spore: &str, item: &str| BodyPore {
+            context: "drone".into(), spore: spore.into(), item: item.into(), triangle: 0, weights: [0.2, 0.3, 0.5],
+        };
+        // the plugged socket, the spare inlet and the outlet's own anchor; a control input still takes
+        let bundle = bundle.place_body_pore(pore("mix", "in2")).unwrap();
+        let bundle = bundle.place_body_pore(pore("mix", "in3")).unwrap();
+        let bundle = bundle.place_body_pore(pore("fifth", "out")).unwrap();
+        let bundle = bundle.place_body_pore(pore("fifth", "cv")).unwrap();
+        assert_eq!(bundle.rig.body.as_ref().unwrap().pores.len(), 4);
+        assert_eq!(bundle.place_body_pore(pore("mix", "no-such")).err().as_deref(),
+            Some("A pore needs an addressable control input or audio socket."));
+        let pores = &bundle.rig.body.as_ref().unwrap().pores;
+        assert_eq!(bundle.body_pore_port(&pores[0]).unwrap(), ("drone:mix.in2".to_string(), true));
+        assert_eq!(bundle.body_pore_port(&pores[1]).unwrap(), ("drone:mix.in3".to_string(), true));
+        assert_eq!(bundle.body_pore_port(&pores[2]).unwrap(), ("drone:fifth.out".to_string(), false));
+        // the anchor survives a TOML round trip
+        let bundle: Bundle = toml::from_str(&toml::to_string(&bundle).unwrap()).unwrap();
+        assert_eq!(bundle.body_pore_port(&bundle.rig.body.as_ref().unwrap().pores[2]).unwrap().0, "drone:fifth.out");
+        // the cable ending at the pore's socket: the same reconnect Spores uses moves it, once
+        let thread = bundle.spores("drone").unwrap().threads.iter()
+            .find(|thread| thread.from == end("fifth", "out") && thread.to == end("mix", "in2")).unwrap().clone();
+        let moved = bundle.reconnect_spore_wire("drone", &thread, &end("mix", "in3")).unwrap();
+        let weave = moved.spores("drone").unwrap();
+        assert!(weave.threads.iter().all(|thread| thread.to != end("mix", "in2")), "the old endpoint is gone");
+        assert_eq!(weave.threads.iter().filter(|thread| thread.to == end("mix", "in3")).count(), 1, "the new endpoint exactly once");
+        assert_eq!(moved.body_pore_port(&moved.rig.body.as_ref().unwrap().pores[1]).unwrap().0, "drone:mix.in3");
+        // the wrong type is still refused through the typed routing rules
+        assert!(bundle.reconnect_spore_wire("drone", &thread, &end("fifth", "cv")).is_err());
     }
 
 }

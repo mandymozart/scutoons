@@ -395,6 +395,18 @@ fn clear_rings(points: &mut [Point], size: f32, fixed: &[(Vec3, f32)]) {
     }
 }
 
+/// a socket authored on the rig's body mesh (#1157, rig body.rs `pores`): the port's dot and its hoses' end sit on
+/// the model where the pore is, not on the point's ring
+#[derive(Debug, Clone, PartialEq)]
+pub struct PoreAnchor {
+    /// the port's graph node (the wiring's, so the point's `node`)
+    pub node: usize,
+    pub port: String,
+    pub input: bool,
+    /// its world place on the posed mesh this frame
+    pub at: Vec3,
+}
+
 /// a hose's ends at a level: the points they stand on, the outlet's (i, n) where the level shows one
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct HoseEnds {
@@ -637,6 +649,8 @@ pub struct Being {
     held: f32,
     /// the ports placed at the level shown (#457), or every node's
     outlets: Vec<Outlet>,
+    /// the sockets authored on the rig's body mesh (the editor sets them each frame, #1157)
+    pore_anchors: Vec<PoreAnchor>,
     /// the parameter groups on the rings
     clusters: Vec<Cluster>,
     pub points: Vec<Point>,
@@ -978,6 +992,7 @@ impl Being {
             still: false,
             held: 0.0,
             outlets: Vec::new(),
+            pore_anchors: Vec::new(),
             clusters: Vec::new(),
             points,
             hoses,
@@ -1071,8 +1086,24 @@ impl Being {
         }
     }
 
-    /// where a node's port sits this frame (world); at a level only the ports it shows, not one inside a closed group
+    /// this frame's anchors on the body mesh (the rig's authored pores, resolved to ports by the editor)
+    pub fn set_pore_anchors(&mut self, anchors: Vec<PoreAnchor>) {
+        if anchors.is_empty() && self.pore_anchors.is_empty() {
+            return;
+        }
+        self.pore_anchors = anchors;
+    }
+
+    fn pore_anchor(&self, node: usize, port: &str, input: bool) -> Option<Vec3> {
+        self.pore_anchors.iter().find(|a| a.node == node && a.input == input && a.port == port).map(|a| a.at)
+    }
+
+    /// where a node's port sits this frame (world); at a level only the ports it shows, not one inside a closed
+    /// group – a pore on the body mesh wins over the ring's place
     pub fn port_world(&self, node: usize, port: &str, input: bool) -> Option<Vec3> {
+        if let Some(at) = self.pore_anchor(node, port, input) {
+            return Some(at);
+        }
         let o = self.outlets.iter().find(|o| o.node == node && o.input == input && o.port == port)?;
         Some(port_at(&self.points[o.point], self.eye, o.at?))
     }
@@ -1302,13 +1333,17 @@ impl Being {
         }
         for h in &mut self.hoses {
             // held for an editor, the hoses plug into the ports (owner 2026-11-09: "those tubes should go between ins and outs")
-            let end = |point: usize, slot: Option<f32>| -> Vec3 {
+            // – a socket authored on the body mesh is the port's place (#1157)
+            let end = |point: usize, port: usize, input: bool, slot: Option<f32>| -> Vec3 {
                 let p = &self.points[point];
-                slot.map_or(p.pos, |a| port_at(p, self.eye, a))
+                let anchored = (if input { p.kind.inputs() } else { p.kind.outputs() }).get(port)
+                    .and_then(|q| self.pore_anchors.iter().find(|a| a.node == p.node && a.input == input && a.port == q.name))
+                    .map(|a| a.at);
+                anchored.or_else(|| slot.map(|a| port_at(p, self.eye, a))).unwrap_or(p.pos)
             };
             let e = h.ends.unwrap_or(HoseEnds { from: h.from, to: h.to, from_slot: None, to_slot: None });
-            let a = self.points[e.from].pos.lerp(end(e.from, e.from_slot), self.held);
-            let b = self.points[e.to].pos.lerp(end(e.to, e.to_slot), self.held);
+            let a = self.points[e.from].pos.lerp(end(e.from, h.from_port, false, e.from_slot), self.held);
+            let b = self.points[e.to].pos.lerp(end(e.to, h.to_port, true, e.to_slot), self.held);
             let out = |p: Vec3| (p - center).try_normalize().unwrap_or(Vec3::Y);
             let bow = 0.35 * (b - a).length() + 0.1 * s;
             h.ctrl = [a, a + out(a) * bow, b + out(b) * bow, b];
@@ -2378,6 +2413,34 @@ mod tests {
         assert_eq!(h.ctrl[0], b.port_world(l.from.0, out, false).expect("its output"));
         assert_eq!(h.ctrl[3], b.port_world(l.to.0, inp, true).expect("its input"));
         assert_ne!(h.ctrl[0], b.points[h.from].pos, "not the node's middle");
+    }
+
+    /// #1157: a socket authored on the rig's body mesh is where the port's dot and its hose end sit
+    #[test]
+    fn a_pore_anchor_places_the_port_and_its_hose_end_on_the_mesh() {
+        let g = graph(SCENE);
+        let mut b = Being::new(&g, &Look::default());
+        let c = Table::new(&g);
+        let h = &b.hoses[0];
+        let l = &g.links[h.link];
+        let out = g.nodes[l.from.0].kind.outputs()[l.from.1].name.to_string();
+        let inp = g.nodes[l.to.0].kind.inputs()[l.to.1].name.to_string();
+        let (mesh_out, mesh_in) = (Vec3::new(1.0, 2.0, 3.0), Vec3::new(-0.4, 0.6, 0.9));
+        b.set_pore_anchors(vec![
+            PoreAnchor { node: l.from.0, port: out.clone(), input: false, at: mesh_out },
+            PoreAnchor { node: l.to.0, port: inp.clone(), input: true, at: mesh_in },
+        ]);
+        b.hold(true, true);
+        b.update(0.016, 1.0, &Local { ctl: &c, meter: &|_, _| 0.0 }, &now(8.0));
+        assert_eq!(b.port_world(l.from.0, &out, false), Some(mesh_out), "the port dot sits on the model");
+        assert_eq!(b.port_world(l.to.0, &inp, true), Some(mesh_in));
+        let h = &b.hoses[0];
+        assert!((h.ctrl[0] - mesh_out).length() < 1e-5 && (h.ctrl[3] - mesh_in).length() < 1e-5, "the hose terminates at the mesh anchors");
+        // a port without a pore keeps its ring place
+        let other = &b.hoses[1];
+        let l = &g.links[other.link];
+        assert_ne!(other.ctrl[3], mesh_in, "only the authored socket moves");
+        let _ = l;
     }
 
     #[test]
