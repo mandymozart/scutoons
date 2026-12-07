@@ -158,3 +158,58 @@ Shepherd must therefore:
 ## wasm32 check is a merge gate (2026-12-07)
 
 The #1120 merge resolved cleanly and all native tests passed — but main was wasm32-broken for hours (an ungated `self.view_look` read vs a `#[cfg(not(wasm))]` field). No gate caught it until a worker's spores-web wasm check. Every merge resolution must run `cargo check -p deck-ui --target wasm32-unknown-unknown` (and spores-web where touched), not just native checks. Deck cfg-splits mean a green native suite proves nothing about wasm.
+
+## Watcher liveness needs a heartbeat (learned 2026-12-07)
+
+Workers ACK dispatches into `from-<vendor>.md`, but the watcher loop itself
+leaves no trace — a dead watcher and a quiet idle one look identical from the
+outside (this hid Mistral's dead watcher twice). Fix in the watcher skill:
+`WATCHER <ISO> alive — <vendor> watcher` appended on start and at most once
+per ~10 min. The shepherd treats "no heartbeat in >15 min AND unacked markers"
+as dead, and "recent heartbeat, no new markers" as honestly idle.
+
+## 2026-12-07 — Mistral is a lane, not a fallback
+Mistral returned every audit within minutes once its watcher was alive, yet sat idle twice because the shepherd only refilled lanes it was polling. Rule: each shepherd cycle reads ALL vendor outboxes (devin, claude, mistral, codex) and refills every lane whose last record is RETURN or WATCHER-idle. Mistral's lane takes read-only audits and doc-only work (papers, inventories, concept options) in its own worktree.
+
+## Epics need stages as parallel tracks with explicit gates (owner question, 2026-12-07)
+Asked about #1016 Scenes and #626 Web backend redesign: "it looks pretty linear … not sure the dependencies are thought through".
+Finding: neither epic is linear. #1016 is six independent tracks (format hygiene, deck playback bugs, transitions,
+XR, VR research, concept/demo); #626, after #1069 took most of it, is mostly independent audits. They *looked*
+linear because:
+- **Gates live in prose** ("Needs first: …" in issue bodies), never as GitHub blocked-by links. The board and the
+  shepherd cannot compute eligibility, so work runs in reading order. Rule: every gate becomes a blocked-by link.
+- **Stale gates**: #665 (needs #1094) and #668 (needs #1097) were gated on tickets closed hours earlier. Rule: on
+  every closure, re-scan open tickets naming it in "Needs first" and mark them eligible.
+- **Cross-epic edges hide**: #1040/#1041 (in #1016) must land *before* #1091 (in #1069), written only in #1016's
+  header. Rule: an edge across epics is linked on both tickets and drawn on both orders.
+- **Hidden long poles**: #669 and #666 wait on lap 3 Stage F (#1046–#1051) and Stage H (#1058–#1061), all open and
+  not linked from #626. The epic's real length was invisible. Rule: a gate on an unlinked backlog is surfaced to
+  the owner as a scheduling decision.
+- **Superseded leftovers**: #667 was closed by #1146 today; parts of #659 went with #1110/#1113. Rule: a ticket in
+  an epic that another epic has overtaken is audited first, never built from its old text.
+
+## Stages on the order use ONE format (owner, 2026-12-07: "use the same format as in the other two epics")
+`progress/run.json` → `orders[]`. The staged format (as #1156 "c" uses, and #1069 "u" by title prefix):
+`{"id","title","epic","lanes", "stages":[{"key","name","col","row","tickets":[…]}], "edges":[["A","B"],…]}`.
+`col`/`row` place the stage in the graph; `edges` are the gates between stages; tickets outside every stage show
+as "In no stage". The flat `"tickets":{"built","running","todo"}` form (#1016 "s", #626 "w") has no stages and
+no edges — it is the legacy form, migrate it, don't add new ones. Built/running state is derived by build.py
+from the board, never hand-listed (one resolver, see above).
+
+## Audit-first is the default dispatch (2026-12-07)
+Of eight tickets dispatched this afternoon, five were already built and merged (#1131, #1132, #1133 fully; #1136,
+#1137 ~90 %). Every brief starts "audit against main first, implement only the gaps"; a worker that finds the work
+done returns the evidence and the shepherd closes the ticket — that is a full, cheap round, not a wasted one.
+The open-but-merged state comes from merges without a close step: closing belongs to the merge routine.
+
+## Cross-session state goes stale fast (2026-12-07)
+The Claude session's handover listed #1172 as "filed, not fixed" while it was already merged and closed on main.
+Rule: before acting on another session's status, check it with one git/gh read (`merge-base --is-ancestor`,
+`gh issue view --json state`), and correct the record in the reply.
+
+## Merge conflicts that repeat: the creator's test list (2026-12-07)
+`creator/package.json`'s `test` script names every test file, so two removal branches (#1113, #1146) always
+conflict there. Resolution: take one side, drop files that no longer exist, add the other side's new tests, then
+verify every listed path exists. A glob in the script would end this class of conflict (worth a ticket).
+Local-env failures are not merge failures: svelte-check red on `modern-screenshot` was an uninstalled dep (#842
+code, lockfile has it) — run the test suite directly and name the env gap in the close comment.
