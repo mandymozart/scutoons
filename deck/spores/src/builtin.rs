@@ -150,6 +150,12 @@ fn carried(kind: &str) -> (sp::Signal, Option<Vec<sp::CarriedKind>>) {
 /// The spore kinds a stored canvas's add menu offers (TRANSFORMS §7, the start; the list is open and
 /// grows with what the platform has): "By hand" starts a run by hand, Render turns the scene into a
 /// video, Pick sends a version on. Each candidate carries the declaration the created spore keeps.
+///
+/// The event spores (#1151): `event:hand` is the only start with no address behind it; `event:address`
+/// stands for the "Listen to an event…" scope page in the add menu and is never instantiated; under the
+/// "here" scope sit `event:changed` (an address's change – the wired rerun of §4, its subscription not
+/// wired yet) and `event:canvas:<name>` (this canvas's own events – started, succeeded, failed, refused,
+/// a version picked; their publisher is not wired yet). Every one still carries its play.
 pub fn candidates() -> Vec<spore_checks::Candidate> {
     use sp::{Direction::*, InterfaceAccepts::*, Signal::*};
     let candidate = |id: &str, label: &str, family: sp::Family, items| {
@@ -160,13 +166,23 @@ pub fn candidates() -> Vec<spore_checks::Candidate> {
             items,
         }
     };
-    vec![
+    let event = |id: &str, label: &str| {
         candidate(
-            "event:hand",
-            "By hand",
+            id,
+            label,
             sp::Family::Event,
             vec![item("events", "Events", Event, Out, None, Many)],
-        ),
+        )
+    };
+    vec![
+        event("event:hand", "By hand"),
+        event("event:address", "From an address"),
+        event("event:changed", "On change"),
+        event("event:canvas:started", "canvas.started"),
+        event("event:canvas:succeeded", "canvas.succeeded"),
+        event("event:canvas:failed", "canvas.failed"),
+        event("event:canvas:refused", "canvas.refused"),
+        event("event:canvas:picked", "canvas.picked"),
         candidate(
             "render",
             "Render",
@@ -199,6 +215,13 @@ pub fn candidates() -> Vec<spore_checks::Candidate> {
 pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &str) -> sp::Spore {
     let detail = match candidate.id.as_str() {
         "event:hand" => Some("the run starts here by hand"),
+        "event:changed" => Some(
+            "fires when the listened address changes – the subscription is not wired yet (#1151); the play starts the run by hand",
+        ),
+        "event:address" => Some("browsed by scope – the address picker is not wired yet (#1151)"),
+        id if id.starts_with("event:canvas:") => Some(
+            "the canvas's own event – its publisher is not wired yet (#1151); the play starts the run by hand",
+        ),
         "render" => Some(NOT_WIRED),
         _ => None,
     };

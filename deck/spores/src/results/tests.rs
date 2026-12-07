@@ -1129,6 +1129,57 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
 }
 
 #[test]
+fn an_event_spore_added_from_the_menu_plays_the_run_it_is_wired_to() {
+    use crate::authoring::edit::Command;
+    use protocol::spore_network::End;
+
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+
+    // Every event-spore kind the add menu offers lands on the canvas with its play outlet (#1151).
+    let added = |kind: &str, at_x: f64| Command::Add {
+        spore: crate::builtin::candidate_spore(
+            &crate::builtin::candidates().into_iter().find(|c| c.id == kind).unwrap(),
+            &kind.replace(':', "-"),
+            &id,
+        ),
+        at: Point { x: at_x, y: 0.0 },
+        join: None,
+    };
+    for (kind, x) in [("event:changed", 10.0), ("event:canvas:succeeded", 20.0)] {
+        assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &added(kind, x)).unwrap());
+        let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+        let spore = weave.spores.iter().find(|s| s.id == kind.replace(':', "-")).unwrap();
+        assert_eq!(crate::weave::event_outlet(spore).unwrap().id, "events", "{kind} carries its play");
+        assert!(spore.detail.as_deref().unwrap().contains("not wired yet"), "{kind} says honestly what is missing");
+        assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Connect {
+            from: End { spore: kind.replace(':', "-"), port: "events".into() },
+            to: End { spore: "render".into(), port: "start".into() },
+        }).unwrap());
+    }
+
+    // The play on the wired event spores runs the canvas like the by-hand one does (the render
+    // backend is still stubbed: the run finishes a failed, honestly marked version).
+    for kind in ["event:changed", "event:canvas:succeeded"] {
+        let fire = End { spore: kind.replace(':', "-"), port: "events".into() };
+        assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    }
+    let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+    let results = weave.spores.iter().filter(|s| s.id.starts_with("result.")).count();
+    assert_eq!(results, 2, "each pressed event left its marked version on the canvas");
+}
+
+#[test]
 fn a_slot_with_an_unshipped_canvas_shows_its_warning_and_its_results() {
     let chapter = "chapter:catpope:3";
     let doc = serde_json::json!({
