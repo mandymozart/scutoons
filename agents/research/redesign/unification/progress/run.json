@@ -943,15 +943,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1111,
-   "task": "#1111 u4: slices with a source, schema and validation",
+   "task": "#1111 Mistral B: unit 4: merge main and repeat checks",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-08T10:35:49+01:00",
-   "dispatch_id": "list-20261208-mistral-b-1111u4",
+   "recorded_at": "2026-12-08T19:58:25+01:00",
+   "dispatch_id": "list-20261208-mistral-b-u4merge",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1022,15 +1022,15 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1214,
-   "task": "#1214 Devin C: sensors unit 1",
+   "task": "#1214 Devin C: sensors unit 2",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-08T18:51:02+01:00",
-   "dispatch_id": "list-20261208-devin-c-u1",
+   "recorded_at": "2026-12-08T19:58:21+01:00",
+   "dispatch_id": "list-20261208-devin-c-u2",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1153,13 +1153,6 @@
    "note": ""
   },
   {
-   "n": 1214,
-   "state": "running",
-   "title": "Devin C: sensors unit 1",
-   "agent": "Devin C",
-   "note": ""
-  },
-  {
    "n": 1208,
    "state": "running",
    "title": "DeepSeek A, READ-ONLY: prep for #1208",
@@ -1192,6 +1185,20 @@
    "state": "running",
    "title": "Mistral C: unit 3 of the show weave",
    "agent": "Mistral C",
+   "note": ""
+  },
+  {
+   "n": 1214,
+   "state": "running",
+   "title": "Devin C: sensors unit 2",
+   "agent": "Devin C",
+   "note": ""
+  },
+  {
+   "n": 1111,
+   "state": "running",
+   "title": "Mistral B: unit 4: merge main and repeat checks",
+   "agent": "Mistral B",
    "note": ""
   }
  ],
