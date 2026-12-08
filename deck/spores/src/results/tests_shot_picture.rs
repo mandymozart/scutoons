@@ -1,0 +1,252 @@
+// The master "Shot picture" (U17) on story scene 25, blocked by its Script to scene instance (#1183): this shot
+// through its camera, the built-in Frame, a reference, a canon prompt and a prompt into a driver for a still or into
+// instructions for a designer, the pick (the latest) and this slot. A shot of the blocked scene gets its picture from an
+// instance; an unblocked shot's canvas refuses with the sentence why; Frame alone to the pick makes a picture with no driver.
+use protocol::spore_network as sp;
+use serde_json::{json, Value};
+
+use super::story::{self, driver, start, tab};
+use super::tests_script_scene::{passed, proof, SHOTS};
+use super::Take;
+use crate::authoring::{edit::Command, CanvasDoc};
+use crate::builtin;
+use deck_space::masters::{self, Bundle, Uses};
+
+const CHAPTER: &str = "chapter:catpope:3";
+const SCENE: &str = "story-25";
+const PICTURE: &str = "generator:shot-picture";
+/// the blocking's picked version: one scene, a camera for each of the seven shots
+const BLOCKED: &str = "scene:catpope-3-25-blocking@2";
+const NOT_BLOCKED: &str = "Nothing to frame yet: shot sb-25-3 is not blocked. Make the Blocking first.";
+
+fn picture(shot: &str) -> String {
+    format!("shots/{shot}/asset")
+}
+
+fn edit(doc: &mut Value, slot: &str, command: Command) {
+    assert!(story::canvas_edit(doc, CHAPTER, SCENE, slot, &command).unwrap(), "{command:?}");
+}
+
+fn add(doc: &mut Value, slot: &str, kind: &str, (id, label): (&str, &str), y: f64) {
+    let canvas = story::canvas(doc, SCENE, slot).unwrap().to_string();
+    let candidate = crate::registry::shipped().into_iter().find(|c| c.id == kind).unwrap_or_else(|| panic!("{kind} is offered"));
+    let mut spore = builtin::candidate_spore(&candidate, id, &canvas);
+    spore.label = label.into();
+    edit(doc, slot, Command::Add { spore: Box::new(spore), at: sp::Point { x: 10.0, y }, join: None });
+}
+
+fn wire(doc: &mut Value, slot: &str, from: (&str, &str), to: (&str, &str)) {
+    let end = |(spore, port): (&str, &str)| sp::End { spore: spore.into(), port: port.into() };
+    edit(doc, slot, Command::Connect { from: end(from), to: end(to) });
+}
+
+/// scene 25 with its Blocking run once: all seven shots blocked in one scene, picked
+fn blocked() -> Value {
+    let mut doc = proof();
+    for shot in SHOTS {
+        story::set_own(&mut doc, SCENE, "blocking", "extra", Some(shot), "").unwrap();
+    }
+    driver::drive(&mut doc, CHAPTER, SCENE, "blocking", None, None, vec![passed(BLOCKED)]).unwrap();
+    doc
+}
+
+/// the Blocking's versions gone: the scene is not blocked
+fn unblocked(mut doc: Value) -> Value {
+    doc["spore_results"].as_object_mut().unwrap().remove("story-25/blocking");
+    doc
+}
+
+/// shot sb-25-1's picture woven and built into Shot picture (U17), kept as the master in Cat Pope noir, which new
+/// shot pictures start with
+fn master(doc: &mut Value) -> (CanvasDoc, Bundle) {
+    let slot = picture("sb-25-1");
+    story::weave_for_slot(doc, CHAPTER, SCENE, &slot).unwrap().unwrap();
+    add(doc, &slot, "wildcard:shot", ("shot", "This shot"), 0.0);
+    add(doc, &slot, builtin::FRAME, ("frame", "Frame"), 0.0);
+    add(doc, &slot, builtin::PROMPT, ("reference", "Reference"), 4.0);
+    add(doc, &slot, builtin::PROMPT, ("canon-prompt", "Canon prompt"), 8.0);
+    add(doc, &slot, builtin::PROMPT, ("prompt", "Prompt"), 12.0);
+    add(doc, &slot, builtin::STILL_DRIVER, ("driver", "Driver"), 6.0);
+    add(doc, &slot, builtin::STILL_INSTRUCTIONS, ("instructions", "Instructions"), 16.0);
+    add(doc, &slot, builtin::HAND, ("designer", "By a designer"), 20.0);
+    wire(doc, &slot, ("by-hand", "events"), ("driver", "start"));
+    wire(doc, &slot, ("shot", "out"), ("frame", "scene"));
+    wire(doc, &slot, ("frame", "out"), ("driver", "frame"));
+    wire(doc, &slot, ("reference", builtin::PROMPT_ITEM), ("driver", "references"));
+    for prompt in ["canon-prompt", "prompt"] {
+        wire(doc, &slot, (prompt, builtin::PROMPT_ITEM), ("driver", "prompts"));
+        wire(doc, &slot, (prompt, builtin::PROMPT_ITEM), ("instructions", "brief"));
+    }
+    wire(doc, &slot, ("driver", "out"), ("pick", super::pick::TAKES));
+    wire(doc, &slot, ("designer", "events"), ("instructions", "start"));
+    wire(doc, &slot, ("instructions", "out"), ("pick", super::pick::TAKES));
+    edit(doc, &slot, Command::SetText { spore: "reference".into(), text: "character:catpope".into() });
+    edit(doc, &slot, Command::SetText { spore: "canon-prompt".into(), text: "noir ink, hard light, snow".into() });
+    edit(doc, &slot, Command::SetText { spore: "prompt".into(), text: "{action}. {extra}".into() });
+    edit(doc, &slot, Command::Declare { name: "extra".into(), declared: true });
+    let noir = masters::new_bundle(&[], "Cat Pope noir").unwrap();
+    let made = tab::new_master(doc, CHAPTER, (SCENE, &slot), ("shot-picture", "Shot picture"), &noir, &[], &[]).unwrap();
+    assert_eq!(story::canvas(doc, SCENE, &slot), Some(PICTURE), "the slot is its first instance");
+    let mut bundle = made.bundle;
+    assert!(bundle.set_start("still", Some(PICTURE)).unwrap());
+    (made.master, bundle)
+}
+
+#[test]
+fn a_shot_of_the_blocked_scene_gets_its_picture_from_an_instance_of_shot_picture() {
+    let mut doc = blocked();
+    let (shot_picture, noir) = master(&mut doc);
+    assert_eq!(story::output_of(&shot_picture).as_deref(), Some("still"));
+
+    // a new shot picture of this toon starts with it
+    let catpope = Uses { add: vec![noir.id.clone()], leave: Vec::new() };
+    let found = start::master_for(&doc, SCENE, &picture("sb-25-4"), std::slice::from_ref(&noir), &[&Uses::default(), &catpope]).unwrap();
+    assert_eq!(found, Some((noir.id.clone(), PICTURE.to_string())));
+
+    // shot sb-25-3's picture takes it as an instance: this shot is the blocking's scene through its camera
+    let slot = picture("sb-25-3");
+    assert!(driver::take_master(&mut doc, SCENE, &slot, &shot_picture).unwrap());
+    let view = driver::view(&doc, CHAPTER, SCENE, &slot).unwrap();
+    assert_eq!((view.label.as_deref(), view.output.as_deref()), (Some("Instance of Shot picture"), Some("still")));
+    assert!(view.shots.is_empty(), "a shot's picture is one output, not made of parts");
+    assert!(view.wildcards.is_empty(), "{:?}", view.wildcards);
+    let weave = story::project(&doc, CHAPTER, SCENE, &slot, "picture").unwrap();
+    let shot = weave.spores.iter().find(|s| s.id == "shot").unwrap();
+    assert_eq!(shot.address, format!("{BLOCKED} > shot:sb-25-3"));
+    assert_eq!(shot.detail.as_deref(), Some("here: sb-25-3, through sb-25-3"));
+
+    // its own extra line is one value for the one output
+    assert!(story::set_own(&mut doc, SCENE, &slot, "extra", Some("sb-25-3"), "x").is_err());
+    let refused = driver::inputs(&doc, CHAPTER, SCENE, &slot, None, None).unwrap();
+    assert_eq!(refused.refusals.len(), 1, "{{extra}} has no value yet: {:?}", refused.refusals);
+    assert!(story::set_own(&mut doc, SCENE, &slot, "extra", None, "Snow on the hat brim.").unwrap());
+
+    // what the driver gets: the frame, the reference and the prompts, all for this shot
+    let inputs = driver::inputs(&doc, CHAPTER, SCENE, &slot, None, None).unwrap();
+    assert!(inputs.refusals.is_empty(), "{:?}", inputs.refusals);
+    assert_eq!(inputs.producer.as_deref(), Some("driver"));
+    let fed = |item: &str| -> Vec<String> { inputs.fed.iter().find(|f| f.item == item).unwrap().from.iter().map(|f| f.address.clone()).collect() };
+    assert_eq!(fed("frame"), [format!("{BLOCKED} > shot:sb-25-3")]);
+    assert_eq!(inputs.fed.iter().find(|f| f.item == "references").unwrap().from[0].spore, "reference");
+    assert_eq!(inputs.fed.iter().find(|f| f.item == "prompts").unwrap().from.len(), 2);
+    let texts: Vec<(&str, &str)> = inputs.prompts.iter().map(|p| (p.spore.as_str(), p.text.as_str())).collect();
+    assert!(texts.contains(&("prompt", "Handlung 3. Snow on the hat brim.")), "{texts:?}");
+    assert!(texts.contains(&("reference", "character:catpope")) && texts.contains(&("canon-prompt", "noir ink, hard light, snow")));
+    assert!(inputs.prompts.iter().all(|p| p.part.is_none()));
+
+    // the driver's still lands as a version, the latest is picked and the shot's picture shows it
+    let driven = driver::drive(&mut doc, CHAPTER, SCENE, &slot, None, None, vec![passed("image:catpope/3/sb-25-3-noir.webp")]).unwrap();
+    assert_eq!(driven.picked.as_deref(), Some("result.1"));
+    assert_eq!(story::shown(&doc, CHAPTER, SCENE, &slot).unwrap().as_deref(), Some("image:catpope/3/sb-25-3-noir.webp"));
+    assert_eq!(doc["scenes"][0]["shots"][2]["asset"], PICTURE, "the shot holds the canvas; its pick is the picture");
+    // a designer's picture through the instructions lands beside it and, the latest, is picked
+    let designer = sp::End { spore: "designer".into(), port: "events".into() };
+    let drawn = driver::drive(&mut doc, CHAPTER, SCENE, &slot, Some(&designer), None, vec![passed("image:catpope/3/sb-25-3-drawn.webp")]).unwrap();
+    assert_eq!(drawn.picked.as_deref(), Some("result.2"));
+    // the other shots are untouched
+    assert!(story::results(&doc, CHAPTER, SCENE, &picture("sb-25-2")).unwrap().is_none());
+}
+
+#[test]
+fn an_unblocked_shots_canvas_refuses_with_the_sentence_that_says_why() {
+    let mut doc = blocked();
+    let (shot_picture, _) = master(&mut doc);
+    let slot = picture("sb-25-3");
+    assert!(driver::take_master(&mut doc, SCENE, &slot, &shot_picture).unwrap());
+    story::set_own(&mut doc, SCENE, &slot, "extra", None, "").unwrap();
+    let mut doc = unblocked(doc);
+
+    let weave = story::project(&doc, CHAPTER, SCENE, &slot, "picture").unwrap();
+    let problem = weave.problems.iter().find(|p| p.at == "shot").unwrap();
+    assert_eq!((problem.severity, problem.text.as_str()), (sp::Severity::Error, format!("This shot stands for nothing here: {NOT_BLOCKED}").as_str()));
+    let inputs = driver::inputs(&doc, CHAPTER, SCENE, &slot, None, None).unwrap();
+    assert_eq!(inputs.refusals, [format!("shot: {NOT_BLOCKED}")]);
+    let why = driver::drive(&mut doc, CHAPTER, SCENE, &slot, None, None, vec![passed("image:x.webp")]).unwrap_err();
+    assert!(why.contains(NOT_BLOCKED), "{why}");
+
+    // the play in the app refuses the same way: no version
+    let pressed = driver::request(&mut doc, CHAPTER, serde_json::from_value(json!({ "op": "press", "scene": SCENE, "representation": slot })).unwrap()).unwrap();
+    assert_eq!(pressed["refusals"], json!([format!("shot: {NOT_BLOCKED}")]));
+    assert!(story::results(&doc, CHAPTER, SCENE, &slot).unwrap().is_none_or(|r| r.items().is_empty()));
+
+    // a scene with no blocking at all says the same
+    let mut bare = doc.clone();
+    bare["scenes"][0]["representations"].as_array_mut().unwrap().retain(|rep| rep["kind"] != "scene");
+    assert_eq!(story::frame::framed(&bare, CHAPTER, SCENE, "sb-25-3").unwrap_err(), NOT_BLOCKED);
+}
+
+/// shot `shot`'s picture woven with This shot, the Frame and the pick alone: no driver
+fn frame_alone(doc: &mut Value, shot: &str) -> String {
+    let slot = picture(shot);
+    story::weave_for_slot(doc, CHAPTER, SCENE, &slot).unwrap().unwrap();
+    add(doc, &slot, "wildcard:shot", ("shot", "This shot"), 0.0);
+    add(doc, &slot, builtin::FRAME, ("frame", "Frame"), 0.0);
+    wire(doc, &slot, ("by-hand", "events"), ("frame", "start"));
+    wire(doc, &slot, ("shot", "out"), ("frame", "scene"));
+    wire(doc, &slot, ("frame", "out"), ("pick", super::pick::TAKES));
+    slot
+}
+
+#[test]
+fn frame_alone_to_the_pick_gives_a_picture_with_no_driver() {
+    let mut doc = blocked();
+    let slot = frame_alone(&mut doc, "sb-25-5");
+    let unblocked = unblocked(doc.clone());
+
+    let press = json!({ "op": "press", "scene": SCENE, "representation": slot });
+    let pressed = driver::request(&mut doc, CHAPTER, serde_json::from_value(press.clone()).unwrap()).unwrap();
+    let frame = format!("{BLOCKED} > shot:sb-25-5");
+    assert_eq!(pressed["refusals"], json!([]));
+    assert_eq!((pressed["picked"].as_str(), pressed["shown"].as_str()), (Some("result.1"), Some(frame.as_str())));
+    let results = story::results(&doc, CHAPTER, SCENE, &slot).unwrap().unwrap();
+    assert!(matches!(&results.items()[0].take, Take::Passed(a) if a.work == frame));
+    assert_eq!(results.items()[0].producer, "frame");
+    // the frame is made here: a driver hands nothing for it
+    let why = driver::drive(&mut doc, CHAPTER, SCENE, &slot, None, None, vec![passed("image:x.webp")]).unwrap_err();
+    assert!(why.contains("makes its still in the app"), "{why}");
+
+    // not blocked, the Frame refuses before it runs
+    let mut unblocked = unblocked;
+    let pressed = driver::request(&mut unblocked, CHAPTER, serde_json::from_value(press).unwrap()).unwrap();
+    assert_eq!(pressed["refusals"], json!(["shot: Nothing to frame yet: shot sb-25-5 is not blocked. Make the Blocking first."]));
+    assert_eq!(pressed["picked"], Value::Null);
+}
+
+/// The editor's check runs (deck-editor `--gesture story,shot-picture`, `shot-frame`, `shot-unblocked`) open these
+/// canvases: scene 25 blocked, shot sb-25-3's picture an instance of Shot picture with the driver's and a designer's
+/// version, sb-25-5's Frame alone pressed, and story scene 26 not blocked, its shot's picture an instance too.
+/// `SCUTOONS_WRITE_FIXTURE=1` rewrites it.
+#[test]
+fn the_editor_fixture_is_this_proof() {
+    let mut doc = blocked();
+    let (shot_picture, _) = master(&mut doc);
+    let slot = picture("sb-25-3");
+    driver::take_master(&mut doc, SCENE, &slot, &shot_picture).unwrap();
+    story::set_own(&mut doc, SCENE, &slot, "extra", None, "Snow on the hat brim.").unwrap();
+    driver::drive(&mut doc, CHAPTER, SCENE, &slot, None, None, vec![passed("image:catpope/3/sb-25-3-noir.webp")]).unwrap();
+    let designer = sp::End { spore: "designer".into(), port: "events".into() };
+    driver::drive(&mut doc, CHAPTER, SCENE, &slot, Some(&designer), None, vec![passed("image:catpope/3/sb-25-3-drawn.webp")]).unwrap();
+    let alone = frame_alone(&mut doc, "sb-25-5");
+    let press = json!({ "op": "press", "scene": SCENE, "representation": alone });
+    driver::request(&mut doc, CHAPTER, serde_json::from_value(press).unwrap()).unwrap();
+    doc["scenes"].as_array_mut().unwrap().push(json!({ "id": "story-26", "canon": "script",
+        "representations": [{ "kind": "script", "id": "script", "ref": "season-script:catpope:1", "scene": 26 }],
+        "shots": [{ "id": "sb-26-1", "action": { "de": "Schnee auf dem Dach." } }] }));
+    driver::take_master(&mut doc, "story-26", "shots/sb-26-1/asset", &shot_picture).unwrap();
+    story::set_own(&mut doc, "story-26", "shots/sb-26-1/asset", "extra", None, "").unwrap();
+    doc["number"] = json!(3);
+    doc["title"] = json!({ "en": "Shot picture fixture" });
+    let fixture = json!({
+        "toons": [{ "id": "catpope", "title": { "en": "Cat Pope" } }],
+        "details": { "catpope": { "seasons": [{ "number": 1, "chapters": [{ "number": 3 }] }],
+            "entry": { "sourceLanguage": "de", "languages": ["de", "en"] }, "toon": { "language": "de" } } },
+        "chapters": { CHAPTER: doc }
+    });
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/src/story_editor/fixtures/shot-picture.json");
+    if std::env::var_os("SCUTOONS_WRITE_FIXTURE").is_some() {
+        std::fs::write(&path, serde_json::to_string_pretty(&fixture).unwrap() + "
+").unwrap();
+    }
+    let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("the fixture: SCUTOONS_WRITE_FIXTURE=1")).unwrap();
+    assert_eq!(stored, fixture, "the fixture is stale: SCUTOONS_WRITE_FIXTURE=1 cargo test -p deck-spores the_editor_fixture");
+}
