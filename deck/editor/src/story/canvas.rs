@@ -854,6 +854,29 @@ impl StoryCanvas {
         menu.rects = controls::menu(d, t, at, w, &labels, &[], cursor);
     }
 
+    /// what is selected on the canvas: spore ids and result cards' keys (`result.<run>[.<take>]`)
+    pub(crate) fn selected(&self) -> &[String] {
+        &self.state.selected
+    }
+
+    /// A point on the canvas where a press lands on the spore or result card `id` (`None`: the empty ground), for
+    /// the check run: a point inside its drawn place that nothing drawn over it takes.
+    pub(crate) fn point_on(&self, id: Option<&str>) -> Option<(f32, f32)> {
+        let index = match id {
+            Some(id) => Some(self.state.drawn.iter().position(|(known, _)| known == id)?),
+            None => None,
+        };
+        let wanted = |hit: &Hit| match index {
+            Some(i) => matches!(hit, Hit::Node(n) | Hit::NodeAlso(n) if *n == i),
+            None => matches!(hit, Hit::Canvas),
+        };
+        let top = |x: f32, y: f32| self.hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, hit)| hit);
+        self.hits.iter().filter(|(_, hit)| wanted(hit)).find_map(|(r, _)| {
+            (1..8).flat_map(|j| (1..8).map(move |i| (r.x + r.w * i as f32 / 8.0, r.y + r.h * j as f32 / 8.0)))
+                .find(|(x, y)| top(*x, *y).is_some_and(wanted))
+        })
+    }
+
     /// Whether the point is over a drawn canvas part (the open menu, a result item, the head, the canvas ground).
     pub(crate) fn at(&self, (x, y): (f32, f32)) -> bool {
         self.menu.is_some()
@@ -1180,7 +1203,8 @@ impl StoryCanvas {
 
     /// A drag is held: the pointer stream belongs to the canvas until release or cancel.
     pub(crate) fn held(&self) -> bool {
-        self.moving || self.carry.is_some() || self.hand.hand().is_some()
+        // a press on the empty ground holds the widget's box: its let-go clears the selection
+        self.moving || self.carry.is_some() || self.hand.hand().is_some() || self.state.boxing.is_some()
     }
 
     /// A leave or cancel lets a held drag or wire go without the change.

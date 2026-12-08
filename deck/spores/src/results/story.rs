@@ -1700,3 +1700,73 @@ fn prompts_in(doc: &Value, slot: &Slot, weave: &Weave, only: Option<&str>) -> Re
     }
     Ok(found)
 }
+
+/// What the Inspector beside a canvas shows on a prompt spore (MASTERS.md rules 6, 12): the declared names its text
+/// reads, the parts a run evaluates (the story scene's shots, else `None` for the whole output), the use's own values
+/// and this spore's problems.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SporeValues {
+    /// the spore's label, as its card says it
+    pub label: String,
+    pub names: Vec<String>,
+    pub parts: Vec<Option<String>>,
+    pub own: variables::OwnValues,
+    pub problems: Vec<PromptProblem>,
+}
+
+/// The values of one prompt spore of the slot's canvas; `None` when `spore` is no prompt spore of it.
+pub fn spore_values(doc: &Value, chapter: &str, scene: &str, representation: &str, spore: &str) -> Result<Option<SporeValues>, String> {
+    let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) else {
+        return Ok(None);
+    };
+    let weave = authored(doc, chapter, scene, representation, &canvas, representation)?;
+    let Some((label, text)) = weave
+        .spores
+        .iter()
+        .find(|s| s.id == spore)
+        .and_then(|s| builtin::prompt_text(s).map(|text| (s.label.clone(), text)))
+    else {
+        return Ok(None);
+    };
+    let declared = declared(doc, scene, representation)?;
+    let names = variables::reads(text).into_iter().filter(|name| declared.contains(name)).collect();
+    let shots = shots(doc, scene);
+    let parts = if shots.is_empty() { vec![None] } else { shots.into_iter().map(Some).collect() };
+    let problems = prompts_in(doc, &Slot::new(chapter, scene, representation), &weave, None)?
+        .problems
+        .into_iter()
+        .filter(|p| p.spore == spore)
+        .collect();
+    Ok(Some(SporeValues { label, names, parts, own: own_values(doc, scene, representation)?, problems }))
+}
+
+/// The version a result card's key (`result.<run>[.<take>]`) names, and the label of the spore that made it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VersionRead {
+    pub item: super::Item,
+    /// what its card says it is: "Version 2", "Run 3, take 1"
+    pub label: String,
+    pub made_with: Option<String>,
+}
+
+/// The version a result card's key names on the slot's canvas; `None` for any other key.
+pub fn version(doc: &Value, chapter: &str, scene: &str, representation: &str, key: &str) -> Result<Option<VersionRead>, String> {
+    let Some(results) = results(doc, chapter, scene, representation)? else {
+        return Ok(None);
+    };
+    let Some(super::canvas::Target::Item(id)) = results.target(key) else {
+        return Ok(None);
+    };
+    let Some(item) = results.item(id).cloned() else {
+        return Ok(None);
+    };
+    let made_with = match canvas(doc, scene, representation) {
+        Some(canvas) => authored(doc, chapter, scene, representation, canvas, representation)?
+            .spores
+            .into_iter()
+            .find(|spore| spore.id == item.producer)
+            .map(|spore| spore.label),
+        None => None,
+    };
+    Ok(Some(VersionRead { label: super::projection::label(&item), item, made_with }))
+}

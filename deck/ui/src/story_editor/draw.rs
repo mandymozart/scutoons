@@ -36,9 +36,10 @@ pub type Hits = Vec<(Rect, Pick)>;
 
 impl Story {
     pub fn panels(&self, d: &DrawList, t: &Tokens) -> Vec<Shown> {
-        let text = match self.shot_inspector() {
-            Some(view) => Some(view.action),
-            None => self.inspector().and_then(|view| view.script_text),
+        let text = match (self.canvas_inspector(), self.shot_inspector()) {
+            (Some(view), _) => view.words(),
+            (None, Some(view)) => Some(view.action),
+            (None, None) => self.inspector().and_then(|view| view.script_text),
         };
         let wrapped = text.map_or(0, |text| {
             controls::text_lines(d, t.size.font, &text, t.size.rem(13.0) - 2.0 * t.size.pad).len()
@@ -109,7 +110,9 @@ impl Story {
 
     pub fn draw_inspector(&self, d: &mut DrawList, t: &Tokens, area: Rect, hits: &mut Vec<(Rect, InspectorPress)>) {
         hits.clear();
-        if let Some(view) = self.shot_inspector() {
+        if let Some(view) = self.canvas_inspector() {
+            view.draw(d, t, area, hits);
+        } else if let Some(view) = self.shot_inspector() {
             view.draw(d, t, area, hits);
         } else if let Some(view) = self.inspector() {
             view.draw(d, t, area, hits);
