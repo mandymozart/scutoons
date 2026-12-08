@@ -282,6 +282,18 @@
       {
         "from": {
           "port": "out",
+          "spore": "source"
+        },
+        "id": "source",
+        "signal": "scene",
+        "to": {
+          "port": "scene",
+          "spore": "render"
+        }
+      },
+      {
+        "from": {
+          "port": "out",
           "spore": "render"
         },
         "id": "takes",
@@ -308,5 +320,179 @@
       "extra"
     ],
     "version": 3
+  },
+  "scenes": {
+    "picked": {
+      "camera": {
+        "lens": {
+          "focal": 30.0,
+          "projection": "perspective",
+          "size": 4.0
+        },
+        "move": [
+          {
+            "ease": "in_out",
+            "id": "onto-25-1",
+            "kind": "glide",
+            "length": {
+              "bars": 2.0
+            },
+            "start": "now",
+            "to": "25-1"
+          },
+          {
+            "ease": "in_out",
+            "id": "onto-25-2",
+            "kind": "glide",
+            "length": {
+              "bars": 2.0
+            },
+            "start": "now",
+            "to": "25-2"
+          }
+        ],
+        "shot": [
+          {
+            "aim": "character:catpope",
+            "distance": 3.0,
+            "id": "25-1",
+            "lens": {
+              "focal": 30.0,
+              "projection": "perspective",
+              "size": 4.0
+            },
+            "pitch": 8.0,
+            "target": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "yaw": 20.0
+          },
+          {
+            "aim": "character:catpope",
+            "distance": 3.0,
+            "id": "25-2",
+            "lens": {
+              "focal": 30.0,
+              "projection": "perspective",
+              "size": 4.0
+            },
+            "pitch": 8.0,
+            "target": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "yaw": 20.0
+          }
+        ]
+      },
+      "format": 2,
+      "id": "blocking-25",
+      "link": [],
+      "node": [
+        {
+          "id": "space",
+          "kind": "space",
+          "spot": "spot_centre"
+        }
+      ],
+      "stage": {
+        "name": "Nave",
+        "render_scale": 1.0,
+        "transition": "fade",
+        "transition_secs": 0.4000000059604645
+      },
+      "toons": [
+        "catpope"
+      ]
+    },
+    "run": {
+      "camera": {
+        "lens": {
+          "focal": 30.0,
+          "projection": "perspective",
+          "size": 4.0
+        },
+        "move": [
+          {
+            "ease": "in_out",
+            "id": "onto-25-1",
+            "kind": "glide",
+            "length": {
+              "bars": 2.0
+            },
+            "start": "now",
+            "to": "25-1"
+          },
+          {
+            "ease": "in_out",
+            "id": "onto-25-2",
+            "kind": "glide",
+            "length": {
+              "bars": 2.0
+            },
+            "start": "now",
+            "to": "25-2"
+          }
+        ],
+        "shot": [
+          {
+            "aim": "character:catpope",
+            "distance": 3.0,
+            "id": "25-1",
+            "lens": {
+              "focal": 30.0,
+              "projection": "perspective",
+              "size": 4.0
+            },
+            "pitch": 8.0,
+            "target": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "yaw": 75.0
+          },
+          {
+            "aim": "character:catpope",
+            "distance": 3.0,
+            "id": "25-2",
+            "lens": {
+              "focal": 30.0,
+              "projection": "perspective",
+              "size": 4.0
+            },
+            "pitch": 8.0,
+            "target": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "yaw": 75.0
+          }
+        ]
+      },
+      "format": 2,
+      "id": "blocking-25",
+      "link": [],
+      "node": [
+        {
+          "id": "space",
+          "kind": "space",
+          "spot": "spot_centre"
+        }
+      ],
+      "stage": {
+        "name": "Nave",
+        "render_scale": 1.0,
+        "transition": "fade",
+        "transition_secs": 0.4000000059604645
+      },
+      "toons": [
+        "catpope"
+      ]
+    }
   }
 }

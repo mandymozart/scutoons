@@ -24,7 +24,14 @@ export type CanvasRequest =
 	| ({ op: 'pick'; run: number; take?: number } & CanvasSlot)
 	| ({ op: 'take_master'; master: unknown } & CanvasSlot)
 	| ({ op: 'clone' } & CanvasSlot)
-	| ({ op: 'edit'; command: unknown } & CanvasSlot);
+	| ({ op: 'edit'; command: unknown } & CanvasSlot)
+	| ({ op: 'take_back'; at?: string[]; spore?: string } & CanvasSlot)
+	/** a Library master's weave changed at its home (the chapter is not read: pass null) */
+	| { op: 'edit_master'; master: unknown; command: unknown }
+	/** a master added to or taken out of a bundle, against the universe's other bundles and the masters there are */
+	| { op: 'bundle_master'; bundle: unknown; master: string; add: boolean; others: unknown[]; masters?: string[] }
+	/** a run for one shot of a blocked scene merged into the picked version (deck-space shot_run::write_shot) */
+	| { op: 'merge_shot'; picked: unknown; shot: string; run: unknown };
 
 /** a run's result as the driver hands it: a work it made (passed / rejected) or why it failed */
 export type CanvasTake = { passed: { work: string; preview: string | null } } | { rejected: { work: string; preview: string | null } } | { failed: string };
