@@ -176,8 +176,8 @@ fn a_run_for_one_shot_on_a_file_output_refuses() {
 }
 
 /// #1186 unit 2 (MASTERS.md rule 7, #1180): a weave change on an instance makes it a copy for the slot, the change on
-/// the copy, the master untouched – no "Clone it first"; a command that changes nothing makes no copy; an added spore is
-/// refused until #1180 unit 2 keeps additions on an instance.
+/// the copy, the master untouched – no "Clone it first"; a command that changes nothing makes no copy; an added spore
+/// lies over the master and makes no copy.
 #[test]
 fn a_weave_change_on_an_instance_makes_it_a_copy() {
     let mut doc = ready();
@@ -202,7 +202,10 @@ fn a_weave_change_on_an_instance_makes_it_a_copy() {
     let candidate = builtin::candidates().into_iter().find(|c| c.id == builtin::PROMPT).unwrap();
     let spore = builtin::candidate_spore(&candidate, "prompt-2", MASTER);
     let add = json!({ "op": "edit", "scene": "story-25", "representation": "blocking", "command": { "op": "add", "spore": spore, "at": { "x": 1.0, "y": 1.0 }, "join": null } });
-    assert_eq!(ask(&mut doc, add).unwrap_err(), driver::NO_ADDITION_YET);
+    let added = ask(&mut doc, add).unwrap();
+    assert_eq!(added["changed"], true);
+    assert!(added.get("copy").is_none(), "an addition makes no copy");
+    assert_eq!(driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap().holds, Some("instance"));
 }
 
 /// #1186 unit 2: an instance's overwrite (a prompt's text, a place) is read back with `view.overwrites` and taken back

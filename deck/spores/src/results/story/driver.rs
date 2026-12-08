@@ -16,7 +16,7 @@ use super::{authored, base, canvas, deliver, owner, published, read, record_base
 use super::super::canvas::key;
 use super::super::pick::{PickSpore, Rule};
 use super::super::{Artifact, Finish, ItemId, Part, Results, RunSpec, Take};
-use crate::authoring::edit::{Change, Command};
+use crate::authoring::edit::Command;
 use crate::authoring::{self, CanvasDoc, Use};
 use crate::{builtin, wildcard};
 use deck_space::masters::{self, Bundle};
@@ -26,10 +26,6 @@ use deck_space::variables::OwnValues;
 
 /// the "by hand" event spore's play every canvas a slot weaves carries (`builtin::fresh`)
 pub const BY_HAND: (&str, &str) = ("by-hand", "events");
-
-/// an instance's answer to an added spore (MASTERS.md rule 7): it lies over the master as the use's own, which #1180 unit
-/// 2 brings – until then the core keeps no addition on an instance (a weave change makes the copy, `edit`)
-pub const NO_ADDITION_YET: &str = "An added spore lies over the master as this instance's own (MASTERS.md rule 7); the core keeps no additions on an instance yet (#1180 unit 2).";
 
 /// One slot of the chapter that holds a canvas: the scene, the representation path and the canvas's address.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -274,7 +270,7 @@ fn versions(results: &Results) -> Vec<VersionView> {
 }
 
 fn overwrite_views(doc: &Value, chapter: &str, scene: &str, representation: &str, canvas: &str, results: Option<&Results>) -> Result<Vec<OverwriteView>, String> {
-    let own = results.map(|r| r.overwrites(canvas)).unwrap_or_default();
+    let own = results.map(|r| r.over(canvas).overwrites).unwrap_or_default();
     let marked = super::overwrites(doc, chapter, scene, representation)?;
     Ok(own
         .iter()
@@ -488,24 +484,20 @@ pub fn take_master(doc: &mut Value, scene: &str, representation: &str, master: &
 /// the weave; on an instance a parameter or a place is the use's overwrite over its master (`story::canvas_edit`), and a
 /// weave change – a master's spore or wire taken out or rewired – makes the canvas a copy for the slot (overwrites folded
 /// in, `story::clone_for_slot`) on which the change lands. A command that changes nothing leaves the document and makes
-/// no copy. An added spore on an instance is refused (`NO_ADDITION_YET`).
+/// no copy. An added spore and its wires are the use's additions: the core says which change needs the copy.
 pub fn edit(doc: &mut Value, chapter: &str, scene: &str, representation: &str, command: &Command) -> Result<Edited, String> {
-    if super::canvas_use(doc, chapter, scene, representation)? == Some(Use::Instance) {
-        match command.change() {
-            Change::Overwrite => {}
-            Change::Addition => return Err(NO_ADDITION_YET.into()),
-            Change::Weave => {
-                let mut next = doc.clone();
-                let copy = super::clone_for_slot(&mut next, chapter, scene, representation)?.ok_or("The slot has no canvas.")?;
-                if !super::canvas_edit(&mut next, chapter, scene, representation, command)? {
-                    return Ok(Edited { changed: false, copy: None });
-                }
-                *doc = next;
-                return Ok(Edited { changed: true, copy: Some(copy) });
-            }
-        }
+    let instance = super::canvas_use(doc, chapter, scene, representation)? == Some(Use::Instance);
+    match super::canvas_edit(doc, chapter, scene, representation, command) {
+        Err(why) if instance && why == authoring::edit::CLONE_FIRST => {}
+        edited => return Ok(Edited { changed: edited?, copy: None }),
     }
-    Ok(Edited { changed: super::canvas_edit(doc, chapter, scene, representation, command)?, copy: None })
+    let mut next = doc.clone();
+    let copy = super::clone_for_slot(&mut next, chapter, scene, representation)?.ok_or("The slot has no canvas.")?;
+    if !super::canvas_edit(&mut next, chapter, scene, representation, command)? {
+        return Ok(Edited { changed: false, copy: None });
+    }
+    *doc = next;
+    Ok(Edited { changed: true, copy: Some(copy) })
 }
 
 /// A Library master's weave changed at its home (#1186 unit 2): the same edit as at a slot's home, checked against the

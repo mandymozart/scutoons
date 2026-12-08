@@ -322,8 +322,8 @@ in `test/`) + `storyboard-refs.ts` (the files on the member's machine). Content 
 - Instances (unit 2, MASTERS.md rule 7 / #1180): `read_canvas` lists an instance's `overwrites` (place, spore, value, the
   master's value it saw, mark changed / gone); `edit_canvas` takes a place, a prompt's text or a declared name on an
   instance as its overwrite (the master never moves) and a weave change as a copy for the slot (`copy` names it);
-  `take_back` gives an overwrite back (by `at` or by spore). No "Clone it first" refusal is left; an added spore on an
-  instance is refused until #1180 unit 2 keeps additions.
+  `take_back` gives an overwrite back (by `at` or by spore). No "Clone it first" refusal is left; an added spore
+  and its wires are the instance's own additions.
 - Masters and bundles (unit 2, #1179's catalog kinds `canvases` / `canvas-bundles`, over `/api/entities`): `read_bundle`;
   `edit_master` (a master's weave at its Library home, version bumped, a new draft of `generator:<id>`); `bundle_master`
   (add a master to `canvas-bundle:<id>` or take it out – the core's `Bundle::save_problems` against the universe's other
