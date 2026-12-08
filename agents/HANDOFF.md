@@ -49,10 +49,10 @@ Owner stops only for: data loss, production moves, public API surface changes, u
 card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T08:44+01:00 — main 3d1880c6b, not pushed
+STATE 2026-12-08T09:00+01:00 — main a54529d60, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: working #1180 — #1180 u4 and u5: tab menu, New master, the review of a newer master [list-20261208-claude-a-1180u45] → #1179 u4 new slots start from a master, u5 Library by bundle, #1183 the proof on story scene 25, #1185 Shot picture
-- Claude B: working #1180 — One check run over #1180 u3, #1179 u3, #1176 u2, #1186 [list-20261208-claude-b-1180u3] → #1202 one add list in the core, #1193 event rules, then #1196 the trail, #1204 startup context, then #1205 and #1208
+- Claude B: working #1202 — #1202 one add list for every canvas [list-20261208-claude-b-1202] → #1193 event rules, then #1196 the trail, #1204 startup context, then #1205 and #1208
 - Claude C: working #1117 — #1117 XR prototype: the deck draws, 8th Wall tracks [list-20261208-claude-c-1117] → #1206 show row from a weave, then #1207 and #1211
 - Mistral A: dispatched #1125 — #1125 browser run of the chapter check; pictures for #665 and #668 [list-20261208-mistral-a-1125shots]
 - Mistral B: working #672 — #672: remove the creator's PWA [list-20261208-mistral-b-672] → #1178 optional sketch input: the shipped spore and its control
@@ -68,15 +68,15 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- a54529d60 Merge #1180 unit 3 with #1179 unit 3, #1176 unit 2 and the rest of #1186: a change of the master's own weave makes a copy, a slot is pinned to its master's version, a master opens with no slot, the MCP reports additions. Refs #1180 #1179 #1176 #1186
+- 16729eac4 Merge main (3d1880c6b) into #1180 unit 3. Refs #1180
+- baed1dd57 Merge #1179 unit 3 (f3ebd81b2, the slot pin) into #1180 unit 3: overwrites and additions lie over the master at its pinned version, a copy made by a weave change copies that version and has no pin; By hand reads the pinned version's output. Refs #1179 #1180 #1182
+- 80b569e72 Merge main (1d8b2feae: #1182 unit 3, By hand runs the picked shot or all) into #1180 unit 3. Refs #1180 #1182
 - 1d8b2feae Merge #1182 unit 3: By hand runs the shot picked on the timeline or all shots; a refused run says why; a one-shot run brings its camera's keys. Refs #1182
 - 62409bc18 Merge #1191 with #1180 unit 2, #1181 and #1186 unit 2: main green again (deck-spores 121, deck-story 73, deck-ui 109, deck-editor 402, clippy -D warnings, wasm32, core-only, deck-deps). Refs #1191 #1180 #1181 #1186
+- 478c3e788 Merge #1176 unit 2 (wildcard spores, the host) into #1180 unit 3: a master opened from the Library with no slot stays read only with its "Pick a slot to try it on"; an instance in a slot stays editable, the core deciding. A master's press selects, only a drag is refused; its slots come from the one slots list. Refs #1176 #1180
 - 3cbccb8a7 Merge #1190: after the dev seed every migration since its day runs again; a fresh stack has story scenes and no groups. Refs #1190
-- 694ea33dd Merge #1186 unit 2: MCP masters, bundles, overwrites and a one-shot scene merge. Refs #1186 #1191
-- fe545e8a1 Merge #1181: the Inspector beside a canvas follows the canvas's selection. Refs #1181
-- 21b43a0f8 Merge #1180 unit 2: a spore added on an instance lies over its master. Refs #1180
-- e9b348fcf Merge branch 'main' into fix/1191-main-red
-- 8dcd6bfd1 Merge main (08d1fec67: #1189) into feature/1180-u2-added-spores. Refs #1180
-Heavy lock: held by claude-b-1180u3 since 08:43 · waiting, in order: ·   1. shepherd-web-659 ·   2. mistral-b-672 ·   3. mistral-a-1125 ·   4. claude-c-1117
+Heavy lock: held by mistral-a-1125 since 08:59 · waiting, in order: ·   1. claude-c-1117
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

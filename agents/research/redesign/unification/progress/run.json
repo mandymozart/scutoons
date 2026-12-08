@@ -897,13 +897,9 @@
    "role": "worker",
    "color": "#d97757",
    "state": "working",
-   "current": 1180,
-   "task": "One check run over #1180 u3, #1179 u3, #1176 u2, #1186",
+   "current": 1202,
+   "task": "#1202 one add list for every canvas",
    "queue": [
-    {
-     "n": 1202,
-     "note": "one add list in the core"
-    },
     {
      "n": 1193,
      "note": "event rules, then #1196 the trail"
@@ -913,8 +909,8 @@
      "note": "startup context, then #1205 and #1208"
     }
    ],
-   "recorded_at": "2026-12-08T08:44:49+01:00",
-   "dispatch_id": "list-20261208-claude-b-1180u3",
+   "recorded_at": "2026-12-08T09:00:12+01:00",
+   "dispatch_id": "list-20261208-claude-b-1202",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1083,13 +1079,6 @@
  ],
  "running": [
   {
-   "n": 1179,
-   "state": "running",
-   "title": "The pin on a slot",
-   "agent": "Claude A",
-   "note": ""
-  },
-  {
    "n": 672,
    "state": "running",
    "title": "The creator's PWA goes",
@@ -1123,6 +1112,13 @@
    "title": "Tab menu, New master, the review",
    "agent": "Claude A",
    "note": "u3 in Claude B's check run"
+  },
+  {
+   "n": 1202,
+   "state": "running",
+   "title": "One add list for every canvas",
+   "agent": "Claude B",
+   "note": ""
   }
  ],
  "waiting": [
