@@ -120,7 +120,9 @@
     1152,
     1153,
     1154,
-    1155
+    1155,
+    1193,
+    1194
    ]
   },
   {
@@ -168,6 +170,44 @@
       1153,
       1115
      ]
+    },
+    {
+     "key": "S5",
+     "name": "One canvas",
+     "col": 4,
+     "row": 0,
+     "tickets": [
+      1201,
+      1202,
+      1203,
+      1204,
+      1205,
+      1206,
+      1207,
+      1208,
+      1209,
+      1210,
+      1211,
+      1212,
+      1213,
+      1214,
+      1215,
+      1193,
+      1196
+     ]
+    },
+    {
+     "key": "S6",
+     "name": "Far, loops, conditions",
+     "col": 5,
+     "row": 0,
+     "tickets": [
+      1194,
+      1199,
+      1198,
+      1197,
+      1200
+     ]
     }
    ],
    "edges": [
@@ -186,6 +226,14 @@
     [
      "S3",
      "S4"
+    ],
+    [
+     "S4",
+     "S5"
+    ],
+    [
+     "S5",
+     "S6"
     ]
    ]
   },
@@ -757,14 +805,6 @@
     {
      "n": 1180,
      "note": "u4 tab menu and New master, u5 the review (need #1179 u3)"
-    },
-    {
-     "n": 1201,
-     "note": "one description, add list and event rules for every canvas; before #1193, #1196, #1198, #1199"
-    },
-    {
-     "n": 1193,
-     "note": "an event runs its spore and the ones wired after it"
     }
    ],
    "recorded_at": "2026-12-08T06:45:26+01:00",
@@ -784,8 +824,12 @@
    "task": "#1182 u3: run this shot or all, in the editor",
    "queue": [
     {
+     "n": 1202,
+     "note": "one canvas, unit 1: one add list in the core"
+    },
+    {
      "n": 1140,
-     "note": "poster look toon as a module (owner 2026-12-08)"
+     "note": "poster look toon as a module"
     }
    ],
    "recorded_at": "2026-12-08T06:45:26+01:00",
@@ -832,11 +876,16 @@
    "name": "Mistral C",
    "role": "worker",
    "color": "#fa520f",
-   "state": "dispatched",
+   "state": "working",
    "current": 659,
-   "task": "#659: the last phone leftover",
-   "queue": [],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "task": "#659 built; in the shepherd's web gate with #672",
+   "queue": [
+    {
+     "n": 1203,
+     "note": "one canvas, unit 2: one signal table"
+    }
+   ],
+   "recorded_at": "2026-12-08T07:50:00+01:00",
    "dispatch_id": "list-20261208-mistral-c-659",
    "mailbox": "from-mistral.md",
    "worker": "watcher",

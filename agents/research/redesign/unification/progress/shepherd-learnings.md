@@ -351,3 +351,14 @@ shepherd closes in the same cycle it reads a verdict, after checking that the na
 21 merged and clean worktrees cleared with `.git/lines/clear-merged-worktrees.py`: it checks merged and clean again, unlinks every
 link without following it (one tree held 330), then removes the tree. Merged means HEAD is an ancestor of main; a branch whose
 work came in another way stays and needs a look.
+
+## Builds are the bottleneck, not workers (2026-12-08, 07:50)
+Three Claude lanes had their code written within 12 minutes, then waited up to an hour: a lane starting with a purged build needs
+20 to 30 minutes for its checks, and only one may build at a time. Purging after every merge saves 15 to 25 GB per lane and
+costs that warm build. With disk free again, the trade is the owner's: keep the build of a lane that gets its next ticket at once.
+- A web worker queued the same failing check four times. A brief has to say: one queued job per lane, read the log before a rerun.
+- node_modules linked to a main checkout whose install is behind the lockfile fails every web build. The shepherd checks
+  `npm ls --depth=0` for missing packages before it hands out web tickets.
+- A watch piped through `cut` delivered nothing: every stage of a watch pipe has to flush per line.
+- A detached Mistral worker died after its edits without BLOCKED. No outbox line and no file change for 30 minutes: look at its
+  workspace and finish or re-post the work.
