@@ -1,0 +1,15 @@
+[package]
+name = "adapters-dmx-artnet"
+description = "Art-Net ArtDmx input over UDP: one configured universe as DMX device messages to the bridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+adapters-core = { workspace = true }
+protocol = { workspace = true }
+anyhow = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
