@@ -10,9 +10,9 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T00:07+01:00 — main 7da1845ee, not pushed
+STATE 2026-12-09T00:19+01:00 — main 42f297839, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: dispatched #1183 — #1183 scene 25 proof: a real Claude pass, signed-in editor [list-20261208-claude-a-realpass] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: dispatched #1210 — #1210 merge main (#1206 u3 changed the same protocol files) and regenerate [list-20261209-mistral-a-u1merge]
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 42f297839 Merge #1183: the real driver pass and the live editor proof. Refs #1183
 - 7da1845ee Merge #1206: unit 4. Refs #1206
 - ce5cf4fa8 Merge #1111: unit 5, the reader reads the served picture. Refs #1111
 - 58b45afe9 Merge #1214: unit 2, one fold for motion sensors. Refs #1214
@@ -41,8 +42,7 @@ Last merges on main:
 - aa9cb81a6 Merge branch 'main' into feature/1214-u2
 - c4c11a821 Merge main into feature/1206-u3: #1185's built-in spores (Frame, the still driver and its instructions) arrive through the shared item() beside unit 3's also-inlet; the show's wires stay on the shared check. Refs #1206
 - 9bb6b5526 Merge #1111: unit 3, from-slices served resolved. Refs #1111
-- 77912c384 Merge #1185: the master Shot picture. Refs #1185
-Heavy lock: held by claude-a-1183-stack since 00:06 · waiting, in order: ·   1. mistral-b-1111u6
+Heavy lock: held by mistral-b-1111u6 since 00:16 · waiting, in order: ·   1. mistral-a-1210u1m
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

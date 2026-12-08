@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1183,
-   "task": "#1183 scene 25 proof: a real Claude pass, signed-in editor",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-08T23:29:10+01:00",
-   "dispatch_id": "list-20261208-claude-a-realpass",
+   "recorded_at": "2026-12-09T00:18:55+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1171,13 +1171,6 @@
    "state": "running",
    "title": "unit 6: merge main (#1206 u3 is in) and repeat checks",
    "agent": "Devin B",
-   "note": ""
-  },
-  {
-   "n": 1183,
-   "state": "running",
-   "title": "scene 25 proof: a real Claude pass, signed-in editor",
-   "agent": "Claude A",
    "note": ""
   },
   {
