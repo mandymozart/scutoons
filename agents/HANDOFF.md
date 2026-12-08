@@ -18,6 +18,17 @@ NOT posted to `to-claude.md`: the Claude watcher session still polls it and woul
 `.git/lines/claude-lane-brief.md`. They write ACK, PROGRESS and RETURN to `from-claude.md`. Mistral runs through its watcher and `to-mistral.md`.
 Progress page: http://localhost:8777/progress.html, rebuilt from run.json every 30 s by `build.py --watch`.
 
+**Lane plan (2026-12-08, the owner: "plan the stages for the new work coming in . to make depencies and devleopment efficeint"):**
+one track per lane, cut by files, so lanes meet only at merges. Gates are GitHub blocked-by links; the stages are on the page.
+- Masters (Claude A): #1180 u4, u5, then #1179 u4, u5, #1183, #1185. Closes the Unification order's last big stage.
+- Canvas core (Claude B): #1202, #1193, #1196, #1204, #1205 (a picture for the owner first), #1208, #1209. Waits for #1180 from #1204 on.
+- XR, then the show (Claude C): #1117 first, so the owner can test on the phones; then #1206, #1207, #1211. #1206 and a show row's wires
+  starting to play: show the owner first.
+- Small units (Mistral): #1203 (opens #1206), #1178, #1210. Inputs after #1202: #1213 (Art-Net first), #1214, #1212 (the weave half of
+  #1140), #1215 last. #1140's look as a module after #1117.
+- Last: #1199, #1198, #1194, #1197, then the Fable audit #1200. Outside the stages: #1192.
+- Builds are the bottleneck (one at a time): write first, one check script per unit, a merge gate that covers several returns at once.
+
 **Run:** merge target `main` in `C:/Development/scutoons` (run.json `merge_target`), nothing pushed. Lane workspaces
 `C:/Development/scutoons-lanes/<vendor>-<lane>`, one per lane, made on demand, cleared after the merge
 (vendor-lane-watcher skill, agents 54031fb + 4f02ace). Builds only in `.git/deck-target`; one heavy job at a time.
@@ -38,14 +49,14 @@ Owner stops only for: data loss, production moves, public API surface changes, u
 card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T07:50+01:00 — main 63eb17770, not pushed
+STATE 2026-12-08T07:53+01:00 — main 8a0f03230, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: working #1179 — #1179 u3: the pin of a master on a slot [list-20261208-claude-a-1179u3] → #1117 XR reader prototype, one target (owner: yes, 2026-12-08)
-- Claude B: working #1180 — #1180 u3: a weave change makes a copy; #1176 u2 joined [list-20261208-claude-b-1180u3] → #1180 u4 tab menu and New master, u5 the review (need #1179 u3)
-- Claude C: working #1182 — #1182 u3: run this shot or all, in the editor [list-20261208-claude-c-1182u3] → #1202 one canvas, unit 1: one add list in the core, #1140 poster look toon as a module
+- Claude A: working #1179 — #1179 u3: the pin of a master on a slot [list-20261208-claude-a-1179u3] → #1180 u4 tab menu and New master, u5 the review, #1179 u4 new slots start from a master, u5 Library by bundle, #1183 the proof on story scene 25, #1185 Shot picture
+- Claude B: working #1180 — #1180 u3: a weave change makes a copy; #1176 u2 joined [list-20261208-claude-b-1180u3] → #1202 one add list in the core, #1193 event rules, then #1196 the trail, #1204 startup context, then #1205 and #1208
+- Claude C: working #1182 — #1182 u3: run this shot or all, in the editor [list-20261208-claude-c-1182u3] → #1117 XR prototype, ready for the owner's phones in the morning, #1206 show row from a weave, then #1207 and #1211
 - Mistral A: dispatched #1125 — #1125 browser run of the chapter check; pictures for #665 and #668 [list-20261208-mistral-a-1125shots]
-- Mistral B: working #672 — #672: remove the creator's PWA [list-20261208-mistral-b-672]
-- Mistral C: working #659 — #659 built; in the shepherd's web gate with #672 [list-20261208-mistral-c-659] → #1203 one canvas, unit 2: one signal table
+- Mistral B: working #672 — #672: remove the creator's PWA [list-20261208-mistral-b-672] → #1178 optional sketch input: the shipped spore and its control
+- Mistral C: working #659 — #659 built; in the shepherd's web gate with #672 [list-20261208-mistral-c-659] → #1203 one signal table, #1210 generated canvas types
 - Devin A: parked #None — Weekly allowance used up [-]
 - Devin B: parked #None — Weekly allowance used up [-]
 - Devin C: parked #None — Weekly allowance used up [-]

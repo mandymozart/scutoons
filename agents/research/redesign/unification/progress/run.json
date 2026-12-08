@@ -79,6 +79,12 @@
      "name": "Modules",
      "col": 1,
      "row": 3
+    },
+    {
+     "key": "H",
+     "name": "Master canvases",
+     "col": 4,
+     "row": 2
     }
    ],
    "edges": [
@@ -109,6 +115,10 @@
     [
      "F",
      "G"
+    ],
+    [
+     "D",
+     "H"
     ]
    ],
    "lanes": 4,
@@ -129,7 +139,7 @@
    "id": "c",
    "title": "The Spore canvas",
    "epic": 1156,
-   "lanes": 2,
+   "lanes": 4,
    "stages": [
     {
      "key": "S1",
@@ -172,40 +182,88 @@
      ]
     },
     {
-     "key": "S5",
-     "name": "One canvas",
-     "col": 4,
+     "key": "O1",
+     "name": "One canvas: base",
+     "col": 3,
      "row": 0,
      "tickets": [
-      1201,
       1202,
-      1203,
-      1204,
-      1205,
-      1206,
-      1207,
-      1208,
-      1209,
-      1210,
-      1211,
-      1212,
-      1213,
-      1214,
-      1215,
+      1203
+     ]
+    },
+    {
+     "key": "O2",
+     "name": "Event rules",
+     "col": 3,
+     "row": 1,
+     "tickets": [
       1193,
       1196
      ]
     },
     {
-     "key": "S6",
-     "name": "Far, loops, conditions",
+     "key": "O3",
+     "name": "Show row",
+     "col": 4,
+     "row": 0,
+     "tickets": [
+      1206,
+      1207
+     ]
+    },
+    {
+     "key": "O4",
+     "name": "Context and menu",
+     "col": 4,
+     "row": 1,
+     "tickets": [
+      1204,
+      1205,
+      1210
+     ]
+    },
+    {
+     "key": "O5",
+     "name": "Inputs: DMX, motion, XR",
+     "col": 4,
+     "row": 2,
+     "tickets": [
+      1212,
+      1213,
+      1214,
+      1215
+     ]
+    },
+    {
+     "key": "O6",
+     "name": "One add, one host",
      "col": 5,
      "row": 0,
      "tickets": [
-      1194,
+      1208,
+      1209,
+      1211,
+      1201
+     ]
+    },
+    {
+     "key": "O7",
+     "name": "Loops, conditions, far",
+     "col": 6,
+     "row": 0,
+     "tickets": [
       1199,
       1198,
-      1197,
+      1194,
+      1197
+     ]
+    },
+    {
+     "key": "O8",
+     "name": "Audit of running spores",
+     "col": 7,
+     "row": 0,
+     "tickets": [
       1200
      ]
     }
@@ -228,12 +286,44 @@
      "S4"
     ],
     [
-     "S4",
-     "S5"
+     "O1",
+     "O3"
     ],
     [
-     "S5",
-     "S6"
+     "O1",
+     "O4"
+    ],
+    [
+     "O1",
+     "O5"
+    ],
+    [
+     "O2",
+     "O5"
+    ],
+    [
+     "O3",
+     "O6"
+    ],
+    [
+     "O4",
+     "O6"
+    ],
+    [
+     "O5",
+     "O6"
+    ],
+    [
+     "O2",
+     "O7"
+    ],
+    [
+     "O6",
+     "O7"
+    ],
+    [
+     "O7",
+     "O8"
     ]
    ]
   },
@@ -782,8 +872,20 @@
    "task": "#1179 u3: the pin of a master on a slot",
    "queue": [
     {
-     "n": 1117,
-     "note": "XR reader prototype, one target (owner: yes, 2026-12-08)"
+     "n": 1180,
+     "note": "u4 tab menu and New master, u5 the review"
+    },
+    {
+     "n": 1179,
+     "note": "u4 new slots start from a master, u5 Library by bundle"
+    },
+    {
+     "n": 1183,
+     "note": "the proof on story scene 25"
+    },
+    {
+     "n": 1185,
+     "note": "Shot picture"
     }
    ],
    "recorded_at": "2026-12-08T06:45:26+01:00",
@@ -803,8 +905,16 @@
    "task": "#1180 u3: a weave change makes a copy; #1176 u2 joined",
    "queue": [
     {
-     "n": 1180,
-     "note": "u4 tab menu and New master, u5 the review (need #1179 u3)"
+     "n": 1202,
+     "note": "one add list in the core"
+    },
+    {
+     "n": 1193,
+     "note": "event rules, then #1196 the trail"
+    },
+    {
+     "n": 1204,
+     "note": "startup context, then #1205 and #1208"
     }
    ],
    "recorded_at": "2026-12-08T06:45:26+01:00",
@@ -824,12 +934,12 @@
    "task": "#1182 u3: run this shot or all, in the editor",
    "queue": [
     {
-     "n": 1202,
-     "note": "one canvas, unit 1: one add list in the core"
+     "n": 1117,
+     "note": "XR prototype, ready for the owner's phones in the morning"
     },
     {
-     "n": 1140,
-     "note": "poster look toon as a module"
+     "n": 1206,
+     "note": "show row from a weave, then #1207 and #1211"
     }
    ],
    "recorded_at": "2026-12-08T06:45:26+01:00",
@@ -863,7 +973,12 @@
    "state": "working",
    "current": 672,
    "task": "#672: remove the creator's PWA",
-   "queue": [],
+   "queue": [
+    {
+     "n": 1178,
+     "note": "optional sketch input: the shipped spore and its control"
+    }
+   ],
    "recorded_at": "2026-12-08T06:45:26+01:00",
    "dispatch_id": "list-20261208-mistral-b-672",
    "mailbox": "from-mistral.md",
@@ -882,7 +997,11 @@
    "queue": [
     {
      "n": 1203,
-     "note": "one canvas, unit 2: one signal table"
+     "note": "one signal table"
+    },
+    {
+     "n": 1210,
+     "note": "generated canvas types"
     }
    ],
    "recorded_at": "2026-12-08T07:50:00+01:00",
