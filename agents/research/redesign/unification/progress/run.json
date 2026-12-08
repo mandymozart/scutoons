@@ -1021,16 +1021,16 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "dispatched",
-   "current": 1043,
-   "task": "#1043 merge main into the Library fix and repeat the checks",
+   "current": 1178,
+   "task": "#1178 the rest of #1178: an optional sketch input on a shipped spore",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-08T12:22:45+01:00",
-   "dispatch_id": "list-20261208-devin-c-merge",
+   "recorded_at": "2026-12-08T12:46:16+01:00",
+   "dispatch_id": "list-20261208-devin-c-sketch",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1167,17 +1167,17 @@
    "note": ""
   },
   {
-   "n": 1043,
-   "state": "running",
-   "title": "merge main into the Library fix and repeat the checks",
-   "agent": "Devin C",
-   "note": ""
-  },
-  {
    "n": 1193,
    "state": "running",
    "title": "unit 2: one loop search",
    "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1178,
+   "state": "running",
+   "title": "the rest of #1178: an optional sketch input on a shipped spore",
+   "agent": "Devin C",
    "note": ""
   }
  ],
