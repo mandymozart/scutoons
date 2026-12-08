@@ -39,6 +39,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "adapters-dmx-artnet"
+version = "0.1.0"
+dependencies = [
+ "adapters-core",
+ "anyhow",
+ "protocol",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "adapters-dmx-usbpro"
 version = "0.1.0"
 dependencies = [
@@ -506,6 +517,7 @@ name = "bridge"
 version = "0.1.0"
 dependencies = [
  "adapters-core",
+ "adapters-dmx-artnet",
  "adapters-dmx-usbpro",
  "adapters-midi",
  "adapters-osc",
@@ -1376,6 +1388,7 @@ dependencies = [
  "deck-core",
  "egui",
  "font8x8",
+ "protocol",
  "resvg",
  "serde",
  "toml 0.8.23",

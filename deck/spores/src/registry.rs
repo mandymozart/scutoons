@@ -205,6 +205,17 @@ mod tests {
     }
 
     #[test]
+    fn the_shipped_render_declares_an_optional_sketch_input() {
+        let render = shipped().into_iter().find(|candidate| candidate.id == "render").unwrap();
+        let sketch = render.items.iter().find(|item| item.id == "sketch").unwrap();
+        assert_eq!(sketch.dir, sp::Direction::In);
+        assert_eq!(sketch.signal, sp::Signal::Picture);
+        assert_eq!(sketch.kinds, Some(vec![sp::CarriedKind::Still]));
+        assert_eq!(sketch.accepts, sp::InterfaceAccepts::Many);
+        assert_eq!(sketch.optional, Some(true), "the shipped spore declares the hand-drawn sketch input optional");
+    }
+
+    #[test]
     fn the_place_says_what_is_relevant() {
         let (doc, rig) = (doc(), rig());
         let targets = |_: &str| vec!["catpope".to_string()];

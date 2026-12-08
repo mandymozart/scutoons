@@ -20,7 +20,8 @@ every handover, so the context of the sheppard work doesnt grow?" A new shepherd
 "own_initiative", fresh, `use_worktree` false, model `claude-sonnet-5-5`, effort medium, title "SCUTOONS shepherd", prompt: "You are the SCUTOONS
 shepherd now. Read agents/research/redesign/unification/progress/SHEPHERD.md and run its loop. Skip the project's usual start reading." Say in
 one line that the card is there, then go on with the loop. After the click the new one runs `S take`; the old one's `S wait` hands over between
-two rounds and ends with RELIEVED: it then changes nothing more, books its usage (below) and ends. One session holds the run; the script
+two rounds and ends with RELIEVED: it then changes nothing more, calls `detach_session` on the new one (else each of its rounds wakes the old
+chat, and archiving the old chat archives the new one too), books its usage (below) and ends. One session holds the run; the script
 refuses any other. A shepherd without `CLAUDE_CODE_SESSION_ID` (Codex, Mistral) sets `SHEPHERD_ID` to a name of its own.
 At 2 percent of the weekly Claude allowance left: hand over to Codex or Mistral.
 

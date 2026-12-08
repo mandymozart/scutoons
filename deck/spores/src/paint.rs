@@ -5,6 +5,7 @@ use crate::{Hit, Seen, FADE_IN, FADE_OUT};
 use deck_kit::base::canvas::{self, View};
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::graph::{self, Activity, Direction, Graph, Link, Node, Placed};
+use deck_kit::base::signal::SignalTable;
 use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
 use deck_kit::editor::colour;

@@ -4,7 +4,7 @@ use crate::kit_page::{head, Grid, STATES};
 use deck_kit::base::canvas::View;
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::graph::{Activity, Direction, Link, Node, Pin, Placed};
-use deck_kit::base::signal::Signal;
+use deck_kit::base::signal::{Signal, SignalTable};
 use deck_kit::base::tokens::{alpha, Tokens};
 use deck_kit::base::wire::Wire;
 use deck_kit::editor::controls::Rect;

@@ -1,33 +1,12 @@
 //! The one typed grammar of connections: what a port carries, its pin's shape and its colour. Every view that shows a
 //! port or a wire – the node views, the rows band, the stage's tubes – draws from this table, so a type looks the same
-//! wherever it shows.
+//! wherever it shows. The enum itself is the contract's, re-exported here (#1203, RULES A6: one copy); this module
+//! keeps the table around it – a pin's shape, its colour, its word, what it feeds, a wire's weight (RULES H11).
 use serde::{Deserialize, Serialize};
 
-/// what a port carries
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Signal {
-    /// something happened (a story event, a row fired)
-    Event,
-    /// a value that changes (a knob, a level)
-    Control,
-    /// the beat, the bar, the show's time
-    Clock,
-    Audio,
-    Picture,
-    /// a place a message is sent to
-    Address,
-    /// the audience's answer
-    Vote,
-    /// a piece that plays
-    Scene,
-    /// from outside this subtree: only events reach it
-    Far,
-    /// a run that starts, progresses and ends: a generation, a night run, a publish
-    Job,
-    /// a reference to a Library asset of any kind – a picture that arrived, an approved text
-    Asset,
-}
+/// what a port carries: the contract's one enum (`protocol::spore_network::Signal`, generated from the spore-network
+/// schema), re-exported so every view names it from the one table's module
+pub use protocol::spore_network::Signal;
 
 /// a pin's outline
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -41,8 +20,28 @@ pub enum Shape {
     Ring,
 }
 
-impl Signal {
-    pub const ALL: [Signal; 11] = [
+/// the one table's look and rules on the contract's enum. They stay in the kit (RULES H11: a signal's colour and
+/// shape), and an inherent impl cannot live here – the enum is the protocol's – so this trait carries them.
+pub trait SignalTable {
+    /// every signal, in the contract's order
+    const ALL: [Signal; 11];
+
+    /// a pin's outline
+    fn shape(self) -> Shape;
+
+    /// the word a person reads and a file names
+    fn word(self) -> &'static str;
+
+    /// whether an outlet of this signal may be wired into an inlet of `into`: the same signal, an answer setting a value,
+    /// or a job's change of state making something happen
+    fn feeds(self, into: Signal) -> bool;
+
+    /// a wire's width relative to the others: an event's is heavier, it is what makes things happen
+    fn weight(self) -> f32;
+}
+
+impl SignalTable for Signal {
+    const ALL: [Signal; 11] = [
         Signal::Event,
         Signal::Control,
         Signal::Clock,
@@ -56,7 +55,7 @@ impl Signal {
         Signal::Asset,
     ];
 
-    pub fn shape(self) -> Shape {
+    fn shape(self) -> Shape {
         match self {
             Signal::Event | Signal::Job => Shape::Triangle,
             Signal::Control | Signal::Clock | Signal::Vote => Shape::Dot,
@@ -66,30 +65,15 @@ impl Signal {
         }
     }
 
-    pub fn word(self) -> &'static str {
-        match self {
-            Signal::Event => "event",
-            Signal::Control => "control",
-            Signal::Clock => "clock",
-            Signal::Audio => "audio",
-            Signal::Picture => "picture",
-            Signal::Address => "address",
-            Signal::Vote => "vote",
-            Signal::Scene => "scene",
-            Signal::Far => "far",
-            Signal::Job => "job",
-            Signal::Asset => "asset",
-        }
+    fn word(self) -> &'static str {
+        self.as_str()
     }
 
-    /// whether an outlet of this signal may be wired into an inlet of `into`: the same signal, an answer setting a value,
-    /// or a job's change of state making something happen
-    pub fn feeds(self, into: Signal) -> bool {
+    fn feeds(self, into: Signal) -> bool {
         self == into || matches!((self, into), (Signal::Vote, Signal::Control) | (Signal::Job, Signal::Event))
     }
 
-    /// a wire's width relative to the others: an event's is heavier, it is what makes things happen
-    pub fn weight(self) -> f32 {
+    fn weight(self) -> f32 {
         match self {
             Signal::Event => 1.4,
             _ => 1.0,
