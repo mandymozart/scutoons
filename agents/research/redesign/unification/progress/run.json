@@ -1020,17 +1020,17 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
-   "current": 1178,
-   "task": "#1178 the rest of #1178: an optional sketch input on a shipped spore",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-08T12:46:16+01:00",
-   "dispatch_id": "list-20261208-devin-c-sketch",
+   "recorded_at": "2026-12-08T14:57:57+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1150,13 +1150,6 @@
    "state": "running",
    "title": "fix: the chapter editor never loads its docs",
    "agent": "Mistral A",
-   "note": ""
-  },
-  {
-   "n": 1178,
-   "state": "running",
-   "title": "the rest of #1178: an optional sketch input on a shipped spore",
-   "agent": "Devin C",
    "note": ""
   },
   {
