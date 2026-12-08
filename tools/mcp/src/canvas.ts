@@ -150,7 +150,7 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 		'read_run',
 		{
 			description:
-				"What a run by hand of the slot's canvas would get, read only: the producer the event starts, the canvas version and the base version it is made from, every prompt's resolved text (for `shot` only that shot's), for one shot the picked version it takes the rest from and its result, `shots` – every shot with `ready` and the `problems` of its own prompt (a run for one shot needs only that shot's own values, a whole run every shot's) – and `refusals`, the sentences why it would not run (a missing own value, an unknown variable, an unresolved wildcard, one shot on a file output, nothing picked yet). Run it outside the app, then hand the result to run_by_hand.",
+				"What a run by hand of the slot's canvas would get, read only: the producer the event starts, the canvas version and the base version it is made from, every prompt's resolved text (for `shot` only that shot's), `fed` – each input of the producer and the address that reaches it (a wildcard what it stands for in this slot, a Frame the still it makes: the shot's scene through its camera, `scene:<id>@<n> > shot:<camera>`), for one shot the picked version it takes the rest from and its result, `shots` – every shot with `ready` and the `problems` of its own prompt (a run for one shot needs only that shot's own values, a whole run every shot's) – and `refusals`, the sentences why it would not run (a missing own value, an unknown variable, an unresolved wildcard, one shot on a file output, nothing picked yet). Run it outside the app, then hand the result to run_by_hand.",
 			inputSchema: z.object({ ...slot, shot: z.string().optional().describe('one shot of the story scene (default: all shots, in order)'), fire }),
 			annotations: read
 		},
@@ -233,6 +233,17 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 			}
 			return save(chapter, b, { op: 'drive', scene, representation, shot, fire: at, takes: takesOf(results) }, `run by hand${shot ? ` for ${shot}` : ''}`);
 		})
+	);
+
+	server.registerTool(
+		'run_canvas',
+		{
+			description:
+				"Presses an event spore's play on the slot's canvas in the app, as the canvas's play button does (default the \"by hand\" one): a producer the app makes its result with – the built-in Frame, one frame of the shot through its camera in the blocking – lands its result as a new version with no driver and the pick picks by its rule; any other producer leaves the stub's marked version (hand a driver's result with run_by_hand instead). Answers `refusals` (the core's sentences why it did not run, e.g. a shot that is not blocked yet), `picked` and what the slot `shown` now. Saved as a new chapter draft.",
+			inputSchema: z.object({ ...slot, shot: z.string().optional().describe('one shot of the story scene (default: all shots)'), fire, base }),
+			annotations: write
+		},
+		guard(async ({ chapter, scene, representation, shot, fire: at, base: b }) => save(chapter, b, { op: 'press', scene, representation, shot, fire: at }, `run${shot ? ` for ${shot}` : ''} in the app`))
 	);
 
 	server.registerTool(

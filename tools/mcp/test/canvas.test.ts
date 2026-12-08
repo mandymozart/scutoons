@@ -122,6 +122,7 @@ test('the tools by role: a reader reads, a writer also writes – never a publis
 		'read_master',
 		'read_run',
 		'run_by_hand',
+		'run_canvas',
 		'set_own_value',
 		'take_back',
 		'use_master',
@@ -400,4 +401,51 @@ test('a slot is woven, kept as a new master in a new bundle: the master, the bun
 	assert.equal(instance.json.use, 'instance', 'the slot is its first instance');
 	const again = await h.run('new_master', { ...slot, id: 'staging-scene', name: 'Staging', bundle: 'canvas-bundle:cat-pope-day' });
 	assert.equal(again.error, true, 'a taken id');
+});
+
+/** a spore as the core's add list makes it (deck-spores `builtin::candidate_spore`): its Interface items and their ports */
+function spore(id: string, kind: string, family: string, address: string, items: any[]) {
+	const ports = items.map(({ id, label, signal, dir }) => ({ id, label, signal, dir }));
+	return { id, kind, family, label: id, address, driver: 'deck', ports, interface: { items } };
+}
+
+test('Frame alone to the pick makes a shot\'s picture in the app with no driver; an unblocked shot refuses', { skip }, async () => {
+	const h = harness();
+	const picture = { chapter: CHAPTER, scene: 'story-25', representation: 'shots/25-2/asset' };
+	const woven = await h.run('weave_canvas', picture);
+	assert.equal(woven.error, false, woven.text);
+	const canvas = woven.json.canvas;
+	const shot = spore('shot', 'wildcard:shot', 'entity', 'this:shot', [{ id: 'out', label: 'This shot', signal: 'scene', dir: 'out', kinds: ['scene'], accepts: 'one' }]);
+	const frame = spore('frame', 'frame', 'action', `${canvas}/frame`, [
+		{ id: 'start', label: 'Start', signal: 'event', dir: 'in', accepts: 'many' },
+		{ id: 'scene', label: 'Scene', signal: 'scene', dir: 'in', kinds: ['scene'], accepts: 'one' },
+		{ id: 'out', label: 'Still', signal: 'picture', dir: 'out', kinds: ['still'], accepts: 'one' }
+	]);
+	for (const command of [
+		{ op: 'add', spore: shot, at: { x: 0, y: 0 }, join: null },
+		{ op: 'add', spore: frame, at: { x: 10, y: 0 }, join: null },
+		{ op: 'connect', from: { spore: 'by-hand', port: 'events' }, to: { spore: 'frame', port: 'start' } },
+		{ op: 'connect', from: { spore: 'shot', port: 'out' }, to: { spore: 'frame', port: 'scene' } },
+		{ op: 'connect', from: { spore: 'frame', port: 'out' }, to: { spore: 'pick', port: 'takes' } }
+	]) {
+		const edited = await h.run('edit_canvas', { ...picture, command });
+		assert.equal(edited.json?.saved, true, edited.text);
+	}
+	// the fixture's blocking names a scene: the shot is blocked, the run gets its frame
+	const inputs = await h.run('read_run', picture);
+	assert.deepEqual(inputs.json.refusals, [], inputs.text);
+	assert.deepEqual(inputs.json.fed, [{ item: 'scene', optional: false, from: [{ spore: 'shot', label: 'shot', address: 'scene:blocking-25 > shot:25-2' }] }]);
+	const by = await h.run('run_by_hand', { ...picture, results: [{ work: 'image:x.webp' }] });
+	assert.equal(by.error, true, 'a driver hands nothing for the Frame');
+	const ran = await h.run('run_canvas', picture);
+	assert.equal(ran.error, false, ran.text);
+	assert.deepEqual([ran.json.refusals, ran.json.picked, ran.json.shown], [[], 'result.1', 'scene:blocking-25 > shot:25-2']);
+	assert.equal(ran.json.saved, true);
+	// without a blocking the same canvas refuses with the sentence why, and nothing is picked
+	const draft = structuredClone(h.newest().content) as any;
+	draft.scenes[0].representations = draft.scenes[0].representations.filter((r: any) => r.kind !== 'scene');
+	h.store[CHAPTER].push({ id: h.newest().id + 1, content: draft });
+	const refused = await h.run('run_canvas', picture);
+	assert.deepEqual(refused.json.refusals, ['shot: Nothing to frame yet: shot 25-2 is not blocked. Make the Blocking first.'], refused.text);
+	assert.equal(refused.json.picked, 'result.1', 'the picture made while it was blocked stays picked');
 });

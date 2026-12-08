@@ -43,7 +43,9 @@ export type CanvasRequest =
 	/** a new bundle named `name` among the universe's `others` (the chapter is not read: pass null) */
 	| { op: 'new_bundle'; name: string; others: unknown[] }
 	/** a slot that holds nothing starts as an instance of its bundle's master, pinned to `placement` */
-	| ({ op: 'start'; placement: unknown } & CanvasSlot);
+	| ({ op: 'start'; placement: unknown } & CanvasSlot)
+	/** an event spore's play in the app (the built-in Frame makes its still here); answers `refusals`, `picked`, `shown` */
+	| ({ op: 'press'; fire?: { spore: string; port: string }; shot?: string } & CanvasSlot);
 
 /** a master's review answered: single changes by their place, and what becomes of the `rest` (left out: they wait) */
 export interface CanvasAnswers {

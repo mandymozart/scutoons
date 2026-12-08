@@ -126,6 +126,9 @@ fn generators(_: &Sources) -> Vec<Candidate> {
         Candidate::new("render", "Render", sp::Family::Action, builtin::render_items()),
         Candidate::new(builtin::DRIVER, "Driver", sp::Family::Action, builtin::driver_items()),
         Candidate::new(builtin::INSTRUCTIONS, "Instructions", sp::Family::Action, builtin::instructions_items()),
+        Candidate::new(builtin::FRAME, "Frame", sp::Family::Action, builtin::frame_items()),
+        Candidate::new(builtin::STILL_DRIVER, "Driver for a still", sp::Family::Action, builtin::still_driver_items()),
+        Candidate::new(builtin::STILL_INSTRUCTIONS, "Instructions for a still", sp::Family::Action, builtin::still_instructions_items()),
         Candidate::new("pick", "Pick", sp::Family::Action, pick),
         Candidate::new(builtin::PROMPT, "Prompt", sp::Family::Variable, vec![builtin::prompt_item("")]),
     ]
@@ -229,7 +232,8 @@ mod tests {
         let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig) };
         let shipped = [
             "event:hand", "event:changed", "event:canvas:started", "event:canvas:succeeded", "event:canvas:failed",
-            "event:canvas:refused", "event:canvas:picked", "render", "driver", "instructions", "pick", "prompt", "wildcard:slot", "wildcard:shot",
+            "event:canvas:refused", "event:canvas:picked", "render", "driver", "instructions", "frame", "driver:still", "instructions:still", "pick",
+            "prompt", "wildcard:slot", "wildcard:shot",
             "wildcard:canon", "wildcard:sketches",
         ];
         assert_eq!(here(&candidates(&sources, &Place::Master)), shipped);
