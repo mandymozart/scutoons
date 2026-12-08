@@ -27,12 +27,12 @@ fn edit(doc: &mut Value, slot: &str, command: Command) {
     assert!(story::canvas_edit(doc, CHAPTER, SCENE, slot, &command).unwrap(), "{command:?}");
 }
 
-fn add(doc: &mut Value, slot: &str, kind: &str, (id, label): (&str, &str), y: f64) {
+fn add(doc: &mut Value, slot: &str, kind: &str, (id, label): (&str, &str), (x, y): (f64, f64)) {
     let canvas = story::canvas(doc, SCENE, slot).unwrap().to_string();
     let candidate = crate::registry::shipped().into_iter().find(|c| c.id == kind).unwrap_or_else(|| panic!("{kind} is offered"));
     let mut spore = builtin::candidate_spore(&candidate, id, &canvas);
     spore.label = label.into();
-    edit(doc, slot, Command::Add { spore: Box::new(spore), at: sp::Point { x: 10.0, y }, join: None });
+    edit(doc, slot, Command::Add { spore: Box::new(spore), at: sp::Point { x, y }, join: None });
 }
 
 fn wire(doc: &mut Value, slot: &str, from: (&str, &str), to: (&str, &str)) {
@@ -61,14 +61,14 @@ fn unblocked(mut doc: Value) -> Value {
 fn master(doc: &mut Value) -> (CanvasDoc, Bundle) {
     let slot = picture("sb-25-1");
     story::weave_for_slot(doc, CHAPTER, SCENE, &slot).unwrap().unwrap();
-    add(doc, &slot, "wildcard:shot", ("shot", "This shot"), 0.0);
-    add(doc, &slot, builtin::FRAME, ("frame", "Frame"), 0.0);
-    add(doc, &slot, builtin::PROMPT, ("reference", "Reference"), 4.0);
-    add(doc, &slot, builtin::PROMPT, ("canon-prompt", "Canon prompt"), 8.0);
-    add(doc, &slot, builtin::PROMPT, ("prompt", "Prompt"), 12.0);
-    add(doc, &slot, builtin::STILL_DRIVER, ("driver", "Driver"), 6.0);
-    add(doc, &slot, builtin::STILL_INSTRUCTIONS, ("instructions", "Instructions"), 16.0);
-    add(doc, &slot, builtin::HAND, ("designer", "By a designer"), 20.0);
+    add(doc, &slot, "wildcard:shot", ("shot", "This shot"), (0.0, 6.0));
+    add(doc, &slot, builtin::FRAME, ("frame", "Frame"), (16.0, 0.0));
+    add(doc, &slot, builtin::PROMPT, ("reference", "Reference"), (0.0, 16.0));
+    add(doc, &slot, builtin::PROMPT, ("canon-prompt", "Canon prompt"), (0.0, 24.0));
+    add(doc, &slot, builtin::PROMPT, ("prompt", "Prompt"), (0.0, 32.0));
+    add(doc, &slot, builtin::STILL_DRIVER, ("driver", "Driver"), (34.0, 4.0));
+    add(doc, &slot, builtin::STILL_INSTRUCTIONS, ("instructions", "Instructions"), (34.0, 28.0));
+    add(doc, &slot, builtin::HAND, ("designer", "By a designer"), (16.0, 40.0));
     wire(doc, &slot, ("by-hand", "events"), ("driver", "start"));
     wire(doc, &slot, ("shot", "out"), ("frame", "scene"));
     wire(doc, &slot, ("frame", "out"), ("driver", "frame"));
@@ -179,8 +179,8 @@ fn an_unblocked_shots_canvas_refuses_with_the_sentence_that_says_why() {
 fn frame_alone(doc: &mut Value, shot: &str) -> String {
     let slot = picture(shot);
     story::weave_for_slot(doc, CHAPTER, SCENE, &slot).unwrap().unwrap();
-    add(doc, &slot, "wildcard:shot", ("shot", "This shot"), 0.0);
-    add(doc, &slot, builtin::FRAME, ("frame", "Frame"), 0.0);
+    add(doc, &slot, "wildcard:shot", ("shot", "This shot"), (0.0, 8.0));
+    add(doc, &slot, builtin::FRAME, ("frame", "Frame"), (22.0, 2.0));
     wire(doc, &slot, ("by-hand", "events"), ("frame", "start"));
     wire(doc, &slot, ("shot", "out"), ("frame", "scene"));
     wire(doc, &slot, ("frame", "out"), ("pick", super::pick::TAKES));
