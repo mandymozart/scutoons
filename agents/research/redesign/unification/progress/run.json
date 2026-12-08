@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1213,
-   "task": "#1213 u1: reading an Art-Net packet",
+   "task": "#1213 unit 1 of the list: dmx: in the one address parser",
    "queue": [],
-   "recorded_at": "2026-12-08T10:30:57+01:00",
-   "dispatch_id": "list-20261208-devin-b-1213u1",
+   "recorded_at": "2026-12-08T12:22:44+01:00",
+   "dispatch_id": "list-20261208-devin-b-u1addr",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1022,15 +1022,15 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1043,
-   "task": "#1043: the Library reads all assets",
+   "task": "#1043 merge main into the Library fix and repeat the checks",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-08T10:30:57+01:00",
-   "dispatch_id": "list-20261208-devin-c-1043",
+   "recorded_at": "2026-12-08T12:22:45+01:00",
+   "dispatch_id": "list-20261208-devin-c-merge",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1164,6 +1164,20 @@
    "state": "running",
    "title": "fix: the chapter editor never loads its docs",
    "agent": "Mistral A",
+   "note": ""
+  },
+  {
+   "n": 1213,
+   "state": "running",
+   "title": "unit 1 of the list: dmx: in the one address parser",
+   "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1043,
+   "state": "running",
+   "title": "merge main into the Library fix and repeat the checks",
+   "agent": "Devin C",
    "note": ""
   }
  ],
