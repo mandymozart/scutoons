@@ -54,11 +54,19 @@ export type Pick = {
 	rep: string;
 };
 
+export type Pin = {
+	bundle_version?: string | null;
+	id: string;
+	version: string;
+};
+
 /** One representation of a story scene; `kind` tells which. */
 export type Representation = {
 	based?: Based | null;
 	id: string;
 	kind: "script";
+	/** the master's version the canvas instance took (`generator:<id>` only) */
+	pin?: Pin | null;
 	/** the season script: `season-script:<toon>:<n>`, or `generator:<id>` */
 	ref: string;
 	/** the script scene's number */
@@ -72,6 +80,8 @@ export type Representation = {
 	based?: Based | null;
 	id: string;
 	kind: "song";
+	/** the master's version the canvas instance took (`generator:<id>` only) */
+	pin?: Pin | null;
 	/** a Library address: `audio:<id>`, `generator:<id>` */
 	ref: string;
 	timing?: Timing | null;
@@ -79,6 +89,8 @@ export type Representation = {
 	based?: Based | null;
 	id: string;
 	kind: "sketch";
+	/** the master's version the canvas instance took (`generator:<id>` only) */
+	pin?: Pin | null;
 	/** a Library address: `image:<id>`, `generator:<id>` */
 	ref: string;
 	timing?: Timing | null;
@@ -86,6 +98,8 @@ export type Representation = {
 	based?: Based | null;
 	id: string;
 	kind: "still";
+	/** the master's version the canvas instance took (`generator:<id>` only) */
+	pin?: Pin | null;
 	/** a Library address: `image:<id>`, `generator:<id>` */
 	ref: string;
 	timing?: Timing | null;
@@ -95,12 +109,16 @@ export type Representation = {
 	based?: Based | null;
 	id: string;
 	kind: "video";
+	/** the master's version the canvas instance took (`generator:<id>` only) */
+	pin?: Pin | null;
 	/** a Library address: `video:<id>`, `generator:<id>` */
 	ref: string;
 	timing?: Timing | null;
 } | {
 	id: string;
 	kind: "scene";
+	/** the master's version the canvas instance took (`generator:<id>` only) */
+	pin?: Pin | null;
 	/** `scene:<id>` */
 	ref: string;
 	timing?: Timing | null;
@@ -119,6 +137,8 @@ export type SceneLook = "blocking" | "previs" | "detail";
 export type Shot = {
 	camera?: string | null;
 	id: string;
+	/** the master's version the picture slot's canvas instance took (`asset` a `generator:<id>` only) */
+	pin?: Pin | null;
 	/** the tempo of this shot; its own length is its `length` */
 	timing?: Timing | null;
 	[key: string]: unknown;

@@ -15,7 +15,7 @@ import type { LocaleText } from './credits.ts';
 import type { Anchor } from './anchor.ts';
 import type { CollagePiece } from './collage.ts';
 import type { FreeTail } from './dialog-tail.ts';
-import type { Based, Representation, StoryScene, Timing } from './story.ts';
+import type { Based, Pin, Representation, StoryScene, Timing } from './story.ts';
 
 export interface KeyVisual {
 	image: string;
@@ -389,6 +389,8 @@ export interface SliceItem {
 export interface Slice extends SensitiveFlag {
 	/** CDN path of the slice image (1x WebP, 390 px wide) relative to the toon's folder; the poster of a video slice */
 	image: string;
+	/** the master's version the picture's canvas instance took (`image` a `generator:<id>` only, deck-story `Pin`). The reader ignores it. */
+	pin?: Pin;
 	/** Size of the image in px (1x): the reader reserves the space before the lazy image loads. */
 	width: number;
 	height: number;
