@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::builtin::{self, Base};
+use deck_space::scene_based::{self, Marked, Overwrite};
 
 pub mod edit;
 
@@ -80,7 +81,7 @@ pub struct CanvasDoc {
 }
 
 /// How a slot may hold the canvas (§6a.1): at its home it may change the weave; an instance shares it
-/// locked ("Clone it first").
+/// and holds its overwrites over it (MASTERS.md rule 7, `edit::Change`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Use {
     Home,
@@ -88,7 +89,7 @@ pub enum Use {
 }
 
 impl Use {
-    /// an instance's weave is locked: a change to its spores is refused with "Clone it first"
+    /// an instance's weave is the master's: a parameter is its overwrite, the weave itself is not changed here
     pub fn locked(self) -> bool {
         matches!(self, Use::Instance)
     }
@@ -110,6 +111,74 @@ impl CanvasDoc {
     pub fn unresolved_without_slot(&self) -> Vec<crate::wildcard::Unresolved> {
         crate::wildcard::unresolved(&Value::Null, None, &self.spores)
     }
+}
+
+/// The spore an overwrite is on (`["spores", <id>, …]`, `["layout", "placed", <id>]`); none for the master's
+/// declared names.
+pub fn spore_of(at: &[String]) -> Option<&str> {
+    match at {
+        [spores, id, ..] if spores == "spores" => Some(id),
+        [layout, placed, id] if layout == "layout" && placed == "placed" => Some(id),
+        _ => None,
+    }
+}
+
+/// whether the master still has the spore an overwrite is on (the slot's own `source` is always there)
+fn still_there(master: &CanvasDoc, at: &[String]) -> bool {
+    spore_of(at).is_none_or(|id| id == builtin::SOURCE || master.spores.iter().any(|spore| spore.id == id))
+}
+
+/// The value at `at` in a canvas document as JSON, as an overwrite reads it (`scene_based::lookup`); the declared
+/// names are a set, so none of them is an empty set.
+pub(crate) fn value_at(doc: &Value, at: &[String]) -> Option<Option<Value>> {
+    let found = scene_based::lookup(doc, at)?;
+    Some(match found {
+        None if at == ["variables"] => Some(Value::Array(Vec::new())),
+        found => found,
+    })
+}
+
+/// The master as an instance reads it (MASTERS.md rule 7): each of its overwrites laid over the master's weave.
+/// One whose spore left the master is kept by the use, marked, and not applied.
+pub fn overlaid(master: &CanvasDoc, own: &[Overwrite]) -> Result<CanvasDoc, String> {
+    if own.is_empty() {
+        return Ok(master.clone());
+    }
+    let mut json = serde_json::to_value(master).map_err(|why| why.to_string())?;
+    for overwrite in own.iter().filter(|overwrite| still_there(master, &overwrite.at)) {
+        scene_based::put(&mut json, &overwrite.at, overwrite.value.clone());
+    }
+    serde_json::from_value(json).map_err(|why| format!("The canvas's overwrites leave no readable canvas: {why}"))
+}
+
+/// One overwrite an instance holds, as the canvas marks it: where, the spore it is on, and its mark – the
+/// master's value is no longer the one it saw (the overwrite holds), or its spore left the master.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Overwritten {
+    pub at: Vec<String>,
+    pub spore: Option<String>,
+    pub mark: Option<Marked>,
+}
+
+/// The instance's overwrites over `master`, each with its mark.
+pub fn overwritten(master: &CanvasDoc, own: &[Overwrite]) -> Result<Vec<Overwritten>, String> {
+    let json = serde_json::to_value(master).map_err(|why| why.to_string())?;
+    Ok(own
+        .iter()
+        .map(|overwrite| {
+            let now = value_at(&json, &overwrite.at).filter(|_| still_there(master, &overwrite.at));
+            let mark = match now {
+                None => Some(Marked::Gone),
+                Some(now) if now != overwrite.seen => Some(Marked::Changed { now }),
+                Some(_) => None,
+            };
+            Overwritten {
+                at: overwrite.at.clone(),
+                spore: spore_of(&overwrite.at).map(str::to_string),
+                mark,
+            }
+        })
+        .collect())
 }
 
 /// Read a stored canvas by its `generator:<id>` ref out of a home document's `canvases` map.
