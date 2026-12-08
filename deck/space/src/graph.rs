@@ -8,6 +8,7 @@ use crate::problem::Problems;
 use crate::rig::address::{node_port, Address, Leaf};
 use crate::scene::{LinkDef, Scene};
 use anyhow::{bail, Result};
+use protocol::event_rules::reach;
 use protocol::spore_checks::{check_pair, Socket};
 use protocol::spore_network::{CarriedKind, Direction, InterfaceAccepts, Signal};
 use std::collections::HashMap;
@@ -584,15 +585,16 @@ fn check_lifecycle(nodes: &[Node], links: &[Link]) -> Result<(), String> {
                 && crate::world::sound_events(n.kind.name(), &n.params).contains(&world.listen[0].as_str())) {
                 return Err(format!("The canvas track:{origin} has no active event source."));
             }
-            edges.push((origin, owner));
+            edges.push((origin, owner.to_string()));
         }
     }
     for (origin, target) in &edges {
-        let mut todo = vec![*target];
-        let mut seen = std::collections::HashSet::new();
-        while let Some(at) = todo.pop() {
-            if at == origin { return Err(format!("This listener would close a canvas loop through {origin} and {target}.")); }
-            if seen.insert(at) { todo.extend(edges.iter().filter(|(a, _)| a == at).map(|(_, b)| *b)); }
+        if reach(&target.as_str(), &origin.as_str(), |at| {
+            edges.iter()
+                .filter_map(|(from, to)| (from.as_str() == *at).then_some(to.as_str()))
+                .collect::<Vec<_>>()
+        }) {
+            return Err(format!("This listener would close a canvas loop through {origin} and {target}."));
         }
     }
     Ok(())
@@ -755,6 +757,30 @@ mod tests {
         )
         .unwrap_err();
         assert!(e.to_string().contains("cannot feed"), "{e}");
+    }
+
+    #[test]
+    fn a_canvas_lifecycle_loop_is_an_error() {
+        use crate::world::CANVAS_TRACK;
+
+        let world = |track: &str| {
+            let mut params = toml::Table::new();
+            params.insert("source".into(), "canvas".into());
+            params.insert("address".into(), format!("track:{track}").into());
+            params.insert("listen".into(), toml::Value::Array(vec![protocol::canvas_events::STARTED.into()]));
+            Node { id: format!("canvas-{track}"), kind: Kind::World, params }
+        };
+        let events = |track: &str| {
+            let mut params = toml::Table::new();
+            params.insert("start".into(), "notes.notes".into());
+            params.insert(CANVAS_TRACK.into(), track.into());
+            Node { id: format!("events-{track}"), kind: Kind::Events, params }
+        };
+        let nodes = vec![world("a"), events("b"), world("b"), events("a")];
+        let link = |from, to| Link { from: (from, 0), to: (to, 0), ty: PortType::Event, scale: 1.0, offset: 0.0, map: vec![] };
+        let links = vec![link(0, 1), link(2, 3)];
+        let why = check_lifecycle(&nodes, &links).unwrap_err();
+        assert_eq!(why, "This listener would close a canvas loop through a and b.");
     }
 
     #[test]
