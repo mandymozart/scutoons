@@ -21,7 +21,6 @@ use crate::authoring::{self, Use};
 use crate::builtin;
 use crate::inputs;
 use crate::wildcard;
-use deck_space::scene_based::Overwrite;
 use deck_space::variables;
 
 /// the driver's seam over the MCP (#1186)
@@ -261,22 +260,23 @@ fn seen(doc: &Value, scene: &str, representation: &str) -> u32 {
         .unwrap_or(0)
 }
 
-/// The overwrites the slot's use holds over `canvas` (MASTERS.md rule 7): none when it holds none, or holds them over
-/// another canvas. Read by the level alone, as the own values are; a results document filed under another use is refused.
-fn use_overwrites(doc: &Value, level: &str, canvas: &str) -> Result<Vec<Overwrite>, String> {
+/// What the slot's use lays over `canvas` (MASTERS.md rule 7): its overwrites and additions; nothing when it lays
+/// nothing, or lays it over another canvas. Read by the level alone, as the own values are; a results document filed
+/// under another use is refused.
+fn use_over(doc: &Value, level: &str, canvas: &str) -> Result<authoring::Over, String> {
     let Some(text) = doc.get("spore_results").and_then(|map| map.get(level)).and_then(Value::as_str) else {
-        return Ok(Vec::new());
+        return Ok(Default::default());
     };
     let results: Results = serde_json::from_str(text).map_err(|why| why.to_string())?;
     if !results.owner().ends_with(&format!("/{level}")) {
         return Err("The results belong to a different canvas use.".into());
     }
-    Ok(results.overwrites(canvas).to_vec())
+    Ok(results.over(canvas))
 }
 
-/// The slot's canvas as its use reads it: the master the slot's `ref` names – stored or shipped – with the use's
-/// overwrites laid over. `None` when the `ref` names no canvas.
-fn use_canvas(doc: &Value, scene: &str, representation: &str) -> Result<Option<authoring::CanvasDoc>, String> {
+/// The slot's canvas as its use reads it: the master the slot's `ref` names – stored or shipped – with what the use
+/// lays over it. `None` when the `ref` names no canvas.
+pub fn use_canvas(doc: &Value, scene: &str, representation: &str) -> Result<Option<authoring::CanvasDoc>, String> {
     let Some(canvas) = canvas(doc, scene, representation) else {
         return Ok(None);
     };
@@ -287,7 +287,7 @@ fn use_canvas(doc: &Value, scene: &str, representation: &str) -> Result<Option<a
         }
         None => return Ok(None),
     };
-    let own = use_overwrites(doc, &level(scene, representation), canvas)?;
+    let own = use_over(doc, &level(scene, representation), canvas)?;
     authoring::overlaid(&master, &own).map(Some)
 }
 
@@ -316,7 +316,7 @@ fn authored(
         canvas: None,
     };
     let base = base(doc, scene, representation);
-    let own = use_overwrites(doc, &level(scene, representation), canvas)?;
+    let own = use_over(doc, &level(scene, representation), canvas)?;
     match authoring::read(doc, canvas)? {
         Some(stored) => authoring::author(&mut weave, &authoring::overlaid(&stored, &own)?, base.as_ref(), label),
         None if own.is_empty() => builtin::author(&mut weave, canvas, base.as_ref(), label),
@@ -1014,9 +1014,10 @@ pub fn edit(
 /// One canvas command on the slot's canvas (move, add, remove spores, wires, a prompt's text, a declared name). At
 /// the canvas's home (§6a.2) it is written back into the chapter's `canvases` map, `version` bumped, as
 /// `authoring::edit` says. On an instance – a shipped canvas that is never stored is always one – a parameter or a
-/// place is an overwrite the use keeps in its results (MASTERS.md rule 7): the master and every other instance stay
-/// as they are. An added spore or a change of the master's own weave is still refused with "Clone it first"
-/// (`edit::CLONE_FIRST`): the caller offers `clone_for_slot`. `true` = changed.
+/// place is an overwrite, a spore added and a wire to or from one an addition, both kept with the use in its results
+/// (MASTERS.md rule 7, `CanvasDoc::over`): the master and every other instance stay as they are. A change of the
+/// master's own spores or wires is still refused with "Clone it first" (`edit::CLONE_FIRST`): the caller offers
+/// `clone_for_slot`. `true` = changed.
 pub fn canvas_edit(
     doc: &mut Value,
     chapter: &str,
@@ -1040,10 +1041,10 @@ pub fn canvas_edit(
     let check = authored(doc, chapter, scene, representation, &canvas, representation)?;
     if master.use_at(&slot).locked() {
         let mut results = read(doc, chapter, &level)?.unwrap_or_else(|| Results::new(slot.clone()));
-        let Some(own) = master.overwrite(&slot, &check, command, results.overwrites(&canvas))? else {
+        let Some(own) = master.over(&slot, &check, command, &results.over(&canvas))? else {
             return Ok(false);
         };
-        results.set_overwrites(&canvas, own);
+        results.set_over(&canvas, own);
         store(doc, &level, &results)?;
         return Ok(true);
     }
@@ -1069,22 +1070,41 @@ pub fn overwrites(
     let Some(results) = read(doc, chapter, &level(scene, representation))? else {
         return Ok(Vec::new());
     };
-    let own = results.overwrites(canvas);
-    if own.is_empty() {
+    let own = results.over(canvas);
+    if own.overwrites.is_empty() {
         return Ok(Vec::new());
     }
     let master = authoring::resolve(doc, canvas, base(doc, scene, representation).as_ref(), representation)?;
-    authoring::overwritten(&master, own)
+    authoring::overwritten(&master, &own)
 }
 
-/// What a take-back gives back to the master: one overwrite by its place, or every overwrite on one spore.
+/// The spores and wires the slot's use adds over its master (MASTERS.md rule 7), spores first, each with its state:
+/// laid over, or kept by the use because the master took its id since, or a wire with an end that is gone.
+pub fn additions(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Result<Vec<authoring::Added>, String> {
+    let Some(canvas) = canvas(doc, scene, representation) else {
+        return Ok(Vec::new());
+    };
+    let Some(results) = read(doc, chapter, &level(scene, representation))? else {
+        return Ok(Vec::new());
+    };
+    let own = results.over(canvas);
+    if own.spores.is_empty() && own.threads.is_empty() {
+        return Ok(Vec::new());
+    }
+    let master = authoring::resolve(doc, canvas, base(doc, scene, representation).as_ref(), representation)?;
+    Ok(authoring::added(&master, &own))
+}
+
+/// What a take-back gives back to the master: one overwrite by its place, or everything of one spore – its
+/// overwrites, and the spore itself with its wires and place where the use added it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TakeBack {
     At(Vec<String>),
     Spore(String),
 }
 
-/// Take overwrites back (MASTERS.md rule 7): the use reads the master's value there again. `true` = changed.
+/// Take back what the use lays over its master (MASTERS.md rule 7): it reads the master's again there. `true` =
+/// changed.
 pub fn take_back(
     doc: &mut Value,
     chapter: &str,
@@ -1099,16 +1119,20 @@ pub fn take_back(
     let Some(mut results) = read(doc, chapter, &level)? else {
         return Ok(false);
     };
-    let mut own = results.overwrites(&canvas).to_vec();
-    let before = own.len();
-    own.retain(|overwrite| match which {
+    let before = results.over(&canvas);
+    let mut own = before.clone();
+    own.overwrites.retain(|overwrite| match which {
         TakeBack::At(at) => overwrite.at != *at,
         TakeBack::Spore(id) => authoring::spore_of(&overwrite.at) != Some(id.as_str()),
     });
-    if own.len() == before {
+    if let TakeBack::Spore(id) = which {
+        own.spores.retain(|spore| spore.id != *id);
+        own.threads.retain(|thread| thread.from.spore != *id && thread.to.spore != *id);
+    }
+    if own == before {
         return Ok(false);
     }
-    results.set_overwrites(&canvas, own);
+    results.set_over(&canvas, own);
     store(doc, &level, &results)?;
     Ok(true)
 }
@@ -1208,7 +1232,7 @@ fn reset_use(doc: &mut Value, level: &str) -> Result<(), String> {
     if let Some(text) = doc.get_mut("spore_results").and_then(|map| map.get_mut(level)) {
         let mut results: Results = serde_json::from_str(text.as_str().ok_or("The results are not text.")?).map_err(|why| why.to_string())?;
         results.switched.clear();
-        results.overwrites = None;
+        results.over = None;
         *text = Value::String(serde_json::to_string(&results).map_err(|why| why.to_string())?);
     }
     Ok(())
@@ -1282,9 +1306,9 @@ pub fn clone_for_slot(
         representation,
     )?;
     let level = level(scene, representation);
-    // the use's overwrites become the copy's own weave: they leave the use with it
+    // what the use lays over the master becomes the copy's own weave: it leaves the use with it
     let mut results = read(doc, chapter, &level)?;
-    let own = results.as_ref().map(|results| results.overwrites(&canvas).to_vec()).unwrap_or_default();
+    let own = results.as_ref().map(|results| results.over(&canvas)).unwrap_or_default();
     let source = authoring::overlaid(&master, &own)?;
     let name = authoring::free_name(doc, representation);
     let id = authoring::free_id(doc, representation);
@@ -1292,7 +1316,7 @@ pub fn clone_for_slot(
     let clone = authoring::clone(&source, &name, &id, &home)?;
     authoring::store(doc, &clone)?;
     if let Some(results) = results.as_mut().filter(|_| !own.is_empty()) {
-        results.set_overwrites(&canvas, Vec::new());
+        results.set_over(&canvas, Default::default());
         store(doc, &level, results)?;
     }
     let rep = rep_of_mut(doc, scene, representation).ok_or("The slot is no representation of this scene.")?;

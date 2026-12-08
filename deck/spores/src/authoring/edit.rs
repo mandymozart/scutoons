@@ -1,20 +1,21 @@
 //! The canvas document's edit commands (#1153, TRANSFORMS §6a): what changes a stored canvas's weave –
 //! spores moved, added and removed, wires drawn, cut and moved – applied at the canvas's home, where every
 //! change bumps `version` and reaches every instance sharing the weave. On an instance a command is what its
-//! `Change` says (MASTERS.md rule 7): a parameter or a place is an overwrite the use holds over its master
-//! (`CanvasDoc::overwrite`), the master untouched; an added spore and a change of the master's own weave are
-//! still refused with "Clone it first" (the host offers `clone_for_slot`). `check` is the canvas's authored weave for the
-//! use the edit comes from (`authoring::author` with the slot's source injected) – the socket rules of
-//! `spore_checks` decide what may be wired; a stored wire whose end is no spore stays as the broken wire it
-//! is (§types), never silently dropped.
+//! `Change` says (MASTERS.md rule 7), held by the use over its master (`CanvasDoc::over`), the master untouched: a
+//! parameter or a place is an overwrite, a spore added and the wires to and from it are additions; a change of the
+//! master's own spores or wires is still refused with "Clone it first" (the host offers `clone_for_slot`). `check` is
+//! the canvas's authored weave for the use the edit comes from (`authoring::author` with the slot's source injected)
+//! – the socket rules of `spore_checks` decide what may be wired; a stored wire whose end is no spore stays as the
+//! broken wire it is (§types), never silently dropped.
 use serde::{Deserialize, Serialize};
 
-use super::{overlaid, slug, value_at, CanvasDoc};
+use super::{overlaid, slug, value_at, CanvasDoc, Over};
 use crate::builtin;
 use protocol::spore_checks::{self, SporeJoin};
 use protocol::spore_network as sp;
 use protocol::spore_text::Language;
 use deck_space::scene_based::Overwrite;
+use std::collections::HashSet;
 
 /// an instance's answer to an added spore or a change of the master's own weave (§6a.1: prompted "Clone it first")
 pub const CLONE_FIRST: &str = "Clone it first.";
@@ -127,45 +128,85 @@ impl CanvasDoc {
         }
     }
 
-    /// An instance's command that is an overwrite (`Change::Overwrite`): the use's overwrites `own` after it, the
-    /// master untouched. The command runs on the master as this use reads it – its overwrites laid over – with the
-    /// same checks as at home; each place it touched then holds an overwrite where it differs from the master, and
-    /// where it is the master's again its overwrite is taken back. `None` = the command changed nothing. Refused
-    /// with "Clone it first" for an added spore or a change of the master's own weave.
-    pub fn overwrite(
-        &self,
-        slot: &str,
-        check: &sp::Weave,
-        command: &Command,
-        own: &[Overwrite],
-    ) -> Result<Option<Vec<Overwrite>>, String> {
-        if command.change() != Change::Overwrite {
+    /// Whether the command touches only what the use `own` adds: its added spores taken out, a wire to or from one
+    /// drawn, its own wires cut or moved. Such a weave command is the use's, never a change of the master's weave.
+    fn on_additions(&self, command: &Command, own: &Over) -> bool {
+        let added = |id: &str| own.adds_spore(id) && !self.spores.iter().any(|spore| spore.id == id);
+        match command {
+            Command::Remove { ids } => !ids.is_empty() && ids.iter().all(|id| added(id)),
+            Command::Connect { from, to } => added(&from.spore) || added(&to.spore),
+            Command::Cut { thread } | Command::Reconnect { thread, .. } => {
+                own.adds_thread(thread) && !self.threads.iter().any(|known| known.id == *thread)
+            }
+            _ => false,
+        }
+    }
+
+    /// An instance's command (MASTERS.md rule 7): what the use lays over its master after it, the master untouched.
+    /// The command runs on the master as this use reads it (`overlaid`) with the same checks as at home. A parameter
+    /// or a place is an overwrite where it differs from the master – where it is the master's again, taken back. An
+    /// added spore, and a wire to or from one, is the use's addition: the spores and wires the master does not hold,
+    /// an added spore's place an overwrite; taking out an added spore takes its wires and its place with it. `None` =
+    /// the command changed nothing. A change of the master's own spores or wires is refused with "Clone it first".
+    pub fn over(&self, slot: &str, check: &sp::Weave, command: &Command, own: &Over) -> Result<Option<Over>, String> {
+        let change = command.change();
+        if change == Change::Weave && !self.on_additions(command, own) {
             return Err(CLONE_FIRST.into());
         }
         let mut read = overlaid(self, own)?;
         read.home = slot.into();
+        let before: HashSet<String> = read.spores.iter().map(|spore| spore.id.clone()).collect();
         if !read.edit(slot, check, command)? {
             return Ok(None);
         }
         let json = |doc: &CanvasDoc| serde_json::to_value(doc).map_err(|why| why.to_string());
         let (master, after) = (json(self)?, json(&read)?);
-        let mut next = own.to_vec();
-        for at in command.overwrite_paths() {
+        let mut next = own.clone();
+        let overwrite = |next: &mut Over, at: Vec<String>| {
             let Some(value) = value_at(&after, &at).flatten() else {
-                continue;
+                return;
             };
             let seen = value_at(&master, &at).flatten();
-            next.retain(|known| known.at != at);
+            next.overwrites.retain(|known| known.at != at);
             if seen.as_ref() != Some(&value) {
-                next.push(Overwrite { at, value, seen });
+                next.overwrites.push(Overwrite { at, value, seen });
+            }
+        };
+        if change == Change::Overwrite {
+            for at in command.overwrite_paths() {
+                overwrite(&mut next, at);
+            }
+        } else {
+            let master_spores: HashSet<&str> = self.spores.iter().map(|spore| spore.id.as_str()).collect();
+            let master_threads: HashSet<&str> = self.threads.iter().map(|thread| thread.id.as_str()).collect();
+            // an addition kept under an id the master took since stays with the use as it was
+            let clashing = |id: &str| master_spores.contains(id);
+            next.spores = own.spores.iter().filter(|spore| clashing(&spore.id)).cloned()
+                .chain(read.spores.iter().filter(|spore| !master_spores.contains(spore.id.as_str())).cloned())
+                .collect();
+            let gone: HashSet<&str> = match command {
+                Command::Remove { ids } => ids.iter().map(String::as_str).collect(),
+                _ => HashSet::new(),
+            };
+            next.threads = own.threads.iter().filter(|thread| master_threads.contains(thread.id.as_str())).cloned()
+                .chain(read.threads.iter().filter(|thread| {
+                    !master_threads.contains(thread.id.as_str())
+                        && !gone.contains(thread.from.spore.as_str())
+                        && !gone.contains(thread.to.spore.as_str())
+                }).cloned())
+                .collect();
+            next.overwrites.retain(|known| super::spore_of(&known.at).is_none_or(|id| !gone.contains(id)));
+            let new: Vec<String> = read.spores.iter().filter(|spore| !before.contains(&spore.id)).map(|spore| spore.id.clone()).collect();
+            for id in new {
+                overwrite(&mut next, vec!["layout".into(), "placed".into(), id]);
             }
         }
-        Ok((next != own).then_some(next))
+        Ok((next != *own).then_some(next))
     }
 
     /// One canvas command at this use's home (`slot` is the use's owner, `story:<chapter>/<level>`):
-    /// the weave change applied and `version` bumped. An instance changes nothing here: its overwrites go
-    /// through `overwrite`, the rest is refused with "Clone it first"; `false` = the command changed nothing,
+    /// the weave change applied and `version` bumped. An instance changes nothing here: what it lays over its master
+    /// goes through `over`; `false` = the command changed nothing,
     /// as `results::edit::Command` says.
     pub fn edit(&mut self, slot: &str, check: &sp::Weave, command: &Command) -> Result<bool, String> {
         if self.use_at(slot).locked() {
