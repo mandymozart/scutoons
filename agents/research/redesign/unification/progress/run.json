@@ -729,14 +729,14 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1181,
-   "task": "#1181 the Inspector beside a canvas",
+   "state": "working",
+   "current": 1179,
+   "task": "#1179 u3: the pin of a master on a slot",
    "queue": [],
-   "recorded_at": "2026-12-07T23:13:14+01:00",
-   "dispatch_id": "list-20261207-claude-a-1181",
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "list-20261208-claude-a-1179u3",
    "mailbox": "from-claude.md",
-   "worker": "fb3699b8",
+   "worker": "shepherd subagent",
    "note": ""
   },
   {
@@ -745,14 +745,30 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
+   "state": "working",
    "current": 1180,
-   "task": "#1180 u2 (u1 merged: overwrites over the master, no 'Clone it first')",
+   "task": "#1180 u3: a weave change makes a copy; #1176 u2 joined",
    "queue": [],
-   "recorded_at": "2026-12-08T01:55:28+01:00",
-   "dispatch_id": "list-20261208-claude-b-1180u2",
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "list-20261208-claude-b-1180u3",
    "mailbox": "from-claude.md",
-   "worker": "fb3699b8",
+   "worker": "shepherd subagent",
+   "note": ""
+  },
+  {
+   "id": "claude-c",
+   "vendor": "Claude",
+   "name": "Claude C",
+   "role": "worker",
+   "color": "#d97757",
+   "state": "working",
+   "current": 1182,
+   "task": "#1182 u3: run this shot or all, in the editor",
+   "queue": [],
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "list-20261208-claude-c-1182u3",
+   "mailbox": "from-claude.md",
+   "worker": "shepherd subagent",
    "note": ""
   },
   {
@@ -762,11 +778,11 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "working",
-   "current": 422,
-   "task": "backlog audits #422-#472 (5xx-13, 5xx-15)",
+   "current": 1190,
+   "task": "#1190: prove the dev:db seed fix",
    "queue": [],
-   "recorded_at": "2026-12-08T03:13:31+01:00",
-   "dispatch_id": "list-20261208-mistral-a-backlog5xx-13",
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "list-20261208-mistral-a-1190b",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -777,12 +793,28 @@
    "name": "Mistral B",
    "role": "worker",
    "color": "#fa520f",
-   "state": "idle",
-   "current": 1069,
-   "task": "owner digest merged; free",
+   "state": "working",
+   "current": 672,
+   "task": "#672: remove the creator's PWA",
    "queue": [],
-   "recorded_at": "2026-12-08T04:13:10+01:00",
-   "dispatch_id": "list-20261208-mistral-b-ownerdigest",
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "list-20261208-mistral-b-672",
+   "mailbox": "from-mistral.md",
+   "worker": "watcher",
+   "note": ""
+  },
+  {
+   "id": "mistral-c",
+   "vendor": "Mistral",
+   "name": "Mistral C",
+   "role": "worker",
+   "color": "#fa520f",
+   "state": "dispatched",
+   "current": 659,
+   "task": "#659: the last phone leftover",
+   "queue": [],
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "list-20261208-mistral-c-659",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -791,68 +823,49 @@
    "id": "devin-a",
    "vendor": "Devin",
    "name": "Devin A",
-   "role": "worker",
+   "role": "Unused lane",
    "color": "#2f6feb",
-   "state": "working",
-   "current": 1190,
-   "task": "#1190 dev:db seed + later migrations (local only)",
-   "queue": [
-    {
-     "n": 672,
-     "note": "remove the creator's PWA"
-    },
-    {
-     "n": 659,
-     "note": "remainder: group-bar + dev checks"
-    }
-   ],
-   "recorded_at": "2026-12-08T04:13:10+01:00",
-   "dispatch_id": "list-20261208-devin-a-1190",
+   "state": "parked",
+   "current": null,
+   "task": "Weekly allowance used up",
+   "queue": [],
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
-   "worker": "6ec2800d",
-   "note": ""
+   "worker": "",
+   "note": "Open work moved to the Claude and Mistral lanes, 2026-12-08"
   },
   {
    "id": "devin-b",
    "vendor": "Devin",
    "name": "Devin B",
-   "role": "worker",
+   "role": "Unused lane",
    "color": "#2f6feb",
-   "state": "working",
-   "current": 1186,
-   "task": "#1186 u2: MCP masters/bundles, one-shot merge, overwrites",
-   "queue": [
-    {
-     "n": 1182,
-     "note": "u3 editor 'this shot / all'"
-    }
-   ],
-   "recorded_at": "2026-12-08T02:47:14+01:00",
-   "dispatch_id": "list-20261208-devin-b-1186u2",
+   "state": "parked",
+   "current": null,
+   "task": "Weekly allowance used up",
+   "queue": [],
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
-   "worker": "a19c90fb",
-   "note": ""
+   "worker": "",
+   "note": "Open work moved to the Claude and Mistral lanes, 2026-12-08"
   },
   {
    "id": "devin-c",
    "vendor": "Devin",
    "name": "Devin C",
-   "role": "worker",
+   "role": "Unused lane",
    "color": "#2f6feb",
-   "state": "working",
-   "current": 1191,
-   "task": "#1191 fix main red (3 clippy lints + 1 test)",
-   "queue": [
-    {
-     "n": 1176,
-     "note": "u2 returned (ea22c0f98): merges after #1191"
-    }
-   ],
-   "recorded_at": "2026-12-08T03:13:31+01:00",
-   "dispatch_id": "list-20261208-devin-c-1191",
+   "state": "parked",
+   "current": null,
+   "task": "Weekly allowance used up",
+   "queue": [],
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
-   "worker": "a98578fc",
-   "note": "an older fix/1040-cell-camera-and-column branch exists; compare on return"
+   "worker": "",
+   "note": "Open work moved to the Claude and Mistral lanes, 2026-12-08"
   },
   {
    "id": "codex-a",
@@ -864,8 +877,10 @@
    "current": null,
    "task": "Out of allowance until the 10th",
    "queue": [],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
-   "note": "Last owner-supplied report exhausted allowance. Current balance unverified; work is being recovered by active lanes, not silently restarted."
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "note": "Last owner-supplied report exhausted allowance. Current balance unverified; work is being recovered by active lanes, not silently restarted.",
+   "dispatch_id": "",
+   "worker": ""
   },
   {
    "id": "codex-b",
@@ -877,58 +892,60 @@
    "current": null,
    "task": "Out of allowance until the 10th",
    "queue": [],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
-   "note": "Second Codex lane explicitly unused. Historical exhausted allowance is not a current balance reading; no automatic paid restart."
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "note": "Second Codex lane explicitly unused. Historical exhausted allowance is not a current balance reading; no automatic paid restart.",
+   "dispatch_id": "",
+   "worker": ""
   }
  ],
  "running": [
   {
-   "n": 1184,
+   "n": 1179,
    "state": "running",
-   "title": "Shot Inspector u2: picture slot",
-   "agent": "Claude A",
-   "note": "u1 merged 2352fe58d; gate running"
-  },
-  {
-   "n": 1180,
-   "state": "running",
-   "title": "Inheritance on the canvas",
-   "agent": "Claude B",
-   "note": "L"
-  },
-  {
-   "n": 1181,
-   "state": "running",
-   "title": "Inspector beside a canvas",
+   "title": "The pin on a slot",
    "agent": "Claude A",
    "note": ""
   },
   {
-   "n": 1186,
+   "n": 1180,
    "state": "running",
-   "title": "MCP canvas tools u2",
-   "agent": "Devin B",
-   "note": "u1 merged"
+   "title": "A weave change makes a copy",
+   "agent": "Claude B",
+   "note": ""
   },
   {
-   "n": 1191,
+   "n": 1182,
    "state": "running",
-   "title": "main red: clippy + one test",
-   "agent": "Devin C",
-   "note": "fix forward"
+   "title": "Run this shot or all",
+   "agent": "Claude C",
+   "note": ""
   },
   {
    "n": 1190,
    "state": "running",
    "title": "dev:db seed + migrations",
-   "agent": "Devin A",
-   "note": "local only"
+   "agent": "Mistral A",
+   "note": ""
+  },
+  {
+   "n": 672,
+   "state": "running",
+   "title": "The creator's PWA goes",
+   "agent": "Mistral B",
+   "note": ""
+  },
+  {
+   "n": 659,
+   "state": "running",
+   "title": "Last phone leftover",
+   "agent": "Mistral C",
+   "note": ""
   }
  ],
  "waiting": [
   {
-   "title": "main is red since ~03:10 (fix in flight, #1191)",
-   "holds": "3 clippy lints and 1 deck-spores test from tonight's merges meeting; nothing pushed"
+   "title": "main is red (#1191): fix in the gate now",
+   "holds": "integration fix/1191-main-red @ ff2c8ac20 with #1180 u2, #1181, #1186 u2; main moves when it is green"
   },
   {
    "title": "#272 crossfade: parked by the owner (12-02)",
