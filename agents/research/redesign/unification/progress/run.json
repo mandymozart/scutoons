@@ -778,11 +778,11 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "working",
-   "current": 1190,
-   "task": "#1190: prove the dev:db seed fix",
+   "current": 1069,
+   "task": "Audit: what is left in the four orders and can start now",
    "queue": [],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "list-20261208-mistral-a-1190b",
+   "recorded_at": "2026-12-08T06:46:19+01:00",
+   "dispatch_id": "list-20261208-mistral-a-queue",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -921,13 +921,6 @@
    "note": ""
   },
   {
-   "n": 1190,
-   "state": "running",
-   "title": "dev:db seed + migrations",
-   "agent": "Mistral A",
-   "note": ""
-  },
-  {
    "n": 672,
    "state": "running",
    "title": "The creator's PWA goes",
@@ -943,10 +936,6 @@
   }
  ],
  "waiting": [
-  {
-   "title": "main is red (#1191): fix in the gate now",
-   "holds": "integration fix/1191-main-red @ ff2c8ac20 with #1180 u2, #1181, #1186 u2; main moves when it is green"
-  },
   {
    "title": "#272 crossfade: parked by the owner (12-02)",
    "holds": "dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop"
