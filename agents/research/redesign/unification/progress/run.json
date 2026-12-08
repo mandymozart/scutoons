@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1204,
+   "task": "#1204 Claude B: #1204 the startup context",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-08T10:42:18+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-08T18:26:41+01:00",
+   "dispatch_id": "list-20261208-claude-b-context",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1041,12 +1041,12 @@
    "name": "DeepSeek A",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "dispatched",
-   "current": 1204,
-   "task": "Prep for #1204: the startup context",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-08T10:35:49+01:00",
-   "dispatch_id": "list-20261208-deepseek-a-1204prep",
+   "recorded_at": "2026-12-08T18:35:08+01:00",
+   "dispatch_id": "",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1157,6 +1157,13 @@
    "state": "running",
    "title": "Devin A: unit 5 of the list",
    "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1204,
+   "state": "running",
+   "title": "Claude B: #1204 the startup context",
+   "agent": "Claude B",
    "note": ""
   }
  ],
