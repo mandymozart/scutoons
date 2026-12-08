@@ -106,7 +106,7 @@ impl Pictures {
     /// Pack differently sized RGBA pictures beneath the content (#1112: a text box's rastered
     /// letters are its own size) – a shelf per new row, the tallest first. Entries too wide for the
     /// atlas are left out.
-    pub fn pack<'a>(&self, width: usize, mut entries: Vec<(u64, [u32; 2], &'a [u8])>) -> Self {
+    pub fn pack(&self, width: usize, mut entries: Vec<(u64, [u32; 2], &[u8])>) -> Self {
         entries.retain(|(_, [w, h], bytes)| *w > 0 && *h > 0 && bytes.len() == (*w * *h * 4) as usize);
         entries.sort_by(|a, b| b.1[1].cmp(&a.1[1]));
         let [bw, bh] = self.size;

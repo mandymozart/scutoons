@@ -261,20 +261,20 @@ impl Story {
         let body = Rect { y, h: (area.y + area.h - y).max(0.0), ..area };
         let count = page.slices.len();
         // the footer's plus (the creator's add-last) closes the cells
-        let add: Rect;
-        match page.flow {
+        let row_of = CellRow { t, count, flow: page.flow, pointer };
+        let add = match page.flow {
             PageFlow::Vertical => {
                 let w = body.w - 2.0 * pad;
                 for slice in &page.slices {
                     let (cw, ch) = cell_size(slice, w);
                     let r = Rect { x: body.x + pad, y, w: cw, h: ch };
-                    self.cell(d, t, r, slice, focused == Some(slice.index), count, page.flow, pointer, hits);
+                    self.cell(d, r, slice, focused == Some(slice.index), row_of, hits);
                     y += ch + pad;
                     if y > body.y + body.h {
                         break;
                     }
                 }
-                add = Rect { x: body.x + pad, y: y.min(body.y + body.h - row), w: body.w - 2.0 * pad, h: row };
+                Rect { x: body.x + pad, y: y.min(body.y + body.h - row), w: body.w - 2.0 * pad, h: row }
             }
             PageFlow::Horizontal => {
                 let h = (body.h - pad - row).min(t.size.rem(12.0));
@@ -283,15 +283,15 @@ impl Story {
                     let (_, _, sw, sh) = size_of(slice);
                     let cw = if sh > 0.0 { (h * sw / sh).max(t.size.rem(3.0)) } else { t.size.rem(6.0) };
                     let r = Rect { x, y, w: cw.min(body.w), h };
-                    self.cell(d, t, r, slice, focused == Some(slice.index), count, page.flow, pointer, hits);
+                    self.cell(d, r, slice, focused == Some(slice.index), row_of, hits);
                     x += r.w + pad;
                     if x > body.x + body.w {
                         break;
                     }
                 }
-                add = Rect { x, y, w: t.size.rem(4.0).min(body.x + body.w - x), h };
+                Rect { x, y, w: t.size.rem(4.0).min(body.x + body.w - x), h }
             }
-        }
+        };
         // a page with no slices invites the first one (the creator's dashed empty slot)
         if page.slices.is_empty() {
             d.outline(add.x, add.y, add.w.max(t.size.rem(6.0)), row, (t.size.edge, t.size.edge), t.color.line);
@@ -304,7 +304,8 @@ impl Story {
     /// one slice on the page: a framed cell with its number and what it shows; the focused one
     /// carries the slice tools of the creator's row menu – earlier / later one place (its drag, a
     /// step at a time), + a new empty slice after it, × removes it
-    fn cell(&self, d: &mut DrawList, t: &Tokens, r: Rect, slice: &deck_story::story::PageSlice<'_>, focused: bool, count: usize, flow: PageFlow, pointer: (f32, f32), hits: &mut Vec<(Rect, PagePress)>) {
+    fn cell(&self, d: &mut DrawList, r: Rect, slice: &deck_story::story::PageSlice<'_>, focused: bool, row_of: CellRow, hits: &mut Vec<(Rect, PagePress)>) {
+        let CellRow { t, count, flow, pointer } = row_of;
         let ground = match &slice.shows {
             SliceShows::Empty => t.color.control,
             _ => t.color.panel(),
@@ -380,6 +381,15 @@ fn size_of(slice: &deck_story::story::PageSlice<'_>) -> (f32, f32, f32, f32) {
     let w = num("width").unwrap_or(390.0);
     let h = num("height").unwrap_or(624.0);
     (0.0, 0.0, w, h)
+}
+
+/// what every cell of a page shares: the tokens, the page's slice count, its flow and the pointer
+#[derive(Clone, Copy)]
+struct CellRow<'t> {
+    t: &'t Tokens,
+    count: usize,
+    flow: PageFlow,
+    pointer: (f32, f32),
 }
 
 /// a slice's cell in a vertical page: its stored aspect fitted into `width` (unseen sizes count

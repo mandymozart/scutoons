@@ -390,7 +390,7 @@ pub fn trigger_key(trigger: &Json) -> String {
         Some(v) if repeat_problem(Some(v)).is_none() => v.to_string(),
         _ => "{\"mode\":\"every\"}".to_string(),
     };
-    format!("{}|{repeat}", rest.to_string())
+    format!("{rest}|{repeat}")
 }
 
 /// `runRepeat` (reach.ts): how often a slice event's run / an item's taps run (`trigger.repeat`, `item.repeat`)
@@ -613,6 +613,9 @@ impl<'a> Graph<'a> {
     }
 }
 
+/// a slice's run of events for one trigger: the events and their indices in the slice's list
+type Run<'a> = (Vec<&'a Json>, Vec<usize>);
+
 /// `chapterReach` (reach.ts): the chapter's reachability. `groups` = the chapter's groups with each scene in place of
 /// its ref. `facts` = the toon's (`toonFacts`); without them every labelled group counts as an entry (a jump may lead
 /// there) and no condition is judged.
@@ -649,7 +652,7 @@ pub fn chapter_reach(groups: &[Json], facts: Option<&ToonFacts>) -> ChapterReach
         for (k, s) in slices.iter().enumerate() {
             // slice events run per trigger (one run per click / hover / scroll), placed items' taps run their events;
             // a run group is keyed by triggerKey, in first-seen order like the TS Map
-            let mut runs: Vec<(String, (Vec<&Json>, Vec<usize>))> = Vec::new();
+            let mut runs: Vec<(String, Run)> = Vec::new();
             for (j, e) in s.get("events").and_then(Json::as_array).unwrap_or(&[]).iter().enumerate() {
                 if !e.get("trigger").is_some_and(truthy) {
                     continue;
@@ -749,9 +752,7 @@ pub fn chapter_reach(groups: &[Json], facts: Option<&ToonFacts>) -> ChapterReach
         }
         let next_id = groups[gi + 1].get("id").and_then(Json::as_str);
         // linked groups flow on; after a chain the follow-up bar leads to the next group (it needs an id)
-        if links_to_next(groups, gi) {
-            g.edge(gate[gi], g_in[gi + 1], false, false);
-        } else if next_id.is_some_and(|id| !id.is_empty()) && !group_end(group) {
+        if links_to_next(groups, gi) || (next_id.is_some_and(|id| !id.is_empty()) && !group_end(group)) {
             g.edge(gate[gi], g_in[gi + 1], false, false);
         }
     }
