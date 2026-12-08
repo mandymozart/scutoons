@@ -261,7 +261,12 @@ fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Cam, r
             Some(Control::Knob) => controls::inline_knob(d, t, control, fraction, false),
             Some(Control::Toggle) => { controls::switch(d, t, Rect { y: y + h * 0.2, h: h * 0.6, ..control }, value >= 0.5); }
             Some(Control::Button) => {
-                hit = controls::pill_tab(d, t, (body.x + pad, y, h), None, &row.item.label, "rest");
+                // a button that holds a value is one of a choice: the chosen one is on
+                let state = if row.item.value.is_some_and(|v| v >= 0.5) { "on" } else { "rest" };
+                let label = sans_fit(d, &row.item.label, font, body.w - 4.0 * pad);
+                hit = Rect { x: body.x + pad, y: y + h * 0.06, w: d.sans_width(font, &label) + 2.0 * pad, h: h * 0.88 };
+                let ink = controls::tab_frame(d, t, hit, hit.h * 0.5, state);
+                d.sans(hit.x + pad, y + (h - font * 1.25) * 0.5, font, &label, ink);
             }
             Some(Control::Scrub | Control::Pills) => {
                 controls::level_bar(d, t, meter, fraction, t.color.muted);

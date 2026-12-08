@@ -363,7 +363,7 @@ impl BesideView {
 }
 
 /// `text` wrapped at its spaces into lines no wider than `room` (a word wider than it stands alone)
-fn words(d: &DrawList, px: f32, text: &str, room: f32) -> Vec<String> {
+pub fn words(d: &DrawList, px: f32, text: &str, room: f32) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for word in text.split(' ').filter(|w| !w.is_empty()) {
         match lines.last_mut() {

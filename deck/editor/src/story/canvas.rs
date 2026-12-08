@@ -135,6 +135,8 @@ pub(crate) struct StoryCanvas {
     last_at: (f32, f32),
     /// the mark's Keep / Run again pills in the head, laid out by `draw`
     head_buttons: Vec<(Rect, HeadButton)>,
+    /// what "By hand" runs where the output is made of parts: the picked shot, or all
+    pub(super) by_hand: super::by_hand::Choice,
 }
 
 impl StoryCanvas {
@@ -216,7 +218,8 @@ impl StoryCanvas {
     }
 
     /// A canvas event spore's play (`Gesture::Fire`): the run the wired start asks for, written into the draft's
-    /// `spore_results` like a result edit – the stub marks it failed, "not wired".
+    /// `spore_results` like a result edit – the stub marks it failed, "not wired". "By hand" runs the picked shot or all
+    /// (`by_hand`); a refused run says why in the core's words.
     fn fire(&mut self, story: &mut Story, fire: End) {
         let Some(slot) = story.canvas_slot().cloned() else {
             return;
@@ -238,12 +241,16 @@ impl StoryCanvas {
         };
         let near = projection::producer_anchor(&self.state, &producer, self.rem)
             .unwrap_or(Point { x: 0.0, y: 0.0 });
+        self.by_hand.played(story, &fire);
+        let shot = self.by_hand.offer(story).and_then(|offer| offer.shot);
         let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
         let why_too = why.clone();
         if !story.edit_chapter("Run the canvas", move |doc| {
-            match result_story::run(doc, &chapter, &slot.scene, &slot.representation, &fire, near) {
-                Ok(true) => Some(()),
-                Ok(false) => None,
+            match result_story::by_hand::press(doc, &chapter, &slot.scene, &slot.representation, &fire, near, shot.as_deref()) {
+                Ok(refused) => {
+                    *why_too.borrow_mut() = (!refused.is_empty()).then(|| refused.join(" "));
+                    Some(())
+                }
                 Err(e) => {
                     *why_too.borrow_mut() = Some(e);
                     None
@@ -375,7 +382,7 @@ impl StoryCanvas {
                 .canvas_doc()
                 .map(|doc| doc.get("canvases").map(Value::to_string).unwrap_or_default())
                 .unwrap_or_default();
-            format!("{chapter}|{level}|{canvas}|{results}|{canvases}")
+            format!("{chapter}|{level}|{canvas}|{results}|{canvases}|{}", self.by_hand.signature(story))
         });
         if self.source.as_deref() == signature.as_deref() {
             return;
@@ -414,7 +421,10 @@ impl StoryCanvas {
                 &slot.representation,
             )
             .ok()
-            .map(|w| weave::graph(&w))
+            .map(|mut w| {
+                self.by_hand.show(story, &mut w);
+                weave::graph(&w)
+            })
         })();
     }
 
@@ -731,6 +741,7 @@ impl StoryCanvas {
             cursor,
         ));
         d.clip(None);
+        self.by_hand.draw(story, d, t, canvas);
         self.draw_hand(d, t, drawn, canvas, cursor);
         self.draw_menus(d, t, area, cursor);
     }
@@ -890,6 +901,9 @@ impl StoryCanvas {
     /// widget's own selection and pan. Returns true when the canvas took it.
     pub(crate) fn press(&mut self, story: &mut Story, (x, y): (f32, f32), shift: bool) -> bool {
         self.last_at = (x, y);
+        if self.at((x, y)) {
+            self.by_hand.dismiss();
+        }
         if let Some(add) = self.add.take() {
             if let Some(i) = add.rects.iter().position(|r| r.has(x, y)) {
                 let row = &add.rows[i];
@@ -992,6 +1006,7 @@ impl StoryCanvas {
             .state
             .handle_weave(Event::Press { hit, at: (x, y) }, Some(&drawn.weave));
         match gesture {
+            Some(Gesture::Fire { item, .. }) if self.by_hand.press(story, &item) => {}
             Some(Gesture::Fire { spore, item }) => self.fire(story, End { spore, port: item }),
             // a carry lands at home as a weave change, on an instance as the use's place overwrite
             Some(Gesture::TakeSpore { id, from }) if self.authored(drawn, &id) => {
