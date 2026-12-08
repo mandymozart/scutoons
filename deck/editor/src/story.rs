@@ -531,7 +531,7 @@ impl App {
 
     pub(crate) fn script_story_gesture(&mut self) -> bool {
         let (Some(frames), Some((from, representation))) = (self.args.frames, &self.args.gesture) else { return false };
-        if !self.story_editor.fixture || from != "story" { return false; }
+        if from != "story" || (!self.story_editor.fixture && representation != "proof-live") { return false; }
         let representation = representation.clone();
         if self.exit == 0 {
             let result = match representation.as_str() {
@@ -550,6 +550,7 @@ impl App {
                 "masters" => self.replay_story_masters(frames),
                 "bundles" => self.replay_story_bundles(frames),
                 "proof" => self.replay_story_proof(frames),
+                "proof-live" => self.replay_story_proof_live(),
                 "copy" => self.replay_story_copy(frames),
                 "wildcards" => self.replay_story_wildcards(frames),
                 "by-hand" => self.replay_story_by_hand(frames),

@@ -52,4 +52,60 @@ impl App {
         }
         Ok(())
     }
+
+    /// The same path signed in to a server (`--gesture story,proof-live`, no fixture: `--api` and `SCUTOONS_TOKEN`): each
+    /// step waits for what the server sends first, then the run stands on the canvas with the Inspector beside it.
+    pub(in crate::story) fn replay_story_proof_live(&mut self) -> Result<(), String> {
+        if self.frames < 2 {
+            return Ok(());
+        }
+        if self.workspace != show::Workspace::Story {
+            return Err(format!("Expected Story, found {:?}", self.workspace));
+        }
+        let (step, since) = *LIVE.lock().map_err(|e| e.to_string())?;
+        if self.frames < since + 3 {
+            return Ok(());
+        }
+        let tree = |app: &mut Self, pick: Pick| app.story_click(&pick, true, MouseButton::Left).is_ok();
+        let done = match step {
+            0 => tree(self, Pick::Toon("catpope".into())),
+            1 => tree(self, Pick::Season(1)),
+            2 => tree(self, Pick::Chapter(ChapterKey::parse(CHAPTER).unwrap())),
+            3 => tree(self, Pick::Scene(SCENE.into())),
+            4 => tree(self, Pick::Representation(REP.into())),
+            5 => self.inspector_click(&InspectorPress::Canvas).is_ok(),
+            6 if self.expect_canvas_label("Instance of Script to scene").is_ok() => {
+                let doc = self.story_editor.story.canvas_doc().ok_or("No chapter draft")?;
+                let view = driver::view(doc, CHAPTER, SCENE, REP)?;
+                let pin = pinned::pin(doc, SCENE, REP)?;
+                if view.shots.len() != 7 || view.versions.len() < 2 || pin.is_none() {
+                    return Err(format!("The slot is not as the pass left it: {} shots, {} versions, pin {pin:?}", view.shots.len(), view.versions.len()));
+                }
+                println!("Story proof-live: {} versions, {:?} picked, pinned to {pin:?}", view.versions.len(), view.picked);
+                self.canvas_click(Some("prompt")).is_ok()
+            }
+            7 => match self.beside_values() {
+                Ok(values) => {
+                    let lines = values.names.iter().flat_map(|n| &n.lines).filter(|l| l.part.is_some()).count();
+                    if lines != 7 {
+                        return Err(format!("{lines} shot lines beside the canvas, not seven"));
+                    }
+                    println!("Story proof-live accepted {CHAPTER} {SCENE}/{REP} signed in: an instance of Script to scene, pinned; seven shots; the prompt's seven lines beside the canvas");
+                    true
+                }
+                Err(_) => false,
+            },
+            _ => return Ok(()),
+        };
+        if done {
+            *LIVE.lock().map_err(|e| e.to_string())? = (step + 1, self.frames);
+        } else if self.frames > since + LIVE_WAIT {
+            return Err(format!("Step {step} waited {LIVE_WAIT} frames for the server"));
+        }
+        Ok(())
+    }
 }
+
+/// the live run's step and the frame it began
+static LIVE: std::sync::Mutex<(usize, u64)> = std::sync::Mutex::new((0, 0));
+const LIVE_WAIT: u64 = 900;
