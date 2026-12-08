@@ -38,12 +38,12 @@ Owner stops only for: data loss, production moves, public API surface changes, u
 card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T06:45+01:00 — main 08d1fec67, not pushed
+STATE 2026-12-08T06:51+01:00 — main 62409bc18, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: working #1179 — #1179 u3: the pin of a master on a slot [list-20261208-claude-a-1179u3]
 - Claude B: working #1180 — #1180 u3: a weave change makes a copy; #1176 u2 joined [list-20261208-claude-b-1180u3]
 - Claude C: working #1182 — #1182 u3: run this shot or all, in the editor [list-20261208-claude-c-1182u3]
-- Mistral A: working #1190 — #1190: prove the dev:db seed fix [list-20261208-mistral-a-1190b]
+- Mistral A: working #1069 — Audit: what is left in the four orders and can start now [list-20261208-mistral-a-queue]
 - Mistral B: working #672 — #672: remove the creator's PWA [list-20261208-mistral-b-672]
 - Mistral C: dispatched #659 — #659: the last phone leftover [list-20261208-mistral-c-659]
 - Devin A: parked #None — Weekly allowance used up [-]
@@ -52,7 +52,6 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
 Waiting on the owner:
-- main is red (#1191): fix in the gate now: integration fix/1191-main-red @ ff2c8ac20 with #1180 u2, #1181, #1186 u2; main moves when it is green
 - #272 crossfade: parked by the owner (12-02): dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop
 - #1187 shot lights → light objects: 5 owner points before the migration runs: merged locally, migration 2026-12-07-shot-lights written + tested, not run. Confirm: per-shot 'shots' field on the light; first story shot's light wins on a shared camera; migrated lights now light the detail look too; note/source/shadow/accent words not carried; frozen publications untouched (issuecomment-7497018291)
 - #1087 production migration: READY: Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step
@@ -64,15 +63,15 @@ Waiting on the owner:
 - #1060, #1061: where products and editions live: lap 3 Stage H audit: products/editions stay in EDITED_KINDS until the owner names a home for shop-only products and unlinked editions; #666 waits on them
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 62409bc18 Merge #1191 with #1180 unit 2, #1181 and #1186 unit 2: main green again (deck-spores 121, deck-story 73, deck-ui 109, deck-editor 402, clippy -D warnings, wasm32, core-only, deck-deps). Refs #1191 #1180 #1181 #1186
+- 3cbccb8a7 Merge #1190: after the dev seed every migration since its day runs again; a fresh stack has story scenes and no groups. Refs #1190
+- 694ea33dd Merge #1186 unit 2: MCP masters, bundles, overwrites and a one-shot scene merge. Refs #1186 #1191
+- fe545e8a1 Merge #1181: the Inspector beside a canvas follows the canvas's selection. Refs #1181
+- 21b43a0f8 Merge #1180 unit 2: a spore added on an instance lies over its master. Refs #1180
+- e9b348fcf Merge branch 'main' into fix/1191-main-red
+- 8dcd6bfd1 Merge main (08d1fec67: #1189) into feature/1180-u2-added-spores. Refs #1180
 - 8b49adefd Merge #1189: Home gets a Library panel, so ☰ Open … and Search show it from Home and an empty workspace; nothing goes on stage. Refs #1189
-- e675a7e3b Merge the owner-questions digest for 2026-12-08 (Mistral B). Refs #1069
-- 22b256729 Merge #1188 + #1125: clippy -D warnings clean on the whole workspace (every lint fixed in code); check:creator-chapter keeps only the live chapter page. Refs #1188 #1125
-- 424db538c Merge #1182 follow-up: a run for one shot needs only that shot's own values; the driver reports per-shot readiness; editor and driver record the canvas's real version. Refs #1182
-- ed529821c Merge #1180 unit 1: a parameter or place change on an instance is an overwrite over its master (taken back where it equals the master again); only a weave change makes a copy; 'Clone it first' goes. Refs #1180
-- d43a8a219 Merge #1029: ☰ Open … and Ctrl O open the Library of the workspace in front. Refs #1029
-- 95439f1f8 Merge #1186 unit 1: the MCP reads, writes and runs a slot's canvas through the core (driver.rs, story_canvas wasm); no model is called by the app. Refs #1186
-- e110b9619 Merge main (7afbba91d, #1178 optional inputs) into feature/1180-canvas-inheritance: both test modules kept. Refs #1180
-Heavy lock: held by shepherd-int-gate since 06:44 · nobody waits
+Heavy lock: held by mistral-b-672 since 06:51 · waiting, in order: ·   1. mistral-b-672 ·   2. claude-c-1182
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
