@@ -1357,6 +1357,8 @@ dependencies = [
 name = "deck-headless"
 version = "0.1.0"
 dependencies = [
+ "adapters-core",
+ "adapters-dmx-artnet",
  "analog-module",
  "arp-module",
  "deck-catalog",
@@ -1375,6 +1377,7 @@ dependencies = [
  "reverb-module",
  "serde",
  "serde_json",
+ "tokio",
  "toml 0.8.23",
  "wasmtime",
 ]

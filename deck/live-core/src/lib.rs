@@ -32,7 +32,7 @@ pub mod wire;
 use std::cell::RefCell;
 
 pub use crate::clock::Clock;
-pub use crate::core::Core;
+pub use crate::core::{Core, DmxInputReport};
 use deck_core::lead::{AdaptiveLead, DeviceClass};
 use deck_core::monitor::AudioWindow;
 use deck_core::tempo::Anchor;

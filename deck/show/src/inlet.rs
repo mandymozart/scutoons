@@ -118,7 +118,18 @@ pub fn lines(show: &Show, row: &str, events: &[StoryEvent], scope: Scope, query:
     }
     if scope == Scope::Universe {
         out.extend(events.iter().filter(|e| !home(e) && !of_show(e)).map(|e| story_line(show, row, e, &on)));
-        for (source, what) in [(Source::Place, "arriving at a place"), (Source::Device, "a MIDI note, a controller, DMX in"), (Source::Jobs, "a night run, a publish, a draft saved"), (Source::Assets, "a picture arrived, a text approved")] {
+        // deck-events' DMX adapter (`adapters::dmx::CROSS`): the show hears the event by name; channel, universe and
+        // threshold stay props for the spore network, not parts of the row's event grammar.
+        let cross = "dmx.cross";
+        out.push(Line {
+            event: Some(cross.into()),
+            label: cross.into(),
+            detail: format!("a DMX input crosses its threshold{}", listeners(show, row, cross)),
+            source: Source::Device,
+            on: on(cross),
+            can: true,
+        });
+        for (source, what) in [(Source::Place, "arriving at a place"), (Source::Device, "a MIDI note, a controller"), (Source::Jobs, "a night run, a publish, a draft saved"), (Source::Assets, "a picture arrived, a text approved")] {
             out.push(Line { event: None, label: source.word().into(), detail: format!("{what} · {LATER}"), source, on: false, can: false });
         }
     }
@@ -163,6 +174,9 @@ mod tests {
         let greyed: Vec<&Line> = universe.iter().filter(|l| !l.can && l.source != Source::Story).collect();
         assert_eq!(greyed.iter().map(|l| l.label.as_str()).collect::<Vec<_>>(), ["place", "device", "jobs", "assets"]);
         assert!(greyed.iter().all(|l| l.detail.ends_with(LATER)));
+        let dmx: Vec<&Line> = universe.iter().filter(|l| l.source == Source::Device && l.can).collect();
+        assert_eq!(dmx.len(), 1);
+        assert_eq!((dmx[0].label.as_str(), dmx[0].event.as_deref()), ("dmx.cross", Some("dmx.cross")));
         // found by typing, manual only while nothing is typed
         let found = lines(&show, "dialog", &events, Scope::Show, "opening");
         assert_eq!(labels(&found), ["row:opening"]);
