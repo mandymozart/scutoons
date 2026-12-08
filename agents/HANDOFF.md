@@ -31,7 +31,7 @@ Owner stops only for: data loss, production moves, public API surface changes, u
 card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T03:13+01:00 — main 22b256729, not pushed
+STATE 2026-12-08T03:28+01:00 — main e90eb8c97, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1181 — #1181 the Inspector beside a canvas [list-20261207-claude-a-1181]
 - Claude B: dispatched #1180 — #1180 u2 (u1 merged: overwrites over the master, no 'Clone it first') [list-20261208-claude-b-1180u2]
@@ -53,7 +53,7 @@ Waiting on the owner:
 - #665, #668: only the chat shots missing: Mistral: every clause already in main except the screenshots
 - #669, #666: wait on lap 3 Stage F / Stage H: blocked-by links set; scheduling is the owner's
 - #1060, #1061: where products and editions live: lap 3 Stage H audit: products/editions stay in EDITED_KINDS until the owner names a home for shop-only products and unlinked editions; #666 waits on them
-- Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 — Mistral's verdict comment on each says what decides it
+- Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 — Mistral's verdict comment on each says what decides it
 Last merges on main:
 - 22b256729 Merge #1188 + #1125: clippy -D warnings clean on the whole workspace (every lint fixed in code); check:creator-chapter keeps only the live chapter page. Refs #1188 #1125
 - 424db538c Merge #1182 follow-up: a run for one shot needs only that shot's own values; the driver reports per-shot readiness; editor and driver record the canvas's real version. Refs #1182
@@ -63,7 +63,7 @@ Last merges on main:
 - e110b9619 Merge main (7afbba91d, #1178 optional inputs) into feature/1180-canvas-inheritance: both test modules kept. Refs #1180
 - a26a2003f Merge #1178: optional inputs on the one interface item; a required inlet with nothing wired refuses the run, an optional one runs empty. Refs #1178
 - e92ff24b5 Merge #1182 unit 1: a run for one shot writes only that shot and takes the rest from the picked version; names stay stable; a file output refuses. Refs #1182
-Heavy lock: held by orch-1188-gate since 03:00 · waiting, in order: ·   1. devin-a-1189 ·   2. claude-b-1180u2 ·   3. devin-b-1186u2 ·   4. claude-a-1181
+Heavy lock: held by devin-a-1189 since 03:25 · waiting, in order: ·   1. claude-b-1180u2 ·   2. devin-b-1186u2 ·   3. claude-a-1181 ·   4. devin-c-1191
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
