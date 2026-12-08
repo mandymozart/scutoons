@@ -95,11 +95,11 @@ fn a_prompt_spore_holds_its_text_on_the_one_interface_and_the_master_declares_it
         Err(authoring::edit::CLONE_FIRST.into())
     );
     let own = changed
-        .overwrite("story:chapter:catpope:3/story-25/render", &check, &Command::Declare { name: "mood".into(), declared: true }, &[])
+        .over("story:chapter:catpope:3/story-25/render", &check, &Command::Declare { name: "mood".into(), declared: true }, &Default::default())
         .unwrap()
         .unwrap();
-    assert_eq!(own.len(), 1);
-    assert_eq!(own[0].value, serde_json::json!(["extra", "mood"]));
+    assert_eq!(own.overwrites.len(), 1);
+    assert_eq!(own.overwrites[0].value, serde_json::json!(["extra", "mood"]));
     assert_eq!(changed.variables.iter().collect::<Vec<_>>(), ["extra"]);
 }
 

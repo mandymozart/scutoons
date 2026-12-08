@@ -123,9 +123,48 @@ pub fn spore_of(at: &[String]) -> Option<&str> {
     }
 }
 
-/// whether the master still has the spore an overwrite is on (the slot's own `source` is always there)
-fn still_there(master: &CanvasDoc, at: &[String]) -> bool {
-    spore_of(at).is_none_or(|id| id == builtin::SOURCE || master.spores.iter().any(|spore| spore.id == id))
+/// What an instance lays over its master (MASTERS.md rule 7), kept with the use: its overwrites, and what it adds –
+/// spores and the wires that are its own (a wire to or from an added spore, either end) – as an entity added to a
+/// variant lies over its base. The places of its added spores are overwrites like any other place.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Over {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub overwrites: Vec<Overwrite>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spores: Vec<sp::Spore>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub threads: Vec<sp::Thread>,
+}
+
+impl Over {
+    pub fn is_empty(&self) -> bool {
+        self.overwrites.is_empty() && self.spores.is_empty() && self.threads.is_empty()
+    }
+
+    /// whether `id` is a spore this use added
+    pub fn adds_spore(&self, id: &str) -> bool {
+        self.spores.iter().any(|spore| spore.id == id)
+    }
+
+    /// whether `id` is a wire this use added
+    pub fn adds_thread(&self, id: &str) -> bool {
+        self.threads.iter().any(|thread| thread.id == id)
+    }
+}
+
+/// The spores of `master` and the ones `own` adds that it lays over: an added spore under an id the master took
+/// since is kept by the use and not laid over (`Added::clash`).
+fn laid_ids<'a>(master: &'a CanvasDoc, own: &'a Over) -> HashSet<&'a str> {
+    let mut ids: HashSet<&str> = master.spores.iter().map(|spore| spore.id.as_str()).collect();
+    let added: Vec<&str> = own.spores.iter().map(|spore| spore.id.as_str()).filter(|id| !ids.contains(id)).collect();
+    ids.extend(added);
+    ids.insert(builtin::SOURCE);
+    ids
+}
+
+/// whether the spore an overwrite is on is there to read it (the slot's own `source` always is)
+fn still_there(ids: &HashSet<&str>, at: &[String]) -> bool {
+    spore_of(at).is_none_or(|id| ids.contains(id))
 }
 
 /// The value at `at` in a canvas document as JSON, as an overwrite reads it (`scene_based::lookup`); the declared
@@ -138,14 +177,21 @@ pub(crate) fn value_at(doc: &Value, at: &[String]) -> Option<Option<Value>> {
     })
 }
 
-/// The master as an instance reads it (MASTERS.md rule 7): each of its overwrites laid over the master's weave.
-/// One whose spore left the master is kept by the use, marked, and not applied.
-pub fn overlaid(master: &CanvasDoc, own: &[Overwrite]) -> Result<CanvasDoc, String> {
+/// The master as an instance reads it (MASTERS.md rule 7): the spores and wires it adds laid over the master's
+/// weave, then each of its overwrites. An overwrite whose spore left, an added spore or wire whose id the master took
+/// since, is kept by the use, marked, and not laid over.
+pub fn overlaid(master: &CanvasDoc, own: &Over) -> Result<CanvasDoc, String> {
     if own.is_empty() {
         return Ok(master.clone());
     }
-    let mut json = serde_json::to_value(master).map_err(|why| why.to_string())?;
-    for overwrite in own.iter().filter(|overwrite| still_there(master, &overwrite.at)) {
+    let mut read = master.clone();
+    let spores: HashSet<String> = master.spores.iter().map(|spore| spore.id.clone()).collect();
+    read.spores.extend(own.spores.iter().filter(|spore| !spores.contains(&spore.id)).cloned());
+    let threads: HashSet<String> = master.threads.iter().map(|thread| thread.id.clone()).collect();
+    read.threads.extend(own.threads.iter().filter(|thread| !threads.contains(&thread.id)).cloned());
+    let ids = laid_ids(master, own);
+    let mut json = serde_json::to_value(&read).map_err(|why| why.to_string())?;
+    for overwrite in own.overwrites.iter().filter(|overwrite| still_there(&ids, &overwrite.at)) {
         scene_based::put(&mut json, &overwrite.at, overwrite.value.clone());
     }
     serde_json::from_value(json).map_err(|why| format!("The canvas's overwrites leave no readable canvas: {why}"))
@@ -160,13 +206,17 @@ pub struct Overwritten {
     pub mark: Option<Marked>,
 }
 
-/// The instance's overwrites over `master`, each with its mark.
-pub fn overwritten(master: &CanvasDoc, own: &[Overwrite]) -> Result<Vec<Overwritten>, String> {
+/// The instance's overwrites over `master`, each with its mark. The places of its added spores belong to them
+/// (`added`), not to this list.
+pub fn overwritten(master: &CanvasDoc, own: &Over) -> Result<Vec<Overwritten>, String> {
     let json = serde_json::to_value(master).map_err(|why| why.to_string())?;
+    let ids = laid_ids(master, own);
     Ok(own
+        .overwrites
         .iter()
+        .filter(|overwrite| spore_of(&overwrite.at).is_none_or(|id| !own.adds_spore(id) || master.spores.iter().any(|spore| spore.id == id)))
         .map(|overwrite| {
-            let now = value_at(&json, &overwrite.at).filter(|_| still_there(master, &overwrite.at));
+            let now = value_at(&json, &overwrite.at).filter(|_| still_there(&ids, &overwrite.at));
             let mark = match now {
                 None => Some(Marked::Gone),
                 Some(now) if now != overwrite.seen => Some(Marked::Changed { now }),
@@ -179,6 +229,35 @@ pub fn overwritten(master: &CanvasDoc, own: &[Overwrite]) -> Result<Vec<Overwrit
             }
         })
         .collect())
+}
+
+/// One spore or wire an instance adds over its master. `clash`: the master took its id since, so it is kept by the
+/// use and not laid over – taken out, or the master's own kept. `broken`: a wire with an end that is no spore of the
+/// canvas as the use reads it (the master's spore it was wired to left).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Added {
+    pub spore: Option<String>,
+    pub thread: Option<String>,
+    pub clash: bool,
+    pub broken: bool,
+}
+
+/// What the instance adds over `master`, spores first, each with its state.
+pub fn added(master: &CanvasDoc, own: &Over) -> Vec<Added> {
+    let ids = laid_ids(master, own);
+    let spores = own.spores.iter().map(|spore| Added {
+        spore: Some(spore.id.clone()),
+        thread: None,
+        clash: master.spores.iter().any(|known| known.id == spore.id),
+        broken: false,
+    });
+    let threads = own.threads.iter().map(|thread| Added {
+        spore: None,
+        thread: Some(thread.id.clone()),
+        clash: master.threads.iter().any(|known| known.id == thread.id),
+        broken: !ids.contains(thread.from.spore.as_str()) || !ids.contains(thread.to.spore.as_str()),
+    });
+    spores.chain(threads).collect()
 }
 
 /// Read a stored canvas by its `generator:<id>` ref out of a home document's `canvases` map.
