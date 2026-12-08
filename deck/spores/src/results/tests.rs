@@ -1203,6 +1203,181 @@ fn an_event_spore_added_from_the_menu_plays_the_run_it_is_wired_to() {
 }
 
 #[test]
+fn an_event_fires_every_wire_leaving_it_by_hand() {
+    use crate::authoring::edit::Command;
+    use protocol::spore_network::End;
+
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    let add_render = |doc: &mut serde_json::Value, name: &str, at: f64| {
+        assert!(story::canvas_edit(doc, chapter, "story-25", "render", &Command::Add {
+            spore: Box::new(crate::builtin::candidate_spore(
+                &crate::registry::shipped().into_iter().find(|c| c.id == "render").unwrap(),
+                name,
+                &id,
+            )),
+            at: Point { x: at, y: 0.0 },
+            join: None,
+        }).unwrap());
+    };
+    let connect = |doc: &mut serde_json::Value, from: End, to: End| {
+        assert!(story::canvas_edit(doc, chapter, "story-25", "render", &Command::Connect { from, to }).unwrap());
+    };
+    add_render(&mut doc, "render-two", 20.0);
+    add_render(&mut doc, "unconnected", 30.0);
+    connect(&mut doc,
+        End { spore: crate::builtin::SOURCE.into(), port: "out".into() },
+        End { spore: "render-two".into(), port: "scene".into() });
+    connect(&mut doc,
+        End { spore: crate::builtin::SOURCE.into(), port: "out".into() },
+        End { spore: "unconnected".into(), port: "scene".into() });
+    connect(&mut doc,
+        End { spore: "by-hand".into(), port: "events".into() },
+        End { spore: "render-two".into(), port: "start".into() });
+
+    let fire = End { spore: "by-hand".into(), port: "events".into() };
+    let refusals = story::by_hand::press(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }, None).unwrap();
+    assert!(refusals.is_empty(), "fan-out is the event's rule, not a refusal: {refusals:?}");
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    let producers: Vec<&str> = stored.items().iter().map(|item| item.producer.as_str()).collect();
+    assert_eq!(producers, ["render", "render-two"], "both wires leaving the event start, in weave order");
+    assert!(!producers.contains(&"unconnected"), "a spore the event does not reach stays silent");
+}
+
+#[test]
+fn a_chain_of_three_producers_runs_in_weave_order() {
+    use protocol::spore_network::End;
+
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    let mut canvas = story::canvas_doc(&doc, &id).unwrap().unwrap();
+    let render = canvas.spores.iter().find(|spore| spore.id == "render").unwrap().clone();
+    for name in ["render-two", "render-three"] {
+        let mut spore = render.clone();
+        spore.id = name.into();
+        spore.kind = "chain".into();
+        spore.label = name.into();
+        spore.address = format!("{id}/{name}");
+        // a chain test spore takes the picture the one before it makes (Render itself takes a scene)
+        for item in spore.interface.iter_mut().flat_map(|interface| interface.items.iter_mut()).filter(|item| item.id == "scene") {
+            item.signal = sp::Signal::Picture;
+            item.kinds = Some(vec![sp::CarriedKind::Video]);
+        }
+        for port in spore.ports.iter_mut().filter(|port| port.id == "scene") {
+            port.signal = sp::Signal::Picture;
+        }
+        canvas.spores.push(spore);
+    }
+    for (wire, from, to) in [
+        ("chain-two", "render", "render-two"),
+        ("chain-three", "render-two", "render-three"),
+    ] {
+        canvas.threads.push(sp::Thread {
+            id: wire.into(),
+            from: End { spore: from.into(), port: "out".into() },
+            to: End { spore: to.into(), port: "scene".into() },
+            signal: sp::Signal::Picture,
+            label: None,
+            home: None,
+            crosses: None,
+            count: None,
+        });
+    }
+    // a direct wire to the last producer, ahead of the first one's wire, still runs after what feeds it
+    canvas.threads.insert(0, sp::Thread {
+        id: "start-three".into(),
+        from: End { spore: "by-hand".into(), port: "events".into() },
+        to: End { spore: "render-three".into(), port: "start".into() },
+        signal: sp::Signal::Event,
+        label: None,
+        home: None,
+        crosses: None,
+        count: None,
+    });
+    crate::authoring::store(&mut doc, &canvas).unwrap();
+
+    let fire = End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    let producers: Vec<&str> = stored.items().iter().map(|item| item.producer.as_str()).collect();
+    assert_eq!(producers, ["render", "render-two", "render-three"], "the fired spore and the spores after it run as the weave goes");
+}
+
+#[test]
+fn a_delivered_event_fires_every_wire_leaving_its_listener() {
+    use crate::authoring::edit::Command;
+    use protocol::spore_network::End;
+
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Add {
+        spore: Box::new(crate::builtin::candidate_spore(
+            &crate::registry::shipped().into_iter().find(|c| c.id == "event:canvas:refused").unwrap(),
+            "on-refused",
+            &id,
+        )),
+        at: Point { x: 10.0, y: 0.0 },
+        join: None,
+    }).unwrap());
+    assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Add {
+        spore: Box::new(crate::builtin::candidate_spore(
+            &crate::registry::shipped().into_iter().find(|c| c.id == "render").unwrap(),
+            "render-two",
+            &id,
+        )),
+        at: Point { x: 20.0, y: 0.0 },
+        join: None,
+    }).unwrap());
+    let mut connect = |from: End, to: End| {
+        story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Connect { from, to }).unwrap()
+    };
+    assert!(connect(
+        End { spore: crate::builtin::SOURCE.into(), port: "out".into() },
+        End { spore: "render-two".into(), port: "scene".into() }));
+    for target in ["render", "render-two"] {
+        assert!(connect(
+            End { spore: "on-refused".into(), port: "events".into() },
+            End { spore: target.into(), port: "start".into() }));
+    }
+
+    let fire = End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: f64::NAN, y: 0.0 }).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    let producers: Vec<&str> = stored.items().iter().map(|item| item.producer.as_str()).collect();
+    assert_eq!(producers, ["render", "render-two"], "the delivered refusal starts both wired producers");
+}
+
+#[test]
 fn a_slot_with_an_unshipped_canvas_shows_its_warning_and_its_results() {
     let chapter = "chapter:catpope:3";
     let doc = serde_json::json!({

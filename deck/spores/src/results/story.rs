@@ -10,9 +10,10 @@
 //! (`crate::builtin`, TRANSFORMS §6).
 use deck_space::rig::content::Pin;
 use deck_space::story::{Based, Version};
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 
 use protocol::canvas_events;
+use protocol::event_rules;
 use protocol::spore_network as sp;
 use protocol::spore_network::{End, Level, Point, Scope, Weave};
 use serde_json::Value;
@@ -387,7 +388,7 @@ pub fn project(
 /// The most deliveries one chain of the canvas's own events may start on a use (#1151): as the event
 /// graph's hop cap ends loops (`deck_events::graph::MAX_HOPS`), a listener wired to an event every run
 /// of this canvas produces stops spinning here.
-const MAX_EVENT_HOPS: u32 = 16;
+const MAX_EVENT_HOPS: u32 = event_rules::MAX_HOPS;
 
 /// The base's change (§4, the wired rerun): the event `changed` publishes, heard by `event:changed`.
 pub(crate) const CHANGED: &str = "changed";
@@ -554,7 +555,7 @@ pub(crate) fn target_events(
 
 /// A target's found, lost or tap heard (#1140, XR step 7): every enabled `event:address` listener of
 /// the chapter whose stored address names the target's event on a scene representation showing the
-/// event's scene (`target_address`) fires its wires as a delivered canvas event does (`fire_at`), and
+/// event's scene (`target_address`) fires its wires as a delivered canvas event does (`fire_targets`), and
 /// what those firings produce is delivered on (`deliver`, hop-capped). The event comes from
 /// `deck_space::scene_play::Playing::target` – the tracker's or the found-by-hand's `Tracking::apply`.
 /// `true` = a listener fired and the document changed: a save should follow.
@@ -572,11 +573,7 @@ pub fn hear_target(
     if listeners.is_empty() {
         return Ok(false);
     }
-    let mut produced = Vec::new();
-    for target in listeners {
-        let names = fire_target(doc, &target)?;
-        produced.extend(published(&target.slot, names));
-    }
+    let produced = fire_targets(doc, listeners)?;
     deliver(doc, produced)?;
     Ok(true)
 }
@@ -617,14 +614,12 @@ pub fn run_for(
         return Err("The slot has no canvas to run.".into());
     };
     let weave = authored(doc, chapter, scene, representation, &canvas, representation)?;
-    let to = weave
-        .threads
-        .iter()
-        .find(|t| &t.from == fire)
-        .map(|t| t.to.clone())
-        .ok_or_else(|| "The event starts nothing on this canvas.".to_string())?;
+    let ends = event_rules::ends_reached(&weave, fire);
+    if ends.is_empty() {
+        return Err("The event starts nothing on this canvas.".to_string());
+    }
     let slot = Slot::new(chapter, scene, representation);
-    let produced = fire_at(doc, &slot, &canvas, &weave, &to, near, shot)?;
+    let produced = fire_many(doc, &slot, &canvas, &weave, &ends, near, shot)?;
     deliver(doc, published(&slot, produced)).map(|_| true)
 }
 
@@ -653,35 +648,153 @@ fn published(by: &Slot, names: Vec<&'static str>) -> Vec<Published> {
         .collect()
 }
 
-/// One wire end an event reaches – the event spore's own play or a delivered event (#1151): the pick
-/// spore's "Pick now" inlet delivers the pick event (the use's policy says the rule, `event_pick`),
-/// any other inlet starts the wired producer's run. The canvas's own events this produces come back
-/// for the caller's `deliver`.
-fn fire_at(
+/// The producers directly downstream of `producer` in weave order: a spore the weave carries matter
+/// or an event to, which has an event inlet of its own. Inputs upstream of the fired spore keep their
+/// last result (TRANSFORMS question 25); these are the spores after it, as the weave goes.
+fn downstream(weave: &Weave, producer: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let mut seen = HashSet::new();
+    let mut todo: VecDeque<String> = weave
+        .threads
+        .iter()
+        .filter(|thread| thread.from.spore == producer)
+        .map(|thread| thread.to.spore.clone())
+        .collect();
+    while let Some(id) = todo.pop_front() {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let Some(spore) = weave.spores.iter().find(|spore| spore.id == id) else { continue };
+        let startable = spore.family == sp::Family::Action
+            && spore.ports.iter().any(|port| port.dir == sp::Direction::In && port.signal == sp::Signal::Event && port.id != super::pick::EVENT);
+        if startable {
+            if !found.contains(&id) {
+                found.push(id);
+            }
+            continue;
+        }
+        todo.extend(
+            weave
+                .threads
+                .iter()
+                .filter(|thread| thread.from.spore == id)
+                .map(|thread| thread.to.spore.clone()),
+        );
+    }
+    found
+}
+
+/// The order the directly fired producers and the producers downstream of them run in: downstream
+/// only after the triggered producers feeding it, each once, ties in the weave's discovery order.
+/// What lies upstream of the fired producers is not in the order: its last result is taken.
+fn run_order(weave: &Weave, roots: &[String]) -> Vec<String> {
+    let mut order = Vec::new();
+    let mut seen = HashSet::new();
+    let mut todo = VecDeque::new();
+    for root in roots {
+        if seen.insert(root.clone()) {
+            order.push(root.clone());
+            todo.push_back(root.clone());
+        }
+    }
+    while let Some(producer) = todo.pop_front() {
+        for next in downstream(weave, &producer) {
+            if seen.insert(next.clone()) {
+                order.push(next.clone());
+                todo.push_back(next);
+            }
+        }
+    }
+    let mut edges = Vec::new();
+    for producer in &order {
+        for next in downstream(weave, producer) {
+            if seen.contains(&next) {
+                edges.push((producer.clone(), next));
+            }
+        }
+    }
+    let mut ran = HashSet::new();
+    let mut ordered = Vec::new();
+    for _ in 0..order.len() {
+        let mut progressed = false;
+        for producer in &order {
+            if ran.contains(producer) {
+                continue;
+            }
+            let waiting = edges.iter().any(|(before, after)| after == producer && !ran.contains(before));
+            if !waiting {
+                ran.insert(producer.clone());
+                ordered.push(producer.clone());
+                progressed = true;
+            }
+        }
+        if !progressed {
+            break;
+        }
+    }
+    ordered
+}
+
+/// A pick inlet fired by an event (`fire_many`): `Some` is what the pick produced; `None` means the
+/// end names no pick spore and the caller treats it as a producer, as before.
+fn fire_pick(
+    doc: &mut Value,
+    slot: &Slot,
+    weave: &Weave,
+    to: &End,
+) -> Result<Option<Vec<&'static str>>, String> {
+    let level = slot.level();
+    let mut results = read(doc, &slot.chapter, &level)?
+        .unwrap_or_else(|| Results::new(owner(&slot.chapter, &level)));
+    let rule = results.policy().rule();
+    let Some(picker) = PickSpore::in_weave(weave, &to.spore, rule) else {
+        return Ok(None);
+    };
+    if results.event_pick(&picker).is_some() {
+        record_based(doc, &slot.scene, &slot.representation, &results)?;
+        store(doc, &level, &results)?;
+        return Ok(Some(vec![canvas_events::PICKED]));
+    }
+    // a pick event that picks nothing ends the delivery here
+    Ok(Some(Vec::new()))
+}
+
+/// The wire ends one firing reaches: a pick's "Pick now" inlet delivers the pick event; every other
+/// inlet starts its producer. The producers wired after those producers then run in `run_order`.
+/// The canvas's own events these runs produce come back for the caller's `deliver`.
+fn fire_many(
     doc: &mut Value,
     slot: &Slot,
     canvas: &str,
     weave: &Weave,
-    to: &End,
+    ends: &[End],
     near: Point,
     shot: Option<&str>,
 ) -> Result<Vec<&'static str>, String> {
-    if to.port == super::pick::EVENT {
-        let level = slot.level();
-        let mut results = read(doc, &slot.chapter, &level)?
-            .unwrap_or_else(|| Results::new(owner(&slot.chapter, &level)));
-        let rule = results.policy().rule();
-        if let Some(picker) = PickSpore::in_weave(weave, &to.spore, rule) {
-            if results.event_pick(&picker).is_some() {
-                record_based(doc, &slot.scene, &slot.representation, &results)?;
-                store(doc, &level, &results)?;
-                return Ok(vec![canvas_events::PICKED]);
+    let mut produced = Vec::new();
+    let mut roots = Vec::new();
+    for to in ends {
+        if to.port == super::pick::EVENT {
+            if let Some(picked) = fire_pick(doc, slot, weave, to)? {
+                produced.extend(picked);
+                continue;
             }
-            // a pick event that picks nothing ends the delivery here
-            return Ok(Vec::new());
         }
+        roots.push(to.spore.clone());
     }
-    run_once(doc, slot, canvas, weave, to.spore.clone(), near, shot)
+    for producer in run_order(weave, &roots) {
+        let at = if roots.first() == Some(&producer) {
+            near.clone()
+        } else {
+            weave.canvas.as_ref()
+                .and_then(|doc| doc.placed.as_ref())
+                .and_then(|placed| placed.get(&producer))
+                .cloned()
+                .unwrap_or_else(|| near.clone())
+        };
+        produced.extend(run_once(doc, slot, canvas, weave, producer, at, shot)?);
+    }
+    Ok(produced)
 }
 
 /// One run of `producer` on the slot's canvas: the run's ticket at once and – the render backend is
@@ -750,18 +863,25 @@ fn run_once(
     Ok(produced)
 }
 
-/// One wire end a published event reaches: the listening use, its canvas and authored weave, and
-/// the inlet the listener's wire ends at.
+/// One wire end a listener fires: the listener's event outlet and the inlet its thread ends at.
+struct Wired {
+    fire: End,
+    to: End,
+}
+
+/// One wire end a published event reaches: the listening use, its canvas and authored weave, the
+/// listener's fired outlet, and the inlet its wire ends at.
 struct Target {
     slot: Slot,
     canvas: String,
     weave: Weave,
+    fire: End,
     to: End,
 }
 
 /// The wire ends the listeners of `spores` fire: each listener's event outlet and the threads that
 /// leave it.
-fn wired<'a>(weave: &'a Weave, listens: impl Fn(&sp::Spore) -> bool + 'a) -> impl Iterator<Item = End> + 'a {
+fn wired<'a>(weave: &'a Weave, listens: impl Fn(&sp::Spore) -> bool + 'a) -> impl Iterator<Item = Wired> + 'a {
     weave
         .spores
         .iter()
@@ -773,11 +893,10 @@ fn wired<'a>(weave: &'a Weave, listens: impl Fn(&sp::Spore) -> bool + 'a) -> imp
             })
         })
         .flat_map(move |fire| {
-            weave
-                .threads
-                .iter()
-                .filter(move |thread| thread.from == fire)
-                .map(|thread| thread.to.clone())
+            let fired = fire.clone();
+            event_rules::ends_reached(weave, &fire)
+                .into_iter()
+                .map(move |to| Wired { fire: fired.clone(), to })
         })
 }
 
@@ -792,12 +911,13 @@ fn targets(doc: &Value, event: &Published) -> Result<Vec<Target>, String> {
     let mut found = Vec::new();
     if let Some(canvas) = canvas(doc, &by.scene, &by.representation).map(str::to_string) {
         let weave = authored(doc, &by.chapter, &by.scene, &by.representation, &canvas, &by.representation)?;
-        let ends: Vec<End> = wired(&weave, |spore| spore.kind == kind).collect();
-        found.extend(ends.into_iter().map(|to| Target {
+        let ends: Vec<Wired> = wired(&weave, |spore| spore.kind == kind).collect();
+        found.extend(ends.into_iter().map(|wired| Target {
             slot: by.clone(),
             canvas: canvas.clone(),
             weave: weave.clone(),
-            to,
+            fire: wired.fire,
+            to: wired.to,
         }));
     }
     found.extend(addressed(doc, &by.chapter, &address, Some(by))?);
@@ -810,13 +930,14 @@ fn targets(doc: &Value, event: &Published) -> Result<Vec<Target>, String> {
 /// `from`.
 fn addressed(doc: &Value, chapter: &str, address: &str, publisher: Option<&Slot>) -> Result<Vec<Target>, String> {
     let mut found = Vec::new();
-    let mut add = |slot: Slot, canvas: String, weave: Weave, ends: Vec<End>| {
-        for to in ends {
+    let mut add = |slot: Slot, canvas: String, weave: Weave, ends: Vec<Wired>| {
+        for wired in ends {
             found.push(Target {
                 slot: slot.clone(),
                 canvas: canvas.clone(),
                 weave: weave.clone(),
-                to,
+                fire: wired.fire,
+                to: wired.to,
             });
         }
     };
@@ -829,7 +950,7 @@ fn addressed(doc: &Value, chapter: &str, address: &str, publisher: Option<&Slot>
             .filter(|spore| spore.kind == "event:address" && spore.address == address)
             .map(|spore| listener_on(doc, chapter, &scene, &representation, spore).map(|on| (spore.id.clone(), on)))
             .collect::<Result<Vec<_>, _>>()?.into_iter().filter_map(|(id, on)| on.then_some(id)).collect();
-        let ends: Vec<End> = wired(&weave, |spore| {
+        let ends: Vec<Wired> = wired(&weave, |spore| {
             enabled.contains(&spore.id)
         })
         .collect();
@@ -846,23 +967,64 @@ fn addressed(doc: &Value, chapter: &str, address: &str, publisher: Option<&Slot>
     Ok(found)
 }
 
-/// One listener's wire end fired (`fire_at`) at the producer's hand-placed point when the canvas has
-/// one (the play's own run takes the measured one); a delivered run's versions land at the origin
-/// corner else. What the firing produced comes back for `deliver`.
-fn fire_target(doc: &mut Value, target: &Target) -> Result<Vec<&'static str>, String> {
-    let near = target
+/// A target firing's hand-placed point when the canvas has one; a delivered run's versions land at
+/// the origin corner else.
+fn target_near(target: &Target) -> Point {
+    target
         .weave
         .canvas
         .as_ref()
         .and_then(|doc| doc.placed.as_ref())
         .and_then(|placed| placed.get(&target.to.spore))
         .cloned()
-        .unwrap_or(Point { x: 0.0, y: 0.0 });
-    fire_at(doc, &target.slot, &target.canvas, &target.weave, &target.to, near, None)
+        .unwrap_or(Point { x: 0.0, y: 0.0 })
+}
+
+fn same_use(left: &Slot, right: &Slot) -> bool {
+    left.chapter == right.chapter && left.scene == right.scene && left.representation == right.representation
+}
+
+/// All wire ends one published event reaches, fired per canvas use: every end a listener reaches is
+/// one root of `fire_many`, so fan-out order and downstream chains follow the same rules as a play
+/// by hand. What the firings produce comes back for `deliver` as events published by their use.
+fn fire_targets(doc: &mut Value, targets: Vec<Target>) -> Result<Vec<Published>, String> {
+    let mut done = vec![false; targets.len()];
+    let mut events = Vec::new();
+    for first in 0..targets.len() {
+        if done[first] {
+            continue;
+        }
+        let mut group = vec![first];
+        for next in (first + 1)..targets.len() {
+            if !done[next]
+                && same_use(&targets[first].slot, &targets[next].slot)
+                && targets[first].canvas == targets[next].canvas
+                && targets[first].fire == targets[next].fire
+            {
+                group.push(next);
+            }
+        }
+        let target = &targets[first];
+        let ends: Vec<End> = group.iter().map(|index| targets[*index].to.clone()).collect();
+        let produced = fire_many(
+            doc,
+            &target.slot,
+            &target.canvas,
+            &target.weave,
+            &ends,
+            target_near(target),
+            None,
+        )?;
+        events.extend(published(&target.slot, produced));
+        for index in group {
+            done[index] = true;
+        }
+    }
+    Ok(events)
 }
 
 /// Published events delivered to their listeners in the chapter document (TRANSFORMS §7, #1151):
-/// every listener of an event (`targets`) fires its wires through `fire_at`, and what those firings
+/// every listener of an event (`targets`) fires its wires through `fire_targets`, and what those firings
 /// produce is published by the firing use and delivered the same way. A chain ends at
 /// `MAX_EVENT_HOPS`, across canvases as on one; `first` is what the caller's firing produced.
 fn deliver(doc: &mut Value, first: Vec<Published>) -> Result<(), String> {
@@ -877,10 +1039,7 @@ fn deliver(doc: &mut Value, first: Vec<Published>) -> Result<(), String> {
         if hops > MAX_EVENT_HOPS {
             break;
         }
-        for target in targets {
-            let produced = fire_target(doc, &target)?;
-            queue.extend(published(&target.slot, produced));
-        }
+        queue.extend(fire_targets(doc, targets)?);
     }
     Ok(())
 }
