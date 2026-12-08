@@ -1,5 +1,5 @@
 // GENERATED from server/schema/api/spore-network.schema.json by server/schema/generate.ts – edit the source, run `npm run generate`.
-// One level of the spore network as a weave (#763, agents/research/redesign/NETWORK.md §4; owner 2026-11-21: the tab is "Spores", connecting is "weaving"): the spores and threads a scope's projector computes from its documents, drawn by every canvas – the creator's Spores tab, the native deck editor, the Reception tab, the MCP. The documents stay the truth; a weave is never stored (only its canvas). Each scope's projector lives where that scope's rules live (story: shared/content; XR: the OSCT logic package; show and rig: the Rust core). Edit this file, run `npm run generate` (server/schema/generate.ts writes the Rust and TS types), commit the outputs; spore-network.vectors.json holds the weaves every language reads.
+// One level of the spore network as a weave (#763, agents/research/redesign/NETWORK.md §4; owner 2026-11-21: the tab is "Spores", connecting is "weaving"): the spores and threads a scope's projector computes from its documents, drawn by every canvas – the creator's Spores tab, the native deck editor, the Reception tab, the MCP. The documents stay the truth; a weave is never stored (only its canvas). Each scope's projector lives where that scope's rules live (story: shared/content; XR: the OSCT logic package; show and rig: the Rust core). Edit this file, run `npm run generate` (server/schema/generate.ts writes the Rust and TS types), commit the outputs; spore-network.vectors.json holds the weaves every language reads. The `Gesture` union (#1210) is the widget's wire: what the canvas's widget (deck-spores in wasm, deck/spores-web/src/lib.rs) hands its host, the page reads with these types.
 /** What travels on a port or thread – deck-kit's one signal table (deck/kit/src/base/signal.rs, owner 2026-11-17 [design]): its shapes and colours draw every port and thread. OSCT's `value` is `control`, its `node` is `address`, its `media` is `picture`. `job` is a run that starts, progresses and ends (a generation, a night run, a publish); `asset` is a reference to a Library asset of any kind (a picture that arrived, an approved text) – owner 2026-11-21: spores get job and asset signals. */
 export type Signal = 'event' | 'control' | 'clock' | 'audio' | 'picture' | 'address' | 'vote' | 'scene' | 'far' | 'job' | 'asset';
 
@@ -234,3 +234,105 @@ export interface Startup {
 	instance?: boolean;
 	who: Who;
 }
+
+/** A line of a spore's menu as the core lists it (deck-spores menu.rs): its id, its words, whether it can be done now. */
+export interface MenuAction {
+	id: string;
+	label: string;
+	enabled: boolean;
+}
+
+/** A row of the canvas's add menu (deck-spores menu.rs `add_rows`): what adding it would do, its family, and why it cannot be added now (null: it can). */
+export interface AddAction {
+	id: number;
+	label: string;
+	detail: string;
+	family: string;
+	reason: string | null;
+}
+
+/** The wire an added spore brings with it (deck-protocol spore_checks.rs `SporeJoin`): from which end it comes, into which inlet. */
+export interface SporeJoin {
+	from: End;
+	inlet: string;
+}
+
+/** One of a spore's connections as the Inspector lists it (deck-spores weave.rs `connections`): in or out, the spore's own port, the far end as a person reads it, and where it goes – a spore of this level, or a far address to follow. */
+export interface Connection {
+	dir: Direction;
+	port: string;
+	far: string;
+	spore?: string;
+	address?: string;
+}
+
+/** Which version of a spore's results a canvas shows (deck-spores results/pick.rs `Policy`): `latest` (the newest), `manual` (picked by hand), `condition` (the first that meets one), `judge` (a judge spore decides). */
+export type PickPolicy = 'latest' | 'manual' | 'condition' | 'judge';
+
+/** An edit of a canvas's results (deck-spores results/edit.rs `Command`), named by its `op`. */
+export type ResultCommand =
+	/** Move these results by this many canvas units. */
+	| { op: 'move'; ids: string[]; dx: number; dy: number }
+	/** Group these results. */
+	| { op: 'group'; ids: string[] }
+	/** Pick this result by hand. */
+	| { op: 'pick'; id: string }
+	/** Delete this result. */
+	| { op: 'delete'; id: string }
+	/** Fold this result. */
+	| { op: 'fold'; id: string }
+	/** Ungroup this group. */
+	| { op: 'ungroup'; id: string }
+	/** Change which version of the results the canvas shows. */
+	| { op: 'policy'; policy: PickPolicy };
+
+/** What the canvas's widget hands its host (#1210): one gesture of deck-spores input.rs, a menu with the core's lines, a wiring the host carries out, or an edit of the results. The widget decides; the host does what only it can do to its documents. */
+export type Gesture =
+	/** Open a level on the breadcrumb path. */
+	| { kind: 'level'; address: string }
+	/** Open the address in its editor. */
+	| { kind: 'openEditor'; address: string }
+	/** Open a spore's inside. */
+	| { kind: 'enter'; address: string }
+	/** Follow the address carried by a border row. */
+	| { kind: 'follow'; address: string }
+	/** A control's value set. */
+	| { kind: 'set'; spore: string; item: string; value: number }
+	/** A button pressed. */
+	| { kind: 'fire'; spore: string; item: string }
+	/** Fold or open a spore, or a group's pill (`group:<id>`). */
+	| { kind: 'fold'; spore: string }
+	/** Group these spores. */
+	| { kind: 'group'; spores: string[] }
+	/** A note beside this spore (null: after the weave), to be typed. */
+	| { kind: 'note'; near: string | null }
+	/** A group's label to be typed, by its index in the canvas. */
+	| { kind: 'renameGroup'; group: number }
+	/** A group's colour to change, by its index in the canvas. */
+	| { kind: 'recolourGroup'; group: number }
+	/** A group to fold, by its index in the canvas. */
+	| { kind: 'foldGroup'; group: number }
+	/** A note to be typed, by its index in the canvas. */
+	| { kind: 'editNote'; note: number }
+	/** A port pressed: a thread starts or lifts there. */
+	| { kind: 'takePort'; spore: number; outlet: boolean; port: number }
+	/** A spore pressed at `at`: the host may carry it. */
+	| { kind: 'takeSpore'; spore: string; at: number[] }
+	/** A spore's inside to fetch (the level at `address`) and hand back to unfold in place. */
+	| { kind: 'unfold'; spore: string; address: string }
+	/** A change asked of this spore was refused: `text` says why. */
+	| { kind: 'refused'; spore?: string; text: string }
+	/** A spore's menu to open at `at` (its lines as the core lists them). */
+	| { kind: 'menu'; spore: string; at: number[]; actions: MenuAction[] }
+	/** The add menu to open at `at` (its rows as the provider offers them). */
+	| { kind: 'addMenu'; menu: number; at: number[]; actions: AddAction[] }
+	/** The spore chosen from the add menu, with the wire it brings (null: none). */
+	| { kind: 'add_spore'; spore_kind: string; wire: SporeJoin | null }
+	/** A thread woven from one end to another. */
+	| { kind: 'weave'; from: End; to: End }
+	/** A thread cut. */
+	| { kind: 'cut'; thread: string }
+	/** A thread reconnected to another end. */
+	| { kind: 'reconnect'; thread: string; to: End }
+	/** An edit of the results the canvas's home stores, carried out by the host that owns the document. */
+	| { kind: 'result_edit'; home: string; level: string; command: ResultCommand };

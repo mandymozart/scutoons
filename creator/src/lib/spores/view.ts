@@ -6,52 +6,10 @@ import type { Spores } from '@scutoons/api';
 import { getLocale } from '$lib/paraglide/runtime.js';
 import { loadEditorWidgets, type SporesWidget } from './wasm.ts';
 
-/** what the widget hands back: a gesture of deck-spores input.rs, as JSON */
-export type SporeGesture =
-	| { kind: 'level' | 'enter' | 'follow' | 'openEditor'; address: string }
-	| { kind: 'set'; spore: string; item: string; value: number }
-	| { kind: 'weave'; from: Spores.End; to: Spores.End }
-	| { kind: 'cut'; thread: string }
-	| { kind: 'reconnect'; thread: string; to: Spores.End }
-	| { kind: 'fire'; spore: string; item: string }
-	| { kind: 'fold'; spore: string }
-	| { kind: 'group'; spores: string[] }
-	| { kind: 'note'; near: string | null }
-	| { kind: 'renameGroup' | 'recolourGroup' | 'foldGroup'; group: number }
-	| { kind: 'editNote'; note: number }
-	| { kind: 'takePort'; spore: number; outlet: boolean; port: number }
-	| { kind: 'takeSpore'; spore: string; at: [number, number] }
-	| { kind: 'menu'; spore: string; at: [number, number]; actions: SporeAction[] }
-	| { kind: 'addMenu'; menu: number; at: [number, number]; actions: SporeAddAction[] }
-	| { kind: 'add_spore'; spore_kind: string; wire?: { from: Spores.End; inlet: string } | null }
-	| { kind: 'unfold'; spore: string; address: string }
-	| { kind: 'refused'; spore?: string; text: string };
+/** what the widget hands back each frame: a gesture as JSON. Its types are the contract's, generated from
+ * Rust into `@scutoons/api` (`Spores.Gesture` and its menu, add and connection shapes; server/schema/api/spore-network.schema.json, #1210). */
 
 export type WireOptions = (request: string) => string;
-
-export interface SporeAddAction {
-	id: number;
-	label: string;
-	detail: string;
-	family: string;
-}
-
-/** a connection of a spore as the core reads the weave (deck-spores weave.rs `connections`): in or out, the spore's port,
- * the far end's name; where it goes: a spore of this level, or a far address to follow */
-export interface SporeConnection {
-	dir: 'in' | 'out';
-	port: string;
-	far: string;
-	spore?: string;
-	address?: string;
-}
-
-/** a line of a spore's menu as the core lists it (deck-spores menu.rs): its id, its words, whether it can be done now */
-export interface SporeAction {
-	id: string;
-	label: string;
-	enabled: boolean;
-}
 
 /** The widget on `canvas` inside `host` (sized to it), until `stop`. */
 export class SporesView {
@@ -68,7 +26,7 @@ export class SporesView {
 	constructor(
 		private host: HTMLElement,
 		private canvas: HTMLCanvasElement,
-		private ongesture: (g: SporeGesture) => void,
+		private ongesture: (g: Spores.Gesture) => void,
 		private base = '/live/',
 		private onselection?: (ids: string[]) => void,
 		private onchange?: () => void
@@ -103,7 +61,7 @@ export class SporesView {
 		this.bind();
 		const frame = (now: number) => {
 			if (this.stopped || !this.widget) return;
-			const gestures = JSON.parse(this.widget.frame(now / 1000)) as SporeGesture[];
+			const gestures = JSON.parse(this.widget.frame(now / 1000)) as Spores.Gesture[];
 			for (const g of gestures) this.ongesture(g);
 			if (this.onselection) this.onselection(this.selection());
 			const drawn = this.widget.revision();
@@ -195,12 +153,12 @@ export class SporesView {
 	}
 
 	/** spore `spore`'s connections, as the core reads them */
-	connections(spore: string): SporeConnection[] {
-		return this.widget ? (JSON.parse(this.widget.connections(spore)) as SporeConnection[]) : [];
+	connections(spore: string): Spores.Connection[] {
+		return this.widget ? (JSON.parse(this.widget.connections(spore)) as Spores.Connection[]) : [];
 	}
 
 	/** go to a connection's far end: its spore picked on this level, or its far address followed (Alt ← returns) */
-	go(connection: SporeConnection) {
+	go(connection: Spores.Connection) {
 		if (connection.address) this.widget?.follow(connection.address);
 		else if (connection.spore) this.widget?.pick(connection.spore);
 		this.canvas.focus({ preventScroll: true });
@@ -213,7 +171,8 @@ export class SporesView {
 	}
 
 	/** where (x, y) on the canvas is on the page */
-	pageAt([x, y]: [number, number]): { x: number; y: number } {
+	pageAt(at: number[]): { x: number; y: number } {
+		const [x, y] = at;
 		const r = this.canvas.getBoundingClientRect();
 		return { x: r.left + x, y: r.top + y };
 	}
