@@ -1343,7 +1343,18 @@ impl crate::App {
                 self.library.set_context(Context { toon, open, ..Context::default() });
                 return;
             }
-            Workspace::Home | Workspace::Media | Workspace::Story => {
+            // Home and a workspace opened empty (#1189): the server's Library of the toon, to open from – nothing is open
+            // to lend entries, and nothing lands here (`library_drop`)
+            Workspace::Home => {
+                self.show.carried = None;
+                let toon = self.book.book.as_deref().map(|b| b.toon().to_string()).filter(|t| !t.is_empty());
+                self.library.ask_served(&self.args.api, self.auth.token(), toon.clone(), None);
+                self.library.set(Purpose::Build, Vec::new());
+                self.library.set_context(Context { toon, ..Context::default() });
+                self.library.browser.character = None;
+                return;
+            }
+            Workspace::Media | Workspace::Story => {
                 self.show.carried = None;
                 return;
             }
@@ -1534,6 +1545,9 @@ impl crate::App {
     fn library_drop(&mut self, entry: usize, at: (f32, f32)) {
         if self.library.browser.hit(at.0, at.1).is_some() {
             return;
+        }
+        if self.workspace == crate::show::Workspace::Home {
+            return self.refuse("nothing is dropped here: a double click opens it in its tab".into(), at.0, at.1);
         }
         let mut list: Vec<Entry> = self.library.browser.dropped().iter().filter_map(|&i| self.library.entries.get(i).cloned()).collect();
         if list.is_empty() {

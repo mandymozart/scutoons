@@ -777,12 +777,12 @@
    "name": "Mistral B",
    "role": "worker",
    "color": "#fa520f",
-   "state": "working",
-   "current": 439,
-   "task": "backlog audits #439-#495 (5xx-14, 5xx-16)",
+   "state": "idle",
+   "current": 1069,
+   "task": "owner digest merged; free",
    "queue": [],
-   "recorded_at": "2026-12-08T03:13:31+01:00",
-   "dispatch_id": "list-20261208-mistral-b-backlog5xx-14",
+   "recorded_at": "2026-12-08T04:13:10+01:00",
+   "dispatch_id": "list-20261208-mistral-b-ownerdigest",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -794,13 +794,9 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 1189,
-   "task": "#1189 Library on Home / empty workspace",
+   "current": 1190,
+   "task": "#1190 dev:db seed + later migrations (local only)",
    "queue": [
-    {
-     "n": 1190,
-     "note": "dev:db seed predates the story-scenes migration"
-    },
     {
      "n": 672,
      "note": "remove the creator's PWA"
@@ -810,10 +806,10 @@
      "note": "remainder: group-bar + dev checks"
     }
    ],
-   "recorded_at": "2026-12-08T02:47:14+01:00",
-   "dispatch_id": "list-20261208-devin-a-1189",
+   "recorded_at": "2026-12-08T04:13:10+01:00",
+   "dispatch_id": "list-20261208-devin-a-1190",
    "mailbox": "from-devin.md",
-   "worker": "d216f8eb",
+   "worker": "6ec2800d",
    "note": ""
   },
   {
@@ -915,18 +911,18 @@
    "note": "u1 merged"
   },
   {
-   "n": 1189,
-   "state": "running",
-   "title": "Library on Home",
-   "agent": "Devin A",
-   "note": ""
-  },
-  {
    "n": 1191,
    "state": "running",
    "title": "main red: clippy + one test",
    "agent": "Devin C",
    "note": "fix forward"
+  },
+  {
+   "n": 1190,
+   "state": "running",
+   "title": "dev:db seed + migrations",
+   "agent": "Devin A",
+   "note": "local only"
   }
  ],
  "waiting": [
@@ -972,7 +968,7 @@
   },
   {
    "title": "Backlog audit: tickets that need the owner's call",
-   "holds": "#762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 — Mistral's verdict comment on each says what decides it"
+   "holds": "#762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it"
   }
  ]
 }

@@ -174,14 +174,14 @@ impl crate::App {
     /// Open …: the Library panel of the workspace in front, as Search opens it but not typing (#1029; the rig picker it
     /// was stays the Inspector's)
     pub(crate) fn open_library(&mut self) {
-        // the switcher over an open item steps aside for it (Home and an empty workspace have no Library yet, as for Search)
+        // the switcher over an open item steps aside for it; Home and a workspace opened empty show Home's Library (#1189)
         if self.tabs.front.is_some() {
             self.switcher = false;
         }
         self.panels_mut().floats.reopen(crate::library::PANEL);
         self.panels_moved = true;
         if self.args.frames.is_some() {
-            tracing::info!(target: "deck_editor::main_menu", library_open = !self.panels().floats.closed(crate::library::PANEL), rig_picker = self.menu.is_some(), home = self.switcher_shows(), "open");
+            tracing::info!(target: "deck_editor::main_menu", library_open = !self.panels().floats.closed(crate::library::PANEL), rig_picker = self.menu.is_some(), home = self.switcher_shows(), empty = ?self.empty_ws, "open");
         }
     }
 
