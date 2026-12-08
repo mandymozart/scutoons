@@ -925,12 +925,12 @@
    "name": "Mistral A",
    "role": "worker",
    "color": "#fa520f",
-   "state": "dispatched",
-   "current": 1196,
-   "task": "#1196 Mistral A: picture of the stopped loop sentence",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-08T18:44:23+01:00",
-   "dispatch_id": "list-20261208-mistral-a-shot",
+   "recorded_at": "2026-12-08T20:32:23+01:00",
+   "dispatch_id": "",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -985,15 +985,15 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1193,
-   "task": "#1193 Devin A: unit 5 of the list",
+   "task": "#1193 Devin A: unit 6 of the list",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-08T18:26:19+01:00",
-   "dispatch_id": "list-20261208-devin-a-u5",
+   "recorded_at": "2026-12-08T20:15:31+01:00",
+   "dispatch_id": "list-20261208-devin-a-u6",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1213,
-   "task": "#1213 Devin B: unit 5: merge main once more",
+   "task": "#1213 Devin B: unit 5: last merge, narrow checks",
    "queue": [],
-   "recorded_at": "2026-12-08T19:22:17+01:00",
-   "dispatch_id": "list-20261208-devin-b-u5merge2",
+   "recorded_at": "2026-12-08T21:05:19+01:00",
+   "dispatch_id": "list-20261208-devin-b-u5merge3",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1139,20 +1139,6 @@
    "note": ""
   },
   {
-   "n": 1193,
-   "state": "running",
-   "title": "Devin A: unit 5 of the list",
-   "agent": "Devin A",
-   "note": ""
-  },
-  {
-   "n": 1196,
-   "state": "running",
-   "title": "Mistral A: picture of the stopped loop sentence",
-   "agent": "Mistral A",
-   "note": ""
-  },
-  {
    "n": 1208,
    "state": "running",
    "title": "DeepSeek A, READ-ONLY: prep for #1208",
@@ -1174,13 +1160,6 @@
    "note": ""
   },
   {
-   "n": 1213,
-   "state": "running",
-   "title": "Devin B: unit 5: merge main once more",
-   "agent": "Devin B",
-   "note": ""
-  },
-  {
    "n": 1206,
    "state": "running",
    "title": "Mistral C: unit 3 of the show weave",
@@ -1199,6 +1178,20 @@
    "state": "running",
    "title": "Mistral B: unit 4: merge main and repeat checks",
    "agent": "Mistral B",
+   "note": ""
+  },
+  {
+   "n": 1193,
+   "state": "running",
+   "title": "Devin A: unit 6 of the list",
+   "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1213,
+   "state": "running",
+   "title": "Devin B: unit 5: last merge, narrow checks",
+   "agent": "Devin B",
    "note": ""
   }
  ],
