@@ -1,4 +1,4 @@
-Status: draft plan, 2026-12-08, by a Fable worker, main claims spot-checked; waits for the owner's four answers (section 6). Nothing built, no unit filed. Ticket #1201, epic #1156.
+Status: accepted by the owner 2026-12-08 with the answers in section 7; units filed as #1202 to #1215 under #1156. Written by a Fable worker, main claims spot-checked. Nothing built. Ticket #1201.
 
 # ONE CANVAS: the plan for #1201
 
@@ -146,3 +146,22 @@ Not built in #1201, because nothing needs it yet: DMX in, sensors, a provider pe
 4. "Show all": hidden, or only sorted lower? Recommended: on the empty canvas everything is listed, what fits first; only the menu of a wire let go hides what does not fit, behind "show all".
 
 **Not checked:** OSCT's editor; anything on screen; production data (how many shows have wires or groups); the server's rights and grants; the lanes' unmerged branches; `rig/spore_group.rs` in depth; the MCP's canvas driver; `deck/events/src/adapters` (relay, story); whether a scene's listen spore has a canvas (no projector for the scene scope was found).
+
+## 7. The owner's answers, 2026-12-08, and what they change
+
+1. Show rows: yes. "those row fires are as you described. i consider a cell a slot which can hold amongst others a spore canvas." New unit: a cell is a slot (#1211).
+2. A spore where nothing runs it yet: yes. "it can be interesting to see what some of these combinations in practise will bring about".
+3. XR: "sounds okay, basic implementation now" (#1212).
+4. The list: "sounds good, typehead for this list of course" (#1205).
+5. Sensors and DMX input, against section 5's "not built": "we need to build that in now." (#1213 DMX input, #1214 motion and position, #1215 the camera). The concept is agents/research/INPUT.md.
+
+Units to tickets: 1 #1202, 2 #1203, 3 #1204, 4 #1205, 5 #1193, 6 #1196, 7 #1206, 8 #1207, 9 #1208, 10 #1209, 11 #1210, 12 #1201 itself, 13 #1211, 14 #1212, 15 #1213, 16 #1214, 17 #1215.
+
+## 8. The risks, looked at again (the orchestrator, 2026-12-08)
+
+- **The show on stage: lower than section 6 says.** A row's wires are read by the editor, the validator and the drawing only; the conductor and the flash never read them (no use of `wires` in `deck/show/src/conductor.rs`, `flash.rs`, `flashed.rs`, `deck/native`). So units 7 and 8 change authoring data, not what plays. Production holds six shows: four demos, one empty, one test (`far-nodes`), which has no wires and no groups. What is left: the format step (an older deck must refuse a newer show), and that wires start to do something once the shared event rules read them, a change of behaviour that unit 7 has to decide in the open.
+- **Added but not running: accepted** by the owner; the spore says so.
+- **Lanes in the same files: real, and handled by order** (the blocked-by links). Units 1, 2, 7, 8 and 15 to 17 touch none of the lanes' files.
+- **The live sound path:** only unit 6 comes near it, with a bench before and after.
+- **The camera** is the largest unknown: a tracker, its licence, privacy, a helper process. Last in line.
+- **Size and the dates is the main risk.** 17 units, 7 of them large, on top of an order that already holds production back ("no push until this order is through"): about 980 commits wait unpushed, and December's posters and February's dates (deck release 02-05, workshop 02-17, WEBTOON 02-28) come first in HANDOVER. Not decided here.
