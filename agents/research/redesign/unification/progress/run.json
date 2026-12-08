@@ -1020,17 +1020,17 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1214,
+   "task": "#1214 Devin C: sensors unit 1",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-08T14:57:57+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-08T18:51:02+01:00",
+   "dispatch_id": "list-20261208-devin-c-u1",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1057,12 +1057,12 @@
    "name": "DeepSeek B",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "dispatched",
-   "current": 1214,
-   "task": "Prep for #1214: motion and position",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-08T10:35:49+01:00",
-   "dispatch_id": "list-20261208-deepseek-b-1214prep",
+   "recorded_at": "2026-12-08T18:50:49+01:00",
+   "dispatch_id": "",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1073,12 +1073,12 @@
    "name": "DeepSeek C",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "dispatched",
-   "current": 1039,
-   "task": "#1039: the thumbnail size in one place",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-08T10:35:49+01:00",
-   "dispatch_id": "list-20261208-deepseek-c-1039",
+   "recorded_at": "2026-12-08T18:50:49+01:00",
+   "dispatch_id": "",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1171,6 +1171,13 @@
    "state": "running",
    "title": "Mistral A: picture of the stopped loop sentence",
    "agent": "Mistral A",
+   "note": ""
+  },
+  {
+   "n": 1214,
+   "state": "running",
+   "title": "Devin C: sensors unit 1",
+   "agent": "Devin C",
    "note": ""
   }
  ],
