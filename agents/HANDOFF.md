@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T23:29+01:00 — main 210ec9519, not pushed
+STATE 2026-12-08T23:39+01:00 — main 58b45afe9, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1183 — #1183 scene 25 proof: a real Claude pass, signed-in editor [list-20261208-claude-a-realpass] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -20,7 +20,7 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral C: dispatched #1206 — #1206 unit 4 [list-20261208-mistral-c-u4] → #1210 generated canvas types
 - Devin A: idle #None —  [-] → #1193 u2: one loop search
 - Devin B: dispatched #1213 — #1213 unit 6: merge main (#1206 u3 is in) and repeat checks [list-20261208-devin-b-u6merge]
-- Devin C: dispatched #1214 — #1214 unit 2: merge main and repeat checks [list-20261208-devin-c-u2merge] → #1206 u1: the show row as a weave, after #1203
+- Devin C: dispatched #1214 — #1214 unit 3 [list-20261208-devin-c-u3] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1208 — #1208 DeepSeek A, READ-ONLY: prep for #1208 [list-20261208-deepseek-a-prep]
 - DeepSeek B: dispatched #1209 — #1209 DeepSeek B, READ-ONLY: prep for #1209 [list-20261208-deepseek-b-prep]
 - DeepSeek C: idle #None —  [-]
@@ -34,15 +34,15 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 58b45afe9 Merge #1214: unit 2, one fold for motion sensors. Refs #1214
 - f79f7379e Merge #1206: unit 3, show row wiring over the canvas. Refs #1206
+- aa9cb81a6 Merge branch 'main' into feature/1214-u2
 - c4c11a821 Merge main into feature/1206-u3: #1185's built-in spores (Frame, the still driver and its instructions) arrive through the shared item() beside unit 3's also-inlet; the show's wires stay on the shared check. Refs #1206
 - 9bb6b5526 Merge #1111: unit 3, from-slices served resolved. Refs #1111
 - 77912c384 Merge #1185: the master Shot picture. Refs #1185
 - 569938962 Merge main into feature/1206-u3: unit 3 repeated over main's graph.rs, weave.rs and builtin.rs moves. Refs #1206
 - e36d57aef Merge main into feature/1185-shot-picture. Refs #1185
-- 27ec44615 Merge #1111: unit 4, slices with a source. Refs #1111
-- 14885ee63 Merge #1193: unit 6, the live graph uses the shared rules. Refs #1193
-Heavy lock: held by mistral-b-u5b since 23:24 · waiting, in order: ·   1. mistral-a-1210 ·   2. mistral-c-u4 ·   3. mistral-c-u4
+Heavy lock: held by mistral-b-u5b since 23:38 · waiting, in order: ·   1. claude-a-1183-build ·   2. mistral-a-1210 ·   3. devin-b-1213u6merge
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
