@@ -32,7 +32,9 @@ fn chapter() -> Value {
 /// a Library master whose output is a blocked scene (made of parts, the shots), with a prompt `{action}. {extra}` and
 /// `{extra}` declared its own
 fn master(doc: &Value) -> CanvasDoc {
-    let mut master = authoring::resolve(doc, builtin::RENDER, None, "output").unwrap();
+    // the master keeps the shipped Render's source wire: its scene inlet is a required input (#1178)
+    let base = builtin::Base { label: "blocking".into(), address: "scene:blocking".into(), kind: "scene".into() };
+    let mut master = authoring::resolve(doc, builtin::RENDER, Some(&base), "output").unwrap();
     master.id = MASTER.into();
     master.name = "Script to scene".into();
     master.home = LIBRARY.into();
@@ -173,28 +175,139 @@ fn a_run_for_one_shot_on_a_file_output_refuses() {
     assert!(first.refusals.iter().any(|r| r.contains("Nothing is picked")), "{:?}", first.refusals);
 }
 
+/// #1186 unit 2 (MASTERS.md rule 7, #1180): a weave change on an instance makes it a copy for the slot, the change on
+/// the copy, the master untouched – no "Clone it first"; a command that changes nothing makes no copy; an added spore is
+/// refused until #1180 unit 2 keeps additions on an instance.
 #[test]
-fn an_instance_refuses_a_weave_change_until_it_is_cloned() {
+fn a_weave_change_on_an_instance_makes_it_a_copy() {
     let mut doc = ready();
+    let before = doc.clone();
+    let nothing = ask(&mut doc, json!({ "op": "edit", "scene": "story-25", "representation": "blocking", "command": { "op": "remove", "ids": ["no-such-spore"] } })).unwrap();
+    assert_eq!(nothing["changed"], false);
+    assert!(nothing.get("copy").is_none());
+    assert_eq!(doc, before, "no copy for a change of nothing");
     let cut = json!({ "op": "edit", "scene": "story-25", "representation": "blocking", "command": { "op": "remove", "ids": ["prompt"] } });
-    assert_eq!(ask(&mut doc, cut.clone()).unwrap_err(), authoring::edit::CLONE_FIRST);
-    let cloned = ask(&mut doc, json!({ "op": "clone", "scene": "story-25", "representation": "blocking" })).unwrap();
-    let clone = cloned["canvas"].as_str().unwrap().to_string();
-    assert_ne!(clone, MASTER);
-    let view = driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap();
-    assert_eq!(view.holds, Some("home"));
-    assert!(view.label.as_deref().unwrap_or_default().starts_with("clone of Script to scene"), "{:?}", view.label);
     let edited = ask(&mut doc, cut).unwrap();
     assert_eq!(edited["changed"], true);
+    let copy = edited["copy"].as_str().unwrap().to_string();
+    assert_ne!(copy, MASTER);
+    let view = driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap();
+    assert_eq!(view.canvas.as_deref(), Some(copy.as_str()));
+    assert_eq!(view.holds, Some("home"));
+    assert!(view.label.as_deref().unwrap_or_default().starts_with("clone of Script to scene"), "{:?}", view.label);
+    assert!(!view.document.unwrap().spores.iter().any(|s| s.id == "prompt"), "the copy lost its prompt");
     assert!(story::canvas_doc(&doc, MASTER).unwrap().unwrap().spores.iter().any(|s| s.id == "prompt"), "the master keeps its prompt");
+
+    let mut doc = ready();
+    let candidate = builtin::candidates().into_iter().find(|c| c.id == builtin::PROMPT).unwrap();
+    let spore = builtin::candidate_spore(&candidate, "prompt-2", MASTER);
+    let add = json!({ "op": "edit", "scene": "story-25", "representation": "blocking", "command": { "op": "add", "spore": spore, "at": { "x": 1.0, "y": 1.0 }, "join": null } });
+    assert_eq!(ask(&mut doc, add).unwrap_err(), driver::NO_ADDITION_YET);
+}
+
+/// #1186 unit 2: an instance's overwrite (a prompt's text, a place) is read back with `view.overwrites` and taken back
+/// by place or by spore; the master's version never moves.
+#[test]
+fn an_overwrite_reads_back_and_is_taken_back() {
+    let mut doc = ready();
+    let version = story::canvas_doc(&doc, MASTER).unwrap().unwrap().version;
+    let set = ask(&mut doc, json!({ "op": "edit", "scene": "story-25", "representation": "blocking", "command": { "op": "set_text", "spore": "prompt", "text": "{action}, slowly. {extra}" } })).unwrap();
+    assert_eq!(set["changed"], true);
+    assert!(set.get("copy").is_none(), "an overwrite makes no copy");
+    let view = driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap();
+    assert_eq!(view.holds, Some("instance"));
+    assert_eq!(view.overwrites.len(), 1, "{:?}", view.overwrites);
+    let o = &view.overwrites[0];
+    assert_eq!(o.spore.as_deref(), Some("prompt"));
+    assert_eq!(o.value, json!("{action}, slowly. {extra}"));
+    assert_eq!(o.seen, Some(json!("{action}. {extra}")));
+    assert_eq!(o.mark, None);
+    assert_eq!(view.prompts[0].text, "PLF walks in, slowly. wide", "the overwrite is what the use reads");
+    assert_eq!(story::canvas_doc(&doc, MASTER).unwrap().unwrap().version, version, "the master stays");
+    let at = o.at.clone();
+    let back = ask(&mut doc, json!({ "op": "take_back", "scene": "story-25", "representation": "blocking", "at": at })).unwrap();
+    assert_eq!(back["changed"], true);
+    assert!(driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap().overwrites.is_empty());
+    // by spore, and the take-back needs one of the two
+    ask(&mut doc, json!({ "op": "edit", "scene": "story-25", "representation": "blocking", "command": { "op": "move", "at": [["prompt", { "x": 9.0, "y": 9.0 }]] } })).unwrap();
+    assert_eq!(driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap().overwrites.len(), 1);
+    assert!(ask(&mut doc, json!({ "op": "take_back", "scene": "story-25", "representation": "blocking" })).is_err());
+    let back = ask(&mut doc, json!({ "op": "take_back", "scene": "story-25", "representation": "blocking", "spore": "prompt" })).unwrap();
+    assert_eq!(back["changed"], true);
+    assert!(driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap().overwrites.is_empty());
+}
+
+/// #1186 unit 2: a Library master's weave changes at its home, its version bumped; a canvas at a slot's home and a
+/// shipped one are refused.
+#[test]
+fn a_master_is_edited_at_its_library_home() {
+    let doc = chapter();
+    let m = master(&doc);
+    let mut empty = json!({});
+    let edited = ask(&mut empty, json!({ "op": "edit_master", "master": m, "command": { "op": "set_text", "spore": "prompt", "text": "{action}! {extra}" } })).unwrap();
+    assert_eq!(edited["changed"], true);
+    let after: CanvasDoc = serde_json::from_value(edited["doc"].clone()).unwrap();
+    assert_eq!(after.version, m.version + 1);
+    assert_eq!(after.home, LIBRARY);
+    let cut = ask(&mut empty, json!({ "op": "edit_master", "master": after, "command": { "op": "remove", "ids": ["prompt"] } })).unwrap();
+    assert!(!cut["doc"]["spores"].as_array().unwrap().iter().any(|s| s["id"] == "prompt"));
+    let mut slot = m.clone();
+    slot.home = "story:chapter:catpope:3/story-25/blocking".into();
+    assert!(driver::edit_master(&mut slot, &Command::Remove { ids: vec!["prompt".into()] }).unwrap_err().contains("no master"));
+    let mut shipped = authoring::resolve(&doc, builtin::RENDER, None, "output").unwrap();
+    assert!(driver::edit_master(&mut shipped, &Command::Remove { ids: vec!["pick".into()] }).unwrap_err().contains("read only"));
+}
+
+/// #1186 unit 2: a master is added to and taken out of a bundle; a bundle that would hold a master twice – in itself or
+/// beside another bundle of the universe – is refused, and so is a master that is none.
+#[test]
+fn a_bundle_takes_a_master_once() {
+    let bundle = json!({ "id": "noir", "name": "Noir", "masters": ["generator:render"] });
+    let other = json!({ "id": "day", "name": "Day", "masters": ["generator:other"] });
+    let mut empty = json!({});
+    let mut call = |master: &str, add: bool, bundle: &Value| {
+        ask(&mut empty, json!({ "op": "bundle_master", "bundle": bundle, "master": master, "add": add, "others": [other], "masters": [MASTER, "generator:other"] }))
+    };
+    let added = call(MASTER, true, &bundle).unwrap();
+    assert_eq!(added["doc"]["masters"], json!(["generator:render", MASTER]));
+    assert!(call(MASTER, true, &added["doc"]).unwrap_err().contains("a bundle holds a master once"));
+    assert!(call("generator:other", true, &bundle).unwrap_err().contains("a master is in one bundle"));
+    assert!(call("generator:nothing", true, &bundle).unwrap_err().contains("is no master"));
+    let removed = call(MASTER, false, &added["doc"]).unwrap();
+    assert_eq!(removed["doc"], bundle);
+    assert!(call(MASTER, false, &bundle).unwrap_err().contains("no master of"));
+}
+
+/// two shots, each with a move onto it; `yaw` tells one run from the other
+fn blocked(yaw: f32) -> deck_space::scene_document::SceneDocument {
+    use deck_space::scene_camera::{Lens, MoveDef, MoveKind, MoveSpec, SceneCamera, ShotDef};
+    let mut doc = deck_space::scene_document::SceneDocument::new("blocking-25", "Nave", vec!["catpope".into()]);
+    let shot = |id: &str| ShotDef { id: id.into(), label: Default::default(), target: [0.0, 1.0, 0.0], yaw, pitch: 8.0, distance: 3.0, lens: Lens::default(), aim: Some("character:catpope".into()), focus_on: None, phones: None };
+    let glide = |id: &str| MoveDef { id: format!("onto-{id}"), to: id.into(), spec: MoveSpec::of(MoveKind::Glide), then: None };
+    doc.camera = Some(SceneCamera { shots: vec![shot("25-1"), shot("25-2")], moves: vec![glide("25-1"), glide("25-2")], ..SceneCamera::default() });
+    doc
+}
+
+/// #1186 unit 2: a run for shot 25-2 of the blocked scene merged into the picked version – shot 25-1 and its move byte
+/// for byte the picked one's.
+#[test]
+fn a_one_shot_scene_merge_keeps_the_other_shots() {
+    let (picked, run) = (blocked(20.0), blocked(75.0));
+    let mut empty = json!({});
+    let merged = ask(&mut empty, json!({ "op": "merge_shot", "picked": picked, "shot": "25-2", "run": run })).unwrap();
+    let (was, is, ran) = (serde_json::to_value(&picked).unwrap(), &merged["doc"], serde_json::to_value(&run).unwrap());
+    assert_eq!(is["camera"]["shot"][0].to_string(), was["camera"]["shot"][0].to_string());
+    assert_eq!(is["camera"]["move"][0].to_string(), was["camera"]["move"][0].to_string());
+    assert_eq!(is["camera"]["shot"][1], ran["camera"]["shot"][1]);
+    assert!(ask(&mut empty, json!({ "op": "merge_shot", "picked": picked, "shot": "25-9", "run": run })).unwrap_err().contains("run all shots"));
 }
 
 /// the MCP's tests (#1186, tools/mcp/test/canvas.test.ts) drive the same chapter and master through the wasm core: the
-/// fixture is this file's `chapter()` and `master()`. `SCUTOONS_WRITE_FIXTURE=1` rewrites it.
+/// fixture is this file's `chapter()`, `master()` and two runs of the blocked scene (`blocked`). `SCUTOONS_WRITE_FIXTURE=1` rewrites it.
 #[test]
 fn the_mcp_fixture_is_this_chapter_and_master() {
     let doc = chapter();
-    let fixture = json!({ "chapter": doc, "master": master(&doc) });
+    let fixture = json!({ "chapter": doc, "master": master(&doc), "scenes": { "picked": blocked(20.0), "run": blocked(75.0) } });
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/mcp/test/canvas-fixture.json");
     if std::env::var_os("SCUTOONS_WRITE_FIXTURE").is_some() {
         std::fs::write(&path, serde_json::to_string_pretty(&fixture).unwrap() + "\n").unwrap();
