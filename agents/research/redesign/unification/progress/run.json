@@ -963,16 +963,16 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "dispatched",
-   "current": 1203,
-   "task": "#1203 merge main into the one signal table and repeat the checks",
+   "current": 1206,
+   "task": "#1206 unit 1: the show row as a weave",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-08T13:01:11+01:00",
-   "dispatch_id": "list-20261208-mistral-c-merge",
+   "recorded_at": "2026-12-08T13:37:40+01:00",
+   "dispatch_id": "list-20261208-mistral-c-u1",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1160,13 +1160,6 @@
    "note": ""
   },
   {
-   "n": 1203,
-   "state": "running",
-   "title": "merge main into the one signal table and repeat the checks",
-   "agent": "Mistral C",
-   "note": ""
-  },
-  {
    "n": 1213,
    "state": "running",
    "title": "unit 3: the Art-Net listen adapter",
@@ -1178,6 +1171,13 @@
    "state": "running",
    "title": "unit 3 of the list",
    "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1206,
+   "state": "running",
+   "title": "unit 1: the show row as a weave",
+   "agent": "Mistral C",
    "note": ""
   }
  ],
