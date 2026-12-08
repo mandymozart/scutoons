@@ -945,10 +945,6 @@
    "holds": "Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step"
   },
   {
-   "title": "#1174 annotations: concept choice",
-   "holds": "Mistral audit posted (28 rows, 3 options; hybrid suggested) — owner picks before design pictures and child tickets"
-  },
-  {
    "title": "#1117 XR reader: one-target way-B prototype",
    "holds": "plan in agents/research/XR-DECK-RENDERER.md (merged); owner: approve to start, on #1117"
   },
@@ -961,8 +957,8 @@
    "holds": "Mistral: every clause already in main except the screenshots"
   },
   {
-   "title": "#669, #666: wait on lap 3 Stage F / Stage H",
-   "holds": "blocked-by links set; scheduling is the owner's"
+   "title": "#669: waits on lap 3 Stage F",
+   "holds": "scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)"
   },
   {
    "title": "Backlog audit: tickets that need the owner's call",
