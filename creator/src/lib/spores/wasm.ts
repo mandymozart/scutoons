@@ -4,8 +4,9 @@ export interface SporesWidget {
 	set_theme(night: boolean): void;
 	set_language(language: string): void;
 	resize(w: number, h: number, scale: number): void;
-	set_weave(json: string): void;
-	set_rig_wire_provider(provider?: (request: string) => string): void;
+	/** the weave, opened with its startup (`Spores.Startup` as JSON); none: read only on the weave's own home */
+	set_weave(json: string, startup?: string): void;
+	set_wire_provider(provider?: (request: string) => string): void;
 	run_add(menu: number, action: number): boolean;
 	cancel_add(menu: number): void;
 	set_story_pictures(keys: string[], rgba: Uint8Array): void;

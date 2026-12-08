@@ -222,13 +222,11 @@ try {
 		source: `window.reachStoryPaths = [];
 		import('/live/spores_web.js').then(({ Spores }) => {
 			const setWeave = Spores.prototype.set_weave;
-			Spores.prototype.set_weave = function (json) {
+			Spores.prototype.set_weave = function (json, ...startup) {
 				const weave = JSON.parse(json);
-				if (weave.scope === 'story') {
-					window.reachStory = { widget: this, cards: weave.spores.length };
-					window.reachStoryPaths.push(weave.levels.map(level => level.address));
-				}
-				return setWeave.call(this, json);
+				window.reachStory = { widget: this, cards: weave.spores.length };
+				window.reachStoryPaths.push(weave.levels.map(level => level.address));
+				return setWeave.call(this, json, ...startup);
 			};
 		});`
 	});

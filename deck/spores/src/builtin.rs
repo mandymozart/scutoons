@@ -118,24 +118,48 @@ pub fn ships(canvas: &str) -> bool {
     canvas == RENDER
 }
 
-/// The slot's own source spore: the base representation's id, address (`ref`) and kind, feeding Render's
-/// scene inlet. `fed` says the base's kind can feed the built-in Render; the caller warns when it cannot.
-pub(crate) fn source(base: &Base) -> (sp::Spore, bool) {
+/// The slot's source as the spore its canvas requires: the base representation's id, address (`ref`) and kind.
+pub(crate) fn required_source(base: &Base) -> sp::Required {
     let (signal, kinds) = carried(&base.kind);
-    let fed = base.kind == "scene";
+    sp::Required {
+        id: SOURCE.into(),
+        label: base.label.clone(),
+        address: Some(base.address.clone()),
+        item: item("out", "Base", signal, sp::Direction::Out, kinds, sp::InterfaceAccepts::One),
+        locked: Some(true),
+    }
+}
+
+/// The slot's output as the spore its canvas requires: `label` is the slot's, `kind` what the slot holds.
+pub(crate) fn required_output(label: &str, kind: &str) -> sp::Required {
+    let (signal, kinds) = carried(kind);
+    let inlet = kinds.as_ref().and_then(|k| k.first()).map_or(signal.as_str(), |k| k.as_str());
+    sp::Required {
+        id: OUTPUT.into(),
+        label: label.into(),
+        address: None,
+        item: item("in", inlet, signal, sp::Direction::In, kinds, sp::InterfaceAccepts::One),
+        locked: Some(true),
+    }
+}
+
+/// A required in spore drawn on the canvas, feeding Render's scene inlet when it carries a scene. `fed` says it can
+/// feed the built-in Render; the caller warns when it cannot.
+pub(crate) fn required_spore(required: &sp::Required) -> (sp::Spore, bool) {
+    let fed = required.item.kinds.as_ref().is_some_and(|kinds| kinds.contains(&sp::CarriedKind::Scene));
     let spore = spore(
-        SOURCE,
-        SOURCE,
+        &required.id,
+        &required.id,
         sp::Family::Entity,
-        (&base.label, Some("the base")),
-        base.address.clone(),
+        (&required.label, Some("the base")),
+        required.address.clone().unwrap_or_default(),
         sp::Driver::Deck,
-        vec![item("out", "Base", signal, sp::Direction::Out, kinds, sp::InterfaceAccepts::One)],
+        vec![required.item.clone()],
     );
     (spore, fed)
 }
 
-/// what a base of `kind` carries on the source spore's outlet
+/// what a slot of `kind` carries: its source on the outlet, its output on the inlet
 fn carried(kind: &str) -> (sp::Signal, Option<Vec<sp::CarriedKind>>) {
     use sp::CarriedKind as K;
     match kind {
@@ -166,6 +190,38 @@ pub(crate) fn render_items() -> Vec<sp::InterfaceItem> {
         item("scene", "Scene", sp::Signal::Scene, In, Some(vec![sp::CarriedKind::Scene]), One),
         sketch,
         item("out", "Video", sp::Signal::Picture, Out, Some(vec![sp::CarriedKind::Video]), One),
+    ]
+}
+
+/// The driver spore's kind (MASTERS.md rule 10, U18): what makes a scene outside the app – the member's own AI over the
+/// MCP (decision 2, RULES G2), whose result a run by hand hands in (`results::story::driver::drive`). No model is called
+/// by the app.
+pub const DRIVER: &str = "driver";
+
+/// The instructions spore's kind (rule 10): a brief for a designer, whose upload lands on the canvas as a version.
+pub const INSTRUCTIONS: &str = "instructions";
+
+/// The driver's Interface: the run's start, the canon, the sketches (optional, rule 9), the prompts, a scene out.
+pub(crate) fn driver_items() -> Vec<sp::InterfaceItem> {
+    use sp::{CarriedKind as K, Direction::*, InterfaceAccepts::*};
+    let mut sketches = item("sketches", "Sketches", sp::Signal::Picture, In, Some(vec![K::Still]), Many);
+    sketches.optional = Some(true);
+    vec![
+        item("start", "Start", sp::Signal::Event, In, None, Many),
+        item("canon", "Canon", sp::Signal::Address, In, Some(vec![K::Reference]), One),
+        sketches,
+        item("prompts", "Prompts", sp::Signal::Address, In, Some(vec![K::Text]), Many),
+        item("out", "Scene", sp::Signal::Scene, Out, Some(vec![K::Scene]), One),
+    ]
+}
+
+/// The instructions' Interface: the run's start, the brief's texts, the designer's scene out.
+pub(crate) fn instructions_items() -> Vec<sp::InterfaceItem> {
+    use sp::{CarriedKind as K, Direction::*, InterfaceAccepts::*};
+    vec![
+        item("start", "Start", sp::Signal::Event, In, None, Many),
+        item("brief", "Brief", sp::Signal::Address, In, Some(vec![K::Text]), Many),
+        item("out", "Scene", sp::Signal::Scene, Out, Some(vec![K::Scene]), One),
     ]
 }
 
@@ -251,6 +307,8 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
             "the canvas's own event – fires when this canvas's run says so; the play starts the run by hand",
         ),
         "render" => Some(NOT_WIRED),
+        DRIVER => Some("your own AI, over the MCP"),
+        INSTRUCTIONS => Some("a designer makes it; the upload lands as a version"),
         PROMPT => Some("its text takes variables in braces: {action} and {view} from the slot, the master's own from each use"),
         _ => None,
     };
@@ -267,9 +325,10 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
 
 /// What a representation's slot takes its canvas's required output to be, by the stored `kind`
 /// (`results::story::weave_for_slot`, the Library pick's "what fits"): the output inlet's signal and
-/// carried kind. `None` = the slot takes no canvas (a script, a scene).
+/// carried kind. `None` = the slot takes no canvas (a script). A scene slot's canvas makes a scene (a blocking, U18).
 pub(crate) fn takes(kind: &str) -> Option<(sp::Signal, Option<sp::CarriedKind>)> {
     match kind {
+        "scene" => Some((sp::Signal::Scene, Some(sp::CarriedKind::Scene))),
         "video" => Some((sp::Signal::Picture, Some(sp::CarriedKind::Video))),
         "still" | "sketch" => Some((sp::Signal::Picture, Some(sp::CarriedKind::Still))),
         "song" => Some((sp::Signal::Audio, None)),
@@ -343,11 +402,23 @@ pub(crate) fn fresh(
     (spores, threads)
 }
 
+/// The shipped Render canvas's stored spores and threads for a slot requiring `requires`: never its source spore (the
+/// use injects it), and the "source" wire only when the slot has a source (without one there is nothing to weave in).
+pub(crate) fn shipped(canvas: &str, requires: &[sp::Required]) -> (Vec<sp::Spore>, Vec<sp::Thread>) {
+    let output = crate::startup::required(requires, OUTPUT).map_or(OUTPUT, |output| output.label.as_str());
+    let (spores, mut threads) = fresh(canvas, output, (sp::Signal::Picture, Some(sp::CarriedKind::Video)), true);
+    if crate::startup::required(requires, SOURCE).is_none() {
+        threads.retain(|t| t.id != "source");
+    }
+    (spores, threads)
+}
+
 /// The canvas the slot's `ref` names, authored into `weave`: the shipped canvas's spores, threads and problems.
-/// `base` is the representation's `based.on` resolved (none: the source is missing); `output` is the label the
-/// output spore shows (the representation's name). A `generator:<id>` that ships no canvas yet keeps its results
-/// and gets an honest warning.
-pub fn author(weave: &mut sp::Weave, canvas: &str, base: Option<&Base>, output: &str) {
+/// `requires` are the slot's required spores (`startup::slot`): its source (none: the representation is based on
+/// nothing) and its output, whose label the output spore shows. A `generator:<id>` that ships no canvas yet keeps its
+/// results and gets an honest warning.
+pub fn author(weave: &mut sp::Weave, canvas: &str, requires: &[sp::Required]) {
+    let source = crate::startup::required(requires, SOURCE);
     if canvas != RENDER {
         weave.problems.push(sp::Problem {
             at: weave.context.clone(),
@@ -356,17 +427,15 @@ pub fn author(weave: &mut sp::Weave, canvas: &str, base: Option<&Base>, output: 
         });
         return;
     }
-    let (mut spores, mut threads) = fresh(canvas, output, (sp::Signal::Picture, Some(sp::CarriedKind::Video)), true);
-    // the source: the slot's base, feeding Render's scene inlet; without a base no source spore is injected and
-    // the stored "source" wire goes with it (there is nothing to weave in)
+    let (mut spores, threads) = shipped(canvas, requires);
+    // the source: the slot's base, feeding Render's scene inlet
     let mut fed = false;
-    if let Some(base) = base {
-        let (spore, feeds) = source(base);
+    if let Some(source) = source {
+        let (spore, feeds) = required_spore(source);
         fed = feeds;
         let at = spores.iter().position(|s| s.id == "render").unwrap_or(spores.len());
         spores.insert(at, spore);
     } else {
-        threads.retain(|t| t.id != "source");
         weave.problems.push(sp::Problem {
             at: "render".into(),
             severity: sp::Severity::Warning,
@@ -375,7 +444,7 @@ pub fn author(weave: &mut sp::Weave, canvas: &str, base: Option<&Base>, output: 
     }
     weave.spores.extend(spores);
     weave.threads.extend(threads);
-    if base.is_some() && !fed {
+    if source.is_some() && !fed {
         weave.problems.push(sp::Problem {
             at: "source".into(),
             severity: sp::Severity::Warning,

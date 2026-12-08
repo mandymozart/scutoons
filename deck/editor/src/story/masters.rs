@@ -1,14 +1,19 @@
-//! What the catalog says for the open canvas (#1180): the newest version of each master the chapter follows, the bundles
-//! and the masters there are, read when a canvas opens. A newer version is taken through the review beside the canvas
-//! (deck-ui `review`), its answers held here until it closes; New master saves the master and its bundle as drafts. What
-//! a change is, what closes a review and what a new master is are deck-spores' (`results::story::pinned`, `tab`).
+//! What the catalog says for the open canvas (#1180): the newest version of each master the chapter follows, the bundles,
+//! the masters there are and which bundles the universe and each toon use, read when a canvas opens or the Library shows
+//! its bundles. A newer version is taken through the review beside the canvas (deck-ui `review`), its answers held here
+//! until it closes; New master saves the master and its bundle as drafts. A slot opened that holds nothing starts as an
+//! instance of its bundle's master (#1179). What a change is, what closes a review, what a new master is and where a slot
+//! starts are deck-spores' (`results::story::pinned`, `tab`, `start`).
 use super::{mpsc, show, App, Native, Receiver, TryRecvError};
-use deck_space::masters::{Bundle, KIND};
+use deck_space::masters::{Bundle, Uses, KIND};
 use deck_space::placement_edit::Entries;
 use deck_spores::authoring::review::{self, Answers, Fate, What};
-use deck_spores::results::story::{pinned, tab};
+use deck_spores::results::story::{self as result_story, pinned, start, tab};
 use deck_ui::story_editor::{CanvasSlot, ReviewAction, ReviewFate, ReviewOf, ReviewRow, ReviewSaid, ReviewSection, Story};
 use serde_json::Value;
+use std::collections::BTreeMap;
+
+mod bundles;
 
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 struct Found {
@@ -20,6 +25,15 @@ struct Found {
     /// the masters' addresses, drafts included
     #[serde(default)]
     masters: Vec<String>,
+    /// each master's name and the kind its output yields, by its address
+    #[serde(default)]
+    known: Vec<(String, String, Option<String>)>,
+    /// the bundles the universe uses (the catalog's meta entry `canvases`)
+    #[serde(default)]
+    universe: Uses,
+    /// the bundles each toon uses, by its id
+    #[serde(default)]
+    toons: BTreeMap<String, Uses>,
 }
 
 impl Found {
@@ -29,10 +43,32 @@ impl Found {
             let entries = answer["entries"].as_array().cloned().unwrap_or_default();
             Ok(entries.into_iter().filter(|entry| entry["removed"] != true).collect())
         };
+        let bundles: Vec<Bundle> = docs("canvas-bundles")?.into_iter().filter_map(|mut entry| serde_json::from_value(entry["content"].take()).ok()).collect();
+        let canvases = docs("canvases")?;
+        let known = canvases
+            .iter()
+            .filter_map(|entry| {
+                let master: deck_spores::authoring::CanvasDoc = serde_json::from_value(entry["content"].clone()).ok()?;
+                Some((entry["key"].as_str()?.to_string(), master.name.clone(), result_story::output_of(&master)))
+            })
+            .collect();
+        let uses = |entry: &Value| serde_json::from_value::<Uses>(entry["content"]["bundles"].clone()).unwrap_or_default();
+        // a member who may not read the meta entries or the toons sees no inherited bundles, the chapter's own still count
+        let quiet = |kind: &str| docs(kind).inspect_err(|why| tracing::info!("The bundles in use: {why}")).unwrap_or_default();
+        let universe = quiet("meta").iter().find(|entry| entry["key"].as_str().is_some_and(|key| key.rsplit(':').next() == Some("canvases"))).map(uses).unwrap_or_default();
+        let toons = quiet("toons").iter().filter_map(|entry| Some((entry["key"].as_str()?.rsplit(':').next()?.to_string(), uses(entry)))).collect();
+        // the masters new slots start with come along, so a slot that holds nothing can start at once
+        let mut wanted: Vec<String> = selectors.to_vec();
+        wanted.extend(bundles.iter().flat_map(|bundle| bundle.starts.values().cloned()));
+        wanted.sort();
+        wanted.dedup();
         Ok(Found {
-            placements: api.placements(selectors)?,
-            bundles: docs("canvas-bundles")?.into_iter().filter_map(|mut entry| serde_json::from_value(entry["content"].take()).ok()).collect(),
-            masters: docs("canvases")?.iter().filter_map(|entry| entry["key"].as_str().map(str::to_string)).collect(),
+            placements: api.placements(&wanted)?,
+            bundles,
+            masters: canvases.iter().filter_map(|entry| entry["key"].as_str().map(str::to_string)).collect(),
+            known,
+            universe,
+            toons,
         })
     }
 }
@@ -53,6 +89,10 @@ pub(crate) struct Masters {
     review: Option<Open>,
     /// the slot and the bundle New master's prompt is open for
     making: Option<(CanvasSlot, String)>,
+    /// the Library shows the bundles: the catalog is read with no canvas open too
+    wanted: bool,
+    /// the canvas opening a slot that holds nothing was last started on
+    started: Option<u64>,
 }
 
 impl Masters {
@@ -86,7 +126,7 @@ impl Masters {
             }
             self.reading = None;
         }
-        let Some(doc) = story.canvas_doc().filter(|_| story.canvas_slot().is_some()) else { return };
+        let Some(doc) = story.canvas_doc().filter(|_| story.canvas_slot().is_some() || self.wanted) else { return };
         // the chapter is walked on an opening or after the catalog was let go, not on every frame
         if self.asked == Some(story.canvas_serial()) {
             return;
@@ -177,6 +217,50 @@ impl Native {
         self.story.show_canvas_review(shown.as_ref().map(section));
         self.canvas.newer = self.masters.newer(&self.story).filter(|_| self.masters.review.is_none());
         self.canvas.bundles = self.masters.bundles();
+        self.start_slot(api);
+    }
+
+    /// A slot opened that holds nothing starts as an instance of the nearest master for its kind, pinned to its newest
+    /// version (#1179 unit 4); once per opening, after the catalog answered for it. Without one it stays empty.
+    fn start_slot(&mut self, api: &str) {
+        let (Some(slot), Some(doc), Some(chapter)) = (self.story.canvas_slot().cloned(), self.story.canvas_doc(), self.story.chapter_key().map(|key| key.address())) else { return };
+        let serial = self.story.canvas_serial();
+        let answered = self.fixture || (self.masters.asked == Some(serial) && self.masters.reading.is_none());
+        if !answered || self.masters.started == Some(serial) {
+            return;
+        }
+        self.masters.started = Some(serial);
+        let found = &self.masters.found;
+        let toon = self.story.chapter_toon().and_then(|toon| found.toons.get(toon)).cloned().unwrap_or_default();
+        let Ok(Some((_, master))) = start::master_for(doc, &slot.scene, &slot.representation, &found.bundles, &[&found.universe, &toon]) else { return };
+        let Some(placement) = found.placements.get(&master).cloned() else {
+            self.story.status = Some(format!("{master} has no published version: the slot stays empty"));
+            return;
+        };
+        let started = (|| {
+            if !self.fixture {
+                let (pin, _) = pinned::version(&placement)?;
+                show::api::Api::new(api.into()).retain_placement(&pin.selector(KIND))?;
+            }
+            let mut why = None;
+            let took = self.story.edit_chapter("Start with the bundle's master", |doc| match start::start(doc, &chapter, &slot.scene, &slot.representation, &placement) {
+                Ok(true) => Some(()),
+                Ok(false) => None,
+                Err(refused) => {
+                    why = Some(refused);
+                    None
+                }
+            });
+            match why {
+                Some(why) => Err(why),
+                None => Ok(took),
+            }
+        })();
+        self.story.status = match started {
+            Ok(true) => Some(format!("The slot starts as an instance of {}", self.masters.found.known.iter().find(|(address, ..)| *address == master).map_or(master.as_str(), |(_, name, _)| name.as_str()))),
+            Ok(false) => None,
+            Err(why) => Some(why),
+        };
     }
 
     /// The review of `placement` opened beside the open slot's canvas; where the master changed nothing that is listed,

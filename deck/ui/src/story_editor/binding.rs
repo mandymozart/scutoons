@@ -93,6 +93,11 @@ impl Story {
         Some((scene, canon))
     }
 
+    /// the story scene and the representation the stage shows, by their ids
+    pub fn stage_slot(&self) -> Option<(&str, &str)> {
+        self.stage_selection().map(|(scene, rep)| (scene.id.as_str(), rep.id()))
+    }
+
     pub fn stage_scene(&self) -> Option<&str> {
         match self.stage_selection()?.1 {
             Representation::Scene { reference, .. } => Some(reference),

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { entities, toonAssetRef, type ToonLanguages } from '@scutoons/content';
@@ -21,6 +21,8 @@
 	let { toon, chapterNumber, languages }: { toon: string; chapterNumber: number; languages: ToonLanguages } = $props();
 	const chapter = untrack(() => toonDoc(entities.chapter(toon, chapterNumber), languages));
 	const season = untrack(() => toonDoc(entities.season(toon, 1), languages));
+	// the route re-creates this component per toon / chapter / languages ({#key}): load the docs once here
+	onMount(() => void Promise.all([chapter.load(), season.load()]));
 	const images = $derived(knownImages(toon, languages.languages));
 	shareUses(() => chapter.entity, () => chapter.loading ? null : chapter.data[chapter.primary], () => toon);
 	onLibrarySet('thumbnail', () => chapter.entity, (path) => chapter.edit((file) => void (file.thumbnail = toonAssetRef(toon, path))));

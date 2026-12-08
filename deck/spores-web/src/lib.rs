@@ -19,7 +19,7 @@ use deck_spores::input::{Event, Gesture, Key};
 use deck_spores::{menu, paint::faded, view, Hit, State};
 use deck_spores::weave::Drawn;
 use protocol::spore_checks::{Candidate, SporeAddition, WireRefusal};
-use protocol::spore_network::{Canvas, End, Weave};
+use protocol::spore_network::{Canvas, End, Startup, Weave};
 use protocol::spore_text::Language;
 use deck_spores::hand::{DropTarget, Hand, WireDrag, WireDrop, WireIntent, WirePreview};
 use surface::{err, pictures, CanvasSurface, PICTURES_W};
@@ -44,7 +44,8 @@ pub struct Spores {
     add_menu: Option<(u32, Vec<Option<SporeAddition>>)>,
     add_menu_id: u32,
     control_edit: Option<Gesture>,
-    rig_owner: Option<String>,
+    /// what the canvas was opened with (`set_weave`)
+    startup: Option<Startup>,
     result_menu: Option<ResultMenu>,
     result_pointer: result_edit::Pointer,
     result_command: Option<result_edit::Command>,
@@ -71,7 +72,7 @@ impl Spores {
             add_menu: None,
             add_menu_id: 0,
             control_edit: None,
-            rig_owner: None,
+            startup: None,
             result_menu: None,
             result_pointer: result_edit::Pointer::default(),
             result_command: None,
@@ -113,31 +114,36 @@ impl Spores {
         self.surface.resize(w, h, scale);
     }
 
-    /// The weave to show. A rig host may supply the owning rig key for result edits.
-    pub fn set_weave(&mut self, json: &str, rig_owner: Option<String>) -> Result<(), JsValue> {
+    /// The weave to show, opened with its startup (the contract's `Startup`, JSON); none: opened read only on the
+    /// weave's own home.
+    pub fn set_weave(&mut self, json: &str, startup: Option<String>) -> Result<(), JsValue> {
         let w: Weave = serde_json::from_str(json).map_err(err)?;
-        let rig_owner = rig_owner.filter(|owner| w.scope == protocol::spore_network::Scope::Rig
-            && owner.strip_prefix("rig:").is_some_and(|subject| !subject.is_empty()));
-        let owner_changed = self.rig_owner != rig_owner;
-        let level_changed = self.level.as_ref().is_some_and(|old| old.scope != w.scope || old.context != w.context);
+        let startup = match startup {
+            Some(json) => serde_json::from_str::<Startup>(&json).map_err(err)?,
+            None => deck_spores::startup::read_only(&w),
+        };
+        let doc = |w: &Weave| w.home.as_ref().map(|home| home.doc.clone());
+        let opened_changed = self.startup.as_ref().map(|old| (&old.home.doc, old.who.edit)) != Some((&startup.home.doc, startup.who.edit));
+        let other_home = self.level.as_ref().is_some_and(|old| doc(old) != doc(&w));
+        let level_changed = self.level.as_ref().is_some_and(|old| other_home || old.context != w.context);
         match &self.level {
-            Some(level) if owner_changed || level.scope != w.scope => self.state.rescope(),
+            Some(_) if opened_changed || other_home => self.state.rescope(),
             Some(level) => {
                 let from = level.context.clone();
                 self.state.arrived(&from, &w.context);
             }
             None => {}
         }
-        if owner_changed || level_changed {
+        if opened_changed || level_changed {
             self.state.opened_ports.clear();
             self.state.unfolded.clear();
         }
         self.revision = self.revision.wrapping_add(1);
-        self.rig_owner = rig_owner;
-        self.state.motion.previews = w.scope == protocol::spore_network::Scope::Story;
+        self.startup = Some(startup);
+        self.state.motion.previews = w.spores.iter().any(|spore| spore.picture.is_some());
         let drawn = deck_spores::weave::graph_with_language(&deck_spores::weave::with_unfolded(&w, &self.state.unfolded), &self.state.opened_ports, self.language);
         self.level = Some(w);
-        if owner_changed || level_changed || self.weave.as_ref()
+        if opened_changed || level_changed || self.weave.as_ref()
             .is_none_or(|old| old.graph.nodes.iter().map(|n| &n.id).ne(drawn.graph.nodes.iter().map(|n| &n.id)))
         {
             self.state.selected.clear();
@@ -148,7 +154,8 @@ impl Spores {
         Ok(())
     }
 
-    pub fn set_rig_wire_provider(&mut self, provider: Option<Function>) {
+    /// The page's wiring: asked what a wire would do (`preview`) and to carry it out, on any canvas.
+    pub fn set_wire_provider(&mut self, provider: Option<Function>) {
         self.reset_wiring();
         self.wire_provider = provider;
     }
@@ -173,7 +180,7 @@ impl Spores {
         }
         let hit = self.hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, h)| *h);
         // Shift-drag an individual wire to choose among multiple cables feeding one inlet.
-        if self.has_rig_provider() && self.hand.press_wire(&self.state.graph, &self.state.wires, hit, shift, self.cursor) {
+        if self.has_wire_provider() && self.hand.press_wire(&self.state.graph, &self.state.wires, hit, shift, self.cursor) {
             self.wire_preview = self.preview_wire();
             return;
         }
@@ -202,7 +209,7 @@ impl Spores {
     pub fn context(&mut self, x: f32, y: f32) -> bool {
         self.cursor = (x, y);
         self.result_menu = None;
-        if self.has_rig_provider() && self.hand.hand().is_none()
+        if self.has_wire_provider() && self.hand.hand().is_none()
             && DropTarget::at(&self.hits, &self.state.wires, self.cursor, None) == DropTarget::Blank
         {
             self.offer_add(None, self.cursor);
@@ -310,15 +317,15 @@ impl Spores {
         });
     }
 
-    fn has_rig_provider(&self) -> bool {
-        self.wire_provider.is_some() && self.weave.as_ref().is_some_and(|drawn| drawn.weave.scope == protocol::spore_network::Scope::Rig)
+    fn has_wire_provider(&self) -> bool {
+        self.wire_provider.is_some()
     }
 
     fn wire_query(&self, request: serde_json::Value) -> Result<String, String> {
-        let provider = self.wire_provider.as_ref().ok_or("This canvas has no rig editor.")?;
+        let provider = self.wire_provider.as_ref().ok_or("This canvas has no wiring.")?;
         provider.call1(&JsValue::UNDEFINED, &JsValue::from_str(&request.to_string()))
-            .map_err(|why| why.as_string().unwrap_or_else(|| "The rig wiring could not be read.".into()))?
-            .as_string().ok_or_else(|| "The rig wiring could not be read.".into())
+            .map_err(|why| why.as_string().unwrap_or_else(|| "The wiring could not be read.".into()))?
+            .as_string().ok_or_else(|| "The wiring could not be read.".into())
     }
 
     fn preview_wire(&self) -> Option<WirePreview> {
@@ -520,7 +527,8 @@ impl Spores {
     }
 
     fn can_edit_results(&self) -> bool {
-        self.rig_owner.is_some() && self.has_rig_provider()
+        self.has_wire_provider() && self.startup.as_ref().zip(self.level.as_ref())
+            .is_some_and(|(startup, level)| deck_spores::startup::edits(startup, level))
     }
 
     fn offer_result_menu(&mut self, spore: &str, (x, y): (f32, f32)) -> bool {
@@ -535,9 +543,9 @@ impl Spores {
     }
 
     fn result_gesture(&mut self, command: result_edit::Command) -> bool {
-        if self.wire_provider.is_none() { return false; }
-        let (Some(rig), Some(level)) = (&self.rig_owner, &self.level) else { return false };
-        self.gestures.push(serde_json::json!({ "kind": "result_edit", "rig": rig, "level": level.context, "command": command }));
+        if !self.can_edit_results() { return false; }
+        let (Some(startup), Some(level)) = (&self.startup, &self.level) else { return false };
+        self.gestures.push(serde_json::json!({ "kind": "result_edit", "home": startup.home.doc, "level": level.context, "command": command }));
         true
     }
 
@@ -578,7 +586,7 @@ impl Spores {
                 return took;
             }
             if let Gesture::TakePin(pin) = g {
-                if self.has_rig_provider() {
+                if self.has_wire_provider() {
                     self.hand.start(Hand::take(&self.state.graph, pin), self.cursor);
                     self.wire_preview = self.preview_wire();
                 }

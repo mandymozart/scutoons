@@ -3,9 +3,8 @@
 import type { ApiClient } from './client.ts';
 import { toQuery } from './admin.ts';
 
-/** the still's shape: the deck editor's STILL (deck/editor/src/library.rs) */
-export const THUMB_WIDTH = 264;
-export const THUMB_HEIGHT = 168;
+/** the still's shape: the core's STILL, generated into thumb-size.ts (#1039) */
+export { THUMB_HEIGHT, THUMB_WIDTH } from './thumb-size.ts';
 /** keys per lookup the server takes */
 export const THUMB_LOOKUP_MAX = 100;
 

@@ -11,10 +11,11 @@ use Scutoons\Infrastructure\AssetStorage\AssetStorages;
 use Scutoons\Infrastructure\AssetStorage\StoredFile;
 use Scutoons\Infrastructure\Database\Database;
 use Scutoons\Support\Time;
+use Scutoons\Generated\ThumbnailSize;
 
 /**
- * One standard for thumbnails (#842, server/docs/API.md "Thumbnails"): the deck editor's still made shared – a 264 × 168
- * WebP (STILL in deck/editor/src/library.rs, centre-cut), keyed by what it shows:
+ * One standard for thumbnails (#842, server/docs/API.md "Thumbnails"): the deck editor's still made shared – a WebP at STILL's
+ * size (deck/editor/src/library.rs → Generated/ThumbnailSize.php, centre-cut), keyed by what it shows:
  *   asset:<id>         the asset's `thumb` rendition `<slug>.thumb.webp` on its current version; stamp = the version number.
  *                      Images and videos are made by the server (an AssetJobs `thumb` job, queued on every new version);
  *                      what only a renderer can draw (3D models …) is uploaded by the creator or the deck.
@@ -26,8 +27,8 @@ use Scutoons\Support\Time;
  */
 final class Thumbnails
 {
-    public const WIDTH = 264;
-    public const HEIGHT = 168;
+    public const WIDTH = ThumbnailSize::WIDTH;
+    public const HEIGHT = ThumbnailSize::HEIGHT;
     public const MAX_BYTES = 262_144;
     public const MAX_KEYS = 100;
     public const PREFIX = '.thumbs/';

@@ -92,13 +92,12 @@ impl State {
     /// One event on `weave`; a change asked of an unfolded inside comes back refused (`State::screen`).
     pub fn handle_weave(&mut self, e: Event, weave: Option<&Weave>) -> (bool, Option<Gesture>) {
         let (took, g) = self.handle_inner(e, weave);
-        // An unfolded local rig group draws the same event outlet as its own level.
-        // Leave foreign and read-only insides under the normal screen.
+        // An unfolded group whose inside the canvas's own home stores draws the same event outlet as its own level.
+        // Leave insides stored elsewhere under the normal screen.
         if let Some(Gesture::Fire { spore, item }) = &g {
             if let Some((group, member)) = spore.split_once('/') {
-                let local = weave.is_some_and(|w| w.scope == protocol::spore_network::Scope::Rig)
-                    && self.unfolded.get(group).is_some_and(|inside|
-                        inside.scope == protocol::spore_network::Scope::Rig
+                let local = self.unfolded.get(group).is_some_and(|inside|
+                        weave.is_some_and(|w| crate::weave::same_home(w, inside))
                         && inside.context.strip_prefix("rig/group:") == Some(group)
                         && inside.spores.iter().find(|s| s.id == member)
                             .and_then(crate::weave::event_outlet).is_some_and(|out| out.id == *item));

@@ -108,7 +108,8 @@ impl NativeStage {
         self.poll(story);
         self.hits.clear();
         self.animatic = animatic.is_some();
-        let reference = animatic.map_or_else(|| story.stage_scene(), |frame| frame.reference.as_deref());
+        let shown = stage_reference(story);
+        let reference = animatic.map_or(shown.as_deref(), |frame| frame.reference.as_deref());
         if let Some(path) = self.scene.prepare(reference) {
             self.request(path, paint.api);
         }
@@ -173,6 +174,17 @@ fn target<'a>(paint: &'a mut Paint<'_>, t: &Tokens, sets: &'a std::path::Path) -
     Target { device: paint.device, queue: paint.queue, encoder: paint.encoder, scale: paint.scale, time: paint.time, ground: [r, g, b], sets }
 }
 
+/// The scene the stage shows for its selection: a canvas slot's picked version (`results::story::shown`), else the
+/// representation's own scene.
+fn stage_reference(story: &Story) -> Option<String> {
+    let reference = story.stage_scene()?;
+    if !reference.starts_with("generator:") {
+        return Some(reference.to_string());
+    }
+    let ((scene, representation), doc, chapter) = (story.stage_slot()?, story.canvas_doc()?, story.chapter_key()?.address());
+    deck_spores::results::story::shown(doc, &chapter, scene, representation).ok().flatten()
+}
+
 fn playhead(animatic: Option<&AnimaticFrame>) -> Option<PlayheadTime> {
     animatic.map(|frame| PlayheadTime { seconds: frame.seconds, bpm: frame.bpm, per_bar: frame.per_bar, playing: frame.playing })
 }
@@ -180,7 +192,7 @@ fn playhead(animatic: Option<&AnimaticFrame>) -> Option<PlayheadTime> {
 impl Native {
     fn stage_press(&mut self, x: f32, y: f32, base: &str) -> bool {
         let panel = self.panels.floats.covers(x, y);
-        if !panel && !self.stage.animatic && !self.stage.scene.is_selected(self.story.stage_scene()) {
+        if !panel && !self.stage.animatic && !self.stage.scene.is_selected(stage_reference(&self.story).as_deref()) {
             return false;
         }
         let Some(action) = view::stage_hit(if panel { &self.stage.look_hits } else { &self.stage.hits }, x, y) else {
