@@ -244,6 +244,30 @@ pub enum Request {
     },
     /// a run for `shot` of a blocked scene merged into the picked version (`shot_run::write_shot`)
     MergeShot { picked: Box<SceneDocument>, shot: String, run: Box<SceneDocument> },
+    /// a new canvas for the slot, its output locked to what the slot takes (the Library pick's Weave)
+    Weave { scene: String, representation: String },
+    /// the slot's canvas kept as the master `generator:<id>` in `bundle` (`tab::new_master`, rule 8): the slot is its
+    /// first instance; the answer carries the master and the bundle to save as drafts
+    NewMaster {
+        scene: String,
+        representation: String,
+        id: String,
+        name: String,
+        bundle: Bundle,
+        #[serde(default)]
+        others: Vec<Bundle>,
+        #[serde(default)]
+        masters: Vec<String>,
+    },
+    /// a new bundle named `name` among the universe's `others` (the chapter is not read)
+    NewBundle {
+        name: String,
+        #[serde(default)]
+        others: Vec<Bundle>,
+    },
+    /// a slot that holds nothing starts as an instance of its bundle's master (`start::start`): `placement` is that
+    /// master's newest published version
+    Start { scene: String, representation: String, placement: Value },
 }
 
 /// What an edit of a slot's canvas did: whether it changed the chapter and, when a weave change made an instance a copy,
@@ -679,6 +703,23 @@ pub fn request(doc: &mut Value, chapter: &str, request: Request) -> Result<Value
         Request::MergeShot { picked, shot, run } => {
             let merged = deck_space::shot_run::write_shot(&picked, &shot, &run)?;
             serde_json::json!({ "changed": true, "doc": json(&merged)? })
+        }
+        Request::Weave { scene, representation } => {
+            let made = super::weave_for_slot(doc, chapter, &scene, &representation)?;
+            written(doc, made.is_some(), serde_json::json!({ "canvas": made }))
+        }
+        Request::NewMaster { scene, representation, id, name, bundle, others, masters } => {
+            let made = super::tab::new_master(doc, chapter, (&scene, &representation), (&id, &name), &bundle, &others, &masters)?;
+            written(doc, true, serde_json::json!({ "master": json(&made.master)?, "bundle": json(&made.bundle)? }))
+        }
+        Request::NewBundle { name, others } => {
+            let made = deck_space::masters::new_bundle(&others, &name)?;
+            serde_json::json!({ "changed": true, "doc": json(&made)? })
+        }
+        Request::Start { scene, representation, placement } => {
+            let changed = super::start::start(doc, chapter, &scene, &representation, &placement)?;
+            let pin = super::pinned::pin(doc, &scene, &representation)?;
+            written(doc, changed, serde_json::json!({ "canvas": canvas(doc, &scene, &representation), "pin": pin }))
         }
     })
 }

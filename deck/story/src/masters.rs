@@ -354,8 +354,8 @@ pub fn start<'a>(bundles: &'a [Bundle], levels: &[&Uses], kind: &str) -> Option<
     })
 }
 
-/// A new bundle named `name`, its id one no bundle in `all` has.
-pub fn new_bundle(all: &[Bundle], name: &str) -> Result<Bundle, String> {
+/// A new bundle `id` named `name` among `all`: a valid id no bundle has, a name none has (regardless of case).
+pub fn named_bundle(all: &[Bundle], id: &str, name: &str) -> Result<Bundle, String> {
     let name = name.trim();
     if name.is_empty() {
         return Err("a bundle has a name".into());
@@ -363,6 +363,17 @@ pub fn new_bundle(all: &[Bundle], name: &str) -> Result<Bundle, String> {
     if all.iter().any(|b| b.name.trim().eq_ignore_ascii_case(name)) {
         return Err(format!("a bundle is named {name} already"));
     }
+    if !valid_id(id) {
+        return Err(format!("'{id}' is no bundle id (a-z, 0-9, _ . -, at most 64)"));
+    }
+    if all.iter().any(|b| b.id == id) {
+        return Err(format!("canvas-bundle:{id} is taken: give the bundle another id"));
+    }
+    Ok(Bundle { id: id.into(), name: name.into(), factory: false, masters: Vec::new(), starts: BTreeMap::new() })
+}
+
+/// The id a bundle named `name` is given: its name as a slug, made unique among `all`.
+pub fn bundle_id(all: &[Bundle], name: &str) -> String {
     let mut slug = String::new();
     for c in name.chars().flat_map(char::to_lowercase) {
         if c.is_ascii_alphanumeric() {
@@ -379,7 +390,12 @@ pub fn new_bundle(all: &[Bundle], name: &str) -> Result<Bundle, String> {
         id = format!("{base}-{n}");
         n += 1;
     }
-    Ok(Bundle { id, name: name.into(), factory: false, masters: Vec::new(), starts: BTreeMap::new() })
+    id
+}
+
+/// A new bundle named `name`, its id one no bundle in `all` has.
+pub fn new_bundle(all: &[Bundle], name: &str) -> Result<Bundle, String> {
+    named_bundle(all, &bundle_id(all, name.trim()), name)
 }
 
 /// Rename the bundle `id` among `all`. `true` = changed.

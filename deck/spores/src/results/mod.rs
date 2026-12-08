@@ -27,6 +27,10 @@ mod tests_driver;
 mod tests_pinned;
 #[cfg(test)]
 mod tests_tab;
+#[cfg(test)]
+mod tests_start;
+#[cfg(test)]
+mod tests_script_scene;
 
 use pick::{PickChange, PickSpore, Trigger};
 

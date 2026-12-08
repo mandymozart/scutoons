@@ -34,6 +34,10 @@ pub mod master;
 pub mod pinned;
 /// what the slot's canvas is, and New master (#1180)
 pub mod tab;
+/// a new slot starts as an instance of its bundle's master (#1179)
+pub mod start;
+/// the Library's canvases by bundle (#1179)
+pub mod shelf;
 
 use pinned::{held, master, master_of};
 
