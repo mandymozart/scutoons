@@ -337,3 +337,17 @@ subset; a worker's "all green" is on its base, not on main.
 - "drive d is slow. use c development preferrably."
 - "run all wokers as sub agents": the shepherd hears a finish at once, with no polling. Two starters for one inbox (the shepherd and
   a watcher) would start a worker twice, so a vendor has exactly one starter per run.
+
+## Two sessions answered to the owner at once (2026-12-08)
+The shepherd asked about #1187, #1060, #1061 and queued #1195 while another session was getting the owner's answers to the same
+tickets. Rules: read the decisions files' newest lines and the issue state right before asking the owner or starting a queued
+ticket; one list of open owner questions, and whoever gets an answer takes it off.
+
+## Audits without a closer (2026-12-08)
+Nine tickets had two "close" verdicts and stayed open, because read-only lanes may not close and no step of the loop did. The
+shepherd closes in the same cycle it reads a verdict, after checking that the named merge is in main.
+
+## Old worktrees (2026-12-08)
+21 merged and clean worktrees cleared with `.git/lines/clear-merged-worktrees.py`: it checks merged and clean again, unlinks every
+link without following it (one tree held 330), then removes the tree. Merged means HEAD is an ancestor of main; a branch whose
+work came in another way stays and needs a look.

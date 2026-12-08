@@ -776,10 +776,6 @@
    "task": "#1182 u3: run this shot or all, in the editor",
    "queue": [
     {
-     "n": 1195,
-     "note": "research on a Fable worker: far event loops"
-    },
-    {
      "n": 1140,
      "note": "poster look toon as a module (owner 2026-12-08)"
     }

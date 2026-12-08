@@ -38,11 +38,11 @@ Owner stops only for: data loss, production moves, public API surface changes, u
 card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T07:06+01:00 — main 0e23dcceb, not pushed
+STATE 2026-12-08T07:11+01:00 — main 4ec81b3ac, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: working #1179 — #1179 u3: the pin of a master on a slot [list-20261208-claude-a-1179u3] → #1117 XR reader prototype, one target (owner: yes, 2026-12-08)
 - Claude B: working #1180 — #1180 u3: a weave change makes a copy; #1176 u2 joined [list-20261208-claude-b-1180u3] → #1193 an event runs its spore and the ones wired after it
-- Claude C: working #1182 — #1182 u3: run this shot or all, in the editor [list-20261208-claude-c-1182u3] → #1195 research on a Fable worker: far event loops, #1140 poster look toon as a module (owner 2026-12-08)
+- Claude C: working #1182 — #1182 u3: run this shot or all, in the editor [list-20261208-claude-c-1182u3] → #1140 poster look toon as a module (owner 2026-12-08)
 - Mistral A: dispatched #1125 — #1125 browser run of the chapter check; pictures for #665 and #668 [list-20261208-mistral-a-1125shots]
 - Mistral B: working #672 — #672: remove the creator's PWA [list-20261208-mistral-b-672]
 - Mistral C: dispatched #659 — #659: the last phone leftover [list-20261208-mistral-c-659]
