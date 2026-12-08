@@ -25,7 +25,7 @@ refuses any other. A shepherd without `CLAUDE_CODE_SESSION_ID` (Codex, Mistral) 
 At 2 percent of the weekly Claude allowance left: hand over to Codex or Mistral.
 
 ## Owner's rules (2026-12-08)
-- Never push: a push to main deploys; it waits until the order with the one canvas #1201 is through. Merges into local main need no asking.
+- Never push: a push to main deploys. Owner: "pushing is not really neccesarry unless you need db migrations"; only then ask. Merges into local main need no asking.
 - Cheap first. Devin on SWE 2.1 only and DeepSeek on V4.1 Flash high only (free), Mistral for small units, inventories and reviews. At most ONE
   Claude worker at a time, only for new shared contracts, joins that clash in meaning, and the proof on scene 25. Codex is empty until the 10th.
 - 2 to 3 lanes per vendor, one item per lane, one worktree per lane, on C:, removed after the merge. A lane KEEPS its build while C: has over
