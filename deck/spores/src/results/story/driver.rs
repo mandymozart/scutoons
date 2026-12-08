@@ -14,7 +14,7 @@ use protocol::canvas_events;
 use protocol::event_rules;
 use protocol::spore_network::{self as sp, End, Point};
 
-use super::{authored, base, canvas, deliver, owner, published, read, record_based, shots, store, Slot};
+use super::{authored, base, canvas, deliver, first_trail, owner, published, read, record_based, shots, store, Slot};
 use super::super::canvas::key;
 use super::super::pick::{self, PickSpore, Rule};
 use super::super::{Artifact, Finish, ItemId, Part, Results, RunSpec, Take};
@@ -513,10 +513,11 @@ pub fn drive(doc: &mut Value, chapter: &str, scene: &str, representation: &str, 
     let weave = authored(doc, chapter, scene, representation, &inputs.canvas, representation)?;
     let near = weave.canvas.as_ref().and_then(|c| c.placed.as_ref()).and_then(|placed| placed.get(&producer)).cloned().unwrap_or(Point { x: 0.0, y: 0.0 });
     let slot = Slot::new(chapter, scene, representation);
+    let trail = first_trail(&slot, &event_rules::ends_reached(&weave, &inputs.fire));
     let level = slot.level();
     let mut results = read(doc, chapter, &level)?.unwrap_or_else(|| Results::new(owner(chapter, &level)));
     let spec = RunSpec { canvas: inputs.canvas.clone(), version: inputs.version, from: inputs.from, producer, near };
-    let ticket = results.restart_for(Some(spec), shot.map(str::to_string)).started.ok_or("The run could not start.")?;
+    let ticket = results.restart_for_trail(Some(spec), shot.map(str::to_string), Some(trail.clone())).started.ok_or("The run could not start.")?;
     let picker = PickSpore::in_weave(&weave, "pick", Rule::Latest).unwrap_or_default();
     let count = takes.len();
     let finished = results.finish(&ticket, takes, &picker);
@@ -532,7 +533,7 @@ pub fn drive(doc: &mut Value, chapter: &str, scene: &str, representation: &str, 
         }
         _ => events.push(canvas_events::FAILED),
     }
-    deliver(doc, published(&slot, events.clone()))?;
+    deliver(doc, published(&slot, events.clone(), &trail))?;
     let run = ticket.number();
     let versions = (1..=count)
         .map(|index| key(ItemId { run, take: (count > 1).then_some(index as u32) }))

@@ -4,6 +4,8 @@
 use std::collections::HashSet;
 use std::hash::Hash;
 
+use serde::{Deserialize, Serialize};
+
 use crate::spore_network::{End, Weave};
 
 /// The backstop for one event travelling through a weave. The trail stops ordinary
@@ -60,7 +62,7 @@ impl TrailEnd for End {
 
 /// The ordered wire ends a delivered event has already fired. The plain trail stores `End`;
 /// a cross-canvas delivery stores its slot-qualified end type.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Trail<T = End> {
     ends: Vec<T>,
 }
