@@ -107,7 +107,7 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 		'read_run',
 		{
 			description:
-				"What a run by hand of the slot's canvas would get, read only: the producer the event starts, the canvas version and the base version it is made from, every prompt's resolved text (for `shot` only that shot's), for one shot the picked version it takes the rest from and its result – and `refusals`, the sentences why it would not run (a missing own value, an unknown variable, an unresolved wildcard, one shot on a file output, nothing picked yet). Run it outside the app, then hand the result to run_by_hand.",
+				"What a run by hand of the slot's canvas would get, read only: the producer the event starts, the canvas version and the base version it is made from, every prompt's resolved text (for `shot` only that shot's), for one shot the picked version it takes the rest from and its result, `shots` – every shot with `ready` and the `problems` of its own prompt (a run for one shot needs only that shot's own values, a whole run every shot's) – and `refusals`, the sentences why it would not run (a missing own value, an unknown variable, an unresolved wildcard, one shot on a file output, nothing picked yet). Run it outside the app, then hand the result to run_by_hand.",
 			inputSchema: z.object({ ...slot, shot: z.string().optional().describe('one shot of the story scene (default: all shots, in order)'), fire }),
 			annotations: read
 		},
