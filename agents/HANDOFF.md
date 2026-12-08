@@ -10,12 +10,12 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T22:28+01:00 — main 77912c384, not pushed
+STATE 2026-12-08T22:43+01:00 — main 27c8f5cc1, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
-- Mistral A: idle #None —  [-]
+- Mistral A: dispatched #1210 — #1210 generated canvas gesture types, one provider [list-20261208-mistral-a-u1]
 - Mistral B: dispatched #1111 — #1111 Mistral B: unit 5 [list-20261208-mistral-b-u5] → #1178 optional sketch input, after #1202
 - Mistral C: dispatched #1206 — #1206 Mistral C: unit 3: merge main and repeat checks [list-20261208-mistral-c-u3merge] → #1210 generated canvas types
 - Devin A: dispatched #1193 — #1193 Devin A, READ-ONLY: check the done-when of #1193 [list-20261208-devin-a-verify] → #1193 u2: one loop search
@@ -23,7 +23,7 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Devin C: dispatched #1214 — #1214 Devin C: unit 2: no TypeScript copy of the fold [list-20261208-devin-c-u2fix] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1208 — #1208 DeepSeek A, READ-ONLY: prep for #1208 [list-20261208-deepseek-a-prep]
 - DeepSeek B: dispatched #1209 — #1209 DeepSeek B, READ-ONLY: prep for #1209 [list-20261208-deepseek-b-prep]
-- DeepSeek C: dispatched #1185 — #1185 DeepSeek C, READ-ONLY: prep for #1185 [list-20261208-deepseek-c-prep]
+- DeepSeek C: idle #None —  [-]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
 - Qwen A: parked #None — Parked by the owner: slow and wrong on a one-file test [-]
@@ -42,7 +42,7 @@ Last merges on main:
 - 629abf38d Merge branch 'main' into feature/1213-u5-dmx-spore
 - 4f4fac991 Merge #1193: unit 5, show and rig use the shared loop walk. Refs #1193
 - 34f2b600b Merge main into feature/1213-u5-dmx-spore for u5merge2
-Heavy lock: held by mistral-c-u3merge since 22:24 · waiting, in order: ·   1. mistral-b-u5 ·   2. devin-c-1214u2fix
+Heavy lock: held by devin-c-1214u2fix since 22:35 · waiting, in order: ·   1. mistral-c-u3merge ·   2. mistral-b-u5 ·   3. devin-b-1213u6
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
