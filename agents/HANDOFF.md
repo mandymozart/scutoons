@@ -31,13 +31,13 @@ Owner stops only for: data loss, production moves, public API surface changes, u
 card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T03:50+01:00 — main 964913be0, not pushed
+STATE 2026-12-08T04:13+01:00 — main 8b49adefd, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1181 — #1181 the Inspector beside a canvas [list-20261207-claude-a-1181]
 - Claude B: dispatched #1180 — #1180 u2 (u1 merged: overwrites over the master, no 'Clone it first') [list-20261208-claude-b-1180u2]
 - Mistral A: working #422 — backlog audits #422-#472 (5xx-13, 5xx-15) [list-20261208-mistral-a-backlog5xx-13]
-- Mistral B: working #1069 — owner-questions digest (one page for the morning) [list-20261208-mistral-b-ownerdigest]
-- Devin A: working #1189 — #1189 Library on Home / empty workspace [list-20261208-devin-a-1189] → #1190 dev:db seed predates the story-scenes migration, #672 remove the creator's PWA, #659 remainder: group-bar + dev checks
+- Mistral B: idle #1069 — owner digest merged; free [list-20261208-mistral-b-ownerdigest]
+- Devin A: working #1190 — #1190 dev:db seed + later migrations (local only) [list-20261208-devin-a-1190] → #672 remove the creator's PWA, #659 remainder: group-bar + dev checks
 - Devin B: working #1186 — #1186 u2: MCP masters/bundles, one-shot merge, overwrites [list-20261208-devin-b-1186u2] → #1182 u3 editor 'this shot / all'
 - Devin C: working #1191 — #1191 fix main red (3 clippy lints + 1 test) [list-20261208-devin-c-1191] → #1176 u2 returned (ea22c0f98): merges after #1191
 - Codex A: parked #None — Out of allowance until the 10th [-]
@@ -55,15 +55,15 @@ Waiting on the owner:
 - #1060, #1061: where products and editions live: lap 3 Stage H audit: products/editions stay in EDITED_KINDS until the owner names a home for shop-only products and unlinked editions; #666 waits on them
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 8b49adefd Merge #1189: Home gets a Library panel, so ☰ Open … and Search show it from Home and an empty workspace; nothing goes on stage. Refs #1189
+- e675a7e3b Merge the owner-questions digest for 2026-12-08 (Mistral B). Refs #1069
 - 22b256729 Merge #1188 + #1125: clippy -D warnings clean on the whole workspace (every lint fixed in code); check:creator-chapter keeps only the live chapter page. Refs #1188 #1125
 - 424db538c Merge #1182 follow-up: a run for one shot needs only that shot's own values; the driver reports per-shot readiness; editor and driver record the canvas's real version. Refs #1182
 - ed529821c Merge #1180 unit 1: a parameter or place change on an instance is an overwrite over its master (taken back where it equals the master again); only a weave change makes a copy; 'Clone it first' goes. Refs #1180
 - d43a8a219 Merge #1029: ☰ Open … and Ctrl O open the Library of the workspace in front. Refs #1029
 - 95439f1f8 Merge #1186 unit 1: the MCP reads, writes and runs a slot's canvas through the core (driver.rs, story_canvas wasm); no model is called by the app. Refs #1186
 - e110b9619 Merge main (7afbba91d, #1178 optional inputs) into feature/1180-canvas-inheritance: both test modules kept. Refs #1180
-- a26a2003f Merge #1178: optional inputs on the one interface item; a required inlet with nothing wired refuses the run, an optional one runs empty. Refs #1178
-- e92ff24b5 Merge #1182 unit 1: a run for one shot writes only that shot and takes the rest from the picked version; names stay stable; a file output refuses. Refs #1182
-Heavy lock: held by devin-b-1186u2 since 03:49 · waiting, in order: ·   1. claude-a-1181 ·   2. devin-c-1191 ·   3. devin-a-1189 ·   4. claude-b-1180u2
+Heavy lock: held by claude-b-1180u2 since 04:08 · waiting, in order: ·   1. devin-b-1186u2 ·   2. devin-c-1191 ·   3. claude-a-1181
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

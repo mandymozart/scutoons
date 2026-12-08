@@ -777,11 +777,11 @@
    "name": "Mistral B",
    "role": "worker",
    "color": "#fa520f",
-   "state": "working",
+   "state": "idle",
    "current": 1069,
-   "task": "owner-questions digest (one page for the morning)",
+   "task": "owner digest merged; free",
    "queue": [],
-   "recorded_at": "2026-12-08T03:50:27+01:00",
+   "recorded_at": "2026-12-08T04:13:10+01:00",
    "dispatch_id": "list-20261208-mistral-b-ownerdigest",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
@@ -794,13 +794,9 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 1189,
-   "task": "#1189 Library on Home / empty workspace",
+   "current": 1190,
+   "task": "#1190 dev:db seed + later migrations (local only)",
    "queue": [
-    {
-     "n": 1190,
-     "note": "dev:db seed predates the story-scenes migration"
-    },
     {
      "n": 672,
      "note": "remove the creator's PWA"
@@ -810,10 +806,10 @@
      "note": "remainder: group-bar + dev checks"
     }
    ],
-   "recorded_at": "2026-12-08T02:47:14+01:00",
-   "dispatch_id": "list-20261208-devin-a-1189",
+   "recorded_at": "2026-12-08T04:13:10+01:00",
+   "dispatch_id": "list-20261208-devin-a-1190",
    "mailbox": "from-devin.md",
-   "worker": "d216f8eb",
+   "worker": "6ec2800d",
    "note": ""
   },
   {
@@ -915,18 +911,18 @@
    "note": "u1 merged"
   },
   {
-   "n": 1189,
-   "state": "running",
-   "title": "Library on Home",
-   "agent": "Devin A",
-   "note": ""
-  },
-  {
    "n": 1191,
    "state": "running",
    "title": "main red: clippy + one test",
    "agent": "Devin C",
    "note": "fix forward"
+  },
+  {
+   "n": 1190,
+   "state": "running",
+   "title": "dev:db seed + migrations",
+   "agent": "Devin A",
+   "note": "local only"
   }
  ],
  "waiting": [
