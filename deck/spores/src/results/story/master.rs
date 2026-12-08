@@ -108,8 +108,9 @@ pub fn open(doc: &Value, key: &str) -> Result<Master, String> {
         stubs: Vec::new(),
         problems: Vec::new(),
         canvas: None,
+        home: None,
     };
-    authoring::author(&mut weave, &stored, None, builtin::OUTPUT);
+    authoring::author(&mut weave, &stored, &crate::startup::master(&stored));
     // no slot, no source: the "not based on another one" warning is a slot's, not the master's
     weave.problems.retain(|p| !(p.at == builtin::SOURCE && p.severity == sp::Severity::Warning));
     wildcard::resolve_weave(&mut weave, doc, None);

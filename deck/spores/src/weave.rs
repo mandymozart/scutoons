@@ -123,6 +123,11 @@ pub fn border_rows(w: &Weave) -> Vec<BorderRow> {
     }).collect()
 }
 
+/// whether one document stores both levels: an inside the canvas's own home holds is edited there, as its own level
+pub fn same_home(outer: &Weave, inside: &Weave) -> bool {
+    outer.home.as_ref().zip(inside.home.as_ref()).is_some_and(|(a, b)| a.doc == b.doc)
+}
+
 /// the id of the frame an unfolded spore's inside is drawn in: `unfold:<spore>`; the inside's spores and threads are
 /// `<spore>/<id>`
 pub const UNFOLDED: &str = "unfold:";
@@ -137,13 +142,13 @@ pub fn with_unfolded(w: &Weave, unfolded: &std::collections::BTreeMap<String, We
         let spore = out.spores.remove(at);
         let inside = |x: &str| format!("{id}/{x}");
         let end = |e: &sp::End| sp::End { spore: inside(&e.spore), port: e.port.clone() };
-        let rig_group = w.scope == sp::Scope::Rig && inner.scope == sp::Scope::Rig
+        let own_group = same_home(w, inner)
             && spore.kind == "group" && spore.enter.as_deref() == Some(inner.context.as_str());
         let project = |e: &mut sp::End, side| {
             if &e.spore != id {
                 return true;
             }
-            if rig_group {
+            if own_group {
                 let key = format!("group-interface:{}", e.port);
                 if let Some(local) = inner.stubs.iter().find(|stub| stub.thread == key && stub.side == side)
                     .and_then(|stub| stub.local.as_ref())
@@ -163,10 +168,10 @@ pub fn with_unfolded(w: &Weave, unfolded: &std::collections::BTreeMap<String, We
         out.stubs.retain_mut(|stub| !gone.contains(&stub.thread) &&
             stub.local.as_mut().is_none_or(|local| project(local, stub.side)));
         out.spores.extend(inner.spores.iter().map(|s| sp::Spore { id: inside(&s.id), ..s.clone() }));
-        out.threads.extend(inner.threads.iter().filter(|thread| !rig_group ||
+        out.threads.extend(inner.threads.iter().filter(|thread| !own_group ||
             !inner.stubs.iter().any(|stub| stub.thread == thread.id)).map(|t|
                 sp::Thread { id: inside(&t.id), from: end(&t.from), to: end(&t.to), ..t.clone() }));
-        if !rig_group {
+        if !own_group {
             out.stubs.extend(inner.stubs.iter().map(|s| sp::Stub { thread: inside(&s.thread), local: s.local.as_ref().map(end), ..s.clone() }));
         }
         out.problems.extend(inner.problems.iter().map(|p| sp::Problem { at: inside(&p.at), ..p.clone() }));
@@ -555,4 +560,11 @@ fn unfolding_a_rig_group_retargets_its_saved_border_wire() {
     assert_eq!(parent.stubs.len(), view.stubs.len());
     assert_eq!(view.canvas.unwrap().placed.unwrap()["group-1/second"], point);
     assert_eq!(with_unfolded(&parent, &Default::default()), parent);
+    // an inside another document stores is drawn as it comes: its border wire is not taken as the canvas's own
+    let mut elsewhere = reload.spores("group:group-1").unwrap();
+    assert!(same_home(&parent, &elsewhere));
+    elsewhere.home = Some(sp::Home { doc: "rig:other".into(), path: String::new() });
+    assert!(!same_home(&parent, &elsewhere));
+    let view = with_unfolded(&parent, &[(String::from("group-1"), elsewhere)].into());
+    assert!(view.threads.iter().all(|thread| thread.id != saved.id));
 }

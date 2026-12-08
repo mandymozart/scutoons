@@ -33,12 +33,6 @@
 				"count": 3,
 				"ticket": "#379"
 			}
-		},
-		"shared/api/src/thumbs.ts": {
-			"twin-comment": {
-				"count": 1,
-				"ticket": "#1039"
-			}
 		}
 	},
 	"allow": [

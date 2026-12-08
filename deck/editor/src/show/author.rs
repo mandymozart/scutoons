@@ -139,7 +139,9 @@ fn draw_once(d: &mut DrawList, t: &Tokens, host: &mut Host, (w, h): (f32, f32), 
             deck_show::nodes::activity(&mut g, &show, host.row, host.sub.conductor(), super::now());
         }
         let (g, frames) = deck_show::nodes::folded(g, &show, host.row);
-        super::nodes::draw(d, t, host, (&g, &frames), o.area);
+        // #1206 unit 2: the widget's input comes from the projector's weave — its levels, its canvas, the weave itself
+        let weave = deck_show::weave::show_weave(&show, host.row);
+        super::nodes::draw(d, t, host, (&g, &frames, &weave), o.area);
         host.show_panels.close(d, o, &mut host.hits);
     }
 

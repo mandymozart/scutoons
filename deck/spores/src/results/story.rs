@@ -48,6 +48,11 @@ pub fn level(scene: &str, representation: &str) -> String {
     format!("{scene}/{representation}")
 }
 
+/// The chapter document that stores a slot's canvas use: its results, overwrites and pins.
+fn home(chapter: &str) -> sp::Home {
+    sp::Home { doc: chapter.into(), path: String::new() }
+}
+
 /// Who owns the slot's results: `story:<chapter address>/<level>` – as `rig:<subject>/<level>` does on a rig, so a
 /// results document can never land on a different canvas use.
 fn owner(chapter: &str, level: &str) -> String {
@@ -337,15 +342,18 @@ fn authored(
         stubs: Vec::new(),
         problems: Vec::new(),
         canvas: None,
+        home: Some(home(chapter)),
     };
     let base = base(doc, scene, representation);
+    let kind = rep_of(doc, scene, representation).and_then(|rep| rep.get("kind")).and_then(Value::as_str);
+    let requires = crate::startup::slot(base.as_ref(), label, kind.unwrap_or_default());
     let own = use_over(doc, &level(scene, representation), canvas)?;
     match held(doc, scene, representation)? {
-        Some(stored) => authoring::author(&mut weave, &authoring::overlaid(&stored, &own)?, base.as_ref(), label),
-        None if own.is_empty() => builtin::author(&mut weave, canvas, base.as_ref(), label),
+        Some(stored) => authoring::author(&mut weave, &authoring::overlaid(&stored, &own)?, &requires),
+        None if own.is_empty() => builtin::author(&mut weave, canvas, &requires),
         None => {
             let shipped = authoring::resolve(doc, canvas, base.as_ref(), label)?;
-            authoring::author(&mut weave, &authoring::overlaid(&shipped, &own)?, base.as_ref(), label)
+            authoring::author(&mut weave, &authoring::overlaid(&shipped, &own)?, &requires)
         }
     }
     let here = wildcard::Context::slot(chapter, scene, representation);
@@ -379,6 +387,7 @@ pub fn project(
             stubs: Vec::new(),
             problems: Vec::new(),
             canvas: None,
+            home: Some(home(chapter)),
         },
     };
     if let Some(results) = read(doc, chapter, &weave.context)? {

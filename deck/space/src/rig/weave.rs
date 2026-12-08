@@ -207,7 +207,7 @@ pub(super) fn rig_weave_with_language(view: &View, language: Language) -> sp::We
         }
         Some(sp::Stub { thread, side, far, label: stub.port.clone(), signal, bus: stub.bus.clone(), local: Some(local), crosses })
     }).collect();
-    sp::Weave { scope: sp::Scope::Rig, context, levels, spores, threads, stubs, problems, canvas: None }
+    sp::Weave { scope: sp::Scope::Rig, context, levels, spores, threads, stubs, problems, canvas: None, home: None }
 }
 
 fn wire_endpoint(view: &View, end: &sp::End, input: bool) -> Result<String, String> {
