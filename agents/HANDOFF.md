@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T20:32+01:00 — main c45a1969a, not pushed
+STATE 2026-12-08T21:05+01:00 — main 34ee52154, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -19,7 +19,7 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral B: dispatched #1111 — #1111 Mistral B: unit 4: merge main and repeat checks [list-20261208-mistral-b-u4merge] → #1178 optional sketch input, after #1202
 - Mistral C: dispatched #1206 — #1206 Mistral C: unit 3 of the show weave [list-20261208-mistral-c-u3] → #1210 generated canvas types
 - Devin A: dispatched #1193 — #1193 Devin A: unit 6 of the list [list-20261208-devin-a-u6] → #1193 u2: one loop search
-- Devin B: dispatched #1213 — #1213 Devin B: unit 5: merge main once more [list-20261208-devin-b-u5merge2]
+- Devin B: dispatched #1213 — #1213 Devin B: unit 5: last merge, narrow checks [list-20261208-devin-b-u5merge3]
 - Devin C: dispatched #1214 — #1214 Devin C: sensors unit 2 [list-20261208-devin-c-u2] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1208 — #1208 DeepSeek A, READ-ONLY: prep for #1208 [list-20261208-deepseek-a-prep]
 - DeepSeek B: dispatched #1209 — #1209 DeepSeek B, READ-ONLY: prep for #1209 [list-20261208-deepseek-b-prep]
@@ -42,7 +42,7 @@ Last merges on main:
 - e0beeca2c Merge #1039: the thumbnail size stands in one place. Fixes #1039
 - 932818558 Merge #1193: unit 4 of the shared event rules. Refs #1193
 - 36121268f Merge #1193: unit 3 of the shared event rules. Refs #1193
-Heavy lock: held by devin-b-1213u5merge2 since 20:18 · waiting, in order: ·   1. mistral-c-u3 ·   2. claude-b-1185 ·   3. mistral-b-u4merge
+Heavy lock: held by mistral-c-u3 since 21:03 · waiting, in order: ·   1. devin-c-1214u2 ·   2. claude-b-1185
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
