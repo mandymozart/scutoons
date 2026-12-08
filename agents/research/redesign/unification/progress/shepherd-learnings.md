@@ -297,3 +297,10 @@ without rewriting history: `git merge -s ours a7f64e747` records the parent (tre
 - Check `.git/MERGE_HEAD` before any commit in the merge-target checkout; an open merge is committed only by its gate.
 - Nobody but the shepherd runs git commands that move HEAD or the index in the merge-target checkout; workers read it
   only (`git -C <checkout> worktree add` is the one exception).
+
+## The watcher's 15-line tail drops a big batch (2026-12-07 night)
+I posted seven backlog markers at once; the watcher reads only the inbox's last ~15 lines, so the first three
+(2 lines each plus blank lines) were never seen — no ACK, no RETURN. Rule: post at most 4–5 markers per round and
+check for their ACKs on the next poll; a marker without an ACK after one watcher cycle is re-posted at the tail.
+(A watcher that reads back to its last acted marker instead of a fixed tail would not drop them — a candidate for
+the skill.)

@@ -310,6 +310,9 @@ pub struct InterfaceItem {
 	/// The item's own text, where it holds one instead of a number: a prompt spore's prompt (#1177), read through the core's text engine in its PROMPT dialect. Omit for an item without a text.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub text: Option<String>,
+	/// An inlet the run can go without (#1178, MASTERS rule 9: a hand-drawn sketch for a shot): unwired, the spore gets an empty input and the canvas still runs. Omit for a required inlet; only an In item may set it.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub optional: Option<bool>,
 	pub accepts: InterfaceAccepts,
 }
 

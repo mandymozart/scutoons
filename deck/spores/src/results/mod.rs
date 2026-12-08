@@ -17,6 +17,8 @@ mod tests_prompt;
 mod tests_part;
 #[cfg(test)]
 mod tests_inherit;
+#[cfg(test)]
+mod tests_optional;
 
 use pick::{PickChange, PickSpore, Trigger};
 

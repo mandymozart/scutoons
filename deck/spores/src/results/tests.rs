@@ -1557,6 +1557,11 @@ fn a_canvas_own_event_fires_the_here_start_spore_listening_to_it() {
         join: None,
     }).unwrap());
     assert!(wire(&mut doc, &refused, &second, "start"));
+    // the second Render's scene inlet is required (#1178): the slot's source feeds it, as it feeds the first
+    assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Connect {
+        from: End { spore: crate::builtin::SOURCE.into(), port: "out".into() },
+        to: End { spore: second.clone(), port: "scene".into() },
+    }).unwrap());
     // an invalid anchor refuses the start; the delivered "refused" runs the second producer
     let bad = Point { x: f64::NAN, y: 0.0 };
     assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, bad).unwrap());
@@ -2043,7 +2048,9 @@ fn a_master_with_wildcards_resolves_them_from_each_slot_and_refuses_to_run_witho
 
     // The master: the shipped canvas's weave kept in the Library with "this scene's canon" and
     // "this slot" on it, unresolved – one definition for every slot.
-    let mut master = authoring::resolve(&doc, crate::builtin::RENDER, None, "output").unwrap();
+    // the master keeps the shipped Render's source wire: its scene inlet is a required input (#1178)
+    let base = crate::builtin::Base { label: "blocking".into(), address: "scene:blocking".into(), kind: "scene".into() };
+    let mut master = authoring::resolve(&doc, crate::builtin::RENDER, Some(&base), "output").unwrap();
     master.id = "generator:script-to-video".into();
     master.name = "Script to video".into();
     master.home = LIBRARY.into();
