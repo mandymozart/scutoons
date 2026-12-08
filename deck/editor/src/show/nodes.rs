@@ -137,25 +137,25 @@ impl Host {
             Gesture::Note(node) => {
                 let author = self.api.who();
                 if self.edit_canvas(&Edit::Note { node, author }) {
-                    let id = self.shown().rows.get(self.row).and_then(|r| r.nodes.notes.last()).map(|x| x.id.clone());
+                    let id = self.shown().rows.get(self.row).and_then(|r| r.nodes.notes.as_deref()).and_then(|n| n.last()).map(|x| x.id.clone());
                     self.typing = id.map(|id| (Typing::Note(id), Field::with("")));
                 }
             }
             Gesture::RenameGroup(k) => {
-                self.typing = c.groups.get(k).map(|g| (Typing::NodeGroup(g.id.clone()), Field::with(&g.label)));
+                self.typing = c.groups.as_deref().and_then(|g| g.get(k)).map(|g| (Typing::NodeGroup(g.id.clone()), Field::with(&g.label)));
             }
             Gesture::RecolourGroup(k) => {
-                if let Some(g) = c.groups.get(k) {
+                if let Some(g) = c.groups.as_deref().and_then(|g| g.get(k)) {
                     self.edit_canvas(&Edit::GroupColour { group: g.id.clone() });
                 }
             }
             Gesture::FoldGroup(k) => {
-                if let Some(g) = c.groups.get(k) {
+                if let Some(g) = c.groups.as_deref().and_then(|g| g.get(k)) {
                     self.edit_canvas(&Edit::Fold { node: format!("{GROUP}{}", g.id) });
                 }
             }
             Gesture::EditNote(k) => {
-                self.typing = c.notes.get(k).map(|x| (Typing::Note(x.id.clone()), Field::with(&x.text)));
+                self.typing = c.notes.as_deref().and_then(|n| n.get(k)).map(|x| (Typing::Note(x.id.clone()), Field::with(&x.text)));
             }
         }
     }
@@ -369,7 +369,7 @@ mod tests {
         let before = host.nodes.drawn[i].1;
         assert!(host.hits.iter().any(|(_, h)| *h == Hit::Nodes(NodeHit::Fold(i))), "a fold on the node");
         host.press(Hit::Nodes(NodeHit::Fold(i)));
-        assert_eq!(host.shown().rows[host.row].nodes.folded.get("reader"), Some(&true));
+        assert_eq!(host.shown().rows[host.row].nodes.folded.as_ref().unwrap().get("reader"), Some(&true));
         frame(&mut host);
         let after = host.nodes.drawn.iter().find(|(x, _)| x == "reader").unwrap().1;
         assert!(after.h < before.h, "a pill now");
@@ -386,10 +386,10 @@ mod tests {
         let n = host.nodes.drawn.len();
         host.cursor = (host.nodes.canvas.x + 5.0, host.nodes.canvas.y + 5.0);
         assert!(host.key(&Key::Character("g".into()), true), "ctrl+G over the canvas groups the selection");
-        let grp = host.shown().rows[host.row].nodes.groups[0].clone();
-        assert_eq!(grp.nodes, ["reader", "clock"]);
+        let grp = host.shown().rows[host.row].nodes.groups.as_ref().unwrap()[0].clone();
+        assert_eq!(grp.spores, ["reader", "clock"]);
         let d = frame(&mut host);
-        let colour = deck_kit::editor::colour::rgba(deck_kit::editor::colour::rgb(&grp.colour).unwrap(), 1.0);
+        let colour = deck_kit::editor::colour::rgba(deck_kit::editor::colour::rgb(grp.colour.as_deref().unwrap()).unwrap(), 1.0);
         let dots = d.prims().iter().filter(|p| matches!(p, Prim::Rect { color, w, .. } if color[..3] == colour[..3] && *w < 4.0)).count();
         assert!(dots > 20, "the group's ground: dots in its colour, {dots}");
         assert!(d.texts().contains(&grp.label.as_str()));
@@ -412,8 +412,8 @@ mod tests {
             host.key(&Key::Character(c.into()), false);
         }
         host.key(&Key::Named(NamedKey::Enter), false);
-        let note = host.shown().rows[host.row].nodes.notes[0].clone();
-        assert_eq!((note.text.as_str(), note.node.as_deref()), ("loud", Some("row")));
+        let note = host.shown().rows[host.row].nodes.notes.as_ref().unwrap()[0].clone();
+        assert_eq!((note.text.as_str(), note.near.as_deref()), ("loud", Some("row")));
         let d = frame(&mut host);
         assert!(d.texts().contains(&"loud"));
         assert!(host.hits.iter().any(|(_, h)| *h == Hit::Nodes(NodeHit::NoteText(0))));

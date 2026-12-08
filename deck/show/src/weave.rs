@@ -3,7 +3,8 @@
 //! live in the Rust core). `show_weave` mirrors `nodes::row_graph` spore for spore and wire for wire: the reader (the
 //! story events of far) and the clock, the row that fires (its fire inlet takes the Find lines, inlet.rs), the cells as
 //! its out spores with the ports of `wiring::ports`, the sends node; threads are the row's own wires plus the wires
-//! drawn by hand (`row.wires`, each with its `Home` in the document); the canvas is the row's `Canvas` mapped 1:1.
+//! drawn by hand (`row.wires`, each with its `Home` in the document); the canvas is the row's own – the contract's
+//! `Canvas`, stored on the row as it is (#1206 unit 4).
 use crate::canvas;
 use crate::document::{Cell, Moment, Show};
 use crate::nodes::{self, CLOCK, READER, ROW, SENDS};
@@ -92,25 +93,6 @@ fn family_of(kind: &str) -> sp::Family {
 
 /// the row's canvas as the contract's `Canvas`, mapped 1:1 (the shape deck-show keeps per row; hand placement is not
 /// kept today)
-fn canvas_of(c: &canvas::Canvas) -> sp::Canvas {
-    sp::Canvas {
-        groups: (!c.groups.is_empty()).then(|| {
-            c.groups
-                .iter()
-                .map(|g| sp::Group { id: g.id.clone(), label: g.label.clone(), colour: Some(g.colour.clone()), spores: g.nodes.clone(), folded: Some(g.folded) })
-                .collect()
-        }),
-        notes: (!c.notes.is_empty()).then(|| {
-            c.notes
-                .iter()
-                .map(|n| sp::Note { id: n.id.clone(), text: n.text.clone(), author: (!n.author.is_empty()).then(|| n.author.clone()), near: n.node.clone() })
-                .collect()
-        }),
-        folded: (!c.folded.is_empty()).then(|| c.folded.iter().map(|(k, v)| (k.clone(), *v)).collect()),
-        placed: None,
-    }
-}
-
 /// The weave of row `row` of `show`: one level of the spore network, scope `show`, context the row's level address
 /// (`show:<id>/<row>`). The row's far nodes (far.rs) are not projected yet – they hang from the editor's loader.
 pub fn show_weave(show: &Show, row: usize) -> sp::Weave {
@@ -200,7 +182,7 @@ pub fn show_weave(show: &Show, row: usize) -> sp::Weave {
         threads,
         stubs: Vec::new(),
         problems: Vec::new(),
-        canvas: (!r.nodes.is_empty()).then(|| canvas_of(&r.nodes)),
+        canvas: (!canvas::is_empty(&r.nodes)).then(|| r.nodes.clone()),
         home: Some(sp::Home { doc, path: format!("/rows/{row}") }),
     }
 }
@@ -350,27 +332,22 @@ mod tests {
         assert_eq!(protocol::spore_checks::check_thread(&w, &wiring::thread("ask", "ends", "stage", "fire", Signal::Event)), Ok(()), "the exact wire still goes");
     }
 
-    /// the canvas maps 1:1; an empty canvas is not written
+    /// the canvas is the row's own: the contract's shape stored on the row, not a mapping; an empty canvas is not written
     #[test]
-    fn the_canvas_maps_one_to_one() {
+    fn the_canvas_is_the_row_s_own_shape() {
         let s = parse(TOP_TOY).unwrap();
         let w = show_weave(&s, 0);
-        if s.rows[0].nodes.is_empty() {
+        if canvas::is_empty(&s.rows[0].nodes) {
             assert!(w.canvas.is_none());
         }
         let row = s.rows[0].id.clone();
         let s = canvas::edit(&s, &row, &canvas::Edit::Group { nodes: vec![READER.into(), CLOCK.into()] }).unwrap().show;
         let s = canvas::edit(&s, &row, &canvas::Edit::Note { node: Some(ROW.into()), author: "Tilman".into() }).unwrap().show;
-        let s = canvas::edit(&s, &s.rows[0].id.clone(), &canvas::Edit::NoteText { note: s.rows[0].nodes.notes[0].id.clone(), to: "louder here".into() }).unwrap().show;
+        let s = canvas::edit(&s, &s.rows[0].id.clone(), &canvas::Edit::NoteText { note: canvas::notes(&s.rows[0].nodes)[0].id.clone(), to: "louder here".into() }).unwrap().show;
         let s = canvas::edit(&s, &row, &canvas::Edit::Fold { node: ROW.into() }).unwrap().show;
         let w = show_weave(&s, 0);
-        let c = w.canvas.expect("the row's canvas");
-        let g = &s.rows[0].nodes.groups[0];
-        assert_eq!(c.groups.as_ref().unwrap().as_slice(), &[sp::Group { id: g.id.clone(), label: g.label.clone(), colour: Some(g.colour.clone()), spores: g.nodes.clone(), folded: Some(g.folded) }]);
-        let n = &s.rows[0].nodes.notes[0];
-        assert_eq!(c.notes.as_ref().unwrap().as_slice(), &[sp::Note { id: n.id.clone(), text: n.text.clone(), author: Some(n.author.clone()), near: n.node.clone() }]);
-        assert_eq!(c.folded.as_ref().unwrap().get(ROW), Some(&true));
-        assert!(c.placed.is_none(), "hand placement is not kept today");
+        assert_eq!(w.canvas, Some(s.rows[0].nodes.clone()), "the row's canvas, unchanged");
+        assert!(w.canvas.as_ref().unwrap().placed.is_none(), "hand placement is not kept today");
     }
 
     /// a row without events has no reader; a row out of range is an empty weave of the show's scope

@@ -426,9 +426,10 @@ pub struct Row {
     /// with its migration is #1207)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wires: Vec<protocol::spore_network::Thread>,
-    /// the node view's groups, notes and nodes folded by hand (canvas.rs)
-    #[serde(default, skip_serializing_if = "crate::canvas::Canvas::is_empty")]
-    pub nodes: crate::canvas::Canvas,
+    /// the node view's groups, notes and nodes folded by hand: the contract's canvas (canvas.rs), stored on the row
+    /// (the storage move with its migration is #1207)
+    #[serde(default, skip_serializing_if = "crate::canvas::is_empty")]
+    pub nodes: protocol::spore_network::Canvas,
 }
 
 /// One address a row sends to: `character:yellowmouse > dance:samba`, filtered (for the workshop by group and device).
