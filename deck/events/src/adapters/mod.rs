@@ -1,9 +1,11 @@
-//! Adapters (research/EVENTS.md §12): today's three formats become `Event`s – the story's `VNEvent` (story.rs), the
-//! relay's moments (relay.rs), raw MIDI (midi.rs). They live at the edge (control thread, never the audio thread).
+//! Adapters (research/EVENTS.md §12): today's input formats become `Event`s – the story's `VNEvent` (story.rs), the
+//! relay's moments (relay.rs), raw MIDI (midi.rs) and DMX input levels (dmx.rs). They live at the edge (control
+//! thread, never the audio thread).
 //!
 //! The rules every adapter shares (owner 2026-11-01): a name is `<domain>.<name>`; numeric fields are fast props (the
 //! first `MAX_PROPS`, in key order – the same on every deck and in TypeScript), everything else a loose `data` table; an
 //! event carries **references, not big data** – more than `MAX_DATA` bytes of `data` is refused ("send a reference").
+pub mod dmx;
 pub mod midi;
 pub mod midi_in;
 pub mod relay;
