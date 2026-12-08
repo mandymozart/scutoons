@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "working",
-   "current": 1202,
-   "task": "#1202 one add list for every canvas",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-08T09:00:12+01:00",
-   "dispatch_id": "list-20261208-claude-b-1202",
+   "recorded_at": "2026-12-08T10:42:18+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1135,13 +1135,6 @@
    "title": "Tab menu, New master, the review",
    "agent": "Claude A",
    "note": "u3 in Claude B's check run"
-  },
-  {
-   "n": 1202,
-   "state": "running",
-   "title": "One add list for every canvas",
-   "agent": "Claude B",
-   "note": ""
   },
   {
    "n": 1203,

@@ -4,58 +4,16 @@ A fresh orchestrator session starts here (`C:\Development\ORCHESTRATION.md` §1,
 updates this file before it ends; it is the only state that carries over. Long sessions are expensive (the deck
 orchestrator ≈ $445 list over 2026-10-29 … 11-01, `agents/costs.json`), so sessions are short and this file is complete.
 
-## CURRENT — shepherd: Claude since 2026-12-08 06:20 (Devin out of weekly allowance; Codex out until the 10th) (Refs #1069)
+## CURRENT — the shepherd's page (Refs #1069)
 
-**Next takeover:** the owner, 2026-12-08: run until 2 percent of the Claude allowance is left, then hand over to "the next
-sheppard in line, codex or mistral". The reading is the app's usage tool (weekly, all models; 22 percent used at 06:30).
-This section is kept current after every cycle. A new shepherd reads it, `progress/shepherd-learnings.md`, then the outbox tails.
-
-**Owner's rules for this run (2026-12-08):** each vendor runs 2 to 3 lanes, one item per lane at a time. Claude takes the complex
-tickets, Mistral the smaller ones and audits. Devin and Codex stay empty. One worktree per lane; worktree and build output are
-purged right after the merge (`git worktree remove`, then `npm run deck:target -- --clear`), so disk space never stops the run.
-Everything on C: under `C:/Development`, nothing on D: (slow). Claude workers are the shepherd's own subagents (Agent tool) and are
-NOT posted to `to-claude.md`: the Claude watcher session still polls it and would start them twice. Their common brief:
-`.git/lines/claude-lane-brief.md`. They write ACK, PROGRESS and RETURN to `from-claude.md`. Mistral runs through its watcher and `to-mistral.md`.
-Progress page: http://localhost:8777/progress.html, rebuilt from run.json every 30 s by `build.py --watch`.
-
-**Lane plan (2026-12-08, the owner: "plan the stages for the new work coming in . to make depencies and devleopment efficeint"):**
-one track per lane, cut by files, so lanes meet only at merges. Gates are GitHub blocked-by links; the stages are on the page.
-- **Who builds what (owner, 2026-12-08: "i want to save allowance"):** cheap first. Mistral inventories a ticket and cuts it into one-hour
-  units; Devin on SWE 2.1, DeepSeek on V4.1 Flash high (both free, those models only; brief `.git/lines/cheap-lane-brief.md`;
-  DeepSeek: `to-deepseek.md`, code and docs only, no database, seed, keys or logs) and Mistral build the units; Mistral reviews. Claude
-  only for new shared contracts, joins that clash in meaning, and the proof on scene 25. After the three Claude workers of this morning
-  return, at most ONE Claude worker at a time.
-- Claude, in order: #1179 u4 and u5 with the master and proof of #1183, then #1204, #1208, #1209. #1185 after #1183.
-- Cheap, ready: #1193 u1 and u2, #1213's parser, #1043. After #1203: #1206 units 1 to 5, then #1207. After #1202: #1178's rest, #1210 (needs
-  #1204), #1213 and #1214 units. #1193 u3 to u6 and #1196 unit by unit, each merged before the next.
-- Waits for the owner: #1140's look (RULES L7), #1205's picture, a show row's wires starting to play (#1206).
-- Last: #1199, #1198, #1194, #1197, then the Fable audit #1200. Outside the stages: #1192, #1216.
-- Builds are the bottleneck (one at a time): write first, one check script per unit, a merge gate that covers several returns at once.
-
-**Run:** merge target `main` in `C:/Development/scutoons` (run.json `merge_target`), nothing pushed. Lane workspaces
-`C:/Development/scutoons-lanes/<vendor>-<lane>`, one per lane, made on demand, cleared after the merge
-(vendor-lane-watcher skill, agents 54031fb + 4f02ace). Builds only in `.git/deck-target`; one heavy job at a time.
-Orders on the progress page: #1069 (stages A–X, M), #1156, #1016 (6 stages), #626 (6 stages); gates are GitHub
-blocked-by links.
-
-**Shepherd loop (each cycle):** read every outbox tail (`from-devin/claude/mistral.md`) → for each RETURN: review the
-diff, merge into main (`--no-ff`, gate = the worker's checks if `deck/` didn't move since its base, else re-run under
-`heavy-lock.mjs run … -- bash <file.sh>`), close/comment the issue, move the card (merged+closed → Review on staging;
-never Done/Deployed), clear the lane workspace (`git worktree remove`, `git branch -d`) → post the lane's next queue
-item in the same cycle → update run.json lanes + `python agents/research/redesign/unification/progress/build.py`
-→ refresh this section. State commits always name their paths (`git commit -m … -- run.json HANDOFF.md`), so they can never take an open merge; check `.git/MERGE_HEAD` first. Mistral takes ~3 read-only/doc items per lane at once; code lanes one at a time.
-Owner stops only for: data loss, production moves, public API surface changes, unbooked costs.
-
-**Backlog audit (Mistral, read-only), running:** open tickets are audited in batches of ~15, max 4 markers per round
-(the watcher reads only the inbox's last ~15 lines). Not yet posted: `.git/lines/backlog-audit-rest.txt`. On RETURN:
-`python .git/lines/backlog-verdicts.py <numbers>` reads each issue's own verdict comment; close CLOSE (and move the
-card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
+The rules, the loop and the order of the work are on one page: `agents/research/redesign/unification/progress/SHEPHERD.md`.
+A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T10:35+01:00 — main 2c836fe00, not pushed
+STATE 2026-12-08T10:42+01:00 — main a53e7bdea, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: working #1180 — #1180 u4 and u5: tab menu, New master, the review of a newer master [list-20261208-claude-a-1180u45] → #1183 with #1179 u4 and u5: the proof on scene 25
-- Claude B: working #1202 — #1202 one add list for every canvas [list-20261208-claude-b-1202] → #1204 startup context, when the Claude slot is free
+- Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: working #1117 — #1117 XR prototype: the deck draws, 8th Wall tracks [list-20261208-claude-c-1117]
 - Mistral A: dispatched #1125 — #1125 browser run of the chapter check; pictures for #665 and #668 [list-20261208-mistral-a-1125shots]
 - Mistral B: dispatched #1111 — #1111 u4: slices with a source, schema and validation [list-20261208-mistral-b-1111u4] → #1178 optional sketch input, after #1202
@@ -79,6 +37,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 84cf416da Merge #1202: one add list for every canvas. Refs #1202
 - ede78af74 Merge #672 and #659: the creator's PWA goes (an installed worker is unregistered on the next visit), the unused phone bar goes; a reader test's type fixed. Refs #672 #659
 - a54529d60 Merge #1180 unit 3 with #1179 unit 3, #1176 unit 2 and the rest of #1186: a change of the master's own weave makes a copy, a slot is pinned to its master's version, a master opens with no slot, the MCP reports additions. Refs #1180 #1179 #1176 #1186
 - 16729eac4 Merge main (3d1880c6b) into #1180 unit 3. Refs #1180
@@ -86,8 +45,7 @@ Last merges on main:
 - 80b569e72 Merge main (1d8b2feae: #1182 unit 3, By hand runs the picked shot or all) into #1180 unit 3. Refs #1180 #1182
 - 1d8b2feae Merge #1182 unit 3: By hand runs the shot picked on the timeline or all shots; a refused run says why; a one-shot run brings its camera's keys. Refs #1182
 - e410d27cc Merge branch 'main' into chore/659-group-bar-goes
-- 513b60108 Merge #672: the creator's PWA goes. Refs #672
-Heavy lock: held by claude-b-1202 since 10:30 · waiting, in order: ·   1. mistral-a-1125 ·   2. claude-c-1117 ·   3. mistral-c-1203 ·   4. claude-a-1180
+Heavy lock: held by mistral-a-1125 since 10:36 · waiting, in order: ·   1. claude-c-1117 ·   2. mistral-c-1203 ·   3. claude-a-1180 ·   4. devin-a-1193
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
