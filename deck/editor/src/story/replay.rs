@@ -10,6 +10,7 @@ mod cameras;
 mod compare;
 mod timeline;
 mod animatic;
+mod by_hand;
 mod canvas;
 mod keys;
 mod looks;
@@ -52,6 +53,8 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("shot", 17) => "native-shot-picture.png",
         ("canvas", 13) => "native-canvas-values.png",
         ("canvas", 19) => "native-canvas-version.png",
+        ("by-hand", 13) => "native-by-hand-shot.png",
+        ("by-hand", 19) => "native-by-hand-all.png",
         _ => return None,
     };
     Some(args.screenshot.as_ref()?.with_file_name(name))

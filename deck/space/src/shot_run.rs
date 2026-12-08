@@ -1,13 +1,14 @@
 //! A run for one shot of a blocked scene (#1182, MASTERS.md rule 11): a scene made from a script is made of parts, its
-//! shots, and a run can be for one of them. It writes only that shot's stretch – its camera (`camera.shot`, by id) and
-//! the moves that end on it – and takes everything else from the picked version: the other shots and their moves, the
-//! holders with their fillers (the figures, by character), the stage, the curves. The names stay as they were, by
+//! shots, and a run can be for one of them. It writes only that shot's stretch – its camera (`camera.shot`, by id), the
+//! moves that end on it and the keys on their fields – and takes everything else from the picked version: the other shots
+//! and their moves, the holders with their fillers (the figures, by character) and keys, the stage. The names stay, by
 //! construction: a shot is replaced in its place under its own id, so a pick, a key or a camera word
 //! (`scene:<id> > shot:<id>`) that names a shot of the picked version still names it in the new one.
 use crate::scene_camera::MoveDef;
 use crate::scene_document::SceneDocument;
+use crate::scene_keys::{entity, path};
 
-/// The new version of a run for `shot`: `picked` with `shot` and the moves ending on it as `run` wrote them. Refused when
+/// The new version of a run for `shot`: `picked` with `shot`, the moves ending on it and their keys as `run` wrote them. Refused when
 /// the picked version has no such shot (run all shots then), when the run wrote none, or when one of its moves for the
 /// shot takes the name of a move the picked version keeps for another shot.
 pub fn write_shot(picked: &SceneDocument, shot: &str, run: &SceneDocument) -> Result<SceneDocument, String> {
@@ -28,8 +29,17 @@ pub fn write_shot(picked: &SceneDocument, shot: &str, run: &SceneDocument) -> Re
     }
     // the shot's moves where its first one stood (all before it are other shots'), else at the end
     let at = camera.moves.iter().position(|m| m.to == shot).unwrap_or(camera.moves.len());
+    // the keys follow their camera: the picked version's old keys would play over the shot the run wrote
+    let names: Vec<String> = camera.moves.iter().filter(|m| m.to == shot).chain(&moves).map(|m| m.id.clone()).collect();
+    let of_shot = |field: &str| match entity(&path(field)) {
+        Some(("camera shot", id)) => id == shot,
+        Some(("camera move", id)) => names.iter().any(|name| name == id),
+        _ => false,
+    };
     camera.moves.retain(|m| m.to != shot);
     camera.moves.splice(at..at, moves);
+    out.curves.retain(|field, _| !of_shot(field));
+    out.curves.extend(run.curves.iter().filter(|(field, _)| of_shot(field)).map(|(field, curve)| (field.clone(), curve.clone())));
     Ok(out)
 }
 
@@ -109,6 +119,27 @@ mod tests {
         run.camera.as_mut().unwrap().moves.push(glide("onto-25-4", "25-2"));
         let refused = write_shot(&picked, "25-2", &run).unwrap_err();
         assert!(refused.contains("onto-25-4") && refused.contains("another shot"), "{refused}");
+    }
+
+    #[test]
+    fn the_shots_camera_keys_are_the_runs_and_every_other_key_the_picked_versions() {
+        let keyed = |yaw: f32, fields: &[&str]| {
+            let mut doc = blocked(yaw);
+            for field in fields {
+                let curve = serde_json::json!({ "time": "seconds", "next": 1, "key": [{ "id": 0, "time": 0.0, "value": yaw, "mode": "linear" }] });
+                doc.curves.insert((*field).into(), serde_json::from_value(curve).unwrap());
+            }
+            doc
+        };
+        let picked = keyed(20.0, &["camera.shot.25-2.distance", "camera.shot.25-3.distance", "holder.catpope.size"]);
+        let run = keyed(75.0, &["camera.shot.25-2.yaw", "camera.shot.25-3.distance", "holder.catpope.size"]);
+        let made = write_shot(&picked, "25-2", &run).unwrap();
+        let fields: Vec<&str> = made.curves.keys().map(String::as_str).collect();
+        assert_eq!(fields, ["camera.shot.25-2.yaw", "camera.shot.25-3.distance", "holder.catpope.size"], "the old key on 25-2 went with its camera");
+        assert_eq!(json(&made.curves["camera.shot.25-2.yaw"]), json(&run.curves["camera.shot.25-2.yaw"]));
+        for field in ["camera.shot.25-3.distance", "holder.catpope.size"] {
+            assert_eq!(json(&made.curves[field]), json(&picked.curves[field]), "{field}");
+        }
     }
 
     #[test]

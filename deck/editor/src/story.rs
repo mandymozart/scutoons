@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 mod beside;
+mod by_hand;
 mod make;
 pub(crate) mod canvas;
 mod replay;
@@ -537,6 +538,7 @@ impl App {
                 "inspector" => self.replay_story_inspector(frames),
                 "shot" => self.replay_story_shot(frames),
                 "canvas" => self.replay_story_canvas(frames),
+                "by-hand" => self.replay_story_by_hand(frames),
                 _ => self.replay_story_gesture(frames, &representation),
             };
             if let Err(why) = result {
