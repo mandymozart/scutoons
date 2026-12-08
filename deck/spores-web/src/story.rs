@@ -143,10 +143,19 @@ impl StoryWorkspace {
     }
 
     pub fn frame(&mut self) -> Result<bool, JsValue> {
-        // the slice text boxes' rastered letters (#1112): the atlas is repacked when they changed
-        if self.story.refresh_lettering() {
+        // the slice text boxes' rastered letters (#1112) and the cells' live pictures (#1111 u6):
+        // the atlas is repacked when either changed
+        if self.story.refresh_lettering() | self.story.take_page_pictures_changed() {
+            let mut atlas = pictures();
             let letters = self.story.lettering_pictures();
-            self.surface.set_pictures(pictures().pack(PICTURES_W as usize, letters));
+            if !letters.is_empty() {
+                atlas = atlas.pack(PICTURES_W as usize, letters);
+            }
+            let page = self.story.page_cell_pictures();
+            if !page.is_empty() {
+                atlas = atlas.pack(PICTURES_W as usize, page);
+            }
+            self.surface.set_pictures(atlas);
         }
         self.stage.prepare(self.story.stage_scene());
         let mut d = self.surface.draw_list();

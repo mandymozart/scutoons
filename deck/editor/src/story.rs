@@ -236,6 +236,7 @@ impl Native {
         let stage = self.controls.draw_native_timeline(&self.story, d, t, area, pointer, paint.clock_seconds);
         let animatic = self.controls.animatic(&self.story);
         self.poll_media(paint.api, animatic.as_ref());
+        self.poll_page_pictures(paint.api);
         self.play_song(animatic.as_ref(), paint.volume, paint.live);
         let mut shown: Vec<(&'static str, f32, Option<f32>)> = self.story.panels(d, t).into_iter().map(|p| (p.id, p.content.0, Some(p.content.1))).collect();
         if paint.picking {
