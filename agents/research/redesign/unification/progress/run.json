@@ -1112,6 +1112,22 @@
    "note": "Second Codex lane explicitly unused. Historical exhausted allowance is not a current balance reading; no automatic paid restart.",
    "dispatch_id": "",
    "worker": ""
+  },
+  {
+   "id": "qwen-a",
+   "vendor": "Qwen",
+   "name": "Qwen A",
+   "role": "Local model: tiny read-only tasks",
+   "color": "#7a5cd6",
+   "state": "parked",
+   "current": null,
+   "task": "Parked by the owner: slow and wrong on a one-file test",
+   "queue": [],
+   "recorded_at": "2026-12-08T11:27:05+01:00",
+   "dispatch_id": "",
+   "mailbox": "from-qwen.md",
+   "worker": "",
+   "note": "qwen3.5:9b on Ollama, this PC. Started by .git/lines/qwen-lane.py; no watcher."
   }
  ],
  "running": [
