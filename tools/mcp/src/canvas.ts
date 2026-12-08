@@ -272,6 +272,60 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 	);
 
 	server.registerTool(
+		'weave_canvas',
+		{
+			description: "Weaves a new canvas for a slot, as the Library pick's Weave does: the by-hand event, the pick and the output locked to what the slot takes (a blocking slot: a scene), under a new `generator:<id>` named after the slot, its home this slot; the slot's ref points at it (what it held before stays as it was, a canvas as an orphan). Build it with edit_canvas, keep it as a master with new_master. Saved as a new chapter draft.",
+			inputSchema: z.object({ ...slot, base }),
+			annotations: write
+		},
+		guard(async ({ chapter, scene, representation, base: at }) => save(chapter, at, { op: 'weave', scene, representation }, 'canvas woven for the slot'))
+	);
+
+	/** the universe's bundles (their drafts) and the masters there are */
+	const universe = async (without?: string) => {
+		const { entities } = await content.contentIndex('');
+		const others = await Promise.all(entities.filter((e) => BUNDLE.test(e.key) && e.key !== without).map(async (e) => (await content.getDraft(e.key)).content));
+		return { others, masters: entities.filter((e) => MASTER.test(e.key)).map((e) => e.key) };
+	};
+
+	server.registerTool(
+		'new_bundle',
+		{
+			description: 'Makes a new bundle of masters (`canvas-bundle:<id>`, the id made from its name) for the universe, empty; fill it with new_master or bundle_master. Names are unique regardless of case. Saved as a new draft – the member publishes it in the creator.',
+			inputSchema: z.object({ name: z.string().min(1).describe('what the Library shows ("Cat Pope noir")') }),
+			annotations: write
+		},
+		guard(async ({ name }) => {
+			const { others } = await universe();
+			const { doc } = (await options.core()).ask(null, 'canvas-bundle', { op: 'new_bundle', name, others }) as CanvasWritten;
+			const key = `canvas-bundle:${(doc as { id: string }).id}`;
+			const r = await content.putDraft(key, doc, null, signed(`New bundle ${name}`));
+			return text({ key, saved: !r.unchanged, version: r.version.id, status: r.version.status, content: doc, open: creatorHref(options.links, key), publish: 'the member checks the draft in the creator and publishes there' });
+		})
+	);
+
+	server.registerTool(
+		'new_master',
+		{
+			description: "Keeps a slot's canvas as a new master `generator:<id>` named `name` in a bundle (`canvas-bundle:<id>`, not a shipped one), as the canvas tab's New master does: the weave as the slot reads it, overwrites and additions folded in, its home the Library; the slot becomes its first instance (on the master's draft, no pin until the member publishes it – then use_master pins it). Saves three drafts: the master, the bundle, the chapter.",
+			inputSchema: z.object({ ...slot, id: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,63}$/).describe("the master's id (`script-to-scene`)"), name: z.string().min(1), bundle: z.string().regex(BUNDLE), base }),
+			annotations: write
+		},
+		guard(async ({ chapter, scene, representation, id, name, bundle, base: at }) => {
+			const key = keyOf(chapter);
+			const draft = await content.getDraft(key);
+			if (at !== undefined && draft.version.id !== at) return fail(`409 conflict: the newest draft of ${key} is version ${draft.version.id}, not ${at} – read it again and redo the change on it.`);
+			const held = await content.getDraft(bundle);
+			const { others, masters } = await universe(bundle);
+			const made = (await options.core()).ask(draft.content, key, { op: 'new_master', scene, representation, id, name, bundle: held.content, others, masters }) as CanvasWritten & { master: { id: string }; bundle: unknown };
+			const master = await content.putDraft(made.master.id, made.master, null, signed('New master'));
+			await content.putDraft(bundle, made.bundle, held.version.id, signed(`${made.master.id} added`));
+			const r = await content.putDraft(key, made.doc, draft.version.id, signed(`New master ${made.master.id}`));
+			return text({ master: made.master.id, master_version: master.version.id, bundle, version: r.version.id, open: creatorHref(options.links, key), publish: 'the member publishes the master and the bundle in the creator; then use_master pins the slot to it' });
+		})
+	);
+
+	server.registerTool(
 		'edit_canvas',
 		{
 			description:
@@ -317,9 +371,7 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 			annotations: write
 		},
 		guard(async ({ bundle, master, remove, base: at }) => {
-			const { entities } = await content.contentIndex('');
-			const others = await Promise.all(entities.filter((e) => e.key.startsWith('canvas-bundle:') && e.key !== bundle).map(async (e) => (await content.getDraft(e.key)).content));
-			const masters = entities.filter((e) => MASTER.test(e.key)).map((e) => e.key);
+			const { others, masters } = await universe(bundle);
 			return saveDoc(bundle, at, async (doc) => (await options.core()).ask(null, bundle, { op: 'bundle_master', bundle: doc, master, add: !remove, others, masters }) as CanvasWritten, `${remove ? 'take' : 'add'} ${master} ${remove ? 'out of' : 'to'} the bundle`);
 		})
 	);

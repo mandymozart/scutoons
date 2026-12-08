@@ -15,7 +15,7 @@ const MASTER: &str = "generator:script-to-scene";
 fn chapter() -> Value {
     json!({
         "scenes": [
-            { "id": "story-25", "canon": "blocking",
+            { "id": "story-25", "canon": "script",
               "representations": [
                   { "kind": "script", "id": "script", "ref": "script:catpope:3" },
                   { "kind": "scene", "id": "blocking", "ref": "scene:blocking-25", "based": { "on": "script", "seen": 1 } },
@@ -349,6 +349,34 @@ fn a_one_shot_scene_merge_keeps_the_other_shots() {
     assert_eq!(is["camera"]["move"][0].to_string(), was["camera"]["move"][0].to_string());
     assert_eq!(is["camera"]["shot"][1], ran["camera"]["shot"][1]);
     assert!(ask(&mut empty, json!({ "op": "merge_shot", "picked": picked, "shot": "25-9", "run": run })).unwrap_err().contains("run all shots"));
+}
+
+
+
+#[test]
+fn a_fanned_out_event_reads_as_more_than_the_driver_can_run() {
+    let mut doc = chapter();
+    let id = story::clone_for_slot(&mut doc, CHAPTER, "story-25", "render").unwrap().unwrap();
+    let candidate = crate::registry::shipped().into_iter().find(|c| c.id == "render").unwrap();
+    assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &Command::Add {
+        spore: Box::new(builtin::candidate_spore(&candidate, "render-two", &id)),
+        at: sp::Point { x: 20.0, y: 0.0 },
+        join: None,
+    }).unwrap());
+    for (from, to) in [
+        (sp::End { spore: builtin::SOURCE.into(), port: "out".into() }, sp::End { spore: "render-two".into(), port: "scene".into() }),
+        (sp::End { spore: "by-hand".into(), port: "events".into() }, sp::End { spore: "render-two".into(), port: "start".into() }),
+    ] {
+        assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &Command::Connect { from, to }).unwrap());
+    }
+
+    let inputs = driver::inputs(&doc, CHAPTER, "story-25", "render", None, None).unwrap();
+    assert_eq!(inputs.producer, None, "one field cannot name the fan-out");
+    assert_eq!(inputs.refusals.len(), 1, "{:?}", inputs.refusals);
+    assert!(inputs.refusals[0].contains("starts more than one producer"), "{:?}", inputs.refusals);
+    assert!(!inputs.refusals.iter().any(|r| r.contains("starts nothing")), "{:?}", inputs.refusals);
+    assert!(driver::drive(&mut doc, CHAPTER, "story-25", "render", None, None, vec![passed("video:cat/run.mp4")])
+        .unwrap_err().contains("starts more than one producer"));
 }
 
 /// the MCP's tests (#1186, tools/mcp/test/canvas.test.ts) drive the same chapter and master through the wasm core: the

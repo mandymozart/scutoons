@@ -335,6 +335,10 @@ in `test/`) + `storyboard-refs.ts` (the files on the member's machine). Content 
   (add a master to `canvas-bundle:<id>` or take it out – the core's `Bundle::save_problems` against the universe's other
   bundles and the masters there are, both read from the platform-wide entity index: a master held twice is refused).
   Drafts only; the member publishes in the creator (the core checks again on publish, `/validate`).
+- A canvas from nothing to a master (#1183, the editor's Weave and New master): `weave_canvas` (a new canvas for a slot,
+  its output locked to what the slot takes – a Blocking slot makes a scene); `new_bundle` (an empty `canvas-bundle:<id>`,
+  its id from its name); `new_master` (the slot's canvas kept as `generator:<id>` in a bundle, the slot its first instance:
+  three drafts – the master, the bundle, the chapter). Once the member has published the master, `use_master` pins it.
 - A run for one shot of a blocked scene (unit 2, #1182): `run_by_hand` with `shot` takes the run's whole scene document
   as `scene`; the core (`shot_run::write_shot`) merges that shot into the picked version the rest comes from, saved as a
   new draft of that scene over `/api/scenes`, and the take's work is `scene:<id>@<stamp>` of it.

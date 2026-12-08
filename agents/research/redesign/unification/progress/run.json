@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1183,
-   "task": "#1183 #1183 with #1179 u4 and u5: the proof on scene 25",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-08T12:01:33+01:00",
-   "dispatch_id": "list-20261208-claude-a-proof25",
+   "recorded_at": "2026-12-08T15:38:53+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -925,12 +925,12 @@
    "name": "Mistral A",
    "role": "worker",
    "color": "#fa520f",
-   "state": "dispatched",
-   "current": 1125,
-   "task": "#1125 fix: the chapter editor never loads its docs",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-08T12:04:59+01:00",
-   "dispatch_id": "list-20261208-mistral-a-loadfix",
+   "recorded_at": "2026-12-08T15:48:08+01:00",
+   "dispatch_id": "",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -964,15 +964,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1206,
-   "task": "#1206 unit 2: the node view drawn from the weave",
+   "task": "#1206 merge main into the node view and repeat the checks",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-08T15:10:07+01:00",
-   "dispatch_id": "list-20261208-mistral-c-u2",
+   "recorded_at": "2026-12-08T16:05:14+01:00",
+   "dispatch_id": "list-20261208-mistral-c-u2merge",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -985,15 +985,15 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1193,
-   "task": "#1193 unit 3 of the list",
+   "task": "#1193 unit 4 of the list",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-08T13:18:34+01:00",
-   "dispatch_id": "list-20261208-devin-a-u3",
+   "recorded_at": "2026-12-08T16:05:13+01:00",
+   "dispatch_id": "list-20261208-devin-a-u4",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1213,
-   "task": "#1213 unit 5: source plumbing and the DMX spore",
+   "task": "#1213 unit 5: merge main and repeat checks",
    "queue": [],
-   "recorded_at": "2026-12-08T15:10:07+01:00",
-   "dispatch_id": "list-20261208-devin-b-u5",
+   "recorded_at": "2026-12-08T18:07:39+01:00",
+   "dispatch_id": "list-20261208-devin-b-u5merge",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1139,37 +1139,23 @@
    "note": ""
   },
   {
-   "n": 1183,
-   "state": "running",
-   "title": "#1183 with #1179 u4 and u5: the proof on scene 25",
-   "agent": "Claude A",
-   "note": ""
-  },
-  {
-   "n": 1125,
-   "state": "running",
-   "title": "fix: the chapter editor never loads its docs",
-   "agent": "Mistral A",
-   "note": ""
-  },
-  {
    "n": 1193,
    "state": "running",
-   "title": "unit 3 of the list",
+   "title": "unit 4 of the list",
    "agent": "Devin A",
    "note": ""
   },
   {
    "n": 1206,
    "state": "running",
-   "title": "unit 2: the node view drawn from the weave",
+   "title": "merge main into the node view and repeat the checks",
    "agent": "Mistral C",
    "note": ""
   },
   {
    "n": 1213,
    "state": "running",
-   "title": "unit 5: source plumbing and the DMX spore",
+   "title": "unit 5: merge main and repeat checks",
    "agent": "Devin B",
    "note": ""
   }

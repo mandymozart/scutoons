@@ -10,6 +10,8 @@ mod cameras;
 mod compare;
 mod timeline;
 mod animatic;
+mod bundles;
+mod proof;
 mod by_hand;
 mod canvas;
 mod copy;
@@ -59,6 +61,9 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("copy", copy::K_INSTANCE_SHOT) => "native-copy-instance.png",
         ("copy", copy::K_COPY_SHOT) => "native-copy-made.png",
         ("masters", masters::M_TAB_SHOT) => "native-masters-tab.png",
+        ("bundles", bundles::B_START_SHOT) => "native-bundles-start.png",
+        ("bundles", bundles::B_SHELF_SHOT) => "native-bundles-shelf.png",
+        ("proof", proof::P_SHOT) => "native-proof-canvas.png",
         ("masters", masters::M_REVIEW_SHOT) => "native-masters-review.png",
         ("masters", masters::M_PROMPT_SHOT) => "native-masters-new.png",
         ("wildcards", wildcards::W_SLOT_SHOT) => "native-wildcards-slot.png",

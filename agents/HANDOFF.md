@@ -10,16 +10,16 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T15:10+01:00 — main d11b52d3f, not pushed
+STATE 2026-12-08T18:07+01:00 — main c9a10a4fb, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: dispatched #1183 — #1183 #1183 with #1179 u4 and u5: the proof on scene 25 [list-20261208-claude-a-proof25] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
-- Mistral A: dispatched #1125 — #1125 fix: the chapter editor never loads its docs [list-20261208-mistral-a-loadfix]
+- Mistral A: idle #None —  [-]
 - Mistral B: dispatched #1111 — #1111 u4: slices with a source, schema and validation [list-20261208-mistral-b-1111u4] → #1178 optional sketch input, after #1202
-- Mistral C: dispatched #1206 — #1206 unit 2: the node view drawn from the weave [list-20261208-mistral-c-u2] → #1210 generated canvas types
-- Devin A: dispatched #1193 — #1193 unit 3 of the list [list-20261208-devin-a-u3] → #1193 u2: one loop search
-- Devin B: dispatched #1213 — #1213 unit 5: source plumbing and the DMX spore [list-20261208-devin-b-u5]
+- Mistral C: dispatched #1206 — #1206 merge main into the node view and repeat the checks [list-20261208-mistral-c-u2merge] → #1210 generated canvas types
+- Devin A: dispatched #1193 — #1193 unit 4 of the list [list-20261208-devin-a-u4] → #1193 u2: one loop search
+- Devin B: dispatched #1213 — #1213 unit 5: merge main and repeat checks [list-20261208-devin-b-u5merge]
 - Devin C: idle #None —  [-] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1204 — Prep for #1204: the startup context [list-20261208-deepseek-a-1204prep]
 - DeepSeek B: dispatched #1214 — Prep for #1214: motion and position [list-20261208-deepseek-b-1214prep]
@@ -34,15 +34,15 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 36121268f Merge #1193: unit 3 of the shared event rules. Refs #1193
+- cd6456395 Merge #1125: the chapter editor loads its docs again. Refs #1125
+- 0c1c61694 Merge main into feature/1193-u3
+- 8b02420da Merge #1183: Script to scene proven on scene 25, new slots start from their bundle's master. Refs #1183 #1179
+- 4f1a9d36d Merge main (291a88a69) into feature/1183-proof-scene25. Refs #1183
 - d11b52d3f Merge #1213: a threshold crossing becomes a dmx event. Refs #1213
 - c78fcaea7 Merge #1206: the show row as a weave. Refs #1206
 - bb7cff415 Merge #1178: the shipped optional sketch input. Refs #1178
-- c993af952 Merge #1213: the Art-Net listen adapter. Refs #1213
-- 6257099f1 Merge #1203: one signal table. Refs #1203
-- fa556717b Merge main (8f67b88ae) into feature/1203-one-signal-table; all unit checks re-run green on the merge. Refs #1203
-- c00bac888 Merge #1193: one loop search in protocol. Refs #1193
-- f6073826c Merge #1213: dmx: channel addresses in the one parser. Refs #1213
-Heavy lock: held by claude-a-1183 since 15:09 · nobody waits
+Heavy lock: free · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
