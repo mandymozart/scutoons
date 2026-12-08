@@ -379,3 +379,12 @@ sees a hold over 20 minutes looks for a running compiler before calling it a lon
 ## A known trap has to be in the brief (2026-12-08, 10:15)
 Three workers hit the same sccache limit on web-sys (os error 206; cure: an empty `RUSTC_WRAPPER` for wasm32). It stood in older outbox
 lines only. A trap seen twice goes into the common brief the same cycle, for every vendor.
+
+## Cheap workers first (owner, 2026-12-08)
+- "i want to save allowance": free models (Devin on SWE 2.1, DeepSeek V4.1 Flash high) and Mistral build prepared one-hour units; Claude
+  takes new shared contracts, joins that clash in meaning, and end-to-end proofs. This works because an inventory with file and line and a
+  done-when per unit exists before the code dispatch; a cheap model gets no open design question.
+- A dispatch names the one allowed model, and a missing model is a BLOCKED, so a free lane never turns into a paid one.
+- A new outside vendor gets a data line in its brief: public code only, no database, seed, keys or logs.
+- The shepherd's own context costs too: every wake reads it again. Returns come batched every 15 minutes; blocks at once.
+- A worker posted a comment as `@file` text; results posted elsewhere are read back once.

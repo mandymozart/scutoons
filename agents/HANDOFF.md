@@ -21,7 +21,8 @@ Progress page: http://localhost:8777/progress.html, rebuilt from run.json every 
 **Lane plan (2026-12-08, the owner: "plan the stages for the new work coming in . to make depencies and devleopment efficeint"):**
 one track per lane, cut by files, so lanes meet only at merges. Gates are GitHub blocked-by links; the stages are on the page.
 - **Who builds what (owner, 2026-12-08: "i want to save allowance"):** cheap first. Mistral inventories a ticket and cuts it into one-hour
-  units; Devin on SWE 2.1 (free; SWE 2.1 only, brief `.git/lines/cheap-lane-brief.md`) and Mistral build the units; Mistral reviews. Claude
+  units; Devin on SWE 2.1, DeepSeek on V4.1 Flash high (both free, those models only; brief `.git/lines/cheap-lane-brief.md`;
+  DeepSeek: `to-deepseek.md`, code and docs only, no database, seed, keys or logs) and Mistral build the units; Mistral reviews. Claude
   only for new shared contracts, joins that clash in meaning, and the proof on scene 25. After the three Claude workers of this morning
   return, at most ONE Claude worker at a time.
 - Claude, in order: #1179 u4 and u5 with the master and proof of #1183, then #1204, #1208, #1209. #1185 after #1183.
@@ -51,17 +52,20 @@ Owner stops only for: data loss, production moves, public API surface changes, u
 card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T10:30+01:00 — main c791847d9, not pushed
+STATE 2026-12-08T10:35+01:00 — main 2c836fe00, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: working #1180 — #1180 u4 and u5: tab menu, New master, the review of a newer master [list-20261208-claude-a-1180u45] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: working #1202 — #1202 one add list for every canvas [list-20261208-claude-b-1202] → #1204 startup context, when the Claude slot is free
 - Claude C: working #1117 — #1117 XR prototype: the deck draws, 8th Wall tracks [list-20261208-claude-c-1117]
 - Mistral A: dispatched #1125 — #1125 browser run of the chapter check; pictures for #665 and #668 [list-20261208-mistral-a-1125shots]
-- Mistral B: dispatched #1111 — Prep for #1111: slices read the same in the reader [list-20261208-mistral-b-1111prep] → #1178 optional sketch input, after #1202
+- Mistral B: dispatched #1111 — #1111 u4: slices with a source, schema and validation [list-20261208-mistral-b-1111u4] → #1178 optional sketch input, after #1202
 - Mistral C: dispatched #1203 — #1203 one signal table [list-20261208-mistral-c-1203] → #1210 generated canvas types
 - Devin A: dispatched #1193 — #1193 u1: shared event rules, pure module [list-20261208-devin-a-1193u1] → #1193 u2: one loop search
 - Devin B: dispatched #1213 — #1213 u1: reading an Art-Net packet [list-20261208-devin-b-1213u1]
 - Devin C: dispatched #1043 — #1043: the Library reads all assets [list-20261208-devin-c-1043] → #1206 u1: the show row as a weave, after #1203
+- DeepSeek A: dispatched #1204 — Prep for #1204: the startup context [list-20261208-deepseek-a-1204prep]
+- DeepSeek B: dispatched #1214 — Prep for #1214: motion and position [list-20261208-deepseek-b-1214prep]
+- DeepSeek C: dispatched #1039 — #1039: the thumbnail size in one place [list-20261208-deepseek-c-1039]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
 Waiting on the owner:
@@ -83,7 +87,7 @@ Last merges on main:
 - 1d8b2feae Merge #1182 unit 3: By hand runs the shot picked on the timeline or all shots; a refused run says why; a one-shot run brings its camera's keys. Refs #1182
 - e410d27cc Merge branch 'main' into chore/659-group-bar-goes
 - 513b60108 Merge #672: the creator's PWA goes. Refs #672
-Heavy lock: held by claude-b-1202 since 10:30 · waiting, in order: ·   1. mistral-a-1125 ·   2. claude-c-1117 ·   3. mistral-c-1203
+Heavy lock: held by claude-b-1202 since 10:30 · waiting, in order: ·   1. mistral-a-1125 ·   2. claude-c-1117 ·   3. mistral-c-1203 ·   4. claude-a-1180
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

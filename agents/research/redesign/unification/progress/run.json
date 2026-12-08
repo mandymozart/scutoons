@@ -943,15 +943,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1111,
-   "task": "Prep for #1111: slices read the same in the reader",
+   "task": "#1111 u4: slices with a source, schema and validation",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-08T10:19:01+01:00",
-   "dispatch_id": "list-20261208-mistral-b-1111prep",
+   "recorded_at": "2026-12-08T10:35:49+01:00",
+   "dispatch_id": "list-20261208-mistral-b-1111u4",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1034,6 +1034,54 @@
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
+  },
+  {
+   "id": "deepseek-a",
+   "vendor": "DeepSeek",
+   "name": "DeepSeek A",
+   "role": "worker",
+   "color": "#4d6bfe",
+   "state": "dispatched",
+   "current": 1204,
+   "task": "Prep for #1204: the startup context",
+   "queue": [],
+   "recorded_at": "2026-12-08T10:35:49+01:00",
+   "dispatch_id": "list-20261208-deepseek-a-1204prep",
+   "mailbox": "from-deepseek.md",
+   "worker": "V4.1 Flash high",
+   "note": "free model only"
+  },
+  {
+   "id": "deepseek-b",
+   "vendor": "DeepSeek",
+   "name": "DeepSeek B",
+   "role": "worker",
+   "color": "#4d6bfe",
+   "state": "dispatched",
+   "current": 1214,
+   "task": "Prep for #1214: motion and position",
+   "queue": [],
+   "recorded_at": "2026-12-08T10:35:49+01:00",
+   "dispatch_id": "list-20261208-deepseek-b-1214prep",
+   "mailbox": "from-deepseek.md",
+   "worker": "V4.1 Flash high",
+   "note": "free model only"
+  },
+  {
+   "id": "deepseek-c",
+   "vendor": "DeepSeek",
+   "name": "DeepSeek C",
+   "role": "worker",
+   "color": "#4d6bfe",
+   "state": "dispatched",
+   "current": 1039,
+   "task": "#1039: the thumbnail size in one place",
+   "queue": [],
+   "recorded_at": "2026-12-08T10:35:49+01:00",
+   "dispatch_id": "list-20261208-deepseek-c-1039",
+   "mailbox": "from-deepseek.md",
+   "worker": "V4.1 Flash high",
+   "note": "free model only"
   },
   {
    "id": "codex-a",
