@@ -183,7 +183,8 @@ impl Run {
         }
         self.poses += 1;
         let Some(d) = drawn else {
-            self.unmatched += 1;
+            // the tracker draws its own picture when it runs alone
+            self.unmatched += usize::from(self.mode != Mode::Tracking);
             return;
         };
         self.skew.push(d.skew as f32);
@@ -242,7 +243,7 @@ impl Run {
             "skewOfTheNewestPicture": Spread::of(&self.behind),
             "cameraToDraw": Spread::of(&self.age),
             "posesWithoutPicture": share(self.unmatched, self.poses),
-            "starts": self.starts.iter().map(|(n, t)| (n.clone(), t.round().into())).collect::<serde_json::Map<_, _>>(),
+            "starts": self.starts.iter().map(|(n, t)| serde_json::json!([n, t.round()])).collect::<Vec<_>>(),
             "events": self.events.iter().map(|(n, t)| serde_json::json!([n, t.round()])).collect::<Vec<_>>(),
             "facts": self.facts,
         })

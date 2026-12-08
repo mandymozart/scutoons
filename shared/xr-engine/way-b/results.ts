@@ -28,7 +28,7 @@ const spread = (value: unknown): string => {
 
 /** one run as lines: the limits first, then what explains them */
 export function lines({ at, phone, report }: Result): string[] {
-	const starts = Object.entries(report.starts as Record<string, number>).map(([name, ms]) => `${name} ${ms}`);
+	const starts = (report.starts as [string, number][]).map(([name, ms]) => `${name} ${ms}`);
 	const { backend = 'none (8th Wall draws)', canvas, camera } = report.facts as Record<string, unknown>;
 	return [
 		`${report.mode}, ${report.seconds} s, ${phone || 'phone not named'}, ${at}`,

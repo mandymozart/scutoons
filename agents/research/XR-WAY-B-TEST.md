@@ -49,3 +49,31 @@ The lines below explain a failure:
 - `backend`: webgl2 is expected on the S22; the iPhone may say webgpu. `?mode=combined&gpu=webgl2` forces WebGL2 for a second run.
 
 The first three seconds after the first picture are not counted, and neither is time with the page hidden.
+
+## 4. What the PC has shown, and what only the phones can
+
+Shown here, in desktop Chromium, with a made camera stream of the poster moving (960 × 720, 30 a second):
+- The tracker tells which camera picture each pose belongs to (its texture), so no picture is read back from the GPU. The deck keeps the last five pictures and draws the right one.
+- 8th Wall's own engine finds and follows the moving poster, with its canvas small and hidden. The deck's mark lies 2 pixels from where it belongs on a 720 × 1560 canvas; drawn with the picture before or after, it would be about 15.
+- All three modes run, the report fills in and is kept, and the page asks no other host for anything.
+- Position, size, roll, off-centre lens and depth range are converted once in Rust (`deck/space/src/way_b/convert.rs`), tested against what today's reader computes.
+
+Not proven until the phones have run it:
+- Any speed, heat, memory or start time on a phone. The PC's numbers say nothing about them.
+- The camera on a phone: upright pictures, the crop, the main lens, and whether Safari's camera clock names each picture (`poses without their picture` shows it).
+- WebGPU and WebGL2 on the iPhone, beside the tracker's own contexts. The tracker's second, off-screen context cannot be watched for a loss.
+- The printed poster: the target is the art alone (848 × 1200, as in the November test). If the print has the title on it and is not found, put a picture of the print as it is, trimmed to its edge, at `shared/live-deck/wasm/way-b/poster.webp` and reload. The mark is A3 in shape.
+
+Left out: sound under load, and download sizes as a reader would get them (the dev server does not compress). The build is
+17 MB, 5.3 MB with gzip, beside 8th Wall's 1.6 MB; section 4 of the plan still says 3.0 MB, from November.
+
+## 5. From another checkout
+
+`npm ci`, then `npm run build:wasm -w shared/live-deck -- --way-b`, then the poster's picture at
+`shared/live-deck/wasm/way-b/poster.webp` (git-ignored, the art stays out of the public repo).
+
+## 6. Taking it out again
+
+Delete `shared/xr-engine/way-b/`, `viewer/vite/way-b.ts` and its line in `viewer/vite.config.ts`, `deck/space-web/src/way_b.rs`,
+`deck/space/src/way_b.rs` with its folder, everything marked `way-b` in `deck/` and `shared/live-deck/scripts/`, and the four
+lines in `scripts/bridge-files.json`.

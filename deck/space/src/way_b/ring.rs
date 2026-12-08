@@ -54,9 +54,14 @@ impl Ring {
         }
     }
 
+    /// the camera's clock of the picture the tracker's texture holds
+    pub fn time(&self, texture: u32) -> Option<f64> {
+        self.textures.iter().find(|(t, _)| *t == texture).map(|(_, time)| *time)
+    }
+
     /// the picture the tracker's texture holds
     pub fn find(&self, texture: u32) -> Option<Match> {
-        let time = self.textures.iter().find(|(t, _)| *t == texture)?.1;
+        let time = self.time(texture)?;
         let off = |p: &Picture| (p.time - time).abs();
         let (slot, picture) = self.slots.iter().enumerate().filter_map(|(i, p)| Some((i, (*p)?))).min_by(|a, b| off(&a.1).total_cmp(&off(&b.1)))?;
         (off(&picture) < SAME_MS).then(|| Match { slot, skew: off(&picture), behind: self.newest().map_or(0.0, |n| n.time - time) })

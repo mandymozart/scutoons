@@ -27,9 +27,21 @@ function canvas(id: string): HTMLCanvasElement {
 	return element;
 }
 
-async function ready() {
+/** the deck on a canvas of its own; a canvas WebGPU failed on gives no WebGL2, so that is tried on a fresh one */
+async function open(prefer: string): Promise<Awaited<ReturnType<typeof openDeck>> & { drawn?: HTMLCanvasElement }> {
 	const drawn = mode === 'tracking' ? undefined : canvas('deck');
-	const { deck, memory } = await openDeck(mode, Number(ask.get('minutes') ?? 5), drawn, ask.get('gpu') ?? 'auto');
+	try {
+		return { ...(await openDeck(mode, Number(ask.get('minutes') ?? 5), drawn, prefer)), drawn };
+	} catch (error) {
+		drawn?.remove();
+		if (prefer === 'webgl2') throw error;
+		console.warn('[way-b] WebGL2 instead:', error);
+		return open('webgl2');
+	}
+}
+
+async function ready() {
+	const { deck, memory, drawn } = await open(ask.get('gpu') ?? 'auto');
 	drawn?.addEventListener('webglcontextlost', () => deck.event("lost: the deck's canvas", performance.now()));
 	const size = () => deck.resize(innerWidth, innerHeight, devicePixelRatio);
 	size();

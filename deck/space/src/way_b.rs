@@ -79,6 +79,7 @@ pub struct Show {
     metres: f32,
     camera: Option<Held>,
     changed: bool,
+    /// the last frame the tracker answered: its texture and the time of its picture
     last: Option<(u32, f64)>,
 }
 
@@ -130,7 +131,13 @@ impl Show {
     /// The tracker's camera (`Tracked`'s numbers), computed from the picture in `texture`. The same frame again changes
     /// nothing; a frame whose picture is gone is dropped whole, the target's news kept for the next.
     pub fn pose(&mut self, texture: u32, numbers: &[f64], now: f64) {
-        let Some(camera) = Tracked::read(numbers) else { return };
+        let (Some(camera), Some(time)) = (Tracked::read(numbers), self.ring.time(texture)) else { return };
+        if self.last.replace((texture, time)) == Some((texture, time)) {
+            return;
+        }
+        if self.run.mode == Mode::Tracking {
+            return self.run.pose(None);
+        }
         let Some(found) = self.ring.find(texture) else {
             return self.run.pose(None);
         };
@@ -139,9 +146,6 @@ impl Show {
         self.camera = Some(camera.held(self.metres));
         self.changed = true;
         let Some((_, picture)) = self.ring.shown() else { return };
-        if self.last.replace((texture, picture.time)) == Some((texture, picture.time)) {
-            return;
-        }
         self.run.pose(Some(Drawn { skew: found.skew, behind: found.behind, age: picture.taken.map(|t| now - t) }));
         if self.tracking.seen(TARGET) {
             self.run.mark("drawn on the target", now);
@@ -268,8 +272,10 @@ mod tests {
         show.pose(1, &camera, 50.0);
         assert!(show.tracking.seen(TARGET));
         assert_eq!(show.apply(&mut space), Some(first));
-        show.target(None, 60.0);
-        show.pose(1, &camera, 60.0);
+        show.picture(66.0, None, 2.0, 60.0);
+        show.filled(1, 66.0);
+        show.target(None, 70.0);
+        show.pose(1, &camera, 70.0);
         assert!(!show.tracking.seen(TARGET), "lost");
     }
 
