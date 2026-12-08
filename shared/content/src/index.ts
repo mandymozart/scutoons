@@ -66,6 +66,7 @@ export * from './seasons.ts';
 export * from './reader-link.ts';
 export * from './history.ts';
 export * from './history-view.ts';
+export * from './canvas-view.ts';
 export * from './log.ts';
 export { variableKey, writtenVariable, variableRef, isStoryPath, isWrittenVariable } from './core-getters.ts';
 export * from './save-game.ts';

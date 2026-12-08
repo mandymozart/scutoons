@@ -13,7 +13,8 @@ import { instructions, registerPrompts } from './prompts.ts';
 import { registerSceneTools } from './scenes.ts';
 import { registerShowTools } from './shows.ts';
 import { registerHistoryTools } from './history.ts';
-import { coreHistory } from './core-history.ts';
+import { coreCanvas, coreHistory } from './core-history.ts';
+import { registerCanvasTools } from './canvas.ts';
 import { registerContentTools } from './server.ts';
 import { appLinks, type Member, type Services } from './services.ts';
 import { registerStoryTools } from './story.ts';
@@ -77,6 +78,8 @@ export function createMemberServer(config: Config, member: Member, services: Ser
 		registerShowTools(server, config, { write: services.content === 'write' });
 		// revert one change / go back to a version (#687) – a new draft, the core's rules; the member publishes in the creator
 		if (services.content === 'write') registerHistoryTools(server, config, { links, core: coreHistory() });
+		// a story slot's canvas, driven by the member's own AI (#1186) – the core's rules, every write a new chapter draft
+		registerCanvasTools(server, config, { write: services.content === 'write', links, core: coreCanvas() });
 		// the chapter storyboards and their generations (#122) – an admin who isn't a creator reads
 		registerStoryboardTools(server, config, { write: services.content === 'write', links });
 		// the member's own Figma file through the SCUTOONS Figma bridge (tools/figma-bridge) – creators who write
