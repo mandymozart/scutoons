@@ -49,10 +49,10 @@ Owner stops only for: data loss, production moves, public API surface changes, u
 card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T08:13+01:00 — main 1d8b2feae, not pushed
+STATE 2026-12-08T08:44+01:00 — main 3d1880c6b, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: working #1179 — #1179 u3: the pin of a master on a slot [list-20261208-claude-a-1179u3] → #1180 u4 tab menu and New master, u5 the review, #1179 u4 new slots start from a master, u5 Library by bundle, #1183 the proof on story scene 25, #1185 Shot picture
-- Claude B: working #1180 — #1180 u3; joining #1176 u2, #1182 and #1179 u3 for one check run [list-20261208-claude-b-1180u3] → #1202 one add list in the core, #1193 event rules, then #1196 the trail, #1204 startup context, then #1205 and #1208
+- Claude A: working #1180 — #1180 u4 and u5: tab menu, New master, the review of a newer master [list-20261208-claude-a-1180u45] → #1179 u4 new slots start from a master, u5 Library by bundle, #1183 the proof on story scene 25, #1185 Shot picture
+- Claude B: working #1180 — One check run over #1180 u3, #1179 u3, #1176 u2, #1186 [list-20261208-claude-b-1180u3] → #1202 one add list in the core, #1193 event rules, then #1196 the trail, #1204 startup context, then #1205 and #1208
 - Claude C: working #1117 — #1117 XR prototype: the deck draws, 8th Wall tracks [list-20261208-claude-c-1117] → #1206 show row from a weave, then #1207 and #1211
 - Mistral A: dispatched #1125 — #1125 browser run of the chapter check; pictures for #665 and #668 [list-20261208-mistral-a-1125shots]
 - Mistral B: working #672 — #672: remove the creator's PWA [list-20261208-mistral-b-672] → #1178 optional sketch input: the shipped spore and its control
@@ -76,7 +76,7 @@ Last merges on main:
 - 21b43a0f8 Merge #1180 unit 2: a spore added on an instance lies over its master. Refs #1180
 - e9b348fcf Merge branch 'main' into fix/1191-main-red
 - 8dcd6bfd1 Merge main (08d1fec67: #1189) into feature/1180-u2-added-spores. Refs #1180
-Heavy lock: held by claude-a-1179 since 08:13 · waiting, in order: ·   1. shepherd-web-659 ·   2. claude-b-1180u3 ·   3. mistral-b-672 ·   4. mistral-a-1125
+Heavy lock: held by claude-b-1180u3 since 08:43 · waiting, in order: ·   1. shepherd-web-659 ·   2. mistral-b-672 ·   3. mistral-a-1125 ·   4. claude-c-1117
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

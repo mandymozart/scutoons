@@ -868,13 +868,9 @@
    "role": "worker",
    "color": "#d97757",
    "state": "working",
-   "current": 1179,
-   "task": "#1179 u3: the pin of a master on a slot",
+   "current": 1180,
+   "task": "#1180 u4 and u5: tab menu, New master, the review of a newer master",
    "queue": [
-    {
-     "n": 1180,
-     "note": "u4 tab menu and New master, u5 the review"
-    },
     {
      "n": 1179,
      "note": "u4 new slots start from a master, u5 Library by bundle"
@@ -888,8 +884,8 @@
      "note": "Shot picture"
     }
    ],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "list-20261208-claude-a-1179u3",
+   "recorded_at": "2026-12-08T08:44:49+01:00",
+   "dispatch_id": "list-20261208-claude-a-1180u45",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -902,7 +898,7 @@
    "color": "#d97757",
    "state": "working",
    "current": 1180,
-   "task": "#1180 u3; joining #1176 u2, #1182 and #1179 u3 for one check run",
+   "task": "One check run over #1180 u3, #1179 u3, #1176 u2, #1186",
    "queue": [
     {
      "n": 1202,
@@ -917,7 +913,7 @@
      "note": "startup context, then #1205 and #1208"
     }
    ],
-   "recorded_at": "2026-12-08T08:13:58+01:00",
+   "recorded_at": "2026-12-08T08:44:49+01:00",
    "dispatch_id": "list-20261208-claude-b-1180u3",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -1094,13 +1090,6 @@
    "note": ""
   },
   {
-   "n": 1180,
-   "state": "running",
-   "title": "A weave change makes a copy",
-   "agent": "Claude B",
-   "note": ""
-  },
-  {
    "n": 672,
    "state": "running",
    "title": "The creator's PWA goes",
@@ -1127,6 +1116,13 @@
    "title": "XR prototype, one target",
    "agent": "Claude C",
    "note": ""
+  },
+  {
+   "n": 1180,
+   "state": "running",
+   "title": "Tab menu, New master, the review",
+   "agent": "Claude A",
+   "note": "u3 in Claude B's check run"
   }
  ],
  "waiting": [

@@ -362,3 +362,10 @@ costs that warm build. With disk free again, the trade is the owner's: keep the 
 - A watch piped through `cut` delivered nothing: every stage of a watch pipe has to flush per line.
 - A detached Mistral worker died after its edits without BLOCKED. No outbox line and no file change for 30 minutes: look at its
   workspace and finish or re-post the work.
+
+## Joining lanes before the checks (2026-12-08, 08:45)
+- Three lanes in the same files returned within the hour. One worker joined all three branches and ran one script, instead of three
+  gates of 25 minutes. The next unit starts on the joined branch while its checks run.
+- A stopped `heavy-lock.mjs run` leaves its ticket in the queue; the dead ticket blocked a free lock until a worker removed it.
+  The lock should drop tickets whose process is gone.
+- The linked node_modules makes TypeScript and the content tests read main's packages, as the linked vendor folder did for PHP.
