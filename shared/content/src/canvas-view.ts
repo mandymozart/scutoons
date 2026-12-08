@@ -22,7 +22,10 @@ export type CanvasRequest =
 	| ({ op: 'clear_own'; name: string; part?: string } & CanvasSlot)
 	| ({ op: 'drive'; fire?: { spore: string; port: string }; shot?: string; takes: CanvasTake[] } & CanvasSlot)
 	| ({ op: 'pick'; run: number; take?: number } & CanvasSlot)
+	/** a master's draft as the slot's instance, without a pin */
 	| ({ op: 'take_master'; master: unknown } & CanvasSlot)
+	/** a master's published version (its scene-content `placements` entry) as the slot's instance, pinned to it */
+	| ({ op: 'take_version'; placement: unknown } & CanvasSlot)
 	| ({ op: 'clone' } & CanvasSlot)
 	| ({ op: 'edit'; command: unknown } & CanvasSlot)
 	| ({ op: 'take_back'; at?: string[]; spore?: string; thread?: string } & CanvasSlot)

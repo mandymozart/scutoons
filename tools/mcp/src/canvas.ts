@@ -248,13 +248,16 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 	server.registerTool(
 		'use_master',
 		{
-			description: "The slot takes a Library master as its instance: the master's document (read_master; `source` draft by default) lands in the chapter as it is and the slot's ref names it – shared and locked, its own values per use. Refused for a canvas that is no master, or while the chapter holds another version of it. Saved as a new chapter draft.",
+			description: "The slot takes a Library master as its instance: its ref names the master, shared and locked, its own values per use. `source` published (default): the slot is pinned to the master's newest published version (read_canvas `pin`) and stays on it when the master moves on; on a slot that is this master's instance already, it moves the pin to the newest version and keeps the slot's overwrites, own values and versions – only when the member asked for the newer one. `source` draft: the master's unpublished draft, which has no version to pin; refused while the chapter holds another draft of it. Saved as a new chapter draft.",
 			inputSchema: z.object({ ...slot, master: z.string().regex(/^generator:[a-z0-9][a-z0-9_.-]*$/), source: z.enum(['draft', 'published']).optional(), base }),
 			annotations: write
 		},
 		guard(async ({ chapter, scene, representation, master, source, base: at }) => {
-			const w = source === 'published' ? await content.getPublished(master) : await content.getDraft(master);
-			return save(chapter, at, { op: 'take_master', scene, representation, master: w.content }, `instance of ${master}`);
+			if (source === 'draft') return save(chapter, at, { op: 'take_master', scene, representation, master: (await content.getDraft(master)).content }, `instance of ${master} (draft)`);
+			const { placements } = await client.get<{ placements?: Record<string, unknown> }>(`/library/scene-content?placements=${encodeURIComponent(master)}`);
+			const placement = placements?.[master];
+			if (!placement) return fail(`${master} has no published version to pin: the member publishes it in the creator, or take its draft with source "draft".`);
+			return save(chapter, at, { op: 'take_version', scene, representation, placement }, `instance of ${master}`);
 		})
 	);
 

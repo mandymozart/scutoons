@@ -15,6 +15,8 @@ const fixture = JSON.parse(readFileSync(new URL('./canvas-fixture.json', import.
 const CHAPTER = 'chapter:catpope:3';
 const MASTER = 'generator:script-to-scene';
 const SLOT = { chapter: CHAPTER, scene: 'story-25', representation: 'blocking' };
+const V1 = '00000000000000a1';
+const V2 = '00000000000000a2';
 const NOIR = 'canvas-bundle:noir';
 const SCENE = 'blocking-25';
 type Tool = { handler: (a: any) => Promise<{ content: { type: string; text: string }[]; isError?: boolean }> };
@@ -30,6 +32,8 @@ function harness(write = true) {
 	};
 	/** the deck scene's versions, each stamped (`version`) as the server does */
 	const scenes: { id: number; content: any }[] = [{ id: 20, content: { ...structuredClone(fixture.scenes.picked), version: 2 } }];
+	/** the masters' newest published versions, as scene-content's `placements` answers them */
+	const published: Record<string, any> = { [MASTER]: { id: 'script-to-scene', version: V1, data: structuredClone(fixture.master) } };
 	const puts: { key: string; body: any }[] = [];
 	const meta = (id: number) => ({ id, status: 'draft', created_at: '2026-12-07T10:00:00Z', author: 'u', message: null, size: 1 });
 	const fake = (async (url: string, init: RequestInit) => {
@@ -51,6 +55,11 @@ function harness(write = true) {
 				return at ? json({ status: 'success', scene: at.content }) : json({ status: 'error', error: 'not_found', message: 'no such stamp' }, 404);
 			}
 			return json({ status: 'success', version: meta(newest.id), content: newest.content, published: null });
+		}
+		if (u.pathname === '/api/library/scene-content') {
+			const asked = u.searchParams.get('placements') ?? '';
+			const found = published[asked];
+			return json({ status: 'success', placements: found ? { [asked]: found } : {} });
 		}
 		const key = decodeURIComponent(u.pathname.replace(/^\/api\/entities\//, ''));
 		const versions = store[key];
@@ -75,7 +84,7 @@ function harness(write = true) {
 		return { error: !!r.isError, text: body, json: (() => { try { return JSON.parse(body); } catch { return null; } })() };
 	};
 	const newest = (key = CHAPTER) => store[key][store[key].length - 1];
-	return { tools, run, puts, newest, scenes };
+	return { tools, run, puts, newest, scenes, published };
 }
 
 /** whether the core on this machine carries the driver's seam (an older build has no `story_canvas`) */
@@ -143,6 +152,25 @@ test('a master is read and taken as the slot\'s instance: a new chapter draft, r
 	assert.deepEqual(view.json.problems.map((p: any) => [p.part, p.code]), [['25-1', 'missing-value'], ['25-2', 'missing-value']]);
 	const slots = await h.run('list_canvas_slots', { chapter: CHAPTER });
 	assert.ok(slots.json.slots.some((s: any) => s.representation === 'blocking' && s.canvas === MASTER));
+});
+
+test('the instance is pinned to the published version; a newer one is taken by a new use_master only; a draft has no pin', { skip }, async () => {
+	const h = harness();
+	const taken = await h.run('use_master', { ...SLOT, master: MASTER });
+	assert.equal(taken.json.pin?.version, V1, taken.text);
+	await h.run('set_own_value', { ...SLOT, name: 'extra', text: 'wide' });
+	h.published[MASTER] = { ...h.published[MASTER], version: V2, data: { ...structuredClone(fixture.master), name: 'Renamed', version: fixture.master.version + 1 } };
+	const before = (await h.run('read_canvas', SLOT)).json;
+	assert.deepEqual([before.pin.version, before.document.name], [V1, fixture.master.name]);
+	await h.run('use_master', { ...SLOT, master: MASTER });
+	const after = (await h.run('read_canvas', SLOT)).json;
+	assert.deepEqual([after.pin.version, after.document.name, after.own], [V2, 'Renamed', before.own]);
+	const none = await h.run('use_master', { ...SLOT, master: 'generator:other' });
+	assert.equal(none.error, true);
+	assert.match(none.text, /no published version/);
+	const draft = await h.run('use_master', { ...SLOT, master: 'generator:other', source: 'draft' });
+	assert.equal(draft.error, false, draft.text);
+	assert.equal((await h.run('read_canvas', SLOT)).json.pin, null);
 });
 
 test('a missing own value refuses the run: the core\'s sentence, nothing saved', { skip }, async () => {

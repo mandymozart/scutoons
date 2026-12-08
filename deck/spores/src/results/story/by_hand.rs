@@ -5,7 +5,7 @@
 use protocol::spore_network::{Control, Direction, End, FaceEntry, Faces, Interface, InterfaceAccepts, InterfaceItem, Signal, Spore, Weave};
 use serde_json::Value;
 
-use super::{authored, canvas, canvas_output, driver, run_for, shots, Point};
+use super::{authored, canvas, driver, master_of, output_of, run_for, shots, Point};
 use crate::results::pick;
 
 /// the card's rows of the choice, by the interface item a press on one names
@@ -45,7 +45,7 @@ pub struct ByHand {
 pub fn offer(doc: &Value, scene: &str, representation: &str, picked: Option<(&str, &str)>, wanted: RunFor) -> Result<Option<ByHand>, String> {
     let Some(canvas) = canvas(doc, scene, representation) else { return Ok(None) };
     let shots = shots(doc, scene);
-    if shots.is_empty() || deck_space::masters::part_run_problem(canvas_output(doc, canvas)?.as_deref()).is_some() {
+    if shots.is_empty() || deck_space::masters::part_run_problem(output_of(&master_of(doc, scene, representation, canvas)?).as_deref()).is_some() {
         return Ok(None);
     }
     let picked = picked.filter(|(of, shot)| *of == scene && shots.iter().any(|s| s == shot)).map(|(_, shot)| shot.to_string());

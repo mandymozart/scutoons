@@ -20,6 +20,7 @@ use crate::authoring::edit::Command;
 use crate::authoring::{self, CanvasDoc, Over, Use};
 use crate::{builtin, wildcard};
 use deck_space::masters::{self, Bundle};
+use deck_space::rig::content::Pin;
 use deck_space::scene_document::SceneDocument;
 use deck_space::story::MadeBy;
 use deck_space::variables::OwnValues;
@@ -130,6 +131,8 @@ pub struct View {
     /// "Instance of <name>" / "copy of <name> v<n>"
     pub label: Option<String>,
     pub document: Option<CanvasDoc>,
+    /// the master's version the instance took; `document` is the master at that version
+    pub pin: Option<Pin>,
     /// the kind word its required output yields (`scene`, `video`, `still` …): a `scene` is made of parts, the shots
     pub output: Option<String>,
     pub base: Option<BaseView>,
@@ -207,7 +210,10 @@ pub enum Request {
     ClearOwn { scene: String, representation: String, name: String, part: Option<String> },
     Drive { scene: String, representation: String, fire: Option<End>, shot: Option<String>, takes: Vec<Take> },
     Pick { scene: String, representation: String, run: u32, take: Option<u32> },
+    /// a master's unpublished draft as the slot's instance: it has no catalog version, so no pin
     TakeMaster { scene: String, representation: String, master: Box<CanvasDoc> },
+    /// a master's published version (scene-content's `placements` entry) as the slot's instance, pinned to it
+    TakeVersion { scene: String, representation: String, placement: Value },
     Clone { scene: String, representation: String },
     Edit { scene: String, representation: String, command: Command },
     /// what an instance lays over its master given back: the overwrite at `at`, everything of `spore` (its overwrites; an
@@ -328,6 +334,7 @@ pub fn view(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Re
         holds: None,
         label: None,
         document: None,
+        pin: None,
         output: None,
         base: based,
         shots: shots(doc, scene),
@@ -358,8 +365,9 @@ pub fn view(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Re
     let over = results.as_ref().map(|r| r.over(&canvas)).unwrap_or_default();
     view.overwrites = overwrite_views(doc, chapter, scene, representation, &over)?;
     view.additions = addition_views(doc, chapter, scene, representation, &over)?;
-    view.document = Some(authoring::resolve(doc, &canvas, base(doc, scene, representation).as_ref(), representation)?);
-    view.output = super::canvas_output(doc, &canvas)?;
+    view.document = Some(super::master_of(doc, scene, representation, &canvas)?);
+    view.output = view.document.as_ref().and_then(super::output_of);
+    view.pin = super::pinned::pin(doc, scene, representation)?;
     view.declared = super::declared(doc, scene, representation)?.into_iter().collect();
     let (prompts, problems) = prompt_views(&super::prompts(doc, chapter, scene, representation)?);
     view.prompts = prompts;
@@ -409,7 +417,7 @@ pub fn inputs(doc: &Value, chapter: &str, scene: &str, representation: &str, fir
     }));
     let results = read(doc, chapter, &slot.level())?;
     let rest = shot.and(results.as_ref().and_then(Results::rest));
-    let version = super::canvas_version(doc, &canvas)?;
+    let version = super::canvas_version(doc, scene, representation)?;
     Ok(Inputs {
         canvas,
         fire,
@@ -484,7 +492,7 @@ pub fn pick(doc: &mut Value, chapter: &str, scene: &str, representation: &str, r
     super::edit(doc, chapter, scene, representation, super::Command::Pick { id: key(id) })
 }
 
-/// A Library master taken as the slot's instance (MASTERS.md rule 3): the master's document lands in the chapter's
+/// A Library master's draft taken as the slot's instance, without a pin (a published version is `pinned::take_version`): the master's document lands in the chapter's
 /// `canvases` as it is – its home stays the Library, so the slot shares it locked – and the slot's ref names it. Refused
 /// on a canvas that is no master and while the chapter holds another version of it. `true` = the document changed.
 pub fn take_master(doc: &mut Value, scene: &str, representation: &str, master: &CanvasDoc) -> Result<bool, String> {
@@ -610,6 +618,12 @@ pub fn request(doc: &mut Value, chapter: &str, request: Request) -> Result<Value
         Request::TakeMaster { scene, representation, master } => {
             let changed = take_master(doc, &scene, &representation, &master)?;
             written(doc, changed, serde_json::json!({ "canvas": master.id }))
+        }
+        Request::TakeVersion { scene, representation, placement } => {
+            let changed = super::pinned::take_version(doc, &scene, &representation, &placement)?;
+            let canvas = canvas(doc, &scene, &representation).map(str::to_string);
+            let pin = super::pinned::pin(doc, &scene, &representation)?;
+            written(doc, changed, serde_json::json!({ "canvas": canvas, "pin": pin }))
         }
         Request::Clone { scene, representation } => {
             let clone = super::clone_for_slot(doc, chapter, &scene, &representation)?.ok_or("The slot has no canvas to clone.")?;

@@ -23,6 +23,8 @@ mod tests_inherit;
 mod tests_optional;
 #[cfg(test)]
 mod tests_driver;
+#[cfg(test)]
+mod tests_pinned;
 
 use pick::{PickChange, PickSpore, Trigger};
 

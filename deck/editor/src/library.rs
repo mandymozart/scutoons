@@ -407,6 +407,12 @@ impl Library {
         self.canvases.iter().find(|(e, ..)| e.address == *one).map(|(e, ..)| e.address.as_str())
     }
 
+    /// whether the tile is a stored master's: the server lists it, or the open chapter holds no canvas of that address
+    fn lists_master(&self, address: &str) -> bool {
+        let served = self.served.entries.as_ref().is_some_and(|(list, _)| list.iter().any(|e| e.address == address));
+        !builtin::ships(address) && (served || !self.canvases.iter().any(|(e, _, _, _)| e.address == address))
+    }
+
     /// the story pick's canvas tiles, rebuilt from the chapter draft each frame (`follow_library`):
     /// entry, output kind word, orphan, archived
     pub fn set_canvases(&mut self, canvases: Vec<(Entry, String, bool, bool)>) {
@@ -1128,9 +1134,10 @@ impl crate::App {
     }
 
     /// A canvas tile picked for a story slot (TRANSFORMS §6a, #1153): an instance – the slot's `ref`
-    /// names the same canvas, the weave shared – or a copy of it for the slot when the
-    /// header's switch says "as a copy". The core ops write the chapter draft (`use_as_instance`,
-    /// `clone_for_slot`); the file-attach path never sees a `generator:` address.
+    /// names the same canvas, the weave shared – or a copy of it for the slot when the header's switch says
+    /// "as a copy". A stored master comes with its newest published version and the slot is pinned to it
+    /// (`pinned::take_version`, #1179). The core ops write the chapter draft (`use_as_instance`, `clone_for_slot`);
+    /// the file-attach path never sees a `generator:` address.
     fn use_canvas_pick(&mut self, address: &str) {
         let Some(pick) = self.library.pick.as_ref() else { return };
         let PickTarget::StoryPiece(target) = &pick.target else { return };
@@ -1140,13 +1147,16 @@ impl crate::App {
         let Some(chapter) = self.story_editor.story.chapter_key().map(|k| k.address()) else {
             return self.end_pick();
         };
+        let placement = match self.library.lists_master(address).then(|| self.master_version(address)).transpose() {
+            Ok(found) => found.flatten(),
+            Err(why) => return self.refuse(why, self.cursor.0, self.cursor.1),
+        };
         // "what fits": the canvas's required output against the slot's kind (show-all lists the rest
         // dimmed by their sentence; a pick of one is refused with the same sentence)
-        let output = self
-            .story_editor
-            .story
-            .canvas_doc()
-            .and_then(|doc| result_story::canvas_output(doc, address).ok().flatten());
+        let output = match &placement {
+            Some((_, output)) => output.clone(),
+            None => self.story_editor.story.canvas_doc().and_then(|doc| result_story::canvas_output(doc, address).ok().flatten()),
+        };
         match output.as_deref() {
             Some(found) if found != want => {
                 return self.refuse(format!("the canvas's output is {found}, the slot takes {want}"), self.cursor.0, self.cursor.1)
@@ -1157,7 +1167,11 @@ impl crate::App {
         let why_too = why.clone();
         let address_in = address.to_string();
         let ok = self.story_editor.story.edit_chapter("Pick a canvas", move |doc| {
-            if let Err(e) = result_story::use_as_instance(doc, &scene, &representation, &address_in) {
+            let taken = match &placement {
+                Some((entry, _)) => result_story::pinned::take_version(doc, &scene, &representation, entry),
+                None => result_story::use_as_instance(doc, &scene, &representation, &address_in),
+            };
+            if let Err(e) = taken {
                 *why_too.borrow_mut() = Some(e);
                 return None;
             }
@@ -1185,6 +1199,16 @@ impl crate::App {
         self.end_pick();
         let how = if clone { "as a copy" } else { "as an instance" };
         self.story_editor.story.status = Some(format!("{address} picked {how}"));
+    }
+
+    /// The newest published version of the master `address` and its output's kind, kept by the server before the chapter
+    /// pins it, as a placement's update is; `None` when the catalog has no such master.
+    fn master_version(&self, address: &str) -> Result<Option<(serde_json::Value, Option<String>)>, String> {
+        let api = self.show.api();
+        let Some(entry) = api.placements(&[address.to_string()])?.remove(address) else { return Ok(None) };
+        let (pin, master) = result_story::pinned::version(&entry)?;
+        api.retain_placement(&pin.selector(deck_space::masters::KIND))?;
+        Ok(Some((entry, result_story::output_of(&master))))
     }
 
     /// The story pick's "Weave" (TRANSFORMS §6: beside Upload, a new canvas for the slot with its
