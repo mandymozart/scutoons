@@ -127,7 +127,7 @@ impl Space {
     }
 
     #[cfg(any(feature = "gpu", test))]
-    pub(super) fn part_planes(&self, out: &mut Vec<Plane>) {
+    pub(crate) fn part_planes(&self, out: &mut Vec<Plane>) {
         for p in self.parts.iter().filter(|p| !p.hidden) {
             // a printed sheet or target: its plane is its local XZ (down the print is +Z)
             if let Draw::Sheet { picture, half } = &p.draw {

@@ -205,9 +205,21 @@ pub struct SpaceGpu {
     figure_uniform: Box<FigureUniform>,
     /// what modules draw (drawn.rs)
     drawn: super::drawn::DrawnGpu,
+    /// a tracked phone's camera picture behind the space (way_b/picture.rs)
+    #[cfg(any(feature = "way-b", test))]
+    camera_picture: Option<crate::way_b::picture::CameraPicture>,
 }
 
 impl SpaceGpu {
+    /// the phone camera's picture from now on: `size` pixels, made when it is asked for or the camera's size changed
+    #[cfg(any(feature = "way-b", test))]
+    pub fn camera_picture(&mut self, device: &wgpu::Device, size: (u32, u32)) -> &mut crate::way_b::picture::CameraPicture {
+        if self.camera_picture.as_ref().is_none_or(|p| p.size != size) {
+            self.camera_picture = Some(crate::way_b::picture::CameraPicture::new(device, crate::stage::OFFSCREEN, DEPTH, size));
+        }
+        self.camera_picture.as_mut().expect("made above")
+    }
+
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, space: &Space, color: wgpu::TextureFormat, size: (u32, u32)) -> SpaceGpu {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("space"), source: wgpu::ShaderSource::Wgsl(SHADER.into()) });
         let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -499,6 +511,8 @@ impl SpaceGpu {
             figure_nodes: Vec::new(),
             figure_uniform: Box::new(bytemuck::Zeroable::zeroed()),
             drawn,
+            #[cfg(any(feature = "way-b", test))]
+            camera_picture: None,
         };
         gpu.size_figures(device, space.figures_drawn());
         gpu
@@ -845,6 +859,10 @@ impl SpaceGpu {
             timestamp_writes: None,
             occlusion_query_set: None,
         });
+        #[cfg(any(feature = "way-b", test))]
+        if let Some(p) = &self.camera_picture {
+            p.draw(queue, &mut rp, size);
+        }
         rp.set_bind_group(0, &self.frame_bind, &[]);
         if let Some(room) = &self.room {
             rp.set_pipeline(&self.room_pipe);

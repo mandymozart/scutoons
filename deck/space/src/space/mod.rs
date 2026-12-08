@@ -1789,7 +1789,8 @@ impl Space {
     /// body, nor a look drawn by its model), then the decks'
     pub fn beings(&self) -> impl Iterator<Item = &Being> {
         // #816: the scene's own graph is drawn beside the cast when it has nodes of its own
-        let own = (self.cast.is_empty() || !self.being.points.is_empty()).then_some(&self.being);
+        // a tracked phone's stage shows what stands on its targets, no being of the deck's own
+        let own = (!self.camera.tracked() && (self.cast.is_empty() || !self.being.points.is_empty())).then_some(&self.being);
         let looks = self.cast.iter().filter(|c| self.drawing(c) == Drawing::Being).map(|c| &c.being);
         own.into_iter().chain(looks).chain(self.others.iter().map(|r| &r.being))
     }
