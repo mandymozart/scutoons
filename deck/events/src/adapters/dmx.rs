@@ -42,7 +42,8 @@ impl std::error::Error for DmxError {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Watch {
     id: u64,
-    universe: u16,
+    /// the routed universe it hears; None = every routed universe (a spore that makes no suggestion)
+    universe: Option<u16>,
     ch: u16,
     threshold: u8,
 }
@@ -114,6 +115,12 @@ impl Dmx {
     /// Watch one channel of one routed universe at `threshold` (a DMX level, 0 … 255). The answer is the watch's id
     /// for `unwatch`; asking for the same watch again returns its existing id rather than a duplicate event source.
     pub fn watch(&mut self, universe: u16, ch: u16, threshold: u8) -> Result<u64, DmxError> {
+        self.watch_routed(Some(universe), ch, threshold)
+    }
+
+    /// `watch` with the routed universe open (`None`): a spore that makes no universe suggestion hears the channel of
+    /// whichever input universes the device layer routes to the core. The universe number itself stays routing metadata.
+    pub fn watch_routed(&mut self, universe: Option<u16>, ch: u16, threshold: u8) -> Result<u64, DmxError> {
         if !valid_ch(ch) {
             return Err(DmxError::Channel(u64::from(ch)));
         }
@@ -152,7 +159,18 @@ impl Dmx {
         msg: &DmxMessage,
         out: &mut Vec<Event>,
     ) -> Result<usize, DmxError> {
-        let first = check_range(msg.ch, msg.values.len())?;
+        self.feed_range(universe, msg.ch, &msg.values, out)
+    }
+
+    /// `feed` without a heap message: `ch` is the first 1-based channel of `values`.
+    pub fn feed_range(
+        &mut self,
+        universe: u16,
+        ch: u64,
+        values: &[u8],
+        out: &mut Vec<Event>,
+    ) -> Result<usize, DmxError> {
+        let first = check_range(ch, values.len())?;
         let (cross, universe_key, ch_key, value_key, threshold_key) = (
             self.cross,
             self.universe_key,
@@ -162,7 +180,7 @@ impl Dmx {
         );
         let state = self.universes.entry(universe).or_default();
         let before = out.len();
-        for (offset, &new) in msg.values.iter().enumerate() {
+        for (offset, &new) in values.iter().enumerate() {
             let index = first + offset;
             let ch = (index + 1) as u16;
             let old = std::mem::replace(&mut state.values[index], new);
@@ -172,11 +190,16 @@ impl Dmx {
             for watch in self
                 .watches
                 .iter()
-                .filter(|w| w.universe == universe && w.ch == ch)
+                .filter(|w| w.universe.is_none_or(|u| u == universe) && w.ch == ch)
             {
                 if above(old, watch.threshold) == above(new, watch.threshold) {
                     continue;
                 }
+                // An open-universe watch overlaps the specific watches it contains. Their crossing is one physical
+                // event, not one copy per watch: receivers filter the same props, so duplicates would double their notes.
+                let duplicate = out[before..].iter().any(|e|
+                    e.props.get(ch_key) == Some(f32::from(ch)) && e.props.get(threshold_key) == Some(f32::from(watch.threshold)));
+                if duplicate { continue; }
                 let mut e = Event::now(cross)
                     .with(universe_key, f32::from(universe))
                     .with(ch_key, f32::from(ch))
@@ -212,6 +235,56 @@ mod tests {
             values: values.to_vec(),
             fade: None,
         }
+    }
+
+    #[test]
+    fn watches_cross_in_both_directions_and_an_open_universe_hears_every_routed_universe() {
+        let mut n = Names::new();
+        let mut d = Dmx::new(&mut n, Some("dmx-artnet:test"));
+        let specific = d.watch(2, 12, 128).unwrap();
+        assert_eq!(d.watch(2, 12, 128), Ok(specific), "the same watch is not duplicated");
+        let open = d.watch_routed(None, 13, 64).unwrap();
+        assert_ne!(open, specific);
+        let universe_key = n.key("universe").unwrap();
+        let ch_key = n.key("ch").unwrap();
+        let value_key = n.key("value").unwrap();
+        let threshold_key = n.key("threshold").unwrap();
+        let mut out = Vec::new();
+        assert_eq!(d.feed_range(1, 12, &[255], &mut out), Ok(0), "universe 1 is not the specific watch's universe");
+        assert_eq!(d.feed_range(2, 12, &[255], &mut out), Ok(1));
+        assert_eq!(d.feed_range(2, 12, &[200], &mut out), Ok(0), "still above: no second trigger");
+        assert_eq!(d.feed_range(2, 12, &[100], &mut out), Ok(1), "the downward crossing is a trigger too");
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].props.get(universe_key), Some(2.0));
+        assert_eq!(out[0].props.get(ch_key), Some(12.0));
+        assert_eq!(out[0].props.get(value_key), Some(255.0));
+        assert_eq!(out[0].props.get(threshold_key), Some(128.0));
+        assert_eq!(out[1].props.get(value_key), Some(100.0));
+        assert_eq!(out[0].source.as_deref(), Some("dmx-artnet:test"));
+        out.clear();
+        assert_eq!(d.feed_range(9, 13, &[100], &mut out), Ok(1), "an open routed universe hears universe 9");
+        assert_eq!(out[0].props.get(universe_key), Some(9.0));
+        assert!(d.unwatch(open));
+        out.clear();
+        assert_eq!(d.feed_range(9, 13, &[0], &mut out), Ok(0), "unwatched: no trigger, although the level is kept");
+        assert_eq!(d.value(9, 13), Some(0));
+    }
+
+    #[test]
+    fn overlapping_open_and_specific_watches_make_one_crossing_event() {
+        let mut n = Names::new();
+        let mut d = Dmx::new(&mut n, None);
+        d.watch(2, 12, 128).unwrap();
+        d.watch_routed(None, 12, 128).unwrap();
+        let mut out = Vec::new();
+        assert_eq!(d.feed_range(2, 12, &[255], &mut out), Ok(1), "the same physical crossing is emitted once");
+        assert_eq!(out.len(), 1);
+        let mut d = Dmx::new(&mut n, None);
+        d.watch(2, 12, 128).unwrap();
+        d.watch_routed(None, 12, 64).unwrap();
+        out.clear();
+        assert_eq!(d.feed_range(2, 12, &[255], &mut out), Ok(2), "different thresholds are different crossings");
+        assert_eq!(out.len(), 2);
     }
 
     #[test]

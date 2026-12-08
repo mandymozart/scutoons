@@ -34,6 +34,20 @@ fn play(c: &mut Core, blocks: usize) -> Vec<f32> {
     all
 }
 
+/// #1213: a DMX world spore's threshold port is a patch-start cable. Loading registers its crossing route; the universe
+/// stays a filter carried by the event, never part of the rig address.
+#[test]
+fn a_dmx_threshold_event_is_routed_to_a_patch_start() {
+    let scene = "[[node]]\nid = \"dmx\"\nkind = \"world\"\nsource = \"dmx\"\nchannel = 12\nuniverse = 2\nthreshold = 128\nlisten = [\"dmx.cross\"]\n\
+        [[node]]\nid = \"patch\"\nkind = \"events\"\nstart = \"notes.notes\"\nout = \"notes.notes\"\ngenerator = [{ id = \"notes\", kind = \"arp\" }]\n\
+        [[node]]\nid = \"out\"\nkind = \"audio_out\"\n\
+        [[link]]\nfrom = \"dmx.events\"\nto = \"patch.start\"\n";
+    let c = Core::load(scene, 48_000.0, 2).unwrap();
+    let cross = c.handles.events.names.get("dmx.cross").unwrap();
+    let dmx = c.dmx.as_ref().expect("a DMX input adapter");
+    assert!(!dmx.routing.table.targets(cross).is_empty(), "the crossing has the patch start as its receiver");
+}
+
 #[test]
 fn the_table_names_nodes_ports_outputs_and_where_their_values_are() {
     let c = Core::load(&scene(), 48_000.0, 2).unwrap();

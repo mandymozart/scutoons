@@ -122,7 +122,10 @@ pub(super) fn rig_weave_with_language(view: &View, language: Language) -> sp::We
             for pin in pins {
                 let Some(ty) = PortType::from_wiring_name(pin.ty) else { continue };
                 let socket = ty.socket(dir);
-                ports.push(sp::Port { id: pin.name.clone(), label: pin.name.clone(), signal: socket.signal, dir,
+                let threshold_port = dir == sp::Direction::Out && pin.name == "events"
+                    && node.world.as_ref().is_some_and(|world| world.source == "dmx");
+                let label = if threshold_port { "threshold".into() } else { pin.name.clone() };
+                ports.push(sp::Port { id: pin.name.clone(), label, signal: socket.signal, dir,
                     hidden: None, matter: None, many: (socket.accepts == sp::InterfaceAccepts::Many).then_some(true) });
                 if !socket.kinds.is_empty() {
                     let items = &mut interface.get_or_insert_with(|| sp::Interface { items: Vec::new() }).items;
@@ -147,6 +150,13 @@ pub(super) fn rig_weave_with_language(view: &View, language: Language) -> sp::We
             "far" => world.address.clone().unwrap_or_else(|| node.id.clone()),
             "midi" => world.channel.map_or_else(|| world.listen.join(", "), |channel|
                 format!("{} · {} {channel}", world.listen.join(", "), language_word(language, "channel", "Kanal"))),
+            "dmx" => {
+                let channel = world.dmx_channel.map_or_else(|| "?".into(), |channel| channel.to_string());
+                match world.universe {
+                    Some(universe) => format!("dmx · universe {universe} · channel {channel}"),
+                    None => format!("dmx · channel {channel}"),
+                }
+            }
             _ => format!("{} · {}", world.source, world.listen.join(", ")),
         }).unwrap_or_else(|| node.id.clone());
         sp::Spore { id: node.id.clone(), kind: node.kind.clone(), family, label,
@@ -425,6 +435,9 @@ impl super::Bundle {
         let channel = kind.strip_prefix("event:midi:").map(|number|
             number.parse::<u8>().ok().filter(|channel| (1..=16).contains(channel)).ok_or("Select a MIDI channel from 1 to 16.")
         ).transpose()?;
+        let dmx_channel = kind.strip_prefix("event:dmx:").map(|number|
+            number.parse::<u16>().ok().filter(|channel| (1..=512).contains(channel)).ok_or("Select a DMX channel from 1 to 512.")
+        ).transpose()?;
         if kind.starts_with("event:toon:") || kind.starts_with("event:universe:") {
             return Err("Listening across toons needs an admin grant on the sending and listening toons.".into());
         }
@@ -438,6 +451,14 @@ impl super::Bundle {
             params.insert("address".into(), format!("track:{origin}").into());
             params.insert("listen".into(), toml::Value::Array(vec![name.into()]));
             return self.spore_node_added(track, "canvas", Kind::World, params);
+        }
+        if let Some(channel) = dmx_channel {
+            let mut params = toml::Table::new();
+            params.insert("source".into(), "dmx".into());
+            params.insert("channel".into(), i64::from(channel).into());
+            params.insert("threshold".into(), 128.into());
+            params.insert("listen".into(), toml::Value::Array(vec![deck_events::adapters::dmx::CROSS.into()]));
+            return self.spore_node_added(track, "dmx", Kind::World, params);
         }
         if let Some((source, name)) = match kind {
             "event:hand" => Some(("hand", crate::world::HAND_START)),

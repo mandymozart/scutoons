@@ -30,6 +30,26 @@ fn addressed_and_manual_sources_stay_separate() {
     assert!(active(&mut core), "the patched FM voice must sound after the local press");
 }
 
+/// #1213: the spore network can add a DMX input spore by channel; its value outlet is a control port and its event
+/// outlet is the threshold crossing. The universe is absent unless an authored spore suggests one to the device layer.
+#[test]
+fn a_dmx_spore_is_added_with_its_channel_value_and_threshold_ports() {
+    let bundle: Bundle = serde_json::from_str(include_str!("fixtures/event-spores.json")).unwrap();
+    let bundle = bundle.add_spore("lead", &serde_json::from_value(serde_json::json!({ "spore_kind": "event:dmx:12" })).unwrap()).unwrap();
+    let node = bundle.instruments[0].nodes.iter().find(|node| node.id == "dmx").unwrap();
+    assert_eq!(node.params.get("source").and_then(|v| v.as_str()), Some("dmx"));
+    assert_eq!(node.params.get("channel").and_then(|v| v.as_integer()), Some(12));
+    assert_eq!(node.params.get("threshold").and_then(|v| v.as_integer()), Some(128));
+    assert!(node.params.get("universe").is_none());
+    let weave = bundle.spores("lead").unwrap();
+    let spore = weave.spores.iter().find(|spore| spore.id == "dmx").unwrap();
+    assert_eq!(spore.label, "dmx · channel 12");
+    assert!(spore.ports.iter().any(|port| port.id == "value" && port.signal == protocol::spore_network::Signal::Control));
+    let threshold = spore.ports.iter().find(|port| port.id == "events").unwrap();
+    assert_eq!((threshold.label.as_str(), threshold.signal), ("threshold", protocol::spore_network::Signal::Event));
+    assert!(bundle.add_spore("lead", &serde_json::from_value(serde_json::json!({ "spore_kind": "event:dmx:513" })).unwrap()).is_err());
+}
+
 #[test]
 fn sound_lifecycle_is_local_and_tracks_actual_admission() {
     let source = include_str!("fixtures/canvas-lifecycle.json");

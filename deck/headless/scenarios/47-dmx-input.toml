@@ -1,0 +1,55 @@
+name = "a DMX input channel moves a parameter through dmx:ch"
+about = "#1213 unit 5: a DMX world spore enters the rig as a value control port, the one address parser's literal `dmx:ch12` route compiles to it, and input frames move the cabled parameter while the universe stays outside the address"
+
+[[step]]
+do = "load"
+rig_toml = """
+[rig]
+subject = "character.dmxlamp"
+track = [{ id = "lamp", instrument = "dmxlamp" }]
+route = [{ from = "dmx:ch12", to = "lamp:knob.a" }]
+
+[[instrument]]
+id = "dmxlamp"
+kind = "pad"
+node = [
+  { id = "dmx", kind = "world", source = "dmx", universe = 2, channel = 12, threshold = 128 },
+  { id = "knob", kind = "add", a = 0.0, b = 0.0 },
+]
+"""
+
+[[step]]
+do = "run"
+ms = 100
+
+[[step]]
+do = "dmx"
+universe = 2
+ch = 12
+value = 255
+expect = { written = 1 }
+
+[[step]]
+do = "run"
+ms = 100
+
+[[step]]
+do = "heard"
+path = "lamp_knob.a"
+expect = { value = { near = 1.0, tol = 0.01 } }
+
+[[step]]
+do = "dmx"
+universe = 2
+ch = 12
+value = 102
+expect = { written = 1 }
+
+[[step]]
+do = "run"
+ms = 100
+
+[[step]]
+do = "heard"
+path = "lamp_knob.a"
+expect = { value = { near = 0.4, tol = 0.01 } }
