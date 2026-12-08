@@ -25,7 +25,7 @@ export type CanvasRequest =
 	| ({ op: 'take_master'; master: unknown } & CanvasSlot)
 	| ({ op: 'clone' } & CanvasSlot)
 	| ({ op: 'edit'; command: unknown } & CanvasSlot)
-	| ({ op: 'take_back'; at?: string[]; spore?: string } & CanvasSlot)
+	| ({ op: 'take_back'; at?: string[]; spore?: string; thread?: string } & CanvasSlot)
 	/** a Library master's weave changed at its home (the chapter is not read: pass null) */
 	| { op: 'edit_master'; master: unknown; command: unknown }
 	/** a master added to or taken out of a bundle, against the universe's other bundles and the masters there are */

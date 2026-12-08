@@ -136,7 +136,7 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 		'read_canvas',
 		{
 			description:
-				"Reads a slot's canvas on the chapter's newest draft: the canvas it names and how it holds it (`use` home = it changes the weave itself, instance = it shares its master's: `overwrites` lists what it changed of it – `at`, the spore, its `value`, the master's value it saw (`seen`) and its `mark`: changed (the master moved under it since, `now`) or gone (its spore left the master); take_back gives one back; `label` 'Instance of …' / 'clone of … v<n>'), the document (the master's) (spores, threads, declared variables, version, clone_of), the output kind (`scene` is made of parts, the shots; a video / still / song is a file), the base, the shots, the use's own values, every prompt's text per shot and why one does not evaluate (`problems`), unresolved wildcards, the versions (each run and take with its result and provenance), the pick and the review mark.",
+				"Reads a slot's canvas on the chapter's newest draft: the canvas it names and how it holds it (`use` home = it changes the weave itself, instance = it shares its master's: `overwrites` lists what it changed of it – `at`, the spore, its `value`, the master's value it saw (`seen`) and its `mark`: changed (the master moved under it since, `now`) or gone (its spore left the master); `additions` lists the spores and wires it adds over it – the id (`spore` or `thread`), the thing itself (`value`) and its `mark`: clash (the master took that id since, so it is kept but not laid over) or broken (a wire with an end that left the master); take_back gives one back; `label` 'Instance of …' / 'copy of … v<n>'), the document (the master's, without overwrites and additions: spores, threads, declared variables, version, clone_of), the output kind (`scene` is made of parts, the shots; a video / still / song is a file), the base, the shots, the use's own values, every prompt's text per shot and why one does not evaluate (`problems`), unresolved wildcards, the versions (each run and take with its result and provenance), the pick and the review mark.",
 			inputSchema: z.object({ chapter: slot.chapter, scene: slot.scene, representation: slot.representation }),
 			annotations: read
 		},
@@ -261,18 +261,18 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 	server.registerTool(
 		'clone_canvas',
 		{
-			description: "Makes the slot's canvas a copy of its own: the weave copied with the instance's overwrites folded in – never the runs, versions or pick – under a new `generator:<id>` named after the slot, its home this slot, with a 'clone of' note; the slot's ref points at it. edit_canvas makes the copy itself on a weave change; this is for a copy without one. Saved as a new chapter draft.",
+			description: "Makes the slot's canvas a copy of its own: the weave copied with the instance's overwrites and additions folded in – never the runs, versions or pick – under a new `generator:<id>` named after the slot, its home this slot, with a 'copy of' note; the slot's ref points at it. edit_canvas makes the copy itself on a weave change; this is for a copy without one. Saved as a new chapter draft.",
 			inputSchema: z.object({ ...slot, base }),
 			annotations: write
 		},
-		guard(async ({ chapter, scene, representation, base: at }) => save(chapter, at, { op: 'clone', scene, representation }, 'canvas cloned for the slot'))
+		guard(async ({ chapter, scene, representation, base: at }) => save(chapter, at, { op: 'clone', scene, representation }, 'canvas copied for the slot'))
 	);
 
 	server.registerTool(
 		'edit_canvas',
 		{
 			description:
-				"One change of the slot's canvas, checked by the core (sockets, ids), as the editor takes it: `command` = { op: move | add | remove | connect | cut | reconnect | set_text | declare, … } (deck-spores authoring edit). At the canvas's home it changes the weave (its version bumps). On an instance (MASTERS.md rule 7) a place, a prompt's text or a declared name is the instance's overwrite over its master (read back in read_canvas `overwrites`, given back with take_back; the master never moves), and an added spore with its wires is the instance's own addition, and a change of the master's own spores or wires makes the canvas a copy for the slot (`copy` names it) on which it lands. Saved as a new chapter draft.",
+				"One change of the slot's canvas, checked by the core (sockets, ids), as the editor takes it: `command` = { op: move | add | remove | connect | cut | reconnect | set_text | declare, … } (deck-spores authoring edit). At the canvas's home it changes the weave (its version bumps). On an instance (MASTERS.md rule 7) a place, a prompt's text or a declared name is the instance's overwrite over its master (read_canvas `overwrites`), an added spore with its wires is its addition (read_canvas `additions`) – both given back with take_back, the master never moves – and a change of the master's own spores or wires makes the canvas a copy for the slot (`copy` names it), overwrites and additions folded in, on which it lands. A command that changes nothing or is refused makes no copy. Saved as a new chapter draft.",
 			inputSchema: z.object({ ...slot, command: z.object({ op: z.enum(['move', 'add', 'remove', 'connect', 'cut', 'reconnect', 'set_text', 'declare']) }).passthrough(), base }),
 			annotations: write
 		},
@@ -282,13 +282,13 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 	server.registerTool(
 		'take_back',
 		{
-			description: "Gives an instance's overwrites back to its master (MASTERS.md rule 7): the one at `at` (read_canvas `overwrites[].at`) or every one on `spore`. The slot reads the master's value there again. Saved as a new chapter draft.",
-			inputSchema: z.object({ ...slot, at: z.array(z.string()).optional().describe("one overwrite's place (`overwrites[].at`)"), spore: z.string().optional().describe('every overwrite on this spore'), base }),
+			description: "Gives back what an instance lays over its master (MASTERS.md rule 7): the overwrite at `at` (read_canvas `overwrites[].at`), everything of `spore` (its overwrites; an added spore goes with its wires) or the added wire `thread` (read_canvas `additions[]`). The slot reads the master's there again. Saved as a new chapter draft.",
+			inputSchema: z.object({ ...slot, at: z.array(z.string()).optional().describe("one overwrite's place (`overwrites[].at`)"), spore: z.string().optional().describe('every overwrite on this spore, or this added spore with its wires'), thread: z.string().optional().describe('this added wire'), base }),
 			annotations: write
 		},
-		guard(async ({ chapter, scene, representation, at, spore, base: b }) => {
-			if ((at === undefined) === (spore === undefined)) return fail('give either `at` or `spore`');
-			return save(chapter, b, { op: 'take_back', scene, representation, at, spore }, `take back${spore ? ` ${spore}` : ''}`);
+		guard(async ({ chapter, scene, representation, at, spore, thread, base: b }) => {
+			if ([at, spore, thread].filter((one) => one !== undefined).length !== 1) return fail('give one of `at`, `spore` or `thread`');
+			return save(chapter, b, { op: 'take_back', scene, representation, at, spore, thread }, `take back${spore ? ` ${spore}` : thread ? ` ${thread}` : ''}`);
 		})
 	);
 

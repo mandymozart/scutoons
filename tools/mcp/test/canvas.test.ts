@@ -197,17 +197,17 @@ test('a run for one shot refuses on a file output', { skip }, async () => {
 	assert.equal(h.puts.length, 0);
 });
 
-test('a weave change on an instance makes it a copy – no "Clone it first"; a stale base is a 409', { skip }, async () => {
+test('a weave change on an instance makes it a copy; a stale base is a 409', { skip }, async () => {
 	const h = harness();
 	await h.run('use_master', { ...SLOT, master: MASTER });
 	const edited = await h.run('edit_canvas', { ...SLOT, command: { op: 'remove', ids: ['prompt'] } });
 	assert.equal(edited.error, false, edited.text);
 	assert.equal(edited.json.saved, true);
-	assert.doesNotMatch(edited.text, /Clone it first/);
 	assert.ok(edited.json.copy && edited.json.copy !== MASTER, edited.text);
 	const view = await h.run('read_canvas', SLOT);
 	assert.equal(view.json.canvas, edited.json.copy);
 	assert.equal(view.json.use, 'home');
+	assert.match(view.json.label, /^copy of Script to scene v\d+$/);
 	assert.ok(!view.json.document.spores.some((s: any) => s.id === 'prompt'));
 	const stale = await h.run('set_own_value', { ...SLOT, name: 'extra', text: 'x', base: 7 });
 	assert.equal(stale.error, true);
@@ -235,6 +235,32 @@ test("an instance's overwrite is read back with read_canvas and taken back", { s
 	const back = await h.run('take_back', { ...SLOT, at: o.at });
 	assert.equal(back.json.saved, true, back.text);
 	assert.deepEqual((await h.run('read_canvas', SLOT)).json.overwrites, []);
+});
+
+test("an instance's added spore and wire are read back with read_canvas and taken back", { skip }, async () => {
+	const h = harness();
+	await h.run('use_master', { ...SLOT, master: MASTER });
+	const prompt = fixture.master.spores.find((s: any) => s.id === 'prompt');
+	const cue = fixture.master.spores.find((s: any) => s.id === 'by-hand');
+	for (const command of [
+		{ op: 'add', spore: { ...prompt, id: 'prompt-2', address: `${MASTER}/prompt-2` }, at: { x: 1, y: 1 }, join: null },
+		{ op: 'add', spore: { ...cue, id: 'cue', address: `${MASTER}/cue` }, at: { x: 2, y: 1 }, join: null },
+		{ op: 'connect', from: { spore: 'cue', port: 'events' }, to: { spore: 'render', port: 'start' } }
+	]) {
+		const added = await h.run('edit_canvas', { ...SLOT, command });
+		assert.equal(added.json.saved, true, added.text);
+		assert.equal(added.json.copy, undefined, 'an addition makes no copy');
+	}
+	const view = await h.run('read_canvas', SLOT);
+	assert.equal(view.json.use, 'instance');
+	assert.deepEqual(view.json.overwrites, []);
+	assert.deepEqual(view.json.additions.map((a: any) => [a.spore, a.mark]), [['prompt-2', null], ['cue', null], [null, null]]);
+	const thread = view.json.additions[2].thread;
+	assert.equal(view.json.additions[2].value.to.spore, 'render');
+	assert.equal((await h.run('take_back', { ...SLOT, spore: 'cue', thread })).error, true, 'one of at, spore, thread');
+	assert.equal((await h.run('take_back', { ...SLOT, thread })).json.saved, true);
+	assert.equal((await h.run('take_back', { ...SLOT, spore: 'cue' })).json.saved, true);
+	assert.deepEqual((await h.run('read_canvas', SLOT)).json.additions.map((a: any) => a.spore), ['prompt-2']);
 });
 
 test("a Library master is edited at its home: a new draft of the master, its version bumped", { skip }, async () => {
