@@ -138,8 +138,13 @@ pub fn play_preset(edit: &BTreeMap<String, Place>, set: &PlaySet) -> BTreeMap<St
 /// a running show's panels in a Show tab: closed until the show goes live (or the panel list opens one)
 pub const OPTIONAL: [&str; 3] = ["session", "now", "next"];
 
-/// Home's: only what every view has
-pub const HOME: [Spec; 2] = [LOG, SETTINGS_PANEL];
+/// Home's (also a workspace opened empty, which draws as Home): what every view has, and the Library that ☰ Open … and
+/// Search show – closed until one of them opens it (#1189)
+pub const HOME: [Spec; 3] = [
+    LOG,
+    SETTINGS_PANEL,
+    spec(crate::library::PANEL, "Library", "grid", "The toon's things and files by place: a click steps into a thing, a double click opens it in its tab.", Place::at(BL, 0.0, 0.0).closed()),
+];
 
 /// a content height before it was ever drawn: as tall as the room lets it be, the next frame its own
 const UNMEASURED: f32 = 10_000.0;
@@ -903,6 +908,16 @@ mod tests {
         let mut home = Panels::new(&HOME);
         assert!(!home.show_mode(Some("x")) && home.play_kind().is_none(), "a workspace without Play stays");
         assert!(!p.show_mode(Some("scene")) && p.play_kind().is_none(), "a kind without Play is Edit");
+    }
+
+    #[test]
+    fn home_has_a_library_closed_until_open_or_search_opens_it() {
+        // Home and a workspace opened empty (drawn as Home) show ☰ Open …'s and Search's Library (#1189)
+        let mut home = Panels::new(&HOME);
+        assert!(home.floats.closed(crate::library::PANEL), "Home starts quiet");
+        home.floats.reopen(crate::library::PANEL);
+        assert!(!home.floats.closed(crate::library::PANEL));
+        assert!(HOME.iter().all(|s| !s.essential), "every Home panel closes");
     }
 
     #[test]
