@@ -12,10 +12,11 @@
 //!
 //! | do | arguments | answer |
 //! |---|---|---|
-//! | `load` | `scene` (a deck/ path; `lower`: the browser's split, default on), `toml` (a small scene as it is), `rig` (`character.catpope`) + `mood`, `silent = true` (no rig plays, #425), or `document` (a scene document, #492) with `with` (its fillers) or `use` (`{ scene, with }`, checked first by the core – in `book`, the toon's references, when given; #504), `rigs`, `previews` | nodes, page (ids the engine does not carry), channels; a document: its stage |
+//! | `load` | `scene` (a deck/ path; `lower`: the browser's split, default on), `toml` (a small scene as it is), `rig` (`character.catpope`) or `rig_toml` (a small rig bundle) + `mood`, `silent = true` (no rig plays, #425), or `document` (a scene document, #492) with `with` (its fillers) or `use` (`{ scene, with }`, checked first by the core – in `book`, the toon's references, when given; #504), `rigs`, `previews` | nodes, page (ids the engine does not carry), channels; a document: its stage |
 //! | `warm` | as `load`, `quanta` | – |
 //! | `run` | `ms`; `mark` (keep the audio hash); `trace` (#467: a line per clock frame) | audio (hash), peak, frames, the clock state (+ the transport's `epoch`), line, clock_out, anchors, pings, signals, piece, crossfade, gliding |
 //! | `send` | `path`, `value`, `mode` (force / blend / base), `amount` | applied |
+//! | `dmx` | `universe`, `ch` (its first 1-based channel), `value` or `values` | written (control inlet writes) |
 //! | `heard` | `path` | value (the analysis frame's) |
 //! | `choose` | `source`, `lead` | the clock state |
 //! | `mode` | `mode` (show, own, lead, midi – the page's picker, #370; the next `run` shows it) | – |
@@ -478,6 +479,15 @@ impl Run<'_> {
             let facts = json!({ "knobs": played.knobs.len(), "tracks": played.tracks.len(), "character": played.character });
             return Ok((played.engine.scene, page, facts));
         }
+        if let Some(text) = step.get("rig_toml").and_then(|v| v.as_str()) {
+            // a scenario's own rig bundle: the core plays it exactly as a named core rig, without a fixture file
+            let rig: Rig = toml::from_str(text).map_err(|e| err(format!("rig_toml: {e}")))?;
+            let mood = step.get("mood").and_then(|v| v.as_str());
+            let played = rig.play(None, mood).map_err(|e| err(format!("{e:#}")))?;
+            let page = played.engine.page.iter().map(|n| n.id.clone()).collect();
+            let facts = json!({ "knobs": played.knobs.len(), "tracks": played.tracks.len(), "character": played.character });
+            return Ok((played.engine.scene, page, facts));
+        }
         // #492: a scene document resolved by the core (scene_resolve.rs) with a use's fillers (`with`) and the rigs – the
         // core's, or bundles written into the scenario (`rigs`: subject → bundle); the stage's cast comes back as facts
         let story_fixture = if let Some(path) = step.get("story_fixture").and_then(toml::Value::as_str) {
@@ -710,6 +720,14 @@ impl Run<'_> {
                 let path = text("path").unwrap_or_default();
                 let n = d.send(&path, num("value", 0.0) as f32, mode, num("amount", 1.0) as f32).map_err(Fault::Error)?;
                 json!({ "applied": n })
+            }
+            "dmx" => {
+                let universe = num("universe", 0.0) as u16;
+                let ch = num("ch", 1.0) as u16;
+                let values: Vec<u8> = step.get("values").and_then(|v| v.as_array())
+                    .map(|a| a.iter().filter_map(|v| v.as_integer()).map(|n| n.clamp(0, 255) as u8).collect())
+                    .unwrap_or_else(|| vec![num("value", 0.0).clamp(0.0, 255.0) as u8]);
+                json!({ "written": d.dmx(universe, ch, &values).map_err(Fault::Error)? })
             }
             "heard" => {
                 let v = d.heard(&text("path").unwrap_or_default()).map_err(Fault::Error)?;

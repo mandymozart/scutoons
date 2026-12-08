@@ -667,14 +667,22 @@ impl Engine {
         #[cfg(feature = "events")]
         for i in graph.order.iter().copied().filter(|&i| graph.nodes[i].kind == Kind::World) {
             let w = deck_space::world::World::of(&graph.nodes[i]).map_err(anyhow::Error::msg)?;
-            let deck_space::world::Source::Far(a) = w.source else { continue };
             let Some(port) = graph.nodes[i].kind.output("value") else { continue };
             if !graph.links.iter().any(|l| l.ty == PortType::Control && l.from == (i, port)) {
                 continue;
             }
             let (tx, rx) = rtrb::RingBuffer::new(64);
-            control.far_inlet(i, port, rx);
-            handles.events.far_values.push((a.to_string(), tx));
+            match w.source {
+                deck_space::world::Source::Far(a) => {
+                    control.far_inlet(i, port, rx);
+                    handles.events.far_values.push((a.to_string(), tx));
+                }
+                deck_space::world::Source::Dmx { channel, universe, .. } => {
+                    control.far_inlet(i, port, rx);
+                    handles.events.dmx_values.push((universe, channel, tx));
+                }
+                _ => {}
+            }
         }
         let (feed, link) = control::link(control.slots(), handles.clock.frames.clone());
         control.attach(deck_core::tempo::BeatReader { shared: handles.tempo.clone(), frames: handles.clock.frames.clone() }, feed);

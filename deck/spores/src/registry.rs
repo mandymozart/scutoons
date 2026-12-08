@@ -1,7 +1,7 @@
 //! The one add list (ONE-CANVAS.md, unit 1): the spores a canvas can add, from one provider for each family. What is
 //! offered depends on what is open (`Sources`) and on nothing else; the place the canvas is opened on only says which of
 //! it is relevant there (`Relevance`), so every canvas is given the same ids. A new family is one more provider.
-use crate::builtin::{self, event, ADDRESSED, HAND};
+use crate::builtin::{self, dmx_event, event, ADDRESSED, HAND};
 use crate::results::{pick, story};
 use crate::wildcard::Wildcard;
 use deck_space::graph::Kind;
@@ -55,10 +55,11 @@ struct Provider {
     fits: fn(&Place, &Candidate) -> bool,
 }
 
-const PROVIDERS: [Provider; 9] = [
+const PROVIDERS: [Provider; 10] = [
     Provider { offers: |_| vec![event(HAND, "By hand")], fits: |place, _| !matches!(place, Place::Rig { track: false }) },
     Provider { offers: own_events, fits: |place, _| place.makes_versions() },
     Provider { offers: midi, fits: |place, _| place.plays_sound() },
+    Provider { offers: dmx, fits: |place, _| place.plays_sound() },
     Provider { offers: track_events, fits: |place, _| place.plays_sound() },
     Provider { offers: generators, fits: |place, _| place.makes_versions() },
     Provider { offers: |_| Wildcard::ALL.map(Wildcard::candidate).into(), fits: |place, _| place.makes_versions() },
@@ -103,6 +104,12 @@ fn midi(_: &Sources) -> Vec<Candidate> {
     all
 }
 
+/// A DMX input spore per channel. Its crossing threshold starts at the midpoint 128; the universe stays the device
+/// layer's routing (an authored spore may suggest one), never the rig address.
+fn dmx(_: &Sources) -> Vec<Candidate> {
+    (1..=512).map(|channel| dmx_event(&format!("event:dmx:{channel}"), &format!("DMX channel {channel}"))).collect()
+}
+
 /// What the open rig's tracks say about their sound canvases.
 fn track_events(sources: &Sources) -> Vec<Candidate> {
     sources.rig.map(Bundle::sound_event_addresses).into_iter().flatten()
@@ -119,6 +126,9 @@ fn generators(_: &Sources) -> Vec<Candidate> {
         Candidate::new("render", "Render", sp::Family::Action, builtin::render_items()),
         Candidate::new(builtin::DRIVER, "Driver", sp::Family::Action, builtin::driver_items()),
         Candidate::new(builtin::INSTRUCTIONS, "Instructions", sp::Family::Action, builtin::instructions_items()),
+        Candidate::new(builtin::FRAME, "Frame", sp::Family::Action, builtin::frame_items()),
+        Candidate::new(builtin::STILL_DRIVER, "Driver for a still", sp::Family::Action, builtin::still_driver_items()),
+        Candidate::new(builtin::STILL_INSTRUCTIONS, "Instructions for a still", sp::Family::Action, builtin::still_instructions_items()),
         Candidate::new("pick", "Pick", sp::Family::Action, pick),
         Candidate::new(builtin::PROMPT, "Prompt", sp::Family::Variable, vec![builtin::prompt_item("")]),
     ]
@@ -222,7 +232,8 @@ mod tests {
         let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig) };
         let shipped = [
             "event:hand", "event:changed", "event:canvas:started", "event:canvas:succeeded", "event:canvas:failed",
-            "event:canvas:refused", "event:canvas:picked", "render", "driver", "instructions", "pick", "prompt", "wildcard:slot", "wildcard:shot",
+            "event:canvas:refused", "event:canvas:picked", "render", "driver", "instructions", "frame", "driver:still", "instructions:still", "pick",
+            "prompt", "wildcard:slot", "wildcard:shot",
             "wildcard:canon", "wildcard:sketches",
         ];
         assert_eq!(here(&candidates(&sources, &Place::Master)), shipped);
@@ -235,6 +246,10 @@ mod tests {
         let track = candidates(&sources, &Place::Rig { track: true });
         let track = here(&track);
         assert_eq!(track[..3], ["event:hand", "event:midi", "event:midi:1"]);
+        assert!(track.contains(&"event:dmx:1") && track.contains(&"event:dmx:512"), "every DMX channel can be added");
+        let dmx = candidates(&sources, &Place::Rig { track: true }).into_iter().find(|candidate| candidate.id == "event:dmx:12").unwrap();
+        assert!(dmx.items.iter().any(|item| item.id == "value" && item.signal == sp::Signal::Control && item.dir == sp::Direction::Out));
+        assert!(dmx.items.iter().any(|item| item.id == "events" && item.signal == sp::Signal::Event && item.dir == sp::Direction::Out));
         assert!(track.ends_with(&node_kinds()));
         assert!(track.contains(&"event:canvas:drone:canvas.started") && !track.contains(&"render"));
         assert!(here(&candidates(&sources, &Place::Rig { track: false })).is_empty());

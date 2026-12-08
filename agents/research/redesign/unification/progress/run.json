@@ -897,7 +897,7 @@
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-08T19:05:11+01:00",
+   "recorded_at": "2026-12-08T22:25:59+01:00",
    "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -926,11 +926,11 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "dispatched",
-   "current": 1196,
-   "task": "#1196 Mistral A: picture of the stopped loop sentence",
+   "current": 1210,
+   "task": "#1210 generated canvas gesture types, one provider",
    "queue": [],
-   "recorded_at": "2026-12-08T18:44:23+01:00",
-   "dispatch_id": "list-20261208-mistral-a-shot",
+   "recorded_at": "2026-12-08T22:43:01+01:00",
+   "dispatch_id": "list-20261208-mistral-a-u1",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -943,15 +943,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1111,
-   "task": "#1111 Mistral B: unit 4: merge main and repeat checks",
+   "task": "#1111 unit 5, now that unit 3 is in",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-08T19:58:25+01:00",
-   "dispatch_id": "list-20261208-mistral-b-u4merge",
+   "recorded_at": "2026-12-08T23:00:40+01:00",
+   "dispatch_id": "list-20261208-mistral-b-u5b",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -964,15 +964,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1206,
-   "task": "#1206 Mistral C: unit 3 of the show weave",
+   "task": "#1206 unit 3: merge main again (#1185 is in)",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-08T19:22:18+01:00",
-   "dispatch_id": "list-20261208-mistral-c-u3",
+   "recorded_at": "2026-12-08T23:00:40+01:00",
+   "dispatch_id": "list-20261208-mistral-c-u3merge2",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -985,15 +985,15 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1193,
-   "task": "#1193 Devin A: unit 5 of the list",
+   "task": "#1193 Devin A, READ-ONLY: check the done-when of #1193",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-08T18:26:19+01:00",
-   "dispatch_id": "list-20261208-devin-a-u5",
+   "recorded_at": "2026-12-08T22:02:41+01:00",
+   "dispatch_id": "list-20261208-devin-a-verify",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1213,
-   "task": "#1213 Devin B: unit 5: merge main once more",
+   "task": "#1213 Devin B: DMX unit 6, create the worktree",
    "queue": [],
-   "recorded_at": "2026-12-08T19:22:17+01:00",
-   "dispatch_id": "list-20261208-devin-b-u5merge2",
+   "recorded_at": "2026-12-08T22:02:33+01:00",
+   "dispatch_id": "list-20261208-devin-b-u6b",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1022,15 +1022,15 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1214,
-   "task": "#1214 Devin C: sensors unit 2",
+   "task": "#1214 unit 2: merge main and repeat checks",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-08T19:58:21+01:00",
-   "dispatch_id": "list-20261208-devin-c-u2",
+   "recorded_at": "2026-12-08T23:00:40+01:00",
+   "dispatch_id": "list-20261208-devin-c-u2merge",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1073,12 +1073,12 @@
    "name": "DeepSeek C",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "dispatched",
-   "current": 1185,
-   "task": "#1185 DeepSeek C, READ-ONLY: prep for #1185",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-08T19:03:37+01:00",
-   "dispatch_id": "list-20261208-deepseek-c-prep",
+   "recorded_at": "2026-12-08T22:43:01+01:00",
+   "dispatch_id": "",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1139,20 +1139,6 @@
    "note": ""
   },
   {
-   "n": 1193,
-   "state": "running",
-   "title": "Devin A: unit 5 of the list",
-   "agent": "Devin A",
-   "note": ""
-  },
-  {
-   "n": 1196,
-   "state": "running",
-   "title": "Mistral A: picture of the stopped loop sentence",
-   "agent": "Mistral A",
-   "note": ""
-  },
-  {
    "n": 1208,
    "state": "running",
    "title": "DeepSeek A, READ-ONLY: prep for #1208",
@@ -1176,28 +1162,42 @@
   {
    "n": 1213,
    "state": "running",
-   "title": "Devin B: unit 5: merge main once more",
+   "title": "Devin B: DMX unit 6, create the worktree",
    "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1193,
+   "state": "running",
+   "title": "Devin A, READ-ONLY: check the done-when of #1193",
+   "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1210,
+   "state": "running",
+   "title": "generated canvas gesture types, one provider",
+   "agent": "Mistral A",
    "note": ""
   },
   {
    "n": 1206,
    "state": "running",
-   "title": "Mistral C: unit 3 of the show weave",
+   "title": "unit 3: merge main again (#1185 is in)",
    "agent": "Mistral C",
    "note": ""
   },
   {
    "n": 1214,
    "state": "running",
-   "title": "Devin C: sensors unit 2",
+   "title": "unit 2: merge main and repeat checks",
    "agent": "Devin C",
    "note": ""
   },
   {
    "n": 1111,
    "state": "running",
-   "title": "Mistral B: unit 4: merge main and repeat checks",
+   "title": "unit 5, now that unit 3 is in",
    "agent": "Mistral B",
    "note": ""
   }

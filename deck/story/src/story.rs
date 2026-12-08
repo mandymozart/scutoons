@@ -433,6 +433,34 @@ impl StoryScene {
             .collect();
         Some(Page { flow, slices })
     }
+
+    /// The concrete picture a slice's `from` shows, resolved against this scene's stored representations
+    /// (#1111 unit 3: the server resolves, the reader reads – RULES A6, MODEL.md §2.9): a still or sketch rep
+    /// shows its Library file (its `image:` ref's path), a scene through `from.camera` the still of the story
+    /// shot that holds that camera (its `asset` slot, #1184). None when `from` names nothing with a file to
+    /// serve (a script, song or video rep, a `generator:` ref, a camera no shot still answers) – the slice
+    /// keeps its own fields, as before. The serve seam (`StoryScenes::forReader`) mirrors this rule in PHP;
+    /// both are held to the same shared vectors (`fromPictures` in server/tests/fixtures/story/story.json).
+    pub fn from_picture(&self, slice: &Value) -> Option<String> {
+        let from = slice.get("from")?;
+        let id = from.get("rep").and_then(Value::as_str)?;
+        let file = |reference: &str| {
+            reference.strip_prefix("image:").filter(|path| !path.is_empty()).map(str::to_string)
+        };
+        match self.representations.iter().find(|rep| rep.id() == id)? {
+            Representation::Still { reference, .. } | Representation::Sketch { reference, .. } => file(reference),
+            Representation::Scene { .. } => {
+                let camera = from.get("camera").and_then(Value::as_str).filter(|c| !c.is_empty())?;
+                self.shots
+                    .iter()
+                    .find(|shot| shot.camera.as_deref() == Some(camera))
+                    .and_then(|shot| shot.rest.get("asset"))
+                    .and_then(Value::as_str)
+                    .and_then(file)
+            }
+            _ => None,
+        }
+    }
 }
 
 /// A shot of the story: its fields as the storyboard wrote them, pointing at a camera shot of a scene.
@@ -1082,5 +1110,55 @@ mod tests {
         }
         let story = page_story(json!([{ "from": { "rep": "blocking", "camera": "close" } }]));
         assert!(story.problems().is_empty(), "{:?}", story.problems());
+    }
+
+    /// the shared vector with a renderer-less webtoon scene and a from-slice (#1111 u4): the page reads
+    /// vertical as the reader does, and the from-slice needs no image of its own
+    #[test]
+    fn a_page_without_a_renderer_reads_vertical_and_a_from_slice_needs_no_image() {
+        let case = vectors()
+            .into_iter()
+            .find(|c| c["name"].as_str().is_some_and(|n| n.contains("without a renderer")))
+            .expect("the vector case");
+        assert_eq!(case["problems"], json!([]), "the vector records no problems");
+        let story = StoryChapter::read(&case["chapter"]).unwrap();
+        let page = story.scenes[0].page("scene-31").unwrap();
+        assert_eq!(page.flow, PageFlow::Vertical, "no renderer reads vertical, as in the reader");
+        assert!(matches!(&page.slices[0].shows, SliceShows::Rep(rep, Some("wide")) if rep.id() == "story-31-blocking"));
+        assert!(page.slices[0].image.is_none(), "a from-slice carries no image");
+        assert!(matches!(page.slices[2].shows, SliceShows::Picture));
+    }
+
+    #[test]
+    fn a_from_slice_resolves_to_its_representations_file_at_serve_time() {
+        // the shared vectors' `fromPictures` (a webtoon rep id -> the concrete file each slice shows, null =
+        // nothing to serve): what `StoryScene::from_picture` answers here, the server's `forReader` serves.
+        let mut read = 0;
+        for case in vectors().into_iter().filter(|c| c.get("fromPictures").is_some()) {
+            let story = StoryChapter::read(&case["chapter"]).unwrap();
+            for (rep, want) in case["fromPictures"].as_object().unwrap() {
+                let scene = story
+                    .scenes
+                    .iter()
+                    .find(|s| s.representations.iter().any(|r| r.id() == rep))
+                    .unwrap_or_else(|| panic!("the scene holding {rep}"));
+                let Representation::Webtoon { group, .. } =
+                    scene.representations.iter().find(|r| r.id() == rep).unwrap()
+                else {
+                    panic!("{rep} is not a webtoon scene");
+                };
+                let slices = group.get("slices").and_then(Value::as_array).unwrap();
+                for (i, slice) in slices.iter().enumerate() {
+                    assert_eq!(
+                        scene.from_picture(slice).as_deref(),
+                        want.get(i).and_then(Value::as_str),
+                        "slice {} of {rep}",
+                        i + 1
+                    );
+                }
+            }
+            read += 1;
+        }
+        assert!(read >= 1, "a vector case pins the serve-time resolution");
     }
 }

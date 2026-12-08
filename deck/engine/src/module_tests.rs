@@ -182,7 +182,7 @@ impl ModuleInstance for Fake {
 }
 
 /// the stand-in modules by name: descriptor JSON (ABI v2) and behaviour
-const MODULES: [(&str, &str, Plays); 6] = [
+const MODULES: [(&str, &str, Plays); 7] = [
     (
         "t_wide",
         r#"{"abi":2,"name":"t_wide","version":"1","params":[{"name":"p","min":0,"max":1,"default":0.5}],"ports":[
@@ -209,6 +209,12 @@ const MODULES: [(&str, &str, Plays); 6] = [
         r#"{"abi":2,"name":"t_listener","version":"1","params":[],"ports":[
             {"name":"notes","dir":"in","type":"event","names":["music.note"],"capacity":16},
             {"name":"cues","dir":"in","type":"event","names":["story.cue"],"props":["x","level"]}]}"#,
+        Plays::Listener,
+    ),
+    (
+        "t_dmx_listener",
+        r#"{"abi":2,"name":"t_dmx_listener","version":"1","params":[],"ports":[
+            {"name":"cross","dir":"in","type":"event","names":["dmx.cross"],"props":["universe","ch","value","threshold"]}]}"#,
         Plays::Listener,
     ),
     (
@@ -631,6 +637,53 @@ mod events {
         assert!(got[3..].iter().all(|g| (g.0, g.1, g.2) == (2.0 * q, 5, Some(EvKind::NoteOff))), "the keys go up on their frame: {got:?}");
         let ids = |kind: EvKind| seen.events.iter().filter(|(_, ev)| ev.kind() == Some(kind)).map(|(_, ev)| ev.id).collect::<Vec<_>>();
         assert_eq!(ids(EvKind::NoteOn), ids(EvKind::NoteOff), "each off ends its own key");
+    }
+
+    /// #1213: a DMX threshold crossing is a routed event; the world node's universe suggestion, channel and threshold
+    /// filter what its cable hears. The universe itself never enters an address.
+    #[test]
+    fn a_dmx_crossing_reaches_only_the_world_nodes_universe_and_channel() {
+        use deck_events::adapters::dmx::Dmx;
+        let text = "[[node]]
+id=\"w\"
+kind=\"world\"
+source=\"dmx\"
+channel=12
+universe=2
+threshold=128
+listen=[\"dmx.cross\"]
+                    [[node]]
+id=\"li\"
+kind=\"module:t_dmx_listener\"
+[[link]]
+from=\"w.events\"
+to=\"li.cross\"
+";
+        let (mut e, mut h, src) = build(text, 2);
+        let routing = h.events.take_routing();
+        let mut outlets = routing.outlets;
+        let mut dmx = Dmx::new(&mut h.events.names, None);
+        dmx.watch_routed(None, 12, 128).unwrap();
+        let mut send = |universe, values: &[u8]| {
+            let mut out = Vec::new();
+            dmx.feed_range(universe, 12, values, &mut out).unwrap();
+            for ev in out {
+                for &t in routing.table.targets(ev.name) {
+                    outlets[t as usize].push(ev.clone()).unwrap();
+                }
+            }
+        };
+        send(1, &[255]); // the spore suggests universe 2: universe 1 is not its crossing
+        send(2, &[0]);   // no crossing yet
+        send(2, &[255]);
+        send(2, &[100]);
+        for _ in 0..2 {
+            quantum(&mut e, 2);
+        }
+        let seen = src.seen(0);
+        let seen = seen.lock().unwrap();
+        let got: Vec<[f32; 4]> = seen.events.iter().map(|(_, ev)| [ev.v[0], ev.v[1], ev.v[2], ev.v[3]]).collect();
+        assert_eq!(got, [[2.0, 12.0, 255.0, 128.0], [2.0, 12.0, 100.0, 128.0]], "only universe 2's two crossings");
     }
 
     #[test]

@@ -32,6 +32,8 @@ mod tests_tab;
 mod tests_start;
 #[cfg(test)]
 mod tests_script_scene;
+#[cfg(test)]
+mod tests_shot_picture;
 
 use pick::{PickChange, PickSpore, Trigger};
 

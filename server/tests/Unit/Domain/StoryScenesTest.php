@@ -48,4 +48,42 @@ final class StoryScenesTest extends TestCase
         self::assertSame(['/scenes/0/representations/2', '/scenes/1/representations/0', '/scenes/1/representations/1', '/scenes/1/representations/2'],
             array_column(StoryScenes::every($chapter), 0));
     }
+
+    /** #1111 unit 3: a from-slice is served resolved — the concrete file of the representation it shows, no `from`. */
+    public function testAFromSliceIsServedResolvedAndTheStoredChapterKeepsItsFrom(): void
+    {
+        $read = 0;
+        foreach (self::cases() as $c) {
+            if (!array_key_exists('fromPictures', $c)) continue;
+            $stored = json_decode((string) json_encode($c['chapter']));
+            $reader = StoryScenes::forReader($stored);
+            $served = [];
+            $kept = [];
+            foreach (StoryScenes::webtoon($reader) as $rep) $served[$rep->id] = $rep;
+            foreach (StoryScenes::webtoon($stored) as $rep) $kept[$rep->id] = $rep;
+            foreach ($c['fromPictures'] as $rep => $pictures) {
+                self::assertArrayHasKey($rep, $served, 'the reader form holds the webtoon scene');
+                foreach ($pictures as $i => $picture) {
+                    $slice = $served[$rep]->slices[$i];
+                    if ($picture === null) {
+                        // nothing to serve: the slice stays as stored, its `from` still read by Story
+                        self::assertSame($kept[$rep]->slices[$i], $slice, 'slice ' . ($i + 1) . ' of ' . $rep . ' stays as stored');
+                        continue;
+                    }
+                    self::assertSame($picture, $slice->image, 'slice ' . ($i + 1) . ' of ' . $rep . ' carries the shown representation\'s file');
+                    self::assertFalse(property_exists($slice, 'from'), 'the reader needs no from');
+                    self::assertFalse(property_exists($slice, 'imageVariants'), 'the replaced own picture\'s variants go');
+                    self::assertSame($kept[$rep]->slices[$i]->width ?? null, $slice->width ?? null, 'the slice keeps its own size');
+                }
+            }
+            // the stored chapter is untouched: its webtoon scene still carries `from`
+            $untouched = false;
+            foreach (StoryScenes::webtoon($stored) as $rep) {
+                foreach ($rep->slices ?? [] as $slice) $untouched = $untouched || property_exists($slice, 'from');
+            }
+            self::assertTrue($untouched, 'the stored chapter keeps its from');
+            $read++;
+        }
+        self::assertGreaterThanOrEqual(1, $read);
+    }
 }
