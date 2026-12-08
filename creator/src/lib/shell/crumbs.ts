@@ -1,10 +1,8 @@
 import { entities } from '@scutoons/content';
-import { pwaLabels } from '@scutoons/pwa';
 import { CATALOG_LABELS, isCatalogPageKind } from '$lib/editor/catalog-docs.ts';
 import { fileLabel } from '$lib/labels.ts';
 import type { CreatorNav, Crumb } from '$lib/nav.svelte.ts';
 import { m } from '$lib/paraglide/messages.js';
-import { getLocale } from '$lib/paraglide/runtime.js';
 
 /**
  * The path of a route – the area, then toon / season / chapter (a page adds deeper steps itself: the chapter editor's
@@ -14,7 +12,6 @@ export function routeCrumbs(route: string, params: Record<string, string | undef
 	const out: Crumb[] = [];
 	const toonId = params.toonId ?? null;
 	if (route === '/toons' || toonId) out.push({ href: '/toons', label: m['creator.toons']() });
-	if (route === '/notifications') out.push({ href: '/notifications', label: pwaLabels(getLocale()).notifications });
 	if (route === '/guide') out.push({ href: '/guide', label: m['creator.style_guide']() });
 	if (route === '/characters') {
 		out.push({ href: '/characters', label: m['creator.characters']() });

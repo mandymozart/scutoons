@@ -1,7 +1,10 @@
 # decisions/reader — the reader app, PWA, FX, UI and design system
 
 The owner's words, one line each, newest first, append-only (how: agents/DECISIONS.md). Grep by key, read only what you need.
-Keys here: `[reader]` 47 the reader app · `[ui]` 19 UI design rules · `[fx]` 11 FX and sound effects · `[design]` 9 design system · `[pwa]` 9 PWA and push
+Keys here: `[reader]` 47 the reader app · `[ui]` 19 UI design rules · `[fx]` 11 FX and sound effects · `[design]` 9 design system · `[pwa]` 10 PWA and push
+
+## 2026-12
+- 2026-12-03 · creator PWA · [pwa] superseded, owner 2026-12-03: the creator loses its PWA – service worker, manifest / install prompt and its web push; the creator kinds of the 2026-10-18 team-push decision are superseded, while the reader and embassy push stay · "get rid of the creator Pwa" · → #672
 
 ## 2026-10
 - 2026-10-21 · push · [pwa] A new-chapter push stays a deep link only (it opens the chapter; no sign-in token in the payload, no new sign-in flow) – a subscribed device keeps its session for a year anyway · "easier ist better. onlz deep link for puish" · → research/PWA.md §2b, #156
