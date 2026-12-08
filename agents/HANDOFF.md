@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T15:14+01:00 — main 556733237, not pushed
+STATE 2026-12-08T15:22+01:00 — main 291a88a69, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1183 — #1183 merge main into the scene 25 branch and repeat the checks [list-20261208-claude-a-merge] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -18,7 +18,7 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral A: dispatched #1125 — #1125 fix: the chapter editor never loads its docs [list-20261208-mistral-a-loadfix]
 - Mistral B: dispatched #1111 — #1111 u4: slices with a source, schema and validation [list-20261208-mistral-b-1111u4] → #1178 optional sketch input, after #1202
 - Mistral C: dispatched #1206 — #1206 unit 2: the node view drawn from the weave [list-20261208-mistral-c-u2] → #1210 generated canvas types
-- Devin A: dispatched #1193 — #1193 unit 3 of the list [list-20261208-devin-a-u3] → #1193 u2: one loop search
+- Devin A: dispatched #1193 — #1193 merge main into the u3 branch [list-20261208-devin-a-u3merge] → #1193 u2: one loop search
 - Devin B: dispatched #1213 — #1213 unit 5: source plumbing and the DMX spore [list-20261208-devin-b-u5]
 - Devin C: idle #None —  [-] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1204 — Prep for #1204: the startup context [list-20261208-deepseek-a-1204prep]
@@ -42,7 +42,7 @@ Last merges on main:
 - fa556717b Merge main (8f67b88ae) into feature/1203-one-signal-table; all unit checks re-run green on the merge. Refs #1203
 - c00bac888 Merge #1193: one loop search in protocol. Refs #1193
 - f6073826c Merge #1213: dmx: channel addresses in the one parser. Refs #1213
-Heavy lock: free · nobody waits
+Heavy lock: held by claude-a-1183 since 15:15 · waiting, in order: ·   1. mistral-a-loadfix ·   2. mistral-c-u2
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
