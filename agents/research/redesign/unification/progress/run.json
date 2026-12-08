@@ -1112,6 +1112,22 @@
  ],
  "waiting": [
   {
+   "title": "#1140 poster look: may a module add shading code to the core's drawing pass?",
+   "holds": "RULES L7 says ask first; the shepherd recommends yes, with a limit on loops"
+  },
+  {
+   "title": "#1183 scene 25: the blocking is itself the canon",
+   "holds": "suggestion: the script stands in as the input; Claude A checks the plan first"
+  },
+  {
+   "title": "Push before the one canvas is finished?",
+   "holds": "about 980 commits and the December posters wait behind 17 more units"
+  },
+  {
+   "title": "#1213 DMX: is the universe number part of the address?",
+   "holds": "naming question, on the ticket"
+  },
+  {
    "title": "With the next push: remove the host's push cron job",
    "holds": "#672 removed /api/push/cron with the creator's PWA; the host's cron entry that calls it does nothing after the push"
   },

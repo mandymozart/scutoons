@@ -49,7 +49,7 @@ Owner stops only for: data loss, production moves, public API surface changes, u
 card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T10:19+01:00 — main d4873ccff, not pushed
+STATE 2026-12-08T10:20+01:00 — main 6fdf782ab, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: working #1180 — #1180 u4 and u5: tab menu, New master, the review of a newer master [list-20261208-claude-a-1180u45] → #1179 u4 new slots start from a master, u5 Library by bundle, #1183 the proof on story scene 25, #1185 Shot picture
 - Claude B: working #1202 — #1202 one add list for every canvas [list-20261208-claude-b-1202] → #1193 event rules, then #1196 the trail, #1204 startup context, then #1205 and #1208
@@ -63,6 +63,10 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
 Waiting on the owner:
+- #1140 poster look: may a module add shading code to the core's drawing pass?: RULES L7 says ask first; the shepherd recommends yes, with a limit on loops
+- #1183 scene 25: the blocking is itself the canon: suggestion: the script stands in as the input; Claude A checks the plan first
+- Push before the one canvas is finished?: about 980 commits and the December posters wait behind 17 more units
+- #1213 DMX: is the universe number part of the address?: naming question, on the ticket
 - With the next push: remove the host's push cron job: #672 removed /api/push/cron with the creator's PWA; the host's cron entry that calls it does nothing after the push
 - #272 crossfade: parked by the owner (12-02): dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop
 - #1087 production migration: READY: Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step
@@ -77,7 +81,7 @@ Last merges on main:
 - 1d8b2feae Merge #1182 unit 3: By hand runs the shot picked on the timeline or all shots; a refused run says why; a one-shot run brings its camera's keys. Refs #1182
 - e410d27cc Merge branch 'main' into chore/659-group-bar-goes
 - 513b60108 Merge #672: the creator's PWA goes. Refs #672
-Heavy lock: held by claude-a-1180 since 10:10 · waiting, in order: ·   1. claude-b-1202 ·   2. mistral-a-1125 ·   3. claude-c-1117
+Heavy lock: held by claude-a-1180 since 10:10 · waiting, in order: ·   1. claude-b-1202 ·   2. mistral-a-1125 ·   3. claude-c-1117 ·   4. mistral-c-1203
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
