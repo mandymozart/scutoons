@@ -49,11 +49,11 @@ Owner stops only for: data loss, production moves, public API surface changes, u
 card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T07:53+01:00 — main 8a0f03230, not pushed
+STATE 2026-12-08T08:13+01:00 — main 1d8b2feae, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: working #1179 — #1179 u3: the pin of a master on a slot [list-20261208-claude-a-1179u3] → #1180 u4 tab menu and New master, u5 the review, #1179 u4 new slots start from a master, u5 Library by bundle, #1183 the proof on story scene 25, #1185 Shot picture
-- Claude B: working #1180 — #1180 u3: a weave change makes a copy; #1176 u2 joined [list-20261208-claude-b-1180u3] → #1202 one add list in the core, #1193 event rules, then #1196 the trail, #1204 startup context, then #1205 and #1208
-- Claude C: working #1182 — #1182 u3: run this shot or all, in the editor [list-20261208-claude-c-1182u3] → #1117 XR prototype, ready for the owner's phones in the morning, #1206 show row from a weave, then #1207 and #1211
+- Claude B: working #1180 — #1180 u3; joining #1176 u2, #1182 and #1179 u3 for one check run [list-20261208-claude-b-1180u3] → #1202 one add list in the core, #1193 event rules, then #1196 the trail, #1204 startup context, then #1205 and #1208
+- Claude C: working #1117 — #1117 XR prototype: the deck draws, 8th Wall tracks [list-20261208-claude-c-1117] → #1206 show row from a weave, then #1207 and #1211
 - Mistral A: dispatched #1125 — #1125 browser run of the chapter check; pictures for #665 and #668 [list-20261208-mistral-a-1125shots]
 - Mistral B: working #672 — #672: remove the creator's PWA [list-20261208-mistral-b-672] → #1178 optional sketch input: the shipped spore and its control
 - Mistral C: working #659 — #659 built; in the shepherd's web gate with #672 [list-20261208-mistral-c-659] → #1203 one signal table, #1210 generated canvas types
@@ -68,6 +68,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 1d8b2feae Merge #1182 unit 3: By hand runs the shot picked on the timeline or all shots; a refused run says why; a one-shot run brings its camera's keys. Refs #1182
 - 62409bc18 Merge #1191 with #1180 unit 2, #1181 and #1186 unit 2: main green again (deck-spores 121, deck-story 73, deck-ui 109, deck-editor 402, clippy -D warnings, wasm32, core-only, deck-deps). Refs #1191 #1180 #1181 #1186
 - 3cbccb8a7 Merge #1190: after the dev seed every migration since its day runs again; a fresh stack has story scenes and no groups. Refs #1190
 - 694ea33dd Merge #1186 unit 2: MCP masters, bundles, overwrites and a one-shot scene merge. Refs #1186 #1191
@@ -75,8 +76,7 @@ Last merges on main:
 - 21b43a0f8 Merge #1180 unit 2: a spore added on an instance lies over its master. Refs #1180
 - e9b348fcf Merge branch 'main' into fix/1191-main-red
 - 8dcd6bfd1 Merge main (08d1fec67: #1189) into feature/1180-u2-added-spores. Refs #1180
-- 8b49adefd Merge #1189: Home gets a Library panel, so ☰ Open … and Search show it from Home and an empty workspace; nothing goes on stage. Refs #1189
-Heavy lock: held by claude-b-1180u3 since 07:47 · waiting, in order: ·   1. mistral-b-672 ·   2. mistral-a-1125 ·   3. claude-c-1182 ·   4. mistral-b-672 ·   5. claude-a-1179 ·   6. shepherd-web-659
+Heavy lock: held by claude-a-1179 since 08:13 · waiting, in order: ·   1. shepherd-web-659 ·   2. claude-b-1180u3 ·   3. mistral-b-672 ·   4. mistral-a-1125
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
