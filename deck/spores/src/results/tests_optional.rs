@@ -97,7 +97,7 @@ fn a_wire_into_an_optional_input_carries_like_one_into_a_required_input() {
     for optional in [Some(true), None] {
         let mut doc = slot_with_sketch_inlet(optional, true, false);
         let sketch = sketch_input(&doc);
-        assert_eq!(sketch.from, [end.clone()], "the wire reaches the spore");
+        assert_eq!(sketch.from, std::slice::from_ref(&end), "the wire reaches the spore");
         assert_eq!(run(&mut doc), 1, "wired, the input runs as a required one does ({optional:?})");
     }
 }

@@ -171,7 +171,7 @@ pub enum Request {
     ClearOwn { scene: String, representation: String, name: String, part: Option<String> },
     Drive { scene: String, representation: String, fire: Option<End>, shot: Option<String>, takes: Vec<Take> },
     Pick { scene: String, representation: String, run: u32, take: Option<u32> },
-    TakeMaster { scene: String, representation: String, master: CanvasDoc },
+    TakeMaster { scene: String, representation: String, master: Box<CanvasDoc> },
     Clone { scene: String, representation: String },
     Edit { scene: String, representation: String, command: authoring::edit::Command },
 }
