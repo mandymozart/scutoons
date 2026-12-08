@@ -181,6 +181,13 @@ pub(crate) fn event(id: &str, label: &str) -> spore_checks::Candidate {
     spore_checks::Candidate::new(id, label, sp::Family::Event, vec![events])
 }
 
+/// A DMX input spore's entry in the add list: its threshold crossings and its channel level as a control outlet.
+pub(crate) fn dmx_event(id: &str, label: &str) -> spore_checks::Candidate {
+    let events = item("events", "Threshold", sp::Signal::Event, sp::Direction::Out, None, sp::InterfaceAccepts::Many);
+    let value = item("value", "Value", sp::Signal::Control, sp::Direction::Out, None, sp::InterfaceAccepts::One);
+    spore_checks::Candidate::new(id, label, sp::Family::Event, vec![events, value])
+}
+
 /// the built-in Render's Interface: a scene and optional hand-drawn sketches in, a video out
 pub(crate) fn render_items() -> Vec<sp::InterfaceItem> {
     use sp::{Direction::*, InterfaceAccepts::*};

@@ -8,6 +8,7 @@ use crate::problem::Problems;
 use crate::rig::address::{node_port, Address, Leaf};
 use crate::scene::{LinkDef, Scene};
 use anyhow::{bail, Result};
+use protocol::event_rules::reach;
 use protocol::spore_checks::{check_pair, Socket};
 use protocol::spore_network::{CarriedKind, Direction, InterfaceAccepts, Signal};
 use std::collections::HashMap;
@@ -584,15 +585,16 @@ fn check_lifecycle(nodes: &[Node], links: &[Link]) -> Result<(), String> {
                 && crate::world::sound_events(n.kind.name(), &n.params).contains(&world.listen[0].as_str())) {
                 return Err(format!("The canvas track:{origin} has no active event source."));
             }
-            edges.push((origin, owner));
+            edges.push((origin, owner.to_string()));
         }
     }
     for (origin, target) in &edges {
-        let mut todo = vec![*target];
-        let mut seen = std::collections::HashSet::new();
-        while let Some(at) = todo.pop() {
-            if at == origin { return Err(format!("This listener would close a canvas loop through {origin} and {target}.")); }
-            if seen.insert(at) { todo.extend(edges.iter().filter(|(a, _)| a == at).map(|(_, b)| *b)); }
+        if reach(&target.as_str(), &origin.as_str(), |at| {
+            edges.iter()
+                .filter_map(|(from, to)| (from.as_str() == *at).then_some(to.as_str()))
+                .collect::<Vec<_>>()
+        }) {
+            return Err(format!("This listener would close a canvas loop through {origin} and {target}."));
         }
     }
     Ok(())
@@ -615,11 +617,18 @@ fn event_cable(l: &LinkDef, nodes: &[Node], from: (usize, usize), to: (usize, us
     if usage == GraphUse::Being && nodes[from.0].kind == Kind::World {
         return Ok(());
     }
-    // An opted-in start can receive a local press or a filtered MIDI note. It is never a relay inlet.
+    // An opted-in start can receive a local press, a filtered MIDI note, a DMX threshold crossing or a sound canvas
+    // event. It is never a relay inlet.
     if nodes[to.0].kind == Kind::Events {
         let source = &nodes[from.0];
-        if source.kind != Kind::World || !crate::world::World::of(source).map_err(|why| why.to_string())?.local_note_start() {
-            return Err("This patch start takes By hand, local MIDI or a sound canvas event.".into());
+        if source.kind != Kind::World {
+            return Err("This patch start takes By hand, local MIDI, a DMX threshold or a sound canvas event.".into());
+        }
+        let world = crate::world::World::of(source).map_err(|why| why.to_string())?;
+        let dmx = matches!(&world.source, crate::world::Source::Dmx { .. })
+            && world.listen.iter().any(|name| name == deck_events::adapters::dmx::CROSS);
+        if !world.local_note_start() && !dmx {
+            return Err("This patch start takes By hand, local MIDI, a DMX threshold or a sound canvas event.".into());
         }
         let target = &nodes[to.0];
         let start = target.str("start").ok_or("This patch has no start input configured.")?;
@@ -755,6 +764,30 @@ mod tests {
         )
         .unwrap_err();
         assert!(e.to_string().contains("cannot feed"), "{e}");
+    }
+
+    #[test]
+    fn a_canvas_lifecycle_loop_is_an_error() {
+        use crate::world::CANVAS_TRACK;
+
+        let world = |track: &str| {
+            let mut params = toml::Table::new();
+            params.insert("source".into(), "canvas".into());
+            params.insert("address".into(), format!("track:{track}").into());
+            params.insert("listen".into(), toml::Value::Array(vec![protocol::canvas_events::STARTED.into()]));
+            Node { id: format!("canvas-{track}"), kind: Kind::World, params }
+        };
+        let events = |track: &str| {
+            let mut params = toml::Table::new();
+            params.insert("start".into(), "notes.notes".into());
+            params.insert(CANVAS_TRACK.into(), track.into());
+            Node { id: format!("events-{track}"), kind: Kind::Events, params }
+        };
+        let nodes = vec![world("a"), events("b"), world("b"), events("a")];
+        let link = |from, to| Link { from: (from, 0), to: (to, 0), ty: PortType::Event, scale: 1.0, offset: 0.0, map: vec![] };
+        let links = vec![link(0, 1), link(2, 3)];
+        let why = check_lifecycle(&nodes, &links).unwrap_err();
+        assert_eq!(why, "This listener would close a canvas loop through a and b.");
     }
 
     #[test]

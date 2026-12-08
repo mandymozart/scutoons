@@ -305,6 +305,9 @@ test('pictures: every level names its small picture as data (slices low, thumbna
 	for (const layout of ['vertical', 'strip', 'endless'] as const) assert.equal(groupLayout({ renderer: rendererOf(layout) }), layout);
 	assert.deepEqual([rendererOf('vertical'), rendererOf('strip')], [{ type: 'vertical' }, { type: 'horizontal' }]);
 	assert.equal(groupLayout({ renderer: { type: 'vertical', params: { endless: true } } }), 'vertical');
+	// #1111 u4: a missing renderer reads vertical – the same core rule Story's page and the reader use
+	assert.equal(groupLayout({ id: 'page', slices: [] }), 'vertical');
+	assert.equal(groupLayout(null), 'vertical');
 	assert.equal(node(f, 'g2')?.image, undefined, 'no slice: no picture (the UI draws the dashed slot)');
 	assert.deepEqual([node(f, 'g0')?.entry, node(f, 'g1')?.entry, node(f, 'g2')?.entry], [undefined, true, undefined], 'harbour: something jumps there');
 	// the question: who asks (the last speaker before it)

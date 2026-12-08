@@ -7,6 +7,7 @@ use crate::document::{Cell, How, Moment, OutletKind, Show, Values, Word};
 use crate::sequence::{listening, next_row, sequence};
 use deck_core::tempo::Quantize;
 use deck_sequence::Sequence;
+use protocol::event_rules::reach;
 use protocol::{CellChange, CellMode, Device, DeviceMsg, Envelope, Layer, LayerSrc, Message, PieceSrc, Role, To};
 use serde_json::json;
 use std::collections::{BTreeMap, VecDeque};
@@ -137,8 +138,8 @@ struct Standing {
     event: String,
     how: How,
     until_ms: u64,
-    /// the rows its pass fired already: a row fired by a row fires once per pass (A fires B fires A stops at A)
-    pass: Vec<String>,
+    /// the causal chain its pass fired already: a row fired by a row fires once per pass (A fires B fires A stops at A)
+    pass: Pass,
 }
 
 /// What an outlet is playing.
@@ -331,6 +332,36 @@ fn beat_at(at: Option<i64>, now: Now) -> Option<f64> {
     Some(clock.beat + (at - now.ms as i64) as f64 * clock.bpm / 60_000.0)
 }
 
+/// One pass's causal chain. `before` holds `firing row → fired row`; branches carry a copy of
+/// the chain they came from, so a row meeting several branches is not one loop by itself.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Pass {
+    newest: Option<String>,
+    before: Vec<(String, String)>,
+}
+
+impl Pass {
+    /// Whether `id` is already reachable backwards along this chain, through the shared walk.
+    fn fires(&self, id: &str) -> bool {
+        let Some(newest) = self.newest.as_deref() else { return false };
+        reach(&newest, &id, |row| {
+            self.before.iter()
+                .filter_map(|(from, to)| (to.as_str() == *row).then_some(from.as_str()))
+                .collect::<Vec<_>>()
+        })
+    }
+
+    /// The chain with `id` fired after its newest row.
+    fn then(&self, id: &str) -> Pass {
+        let mut pass = self.clone();
+        if let Some(from) = self.newest.clone() {
+            pass.before.push((from, id.to_string()));
+        }
+        pass.newest = Some(id.to_string());
+        pass
+    }
+}
+
 impl Conductor {
     pub fn new(show: Show) -> Conductor {
         Conductor { seq: sequence(&show, &[]), show, stage: BTreeMap::new(), sent: BTreeMap::new(), current: None, standing: Vec::new(), suggestion: None, log: VecDeque::new(), chapters: BTreeMap::new() }
@@ -429,11 +460,11 @@ impl Conductor {
     /// A reader's event: it fires its row on auto, is held as a suggestion on suggest, does nothing on hand.
     /// Every row that listens to it hears it, in the show's order.
     pub fn on_event(&mut self, event: &str, now: Now) -> Vec<Out> {
-        self.on_event_in(event, now, &[])
+        self.on_event_in(event, now, &Pass::default())
     }
 
     /// An event inside a pass: `pass` holds the rows this pass fired already.
-    fn on_event_in(&mut self, event: &str, now: Now, pass: &[String]) -> Vec<Out> {
+    fn on_event_in(&mut self, event: &str, now: Now, pass: &Pass) -> Vec<Out> {
         let rows: Vec<(String, How, u32)> = listening(&self.seq, event).filter_map(|id| self.show.row(id)).map(|r| (r.id.clone(), r.fire.how, r.fire.hold_ms)).collect();
         if rows.is_empty() {
             self.record(now.ms, Logged::NoRow { event: event.to_string() });
@@ -450,7 +481,7 @@ impl Conductor {
                 continue;
             }
             if !self.standing.iter().any(|s| s.row == id && s.event == event) {
-                self.standing.push(Standing { row: id, event: event.to_string(), how, until_ms: now.ms + hold as u64, pass: pass.to_vec() });
+                self.standing.push(Standing { row: id, event: event.to_string(), how, until_ms: now.ms + hold as u64, pass: pass.clone() });
             }
         }
         self.tick(now)
@@ -478,8 +509,7 @@ impl Conductor {
         for s in due {
             match s.how {
                 How::Auto => {
-                    let mut pass = s.pass;
-                    out.extend(self.fire_in_pass(&s.row, Origin::Auto, None, now, &mut pass));
+                    out.extend(self.fire_in_pass(&s.row, Origin::Auto, None, now, &s.pass));
                 }
                 _ if held => {}
                 _ => {
@@ -588,21 +618,21 @@ impl Conductor {
 
     /// a row fired from outside – by hand, GO, a parent, a reader's event: a new pass
     fn fire_row_at(&mut self, id: &str, origin: Origin, at: Option<i64>, now: Now) -> Vec<Out> {
-        self.fire_in_pass(id, origin, at, now, &mut Vec::new())
+        self.fire_in_pass(id, origin, at, now, &Pass::default())
     }
 
-    /// A row fires in a pass; its fire is an event the rows that listen to it hear in the same pass. A row the pass fired
-    /// already does not fire again: the loop stops there.
-    fn fire_in_pass(&mut self, id: &str, origin: Origin, at: Option<i64>, now: Now, pass: &mut Vec<String>) -> Vec<Out> {
-        if pass.iter().any(|r| r == id) {
+    /// A row fires in a pass; its fire is an event the rows that listen to it hear in the same pass. A row already
+    /// reachable backwards along this pass's causal chain does not fire again: the loop stops there.
+    fn fire_in_pass(&mut self, id: &str, origin: Origin, at: Option<i64>, now: Now, pass: &Pass) -> Vec<Out> {
+        if pass.fires(id) {
             self.record(now.ms, Logged::Looped { row: id.to_string() });
             return vec![];
         }
-        pass.push(id.to_string());
+        let pass = pass.then(id);
         let mut out = self.fire_once(id, origin, at, now);
         let fired = crate::document::row_fired(id);
         if listening(&self.seq, &fired).next().is_some() {
-            out.extend(self.on_event_in(&fired, now, pass));
+            out.extend(self.on_event_in(&fired, now, &pass));
         }
         out
     }

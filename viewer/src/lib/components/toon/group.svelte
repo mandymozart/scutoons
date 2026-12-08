@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { type Group } from '@scutoons/content';
-	import { hasVisualNovel, Renderer } from '@scutoons/content';
+	import { groupLayout, hasVisualNovel } from '@scutoons/content';
 	import { setGroupScope } from '$lib/visual-novel/group-scope.ts';
 	import VisualNovel from './interactions/visual-novel.svelte';
 	import Strip from './renderer/strip.svelte';
@@ -32,6 +32,8 @@
 	} = $props();
 	// a VN script or slice triggers (e.g. a cucumber offer on a plain vertical group) need the VN
 	const vn = $derived(hasVisualNovel(group));
+	// the group's layout from the core's rule (#1111 u4): a missing renderer reads vertical, as in Story
+	const layout = $derived(groupLayout(group));
 	/** the group's elements (display: contents – no box of its own, the renderers keep their layout) */
 	let root = $state<HTMLElement>();
 	// its slices find their group: a slice event's divert goes into this script, its text boxes are this group's
@@ -43,16 +45,14 @@
 		<VisualNovel {group} {root} {scope} {sliceOffset} deferred={deferScript} {required} {done} />
 	{/if}
 
-	{#if group.renderer?.type === Renderer.VERTICAL}
+	{#if layout === 'vertical'}
 		<Vertical {group} {sliceOffset} />
-	{:else if group.renderer?.type === Renderer.HORIZONTAL && group.renderer.params?.endless}
+	{:else if layout === 'endless'}
 		<!-- endless (owner 2026-10-15): a screen-high band in the page flow, dragged sideways, looping -->
 		<StripEndless {group} {sliceOffset} />
-	{:else if group.renderer?.type === Renderer.HORIZONTAL}
+	{:else}
 		<!-- owner 2026-10-06: a screen-high strip, pinned, moved sideways by the page scroll -->
 		<Strip {group} {sliceOffset} />
-	{:else}
-		Renderer is missing
 	{/if}
 </div>
 

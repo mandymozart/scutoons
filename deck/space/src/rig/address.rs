@@ -414,6 +414,12 @@ impl fmt::Display for Leaf {
     }
 }
 
+/// `ch<n>` as a DMX channel number, 1…512; None when the source suffix is not exactly that shape.
+pub fn dmx_channel_number(name: &str) -> Option<u16> {
+    let n = name.strip_prefix("ch")?.parse::<u16>().ok()?;
+    (1..=512).contains(&n).then_some(n)
+}
+
 /// A parsed address. `Display` writes it back (a bare node as `node.out`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Address {

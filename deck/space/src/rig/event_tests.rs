@@ -195,6 +195,32 @@ fn a_world_node_on_a_silent_track_is_cabled_like_a_module_and_shows_its_filter()
     assert!(w.nodes.iter().all(|n| n.kind == "world" || n.world.is_none()));
 }
 
+/// #1213: a literal DMX address is not a universe address. The route finds the rig's DMX world spore by channel and
+/// compiles to its `value` control port; the wiring carries the channel, the universe suggestion and the threshold.
+#[test]
+fn a_dmx_channel_route_compiles_to_the_dmx_spores_value_port() {
+    let b = bundle(
+        r#"
+        [rig]
+        subject = "character.dmxlamp"
+        track = [{ id = "dmx", instrument = "dmx" }, { id = "synth", instrument = "synth" }]
+        route = [{ from = "dmx:ch12", to = "synth:synth.volume" }]
+        "#,
+        r#"
+        [[instrument]]
+        id = "dmx"
+        kind = "pad"
+        node = [{ id = "dmx", kind = "world", source = "dmx", channel = 12, universe = 2, threshold = 128, listen = ["dmx.cross"] }]
+        "#,
+    );
+    let scene = flat(&b);
+    assert!(scene.links.iter().any(|l| l.from == "dmx_dmx.value" && l.to == "synth_synth.volume"), "{:?}", scene.links);
+    let w = b.play(None, None).unwrap().wiring().unwrap();
+    let world = w.nodes.iter().find(|n| n.id == "dmx_dmx").unwrap().world.as_ref().unwrap();
+    assert_eq!((world.source, world.dmx_channel, world.universe, world.threshold), ("dmx", Some(12), Some(2), Some(128)));
+    assert_eq!(world.listen, ["dmx.cross"]);
+}
+
 #[test]
 fn a_bad_world_node_is_refused_when_the_rig_is_played() {
     let b = bundle(

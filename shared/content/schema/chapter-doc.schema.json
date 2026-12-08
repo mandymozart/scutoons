@@ -717,6 +717,15 @@
 		"SliceDoc": {
 			"type": "object",
 			"properties": {
+				"image": {
+					"type": "string"
+				},
+				"width": {
+					"type": "number"
+				},
+				"height": {
+					"type": "number"
+				},
 				"dialog": {
 					"type": "array",
 					"items": {
@@ -739,20 +748,13 @@
 					"type": "boolean",
 					"description": "hidden while \"Hide sensitive content\" is on (members: on by default, guests: always on)"
 				},
-				"image": {
-					"type": "string",
-					"description": "CDN path of the slice image (1x WebP, 390 px wide) relative to the toon's folder; the poster of a video slice"
-				},
 				"pin": {
 					"$ref": "#/definitions/Pin",
 					"description": "the master's version the picture's canvas instance took (`image` a `generator:<id>` only, deck-story `Pin`). The reader ignores it."
 				},
-				"width": {
-					"type": "number",
-					"description": "Size of the image in px (1x): the reader reserves the space before the lazy image loads."
-				},
-				"height": {
-					"type": "number"
+				"from": {
+					"$ref": "#/definitions/SliceFrom",
+					"description": "another representation of the same story scene this slice shows (#1111); then the picture fields below are not required"
 				},
 				"shot": {
 					"type": "string",
@@ -775,12 +777,7 @@
 					},
 					"description": "collage pieces on the picture (collage.ts, agents/research/COLLAGE.md §3): under every text box, item and area, clipped to the picture, in array order back → front – no `layer`; picture slices only"
 				}
-			},
-			"required": [
-				"height",
-				"image",
-				"width"
-			]
+			}
 		},
 		"DialogDoc": {
 			"type": "object",
@@ -3218,6 +3215,23 @@
 				}
 			],
 			"description": "Every page view (`visit`: a new page or a reload starts a new one), or every n minutes / hours / days."
+		},
+		"SliceFrom": {
+			"type": "object",
+			"properties": {
+				"rep": {
+					"type": "string",
+					"description": "the representation's id in this story scene"
+				},
+				"camera": {
+					"type": "string",
+					"description": "the camera shot a scene rep is seen through (required there – the core's story check)"
+				}
+			},
+			"required": [
+				"rep"
+			],
+			"description": "What a slice shows instead of its own picture (#1111): another representation of the same story scene – a scene through a camera, a still, a picture rep. When `from` is set, `image` / `width` / `height` are not required (the core's check, deck-story validate/group.rs; the schema allows them absent). The reader's form carries it until the server resolves it (u3)."
 		},
 		"QualityVariants": {
 			"type": "object",

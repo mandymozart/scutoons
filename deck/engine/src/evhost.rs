@@ -62,6 +62,9 @@ struct Keys {
     off: Sym,
     ch: Sym,
     port: Sym,
+    /// the routed universe and threshold props of a `dmx.cross`
+    universe: Sym,
+    threshold: Sym,
 }
 
 impl Keys {
@@ -132,9 +135,9 @@ pub(crate) struct Ports {
 pub(crate) fn wire(graph: &Graph, prepared: &mut [Option<Prepared>], ev: &mut Events, tuning: Tuning) -> Result<()> {
     let keys = {
         let mut key = |s: &str| ev.names.key(s).map_err(|e| anyhow!("{s}: {e:?}"));
-        let (pitch, vel, glide, k, note, ch, port) = (key("pitch")?, key("vel")?, key("glide")?, key("key")?, key("note")?, key("ch")?, key("port")?);
+        let (pitch, vel, glide, k, note, ch, port, universe, threshold) = (key("pitch")?, key("vel")?, key("glide")?, key("key")?, key("note")?, key("ch")?, key("port")?, key("universe")?, key("threshold")?);
         let mut event = |s: &str| ev.names.event(s).map_err(|e| anyhow!("{s}: {e:?}"));
-        Keys { pitch, vel, glide, key: k, note, notes: [event(NOTE_NAMES[0])?, event(NOTE_NAMES[1])?], off: event(NOTE_OFF)?, ch, port }
+        Keys { pitch, vel, glide, key: k, note, notes: [event(NOTE_NAMES[0])?, event(NOTE_NAMES[1])?], off: event(NOTE_OFF)?, ch, port, universe, threshold }
     };
     let mut all: Vec<Option<Ports>> = (0..prepared.len()).map(|_| None).collect();
     for (i, p) in prepared.iter().enumerate() {
@@ -181,7 +184,7 @@ pub(crate) fn wire(graph: &Graph, prepared: &mut [Option<Prepared>], ev: &mut Ev
             match &w.source {
                 Source::Hand => {}
                 Source::Canvas(_) => anyhow::bail!("A sound canvas notification needs a patch start inlet."),
-                Source::Midi => {
+                Source::Midi | Source::Dmx { .. } => {
                     let outlet = match world_rings.iter().find(|(at, _)| *at == (b, k, w.filter)) {
                         Some(&(_, t)) => t,
                         None => {
@@ -196,7 +199,7 @@ pub(crate) fn wire(graph: &Graph, prepared: &mut [Option<Prepared>], ev: &mut Ev
                     for name in &w.listen {
                         let s = ev.names.event(name).map_err(|e| anyhow!("{name}: {e:?}"))?;
                         let inp = &all[b].as_ref().expect("wired above").ins[k];
-                        let note = keys.notes.contains(&s) && inp.note.is_some();
+                        let note = w.source == Source::Midi && keys.notes.contains(&s) && inp.note.is_some();
                         let takes = inp.names.contains(&s) || note;
                         for on in [Some(s), note.then_some(keys.off)].into_iter().flatten().filter(|_| takes) {
                             if !ev.routes.iter().any(|r| r.on == Match::Name(on) && r.to == outlet) {
@@ -374,7 +377,9 @@ impl Ports {
             let mut worlds = std::mem::take(&mut inp.world);
             for (w, filter) in &mut worlds {
                 while let Ok(e) = w.pop() {
-                    if filter.passes(e.props.get(self.keys.port), e.props.get(self.keys.ch)) {
+                    if filter.passes(e.props.get(self.keys.port), e.props.get(self.keys.ch))
+                        && filter.passes_dmx(e.props.get(self.keys.universe), e.props.get(self.keys.ch), e.props.get(self.keys.threshold))
+                    {
                         inp.take(&e, map, start, &self.keys, &self.tuning);
                     }
                 }

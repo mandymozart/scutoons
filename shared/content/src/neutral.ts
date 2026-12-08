@@ -105,8 +105,14 @@ export type VNSliceEventDoc = VNEventDoc & { trigger: VNEventTrigger; layer?: nu
 
 export type SliceItemDoc = Omit<SliceItem, 'events'> & { events?: VNEventDoc[] };
 
-export type SliceDoc = Omit<Slice, 'dialog' | 'events' | 'items' | 'sensitive'> &
+// #1111 u4: a stored slice with `from` shows another representation and needs no picture of its own – image/width/height
+// are required only when `from` is not set (the core's rule, deck-story validate/group.rs check_slice; the schema
+// generated from this type allows them absent, the core decides on save)
+export type SliceDoc = Omit<Slice, 'dialog' | 'events' | 'items' | 'sensitive' | 'image' | 'width' | 'height'> &
 	SensitiveFlag & {
+		image?: string;
+		width?: number;
+		height?: number;
 		dialog?: DialogDoc[];
 		events?: VNSliceEventDoc[];
 		items?: SliceItemDoc[];
