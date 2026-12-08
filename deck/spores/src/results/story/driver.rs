@@ -10,6 +10,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use protocol::canvas_events;
 use protocol::spore_network::{self as sp, End, Point};
 
 use super::{authored, base, canvas, deliver, owner, published, read, record_based, shots, store, Slot};
@@ -461,15 +462,15 @@ pub fn drive(doc: &mut Value, chapter: &str, scene: &str, representation: &str, 
     let finished = results.finish(&ticket, takes, &picker);
     record_based(doc, scene, representation, &results)?;
     store(doc, &level, &results)?;
-    let mut events = vec!["canvas.started"];
+    let mut events = vec![canvas_events::STARTED];
     match finished {
         Finish::Finished { picked, .. } => {
-            events.push("canvas.succeeded");
+            events.push(canvas_events::SUCCEEDED);
             if picked.is_some() {
-                events.push("canvas.picked");
+                events.push(canvas_events::PICKED);
             }
         }
-        _ => events.push("canvas.failed"),
+        _ => events.push(canvas_events::FAILED),
     }
     deliver(doc, published(&slot, events.clone()))?;
     let run = ticket.number();

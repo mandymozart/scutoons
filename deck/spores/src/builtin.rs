@@ -147,76 +147,23 @@ fn carried(kind: &str) -> (sp::Signal, Option<Vec<sp::CarriedKind>>) {
     }
 }
 
-/// The spore kinds a stored canvas's add menu offers (TRANSFORMS §7, the start; the list is open and
-/// grows with what the platform has): "By hand" starts a run by hand, Render turns the scene into a
-/// video, Pick sends a version on, the wildcards stand for what the canvas is used for (#1176). Each candidate
-/// carries the declaration the created spore keeps.
-///
-/// The event spores (#1151): `event:hand` is the only start with no address behind it; `event:address`
-/// stands for the "Listen to an event…" scope page in the add menu and is never instantiated as is –
-/// the Chapter scope's rows are `address_candidate`s, each an `event:address` spore with its stored
-/// address (`results::story::chapter_events`, and a scene's printed targets' found, lost and tap –
-/// `results::story::target_events`, #1140, delivered by `results::story::hear_target`); under the "here" scope sit `event:changed` (the base's
-/// change – the wired rerun of §4, fired by `results::story::changed` on the base's draft version
-/// bump) and `event:canvas:<name>` (this canvas's own events – started, succeeded, failed, refused, a
-/// version picked – delivered to the use's listeners by `results::story::deliver`). Every one still
-/// carries its play.
-pub fn candidates() -> Vec<spore_checks::Candidate> {
-    use sp::{Direction::*, InterfaceAccepts::*, Signal::*};
-    let candidate = |id: &str, label: &str, family: sp::Family, items| {
-        spore_checks::Candidate {
-            id: id.into(),
-            label: label.into(),
-            family,
-            items,
-        }
-    };
-    let event = |id: &str, label: &str| {
-        candidate(
-            id,
-            label,
-            sp::Family::Event,
-            vec![item("events", "Events", Event, Out, None, Many)],
-        )
-    };
-    let mut all = vec![
-        event("event:hand", "By hand"),
-        event("event:address", "From an address"),
-        event("event:changed", "On change"),
-        event("event:canvas:started", "canvas.started"),
-        event("event:canvas:succeeded", "canvas.succeeded"),
-        event("event:canvas:failed", "canvas.failed"),
-        event("event:canvas:refused", "canvas.refused"),
-        event("event:canvas:picked", "canvas.picked"),
-        candidate(
-            "render",
-            "Render",
-            sp::Family::Action,
-            vec![
-                item("start", "Start", Event, In, None, Many),
-                item("scene", "Scene", Scene, In, Some(vec![sp::CarriedKind::Scene]), One),
-                item("out", "Video", Picture, Out, Some(vec![sp::CarriedKind::Video]), One),
-            ],
-        ),
-        candidate(
-            "pick",
-            "Pick",
-            sp::Family::Action,
-            pick::spore(
-                "pick".into(),
-                String::new(),
-                Picture,
-                WireKind::Carried(sp::CarriedKind::Video),
-            )
-            .and_then(|spore| spore.interface)
-            .map(|interface| interface.items)
-            .unwrap_or_default(),
-        ),
-    ];
-    all.push(candidate(PROMPT, "Prompt", sp::Family::Variable, vec![prompt_item("")]));
-    // the wildcards (#1176, MASTERS rule 5): what the canvas is used for, resolved from each slot
-    all.extend(crate::wildcard::Wildcard::ALL.map(crate::wildcard::Wildcard::candidate));
-    all
+/// the kind of the one event with no address behind it: the run starts by hand
+pub const HAND: &str = "event:hand";
+
+/// An event spore's entry in the add list: one outlet, its events.
+pub(crate) fn event(id: &str, label: &str) -> spore_checks::Candidate {
+    let events = item("events", "Events", sp::Signal::Event, sp::Direction::Out, None, sp::InterfaceAccepts::Many);
+    spore_checks::Candidate::new(id, label, sp::Family::Event, vec![events])
+}
+
+/// the built-in Render's Interface: a scene in, a video out
+pub(crate) fn render_items() -> Vec<sp::InterfaceItem> {
+    use sp::{Direction::*, InterfaceAccepts::*};
+    vec![
+        item("start", "Start", sp::Signal::Event, In, None, Many),
+        item("scene", "Scene", sp::Signal::Scene, In, Some(vec![sp::CarriedKind::Scene]), One),
+        item("out", "Video", sp::Signal::Picture, Out, Some(vec![sp::CarriedKind::Video]), One),
+    ]
 }
 
 /// The prompt spore's kind (#1177, MASTERS rule 6): its one interface item holds the prompt as text (`InterfaceItem.text`),
@@ -261,13 +208,7 @@ pub const ADDRESSED: &str = "event:address:";
 /// An addressed event the Chapter scope offers (#1151, TRANSFORMS §7): `address` is the listened
 /// event (`results::story::listen_address`), `label` what the row and the spore show.
 pub fn address_candidate(address: &str, label: &str) -> spore_checks::Candidate {
-    use sp::{Direction::*, InterfaceAccepts::*, Signal::*};
-    spore_checks::Candidate {
-        id: format!("{ADDRESSED}{address}"),
-        label: label.into(),
-        family: sp::Family::Event,
-        items: vec![item("events", "Events", Event, Out, None, Many)],
-    }
+    event(&format!("{ADDRESSED}{address}"), label)
 }
 
 /// The spore an add row makes on the canvas `canvas` under `id` (`free_spore_id` picked it): the
@@ -299,12 +240,11 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
         return wildcard.spore(id);
     }
     let detail = match candidate.id.as_str() {
-        "event:hand" => Some("the run starts here by hand"),
+        HAND => Some("the run starts here by hand"),
         "event:changed" => Some(
             "fires when the base's version moves past what this use last ran or reviewed; the play starts the run by hand",
         ),
-        "event:address" => Some("browsed by scope – pick the address under Chapter"),
-        id if id.starts_with("event:canvas:") => Some(
+        id if id.starts_with(protocol::canvas_events::KIND) => Some(
             "the canvas's own event – fires when this canvas's run says so; the play starts the run by hand",
         ),
         "render" => Some(NOT_WIRED),
@@ -373,11 +313,7 @@ pub(crate) fn fresh(
             ("Render", Some(NOT_WIRED)),
             canvas.into(),
             sp::Driver::Deck,
-            vec![
-                item("start", "Start", sp::Signal::Event, In, None, Many),
-                item("scene", "Scene", sp::Signal::Scene, In, Some(vec![sp::CarriedKind::Scene]), One),
-                item("out", "Video", sp::Signal::Picture, Out, Some(vec![sp::CarriedKind::Video]), One),
-            ],
+            render_items(),
         ));
         threads.push(thread("start", ("by-hand", "events"), ("render", "start"), sp::Signal::Event));
         threads.push(thread("source", ("source", "out"), ("render", "scene"), sp::Signal::Scene));

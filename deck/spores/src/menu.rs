@@ -3,7 +3,8 @@
 use crate::input::Gesture;
 use crate::weave::UNFOLDED;
 use crate::State;
-use protocol::spore_checks::{self, Candidate, Socket, SporeAddition, SporeJoin, WireRefusal};
+use protocol::canvas_events;
+use protocol::spore_checks::{self, Candidate, Relevance, Socket, SporeAddition, SporeJoin, WireRefusal};
 use protocol::spore_network::{Direction, End, InterfaceItem, Weave};
 
 pub struct WireChoice<'a> {
@@ -11,10 +12,10 @@ pub struct WireChoice<'a> {
     pub inlets: Vec<&'a InterfaceItem>,
 }
 
-/// Empty-drop choices come from the supplied registry, with every matching inlet retained.
+/// What can be made at the end of a wire let go: the candidates relevant here, with every matching inlet retained.
 pub fn wire_choices<'a>(weave: &Weave, from: &End, candidates: &'a [Candidate]) -> Result<Vec<WireChoice<'a>>, WireRefusal> {
     let output = spore_checks::endpoint(weave, from, Direction::Out)?;
-    Ok(candidates.iter().filter_map(|candidate| {
+    Ok(candidates.iter().filter(|candidate| candidate.relevance == Relevance::Here).filter_map(|candidate| {
         let inlets: Vec<_> = candidate.items.iter().filter(|item| {
             spore_checks::check_pair(output, Socket::from(*item)).is_ok()
         }).collect();
@@ -58,11 +59,14 @@ pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], lan
         detail: if id.starts_with('@') { "›" } else { "event" }.into(),
         addition: SporeAddition { spore_kind: id.into(), wire: None },
     };
+    let candidates = || candidates.iter().filter(|candidate| candidate.relevance == Relevance::Here);
     let addressed = |candidate: &&Candidate| candidate.id.starts_with(crate::builtin::ADDRESSED);
+    // an event with an address behind it sits under its scope, not loose in the palette
+    let scoped = |candidate: &&Candidate| candidate.id.starts_with("event:") && candidate.id != crate::builtin::HAND;
     if page == AddPage::Scopes {
         // the Chapter scope opens when the host offers the chapter's other canvases' events (#1151)
         // or its scenes' targets' found, lost and tap (#1140)
-        let chapter = if candidates.iter().any(|candidate| addressed(&candidate)) {
+        let chapter = if candidates().any(|candidate| addressed(&candidate)) {
             entry("@chapter", word("Chapter", "Kapitel"), None)
         } else {
             entry("", word("Chapter", "Kapitel"), Some(word("No other canvas or target of this chapter publishes events here.", "Kein anderer Canvas und kein Target dieses Kapitels sendet hierher Ereignisse.")))
@@ -86,30 +90,24 @@ pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], lan
         return Ok(rows);
     }
     if page == AddPage::Chapter {
-        return Ok(candidates.iter().filter(addressed).map(|candidate| row(candidate, None)).collect());
-    }
-    let mut rows = Vec::new();
-    for candidate in candidates {
-        if addressed(&candidate) {
-            // an addressed event sits under its scope page only
-            continue;
-        }
-        if page == AddPage::Here {
-            if candidate.id.starts_with("event:midi") || candidate.id.starts_with("event:canvas:") || candidate.id == "event:changed" { rows.push(row(candidate, None)); }
-        } else if candidate.id == "event:midi" || candidate.id == "event:address" {
-            if !rows.iter().any(|row| row.addition.spore_kind == "@scopes") {
-                rows.push(entry("@scopes", word("Listen to an event…", "Ereignisadresse wählen…"), None));
-            }
-        } else if !candidate.id.starts_with("event:midi:") && !candidate.id.starts_with("event:canvas:") && candidate.id != "event:changed" {
-            rows.push(row(candidate, None));
-        }
+        return Ok(candidates().filter(addressed).map(|candidate| row(candidate, None)).collect());
     }
     if page == AddPage::Here {
-        for name in ["canvas.succeeded", "canvas.failed", "canvas.picked"] {
-            let offered = candidates.iter().any(|candidate| candidate.id == format!("event:canvas:{}", name.strip_prefix("canvas.").unwrap_or(name)));
-            if !offered {
+        let mut rows: Vec<_> = candidates().filter(|c| scoped(c) && !addressed(c)).map(|candidate| row(candidate, None)).collect();
+        for name in canvas_events::ALL.into_iter().filter(|name| !deck_space::world::SOUND_LIFECYCLE.contains(name)) {
+            if !rows.iter().any(|row| row.label == name) {
                 rows.push(entry("", name, Some(word("No result or pick publisher in this sound canvas.", "Kein Ergebnis- oder Auswahl-Publisher in diesem Sound-Canvas."))));
             }
+        }
+        return Ok(rows);
+    }
+    let mut rows = Vec::new();
+    let mut scopes = false;
+    for candidate in candidates() {
+        if !scoped(&candidate) {
+            rows.push(row(candidate, None));
+        } else if !std::mem::replace(&mut scopes, true) {
+            rows.push(entry("@scopes", word("Listen to an event…", "Ereignisadresse wählen…"), None));
         }
     }
     Ok(rows)
@@ -395,7 +393,7 @@ mod tests {
     #[test]
     fn a_stored_canvas_add_menu_offers_the_event_spores_by_scope() {
         let w = story();
-        let candidates = crate::builtin::candidates();
+        let candidates = crate::registry::shipped();
         let palette = add_rows(&w, None, &candidates, protocol::spore_text::Language::English, AddPage::Palette).unwrap();
         let labels: Vec<&str> = palette.iter().map(|row| row.label.as_str()).collect();
         assert!(labels.contains(&"By hand") && labels.contains(&"Render") && labels.contains(&"Pick"));
