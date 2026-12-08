@@ -49,7 +49,8 @@ pub struct Card<'a> {
 }
 
 /// One node (`tint`: a folded group's colour instead of its kind's): its outline in its kind's colour, whole under the
-/// pointer; selected the text colour round the whole card on the selected ground; focused a flash and a skeleton shimmer.
+/// pointer; selected the text colour round the whole card, its ground the panel's as at rest (H11: by day a selected
+/// ground reads grey); focused a flash and a skeleton shimmer.
 pub fn card(d: &mut DrawList, t: &Tokens, spec: Card<'_>, cam: &Cam, v: &dyn Seen) -> Boxed {
     let Card { node: n, placed: p, tint, playable, problem_rows, has_footer, face, .. } = spec;
     let z = cam.view.zoom;
@@ -60,9 +61,6 @@ pub fn card(d: &mut DrawList, t: &Tokens, spec: Card<'_>, cam: &Cam, v: &dyn See
     let head = if n.collapsed { h } else { t.size.rem(2.0) * z };
     let (selected, hovered) = (v.selected(&n.id), v.hovered(&n.id));
     d.round_rect(o.0, o.1, w, h, radius, t.color.panel());
-    if selected {
-        d.round_rect(o.0, o.1, w, h, radius, t.color.selected);
-    }
     // the head's tint, its top corners the card's: drawn whole and clipped at the head's foot
     let before = d.current_clip();
     let head_box = Rect { x: o.0, y: o.1, w, h: head };
