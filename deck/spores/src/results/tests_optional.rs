@@ -29,15 +29,10 @@ fn slot_with_sketch_inlet(optional: Option<bool>, wired: bool, shot: bool) -> se
     master.id = MASTER.into();
     master.name = "Sketch master".into();
     master.home = LIBRARY.into();
+    // the shipped Render declares the sketch inlet; the master overrides whether it is optional here
     let render = master.spores.iter_mut().find(|s| s.id == "render").unwrap();
-    render.ports.push(sp::Port {
-        id: "sketch".into(), label: "Sketch".into(), signal: sp::Signal::Picture, dir: sp::Direction::In,
-        many: Some(true), hidden: None, matter: None,
-    });
-    render.interface.as_mut().unwrap().items.push(serde_json::from_value(serde_json::json!({
-        "id": "sketch", "label": "Sketch", "signal": "picture", "dir": "in", "kinds": ["still"], "accepts": "many",
-    })).unwrap());
-    render.interface.as_mut().unwrap().items.last_mut().unwrap().optional = optional;
+    let item = render.interface.as_mut().unwrap().items.iter_mut().find(|item| item.id == "sketch").unwrap();
+    item.optional = optional;
     let add = |kind: &str, id: &str| {
         let candidate = crate::registry::shipped().into_iter().find(|c| c.id == kind).unwrap();
         builtin::candidate_spore(&candidate, id, MASTER)

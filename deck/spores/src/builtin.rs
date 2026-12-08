@@ -156,12 +156,15 @@ pub(crate) fn event(id: &str, label: &str) -> spore_checks::Candidate {
     spore_checks::Candidate::new(id, label, sp::Family::Event, vec![events])
 }
 
-/// the built-in Render's Interface: a scene in, a video out
+/// the built-in Render's Interface: a scene and optional hand-drawn sketches in, a video out
 pub(crate) fn render_items() -> Vec<sp::InterfaceItem> {
     use sp::{Direction::*, InterfaceAccepts::*};
+    let mut sketch = item("sketch", "Sketch", sp::Signal::Picture, In, Some(vec![sp::CarriedKind::Still]), Many);
+    sketch.optional = Some(true);
     vec![
         item("start", "Start", sp::Signal::Event, In, None, Many),
         item("scene", "Scene", sp::Signal::Scene, In, Some(vec![sp::CarriedKind::Scene]), One),
+        sketch,
         item("out", "Video", sp::Signal::Picture, Out, Some(vec![sp::CarriedKind::Video]), One),
     ]
 }
