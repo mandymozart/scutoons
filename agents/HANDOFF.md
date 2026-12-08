@@ -10,9 +10,9 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T15:10+01:00 — main d11b52d3f, not pushed
+STATE 2026-12-08T15:14+01:00 — main 556733237, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: dispatched #1183 — #1183 #1183 with #1179 u4 and u5: the proof on scene 25 [list-20261208-claude-a-proof25] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude A: dispatched #1183 — #1183 merge main into the scene 25 branch and repeat the checks [list-20261208-claude-a-merge] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: dispatched #1125 — #1125 fix: the chapter editor never loads its docs [list-20261208-mistral-a-loadfix]
@@ -42,7 +42,7 @@ Last merges on main:
 - fa556717b Merge main (8f67b88ae) into feature/1203-one-signal-table; all unit checks re-run green on the merge. Refs #1203
 - c00bac888 Merge #1193: one loop search in protocol. Refs #1193
 - f6073826c Merge #1213: dmx: channel addresses in the one parser. Refs #1213
-Heavy lock: held by claude-a-1183 since 15:09 · nobody waits
+Heavy lock: free · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

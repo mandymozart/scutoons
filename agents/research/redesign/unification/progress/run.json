@@ -869,15 +869,15 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1183,
-   "task": "#1183 #1183 with #1179 u4 and u5: the proof on scene 25",
+   "task": "#1183 merge main into the scene 25 branch and repeat the checks",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-08T12:01:33+01:00",
-   "dispatch_id": "list-20261208-claude-a-proof25",
+   "recorded_at": "2026-12-08T15:14:46+01:00",
+   "dispatch_id": "list-20261208-claude-a-merge",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1139,13 +1139,6 @@
    "note": ""
   },
   {
-   "n": 1183,
-   "state": "running",
-   "title": "#1183 with #1179 u4 and u5: the proof on scene 25",
-   "agent": "Claude A",
-   "note": ""
-  },
-  {
    "n": 1125,
    "state": "running",
    "title": "fix: the chapter editor never loads its docs",
@@ -1171,6 +1164,13 @@
    "state": "running",
    "title": "unit 5: source plumbing and the DMX spore",
    "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1183,
+   "state": "running",
+   "title": "merge main into the scene 25 branch and repeat the checks",
+   "agent": "Claude A",
    "note": ""
   }
  ],
