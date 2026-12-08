@@ -241,6 +241,7 @@ fn the_review_section_lists_a_scene_rows_base_changes_by_fate() {
                     fate: ReviewFate::Waiting,
                     was: Some(json!(5.0)),
                     now: Some(json!(3.0)),
+                    said: None,
                 },
                 ReviewRow {
                     at: at(&["camera", "height"]),
@@ -248,6 +249,7 @@ fn the_review_section_lists_a_scene_rows_base_changes_by_fate() {
                     fate: ReviewFate::NotTaken,
                     was: Some(json!(1.6)),
                     now: Some(json!(1.2)),
+                    said: None,
                 },
                 ReviewRow {
                     at: at(&["holder", "crow"]),
@@ -255,6 +257,7 @@ fn the_review_section_lists_a_scene_rows_base_changes_by_fate() {
                     fate: ReviewFate::Taken,
                     was: None,
                     now: Some(json!({ "id": "crow" })),
+                    said: None,
                 },
             ],
         },

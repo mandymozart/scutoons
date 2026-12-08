@@ -101,7 +101,7 @@ fn the_inspector_follows_the_canvas_after_a_press_there_and_comes_back_on_a_pres
     assert!(draw(&story).iter().any(|(_, p)| *p == InspectorPress::PictureCanvas));
     // nothing selected there: nothing at all
     story.canvas_selected(&[]);
-    assert_eq!(story.canvas_inspector(), Some(BesideView { shown: None, error: None, typing: None }));
+    assert_eq!(story.canvas_inspector(), Some(BesideView { shown: None, error: None, typing: None, review: None }));
     assert!(draw(&story).is_empty());
     // several selected: nothing either; one: its values, a line each, the missing ones said
     story.canvas_selected(&["prompt".into(), "render".into()]);
@@ -164,4 +164,48 @@ fn a_selected_version_shows_its_result_and_opens_its_scene() {
     let open = InspectorPress::OpenResult("scene:fixture-main".into());
     assert_eq!(press(&mut story, &open), InspectorAnswer::Open("scene:fixture-main".into()));
     assert_eq!(story.open_request.as_deref(), Some("scene:fixture-main"));
+}
+
+/// The one review section (U8) beside a canvas: a master's changes while nothing is selected, the presses handed to the
+/// host, "Done" once nothing waits.
+#[test]
+fn a_masters_review_stands_beside_the_canvas_while_nothing_is_selected() {
+    use super::{ReviewAction, ReviewFate, ReviewOf, ReviewRow, ReviewSaid, ReviewSection};
+    let mut story = beside_a_canvas();
+    let at = vec!["variables".to_string()];
+    let change = ReviewRow {
+        at: at.clone(),
+        kind: deck_story::story::FollowKind::Pieces,
+        fate: ReviewFate::Waiting,
+        was: Some("extra".into()),
+        now: Some("none".into()),
+        said: Some(ReviewSaid { what: "changed", place: "Names".into(), yours: None }),
+    };
+    let section = ReviewSection {
+        of: ReviewOf::Master,
+        base: "Shot picture v5".into(),
+        seen: None,
+        follow: None,
+        waiting: vec![change.clone()],
+        not_taken: Vec::new(),
+        taken: Vec::new(),
+        picked: None,
+        notes: vec!["Kept, no longer read: extra".into()],
+    };
+    story.show_canvas_review(Some(section.clone()));
+    story.canvas_selected(&["prompt".into()]);
+    assert!(story.canvas_inspector().unwrap().review.is_none(), "a selected spore shows its values");
+    story.canvas_selected(&[]);
+    press(&mut story, &InspectorPress::ReviewPick(at.clone()));
+    assert_eq!(story.canvas_inspector().unwrap().review.unwrap().picked, Some(at.clone()));
+    assert!(!draw(&story).iter().any(|(_, p)| matches!(p, InspectorPress::ReviewFollow { .. })), "a master's changes are always asked");
+    press(&mut story, &InspectorPress::ReviewAnswer { at: at.clone(), take: false });
+    press(&mut story, &InspectorPress::ReviewTakeAll);
+    assert_eq!(story.take_canvas_review(), [ReviewAction::Keep { at: at.clone() }, ReviewAction::TakeAll]);
+    assert!(story.take_review_edits().is_empty(), "no scene row is asked");
+    let left = ReviewRow { fate: ReviewFate::NotTaken, ..change };
+    story.show_canvas_review(Some(ReviewSection { waiting: Vec::new(), not_taken: vec![left], ..section }));
+    assert!(!draw(&story).iter().any(|(_, p)| *p == InspectorPress::ReviewTakeAll));
+    press(&mut story, &InspectorPress::Reviewed);
+    assert_eq!(story.take_canvas_review(), [ReviewAction::Reviewed]);
 }

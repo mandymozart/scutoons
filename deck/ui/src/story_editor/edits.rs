@@ -10,7 +10,7 @@ mod keys;
 #[cfg(not(target_arch = "wasm32"))]
 pub use keys::{AddedEntity, KeyChange, KeyEdit, KeyField, KeyLayer, SceneKeys};
 mod review;
-pub use review::{ReviewAction, ReviewEdit, ReviewFate, ReviewRow, SceneReview};
+pub use review::{ReviewAction, ReviewEdit, ReviewFate, ReviewRow, ReviewSaid, SceneReview};
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum DraftTarget {

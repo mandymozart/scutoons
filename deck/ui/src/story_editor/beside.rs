@@ -1,9 +1,10 @@
 //! The Inspector beside a canvas (MASTERS.md rule 12, U18): once a press lands on the Canvas float it follows the
 //! canvas's selection and repeats nothing the canvas says. A prompt spore: this use's values of the master's names it
 //! reads, a line for each shot, and in words what keeps it from running. A version: its result, what made it, and
-//! Open in Scene for a scene. Nothing selected: nothing. A press in the tree, on the timeline or the stage gives the
+//! Open in Scene for a scene. Nothing selected: nothing, or the review of a newer version of its master while one is open. A press in the tree, on the timeline or the stage gives the
 //! Inspector back. The host's [`CanvasCore`] (deck-spores) reads and writes; a value goes through the chapter-draft save.
 use super::inspector::{line, InspectorAnswer, InspectorPress};
+use super::review::ReviewSection;
 use super::{CanvasSlot, Story};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::text::Field;
@@ -82,6 +83,8 @@ pub struct BesideView {
     pub error: Option<String>,
     /// the line being typed
     pub typing: Option<Typing>,
+    /// the open review of the slot's master, while nothing is selected
+    pub review: Option<ReviewSection>,
 }
 
 /// The line being typed beside the canvas: its name and part, its text, cursor and selection.
@@ -105,14 +108,14 @@ impl BesideView {
             }
             Some(Beside::Version(version)) => 2 + version.rows.len() + usize::from(version.open.is_some()),
         };
-        shown + usize::from(self.error.is_some())
+        shown + usize::from(self.error.is_some()) + self.review.as_ref().map_or(0, ReviewSection::rows)
     }
 
-    /// the problems' words, one per line, for the panel's wrapping
+    /// the problems' or the review's words, one per line, for the panel's wrapping
     pub(super) fn words(&self) -> Option<String> {
         match &self.shown {
             Some(Beside::Values(values)) if !values.problems.is_empty() => Some(values.problems.join("\n")),
-            _ => None,
+            _ => self.review.as_ref().filter(|review| !review.notes.is_empty()).map(|review| review.notes.join("\n")),
         }
     }
 }
@@ -163,11 +166,12 @@ impl Story {
             selection: edit.field.selection(),
         });
         let (Some(id), Some(core), Some(doc), Some(chapter)) = (pick, self.canvas_core, self.canvas_doc(), self.chapter_key()) else {
-            return Some(BesideView { shown: None, error: None, typing: None });
+            let review = self.canvas_review.clone().filter(|_| self.canvas_review_shown());
+            return Some(BesideView { shown: None, error: None, typing: None, review });
         };
         match (core.beside)(doc, &chapter.address(), slot, id) {
-            Ok(shown) => Some(BesideView { shown, error: None, typing }),
-            Err(why) => Some(BesideView { shown: None, error: Some(why), typing: None }),
+            Ok(shown) => Some(BesideView { shown, error: None, typing, review: None }),
+            Err(why) => Some(BesideView { shown: None, error: Some(why), typing: None, review: None }),
         }
     }
 
@@ -275,6 +279,9 @@ impl BesideView {
         if let Some(why) = &self.error {
             line(d, t, Rect { y, ..area }, why, t.color.stop);
             y += t.size.tree_row;
+        }
+        if let Some(review) = &self.review {
+            review.draw(d, t, area, &mut y, hits);
         }
         match &self.shown {
             None => {}
