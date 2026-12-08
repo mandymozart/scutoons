@@ -732,7 +732,12 @@
    "state": "working",
    "current": 1179,
    "task": "#1179 u3: the pin of a master on a slot",
-   "queue": [],
+   "queue": [
+    {
+     "n": 1117,
+     "note": "XR reader prototype, one target (owner: yes, 2026-12-08)"
+    }
+   ],
    "recorded_at": "2026-12-08T06:45:26+01:00",
    "dispatch_id": "list-20261208-claude-a-1179u3",
    "mailbox": "from-claude.md",
@@ -772,7 +777,11 @@
    "queue": [
     {
      "n": 1195,
-     "note": "research on a Fable worker: far event loops (owner 2026-12-08)"
+     "note": "research on a Fable worker: far event loops"
+    },
+    {
+     "n": 1140,
+     "note": "poster look toon as a module (owner 2026-12-08)"
     }
    ],
    "recorded_at": "2026-12-08T06:45:26+01:00",
@@ -787,12 +796,12 @@
    "name": "Mistral A",
    "role": "worker",
    "color": "#fa520f",
-   "state": "working",
-   "current": 1069,
-   "task": "Audit: what is left in the four orders and can start now",
+   "state": "dispatched",
+   "current": 1125,
+   "task": "#1125 browser run of the chapter check; pictures for #665 and #668",
    "queue": [],
-   "recorded_at": "2026-12-08T06:46:19+01:00",
-   "dispatch_id": "list-20261208-mistral-a-queue",
+   "recorded_at": "2026-12-08T07:06:38+01:00",
+   "dispatch_id": "list-20261208-mistral-a-1125shots",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -943,6 +952,13 @@
    "title": "Last phone leftover",
    "agent": "Mistral C",
    "note": ""
+  },
+  {
+   "n": 1125,
+   "state": "running",
+   "title": "Chapter check in the browser",
+   "agent": "Mistral A",
+   "note": ""
   }
  ],
  "waiting": [
@@ -953,18 +969,6 @@
   {
    "title": "#1087 production migration: READY",
    "holds": "Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step"
-  },
-  {
-   "title": "#1117 XR reader: one-target way-B prototype",
-   "holds": "plan in agents/research/XR-DECK-RENDERER.md (merged); owner: approve to start, on #1117"
-  },
-  {
-   "title": "#1140 plugin-parity half",
-   "holds": "needs the owner's corrected staging references for toon / cutout / cutout-shadow"
-  },
-  {
-   "title": "#665, #668: only the chat shots missing",
-   "holds": "Mistral: every clause already in main except the screenshots"
   },
   {
    "title": "#669: waits on lap 3 Stage F",

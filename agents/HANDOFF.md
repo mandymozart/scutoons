@@ -38,12 +38,12 @@ Owner stops only for: data loss, production moves, public API surface changes, u
 card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T06:56+01:00 — main 97a20083d, not pushed
+STATE 2026-12-08T07:06+01:00 — main 0e23dcceb, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: working #1179 — #1179 u3: the pin of a master on a slot [list-20261208-claude-a-1179u3]
+- Claude A: working #1179 — #1179 u3: the pin of a master on a slot [list-20261208-claude-a-1179u3] → #1117 XR reader prototype, one target (owner: yes, 2026-12-08)
 - Claude B: working #1180 — #1180 u3: a weave change makes a copy; #1176 u2 joined [list-20261208-claude-b-1180u3] → #1193 an event runs its spore and the ones wired after it
-- Claude C: working #1182 — #1182 u3: run this shot or all, in the editor [list-20261208-claude-c-1182u3] → #1195 research on a Fable worker: far event loops (owner 2026-12-08)
-- Mistral A: working #1069 — Audit: what is left in the four orders and can start now [list-20261208-mistral-a-queue]
+- Claude C: working #1182 — #1182 u3: run this shot or all, in the editor [list-20261208-claude-c-1182u3] → #1195 research on a Fable worker: far event loops, #1140 poster look toon as a module (owner 2026-12-08)
+- Mistral A: dispatched #1125 — #1125 browser run of the chapter check; pictures for #665 and #668 [list-20261208-mistral-a-1125shots]
 - Mistral B: working #672 — #672: remove the creator's PWA [list-20261208-mistral-b-672]
 - Mistral C: dispatched #659 — #659: the last phone leftover [list-20261208-mistral-c-659]
 - Devin A: parked #None — Weekly allowance used up [-]
@@ -54,9 +54,6 @@ Lanes (state, ticket, task, dispatch → next in queue):
 Waiting on the owner:
 - #272 crossfade: parked by the owner (12-02): dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop
 - #1087 production migration: READY: Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step
-- #1117 XR reader: one-target way-B prototype: plan in agents/research/XR-DECK-RENDERER.md (merged); owner: approve to start, on #1117
-- #1140 plugin-parity half: needs the owner's corrected staging references for toon / cutout / cutout-shadow
-- #665, #668: only the chat shots missing: Mistral: every clause already in main except the screenshots
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
@@ -68,7 +65,7 @@ Last merges on main:
 - e9b348fcf Merge branch 'main' into fix/1191-main-red
 - 8dcd6bfd1 Merge main (08d1fec67: #1189) into feature/1180-u2-added-spores. Refs #1180
 - 8b49adefd Merge #1189: Home gets a Library panel, so ☰ Open … and Search show it from Home and an empty workspace; nothing goes on stage. Refs #1189
-Heavy lock: held by mistral-b-672 since 06:51 · waiting, in order: ·   1. mistral-b-672 ·   2. claude-c-1182 ·   3. mistral-b-672 ·   4. claude-a-1179 ·   5. claude-b-1180u3
+Heavy lock: held by claude-c-1182 since 06:59 · waiting, in order: ·   1. mistral-b-672 ·   2. claude-a-1179 ·   3. claude-b-1180u3 ·   4. mistral-b-672
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
