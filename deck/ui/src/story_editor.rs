@@ -18,6 +18,7 @@ mod compare_tests;
 mod draw;
 mod edits;
 mod inspector;
+mod review;
 #[cfg(not(target_arch = "wasm32"))]
 mod make;
 #[cfg(not(target_arch = "wasm32"))]
@@ -46,13 +47,14 @@ pub use navigation::AnimaticFrame;
 pub use binding::{SaveCamera, StageAction, StageRequest, Through, SAVE_CAMERA_MESSAGE};
 #[cfg(not(target_arch = "wasm32"))]
 pub use compare::{Compare, CompareAction, CompareLayout};
-pub use edits::{DraftTarget, ReviewAction, ReviewEdit, ReviewFate, ReviewRow, SceneReview, TimelineSave, TimelineSaveError};
+pub use edits::{DraftTarget, ReviewAction, ReviewEdit, ReviewFate, ReviewRow, ReviewSaid, SceneReview, TimelineSave, TimelineSaveError};
 pub use beside::{words, Beside, BesideLookup, BesideView, CanvasCore, OwnLine, OwnName, OwnWrite, SporeValues, Typing, VersionView};
 pub use canvas::CanvasSlot;
 pub use draw::CANVAS_PANEL;
 #[cfg(not(target_arch = "wasm32"))]
 pub use edits::{AddedEntity, KeyChange, KeyEdit, KeyField, KeyLayer, SceneKeys};
-pub use inspector::{inspector_hit, InspectorAnswer, InspectorPress, InspectorView, Piece, ReviewSection, SliceChange, SliceSection};
+pub use inspector::{inspector_hit, InspectorAnswer, InspectorPress, InspectorView, Piece, SliceChange, SliceSection};
+pub use review::{ReviewOf, ReviewSection};
 pub use shot::ShotView;
 pub use draw::SCRIPT_PANEL;
 pub use deck_story::script;
@@ -260,6 +262,9 @@ pub struct Story {
     /// what is selected on the open canvas while the Inspector follows it: `Some(None)` = nothing single
     canvas_pick: Option<Option<String>>,
     canvas_core: Option<beside::CanvasCore>,
+    /// the review of the open slot's master, and what its presses asked (review.rs)
+    canvas_review: Option<review::ReviewSection>,
+    canvas_review_asked: Vec<ReviewAction>,
     /// the own value being typed beside the canvas
     own_edit: Option<beside::OwnEdit>,
     inspector_review: Option<inspector::ReviewLookup>,

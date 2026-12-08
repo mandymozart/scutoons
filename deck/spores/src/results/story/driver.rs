@@ -18,6 +18,7 @@ use super::super::canvas::key;
 use super::super::pick::{PickSpore, Rule};
 use super::super::{Artifact, Finish, ItemId, Part, Results, RunSpec, Take};
 use crate::authoring::edit::Command;
+use crate::authoring::review::Answers;
 use crate::authoring::{self, CanvasDoc, Over, Use};
 use crate::{builtin, wildcard};
 use deck_space::masters::{self, Bundle};
@@ -147,6 +148,8 @@ pub struct View {
     /// the spores and wires an instance adds over its master, spores first, with their marks (empty at home);
     /// `document` is the master's and does not hold them
     pub additions: Vec<AdditionView>,
+    /// the master's spores and wires this instance left out when it took the version, by id (`take_back` brings one back)
+    pub left_out: Vec<String>,
     pub prompts: Vec<PromptView>,
     pub problems: Vec<ProblemView>,
     pub wildcards: Vec<WildcardView>,
@@ -213,8 +216,16 @@ pub enum Request {
     Pick { scene: String, representation: String, run: u32, take: Option<u32> },
     /// a master's unpublished draft as the slot's instance: it has no catalog version, so no pin
     TakeMaster { scene: String, representation: String, master: Box<CanvasDoc> },
-    /// a master's published version (scene-content's `placements` entry) as the slot's instance, pinned to it
-    TakeVersion { scene: String, representation: String, placement: Value },
+    /// a master's published version (scene-content's `placements` entry) as the slot's instance, pinned to it. On a
+    /// slot that follows this master already the master's changes are reviewed first: without `answers` for each the
+    /// answer is the `review`, nothing changed
+    TakeVersion {
+        scene: String,
+        representation: String,
+        placement: Value,
+        #[serde(default)]
+        answers: Answers,
+    },
     Clone { scene: String, representation: String },
     Edit { scene: String, representation: String, command: Command },
     /// what an instance lays over its master given back: the overwrite at `at`, everything of `spore` (its overwrites; an
@@ -343,6 +354,7 @@ pub fn view(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Re
         own: super::own_values(doc, scene, representation)?,
         overwrites: Vec::new(),
         additions: Vec::new(),
+        left_out: Vec::new(),
         prompts: Vec::new(),
         problems: Vec::new(),
         wildcards: Vec::new(),
@@ -366,6 +378,7 @@ pub fn view(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Re
     let over = results.as_ref().map(|r| r.over(&canvas)).unwrap_or_default();
     view.overwrites = overwrite_views(doc, chapter, scene, representation, &over)?;
     view.additions = addition_views(doc, chapter, scene, representation, &over)?;
+    view.left_out = over.without_spores.iter().chain(&over.without_threads).cloned().collect();
     view.document = Some(super::master_of(doc, scene, representation, &canvas)?);
     view.output = view.document.as_ref().and_then(super::output_of);
     view.pin = super::pinned::pin(doc, scene, representation)?;
@@ -620,11 +633,18 @@ pub fn request(doc: &mut Value, chapter: &str, request: Request) -> Result<Value
             let changed = take_master(doc, &scene, &representation, &master)?;
             written(doc, changed, serde_json::json!({ "canvas": master.id }))
         }
-        Request::TakeVersion { scene, representation, placement } => {
-            let changed = super::pinned::take_version(doc, &scene, &representation, &placement)?;
+        Request::TakeVersion { scene, representation, placement, answers } => {
+            let review = super::pinned::review(doc, &scene, &representation, &placement, &answers)?;
+            if let Some(waiting) = review.as_ref().filter(|review| review.waits()) {
+                return Ok(written(doc, false, serde_json::json!({ "review": json(waiting)? })));
+            }
+            let changed = match &review {
+                Some(_) => super::pinned::close_review(doc, chapter, &scene, &representation, &placement, &answers)?,
+                None => super::pinned::take_version(doc, chapter, &scene, &representation, &placement)?,
+            };
             let canvas = canvas(doc, &scene, &representation).map(str::to_string);
             let pin = super::pinned::pin(doc, &scene, &representation)?;
-            written(doc, changed, serde_json::json!({ "canvas": canvas, "pin": pin }))
+            written(doc, changed, serde_json::json!({ "canvas": canvas, "pin": pin, "kept_values": review.map(|review| review.dropped) }))
         }
         Request::Clone { scene, representation } => {
             let clone = super::clone_for_slot(doc, chapter, &scene, &representation)?.ok_or("The slot has no canvas to clone.")?;

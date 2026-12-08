@@ -307,6 +307,8 @@ pub struct Library {
     /// with the kind word its required output yields plus whether it is an orphan and archived –
     /// what fits is listed, "show all" the rest; orphans offer archive / delete on demand (§6)
     canvases: Vec<(Entry, String, bool, bool)>,
+    /// masters the open chapter holds at a pinned version
+    pinned_masters: Vec<String>,
     /// the shown tiles that do not fit (drawn dimmed by their sentence, "show all")
     unfit: std::collections::HashSet<String>,
 }
@@ -335,6 +337,7 @@ impl Library {
             landed: None,
             failed: None,
             canvases: Vec::new(),
+            pinned_masters: Vec::new(),
             unfit: std::collections::HashSet::new(),
         }
     }
@@ -404,13 +407,18 @@ impl Library {
             return None;
         }
         let [one] = self.browser.chosen.as_slice() else { return None };
-        self.canvases.iter().find(|(e, ..)| e.address == *one).map(|(e, ..)| e.address.as_str())
+        (self.pinned_masters.contains(one) || self.canvases.iter().any(|(e, ..)| e.address == *one)).then_some(one.as_str())
     }
 
     /// whether the tile is a stored master's: the server lists it, or the open chapter holds no canvas of that address
     fn lists_master(&self, address: &str) -> bool {
         let served = self.served.entries.as_ref().is_some_and(|(list, _)| list.iter().any(|e| e.address == address));
         !builtin::ships(address) && (served || !self.canvases.iter().any(|(e, _, _, _)| e.address == address))
+    }
+
+    /// the masters the open chapter holds at a version its slots are pinned to: "Open" shows that version
+    pub fn set_pinned_masters(&mut self, masters: Vec<String>) {
+        self.pinned_masters = masters;
     }
 
     /// the story pick's canvas tiles, rebuilt from the chapter draft each frame (`follow_library`):
@@ -1136,7 +1144,8 @@ impl crate::App {
     /// A canvas tile picked for a story slot (TRANSFORMS §6a, #1153): an instance – the slot's `ref`
     /// names the same canvas, the weave shared – or a copy of it for the slot when the header's switch says
     /// "as a copy". A stored master comes with its newest published version and the slot is pinned to it
-    /// (`pinned::take_version`, #1179). The core ops write the chapter draft (`use_as_instance`, `clone_for_slot`);
+    /// (`pinned::take_version`, #1179); on a slot that follows this master already its changes are reviewed first, beside
+    /// the slot's canvas, and "as a copy" copies what the slot stands on. The core ops write the chapter draft (`use_as_instance`, `clone_for_slot`);
     /// the file-attach path never sees a `generator:` address.
     fn use_canvas_pick(&mut self, address: &str) {
         let Some(pick) = self.library.pick.as_ref() else { return };
@@ -1163,12 +1172,32 @@ impl crate::App {
             }
             _ => {}
         }
+        let follows = placement.as_ref().zip(self.story_editor.story.canvas_doc()).map(|((entry, _), doc)| {
+            result_story::pinned::review(doc, &scene, &representation, entry, &Default::default())
+        });
+        let follows = match follows.transpose() {
+            Ok(review) => review.flatten(),
+            Err(why) => return self.refuse(why, self.cursor.0, self.cursor.1),
+        };
+        if let (Some(review), Some((entry, _)), false) = (&follows, &placement, clone) {
+            if !review.changes.is_empty() {
+                let (entry, shot) = (entry.clone(), target.shot());
+                self.end_pick();
+                match shot {
+                    Some(key) => self.story_editor.story.open_shot_canvas(&key),
+                    None => self.story_editor.story.open_canvas(),
+                };
+                return self.story_editor.review_master(entry, &self.args.api);
+            }
+        }
+        let copy_held = clone && follows.is_some();
         let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
         let why_too = why.clone();
         let address_in = address.to_string();
         let ok = self.story_editor.story.edit_chapter("Pick a canvas", move |doc| {
             let taken = match &placement {
-                Some((entry, _)) => result_story::pinned::take_version(doc, &scene, &representation, entry),
+                _ if copy_held => Ok(false),
+                Some((entry, _)) => result_story::pinned::take_version(doc, &chapter, &scene, &representation, entry),
                 None => result_story::use_as_instance(doc, &scene, &representation, &address_in),
             };
             if let Err(e) = taken {
@@ -1258,7 +1287,12 @@ impl crate::App {
     /// edited): the pick ends and the Canvas float shows the master with no slot, its wildcards unresolved and
     /// "Pick a slot to try it on" where Run would be.
     pub(crate) fn open_master_pick(&mut self) {
-        let Some(canvas) = self.library.chosen_canvas().map(str::to_string) else { return };
+        let Some(address) = self.library.chosen_canvas() else { return };
+        let Some(PickTarget::StoryPiece(target)) = self.library.pick.as_ref().map(|pick| &pick.target) else { return };
+        let slot = Some((target.scene(), target.representation()));
+        // the version meant: the one this slot stands on, else the one the chapter holds
+        let held = self.story_editor.story.canvas_doc().and_then(|doc| result_story::master::held_as(doc, address, slot));
+        let canvas = held.unwrap_or_else(|| address.to_string());
         self.end_pick();
         self.story_editor.story.open_master(&canvas);
     }
@@ -1389,6 +1423,9 @@ impl crate::App {
                         false,
                     ));
                 }
+                let held = self.story_editor.story.canvas_doc().and_then(|doc| doc.get("canvases")?.as_object());
+                let pinned = held.into_iter().flat_map(|map| map.keys()).filter_map(|key| Some(key.split_once('@')?.0.to_string())).collect();
+                self.library.set_pinned_masters(pinned);
                 self.library.set_canvases(canvases);
                 self.library.set(Purpose::Build, Vec::new());
                 self.library.set_context(Context { toon, open, ..Context::default() });
@@ -1887,6 +1924,10 @@ mod tests {
         assert_eq!(lib.chosen_canvas(), None, "two tiles: no Open");
         lib.browser.chosen = vec!["video:cat/clip.mp4".into()];
         assert_eq!(lib.chosen_canvas(), None, "a file is no master");
+        lib.browser.chosen = vec!["generator:shot-picture".into()];
+        assert_eq!(lib.chosen_canvas(), None, "the chapter does not hold it");
+        lib.set_pinned_masters(vec!["generator:shot-picture".into()]);
+        assert_eq!(lib.chosen_canvas(), Some("generator:shot-picture"), "held only at a pinned version");
     }
 
     /// #1097: the pick's story target is the selected representation of one story scene of one chapter; a scene or

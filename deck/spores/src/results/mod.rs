@@ -25,6 +25,8 @@ mod tests_optional;
 mod tests_driver;
 #[cfg(test)]
 mod tests_pinned;
+#[cfg(test)]
+mod tests_tab;
 
 use pick::{PickChange, PickSpore, Trigger};
 

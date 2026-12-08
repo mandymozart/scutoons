@@ -32,6 +32,8 @@ pub mod driver;
 pub mod master;
 /// an instance's pin on its master's version (#1179)
 pub mod pinned;
+/// what the slot's canvas is, and New master (#1180)
+pub mod tab;
 
 use pinned::{held, master, master_of};
 
@@ -1029,7 +1031,7 @@ pub fn canvas_edit(
         let mut results = read(doc, chapter, &level)?.unwrap_or_else(|| Results::new(slot.clone()));
         let own = results.over(&canvas);
         if master.makes_copy(command, &own) {
-            return edit_on_copy(doc, chapter, scene, representation, &check, command);
+            return edit_on_copy(doc, chapter, scene, representation, command);
         }
         let Some(own) = master.over(&slot, &check, command, &own)? else {
             return Ok(false);
@@ -1048,27 +1050,21 @@ pub fn canvas_edit(
 
 /// An instance's change of its master's own weave (MASTERS.md rule 7): the canvas as the use reads it – its overwrites
 /// and additions folded in – becomes a copy for the slot (`clone_for_slot`) and the command lands on the copy. The
-/// outside listeners the use had switched on (`check` is its weave) stay on: no pick was made, the slot only went its own
+/// outside listeners the use had switched on stay on: no pick was made, the slot only went its own
 /// way. A refused command, or one that changes nothing, makes no copy and leaves `doc` as it is.
 fn edit_on_copy(
     doc: &mut Value,
     chapter: &str,
     scene: &str,
     representation: &str,
-    check: &sp::Weave,
     command: &authoring::edit::Command,
 ) -> Result<bool, String> {
-    let mut live = Vec::new();
-    for spore in check.spores.iter().filter(|spore| crate::menu::is_outside_event(spore)) {
-        if listener_on(doc, chapter, scene, representation, spore)? {
-            live.push(spore.id.as_str());
-        }
-    }
+    let live = live_listeners(doc, chapter, scene, representation)?;
     let mut next = doc.clone();
     let copy = clone_for_slot(&mut next, chapter, scene, representation)?.ok_or("The slot has no canvas.")?;
     if !live.is_empty() {
         let mut stored = authoring::read(&next, &copy)?.ok_or("The copy was not stored.")?;
-        for spore in stored.spores.iter().filter(|spore| live.contains(&spore.id.as_str())) {
+        for spore in stored.spores.iter().filter(|spore| live.contains(&spore.id)) {
             stored.listeners_off.remove(&crate::menu::listener_key(spore));
         }
         authoring::store(&mut next, &stored)?;
@@ -1078,6 +1074,25 @@ fn edit_on_copy(
     }
     *doc = next;
     Ok(true)
+}
+
+/// The outside listeners live at this use, by spore id.
+fn live_listeners(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Result<Vec<String>, String> {
+    let Some(canvas) = canvas(doc, scene, representation) else { return Ok(Vec::new()) };
+    let mut live = Vec::new();
+    for spore in authored(doc, chapter, scene, representation, canvas, representation)?.spores {
+        if crate::menu::is_outside_event(&spore) && listener_on(doc, chapter, scene, representation, &spore)? {
+            live.push(spore.id);
+        }
+    }
+    Ok(live)
+}
+
+/// A spore id free on the slot's canvas: none the use reads, none its master holds (one may be left out here).
+pub fn free_spore_id(doc: &Value, scene: &str, representation: &str, name: &str) -> Result<String, String> {
+    let mut read = use_canvas(doc, scene, representation)?.ok_or("The slot has no canvas.")?;
+    read.spores.extend(master(doc, scene, representation)?.into_iter().flat_map(|master| master.spores));
+    Ok(read.free_spore_id(name))
 }
 
 /// The overwrites the slot's use holds over its master (MASTERS.md rule 7), each with the spore it is on and its mark:
@@ -1120,7 +1135,8 @@ pub fn additions(doc: &Value, chapter: &str, scene: &str, representation: &str) 
 }
 
 /// What a take-back gives back to the master: one overwrite by its place, everything of one spore – its overwrites,
-/// and the spore itself with its wires and place where the use added it – or one wire the use added.
+/// and the spore itself with its wires and place where the use added it – or one wire the use added. A spore (with its
+/// wires) or wire of the master's the use left out comes back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TakeBack {
     At(Vec<String>),
@@ -1146,6 +1162,20 @@ pub fn take_back(
     };
     let before = results.over(&canvas);
     let mut own = before.clone();
+    match which {
+        TakeBack::Spore(id) if own.without_spores.remove(id) => {
+            let master = master_of(doc, scene, representation, &canvas)?;
+            let there = |end: &End| !own.without_spores.contains(&end.spore);
+            let back = master.threads.iter().filter(|wire| (wire.from.spore == *id || wire.to.spore == *id) && there(&wire.from) && there(&wire.to));
+            for wire in back {
+                own.without_threads.remove(&wire.id);
+            }
+        }
+        TakeBack::Thread(id) => {
+            own.without_threads.remove(id);
+        }
+        _ => {}
+    }
     own.overwrites.retain(|overwrite| match which {
         TakeBack::At(at) => overwrite.at != *at,
         TakeBack::Spore(id) => authoring::spore_of(&overwrite.at) != Some(id.as_str()),
