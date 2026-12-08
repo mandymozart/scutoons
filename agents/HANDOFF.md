@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T19:58+01:00 — main fe8861313, not pushed
+STATE 2026-12-08T20:15+01:00 — main 4f4fac991, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -18,7 +18,7 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral A: dispatched #1196 — #1196 Mistral A: picture of the stopped loop sentence [list-20261208-mistral-a-shot]
 - Mistral B: dispatched #1111 — #1111 Mistral B: unit 4: merge main and repeat checks [list-20261208-mistral-b-u4merge] → #1178 optional sketch input, after #1202
 - Mistral C: dispatched #1206 — #1206 Mistral C: unit 3 of the show weave [list-20261208-mistral-c-u3] → #1210 generated canvas types
-- Devin A: dispatched #1193 — #1193 Devin A: unit 5 of the list [list-20261208-devin-a-u5] → #1193 u2: one loop search
+- Devin A: dispatched #1193 — #1193 Devin A: unit 6 of the list [list-20261208-devin-a-u6] → #1193 u2: one loop search
 - Devin B: dispatched #1213 — #1213 Devin B: unit 5: merge main once more [list-20261208-devin-b-u5merge2]
 - Devin C: dispatched #1214 — #1214 Devin C: sensors unit 2 [list-20261208-devin-c-u2] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1208 — #1208 DeepSeek A, READ-ONLY: prep for #1208 [list-20261208-deepseek-a-prep]
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 4f4fac991 Merge #1193: unit 5, show and rig use the shared loop walk. Refs #1193
 - fe8861313 Merge #1214: unit 1, motion and position as source values. Refs #1214
 - 0ddc648ff Merge #1206: the show's node view is drawn from the weave. Refs #1206
 - 5c03cc290 Merge main into feature/1206-u2-node-view and repeat the unit checks. Refs #1206
@@ -41,8 +42,7 @@ Last merges on main:
 - e0beeca2c Merge #1039: the thumbnail size stands in one place. Fixes #1039
 - 932818558 Merge #1193: unit 4 of the shared event rules. Refs #1193
 - 36121268f Merge #1193: unit 3 of the shared event rules. Refs #1193
-- cd6456395 Merge #1125: the chapter editor loads its docs again. Refs #1125
-Heavy lock: held by devin-a-1193u5 since 19:53 · waiting, in order: ·   1. mistral-a-1196 ·   2. mistral-c-u3
+Heavy lock: held by mistral-b-u4merge since 20:08 · waiting, in order: ·   1. mistral-a-1196 ·   2. devin-b-1213u5merge2 ·   3. mistral-c-u3
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
