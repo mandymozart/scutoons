@@ -49,13 +49,13 @@ Owner stops only for: data loss, production moves, public API surface changes, u
 card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T09:27+01:00 — main 6931bff03, not pushed
+STATE 2026-12-08T09:39+01:00 — main 02e9994c8, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: working #1180 — #1180 u4 and u5: tab menu, New master, the review of a newer master [list-20261208-claude-a-1180u45] → #1179 u4 new slots start from a master, u5 Library by bundle, #1183 the proof on story scene 25, #1185 Shot picture
 - Claude B: working #1202 — #1202 one add list for every canvas [list-20261208-claude-b-1202] → #1193 event rules, then #1196 the trail, #1204 startup context, then #1205 and #1208
 - Claude C: working #1117 — #1117 XR prototype: the deck draws, 8th Wall tracks [list-20261208-claude-c-1117] → #1206 show row from a weave, then #1207 and #1211
 - Mistral A: dispatched #1125 — #1125 browser run of the chapter check; pictures for #665 and #668 [list-20261208-mistral-a-1125shots]
-- Mistral B: dispatched #1193 — Prep for #1193 and #1196: the shared event rules [list-20261208-mistral-b-1193prep] → #1178 optional sketch input, after #1202
+- Mistral B: dispatched #1069 — Review of today's merges against the rules [list-20261208-mistral-b-mergereview] → #1178 optional sketch input, after #1202
 - Mistral C: dispatched #1203 — #1203 one signal table [list-20261208-mistral-c-1203] → #1210 generated canvas types
 - Devin A: parked #None — Weekly allowance used up [-]
 - Devin B: parked #None — Weekly allowance used up [-]

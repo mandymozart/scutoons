@@ -959,16 +959,16 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "dispatched",
-   "current": 1193,
-   "task": "Prep for #1193 and #1196: the shared event rules",
+   "current": 1069,
+   "task": "Review of today's merges against the rules",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-08T09:27:28+01:00",
-   "dispatch_id": "list-20261208-mistral-b-1193prep",
+   "recorded_at": "2026-12-08T09:39:06+01:00",
+   "dispatch_id": "list-20261208-mistral-b-mergereview",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
