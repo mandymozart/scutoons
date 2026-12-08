@@ -1,6 +1,9 @@
 //! The event rules every canvas shares (#1193): which ends one fired outlet reaches,
 //! the one hop backstop, and the trail that stops a delivered event loop.
 
+use std::collections::HashSet;
+use std::hash::Hash;
+
 use crate::spore_network::{End, Weave};
 
 /// The backstop for one event travelling through a weave. The trail stops ordinary
@@ -16,6 +19,30 @@ pub fn ends_reached(weave: &Weave, fire: &End) -> Vec<End> {
         }
     }
     ends
+}
+
+/// Whether `to` is reachable from `from` through the edges `next` answers for one node.
+/// The caller owns the edge rule: wire checks pass the local typed threads, a lifecycle or
+/// live graph passes only the edge kinds that close its loops. The walk itself lives here once.
+pub fn reach<N, I>(from: &N, to: &N, mut next: impl FnMut(&N) -> I) -> bool
+where
+    N: Eq + Hash + Clone,
+    I: IntoIterator<Item = N>,
+{
+    if from == to {
+        return true;
+    }
+    let mut todo = vec![from.clone()];
+    let mut visited = HashSet::new();
+    while let Some(node) = todo.pop() {
+        if node == *to {
+            return true;
+        }
+        if visited.insert(node.clone()) {
+            todo.extend(next(&node));
+        }
+    }
+    false
 }
 
 /// What one entry on a trail names in the stopped sentence. A canvas whose wire end needs
@@ -179,6 +206,40 @@ mod tests {
     #[test]
     fn an_unwired_outlet_reaches_no_end() {
         assert!(ends_reached(&weave(), &end("A", "other")).is_empty());
+    }
+
+    #[test]
+    fn the_shared_walk_follows_the_callers_edges() {
+        use std::collections::HashMap;
+
+        let mut edges = HashMap::new();
+        edges.insert("a", vec!["b", "c"]);
+        edges.insert("c", vec!["d"]);
+        assert!(reach(&"a", &"d", |node| {
+            edges.get(*node).into_iter().flatten().copied()
+        }));
+        assert!(!reach(&"a", &"x", |node| {
+            edges.get(*node).into_iter().flatten().copied()
+        }));
+    }
+
+    #[test]
+    fn the_shared_walk_visits_a_loop_once() {
+        let edges = [("a", "b"), ("b", "a")];
+        assert!(reach(&"a", &"b", |node| {
+            edges
+                .iter()
+                .filter(|edge| edge.0 == *node)
+                .map(|edge| edge.1)
+                .collect::<Vec<_>>()
+        }));
+        assert!(!reach(&"a", &"c", |node| {
+            edges
+                .iter()
+                .filter(|edge| edge.0 == *node)
+                .map(|edge| edge.1)
+                .collect::<Vec<_>>()
+        }));
     }
 
     #[test]

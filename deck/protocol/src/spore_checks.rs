@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use crate::event_rules::reach;
 use crate::spore_network::{
     CarriedKind, Direction, End, Family, InterfaceAccepts, InterfaceItem, Port, Problem, Severity,
     Signal, Spore, Thread, Transport, Weave,
@@ -201,15 +202,10 @@ pub fn check_wire(
             links.entry(&thread.from.spore).or_default().push(&thread.to.spore);
         }
     }
-    let mut todo = vec![to.spore.as_str()];
-    let mut visited = HashSet::new();
-    while let Some(node) = todo.pop() {
-        if node == from.spore.as_str() {
-            return Err(WireRefusal::Cycle);
-        }
-        if visited.insert(node) {
-            todo.extend(links.get(node).into_iter().flatten().copied());
-        }
+    if reach(&to.spore.as_str(), &from.spore.as_str(), |node| {
+        links.get(*node).into_iter().flatten().copied()
+    }) {
+        return Err(WireRefusal::Cycle);
     }
     Ok(())
 }
