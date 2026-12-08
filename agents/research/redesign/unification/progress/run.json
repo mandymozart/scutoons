@@ -943,15 +943,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1111,
-   "task": "#1111 Mistral B: unit 4: merge main and repeat checks",
+   "task": "#1111 Mistral B: unit 5",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-08T19:58:25+01:00",
-   "dispatch_id": "list-20261208-mistral-b-u4merge",
+   "recorded_at": "2026-12-08T22:11:03+01:00",
+   "dispatch_id": "list-20261208-mistral-b-u5",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -964,15 +964,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1206,
-   "task": "#1206 Mistral C: unit 3 of the show weave",
+   "task": "#1206 Mistral C: unit 3: merge main and repeat checks",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-08T19:22:18+01:00",
-   "dispatch_id": "list-20261208-mistral-c-u3",
+   "recorded_at": "2026-12-08T22:11:03+01:00",
+   "dispatch_id": "list-20261208-mistral-c-u3merge",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1160,20 +1160,6 @@
    "note": ""
   },
   {
-   "n": 1206,
-   "state": "running",
-   "title": "Mistral C: unit 3 of the show weave",
-   "agent": "Mistral C",
-   "note": ""
-  },
-  {
-   "n": 1111,
-   "state": "running",
-   "title": "Mistral B: unit 4: merge main and repeat checks",
-   "agent": "Mistral B",
-   "note": ""
-  },
-  {
    "n": 1214,
    "state": "running",
    "title": "Devin C: unit 2: no TypeScript copy of the fold",
@@ -1192,6 +1178,20 @@
    "state": "running",
    "title": "Devin A, READ-ONLY: check the done-when of #1193",
    "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1206,
+   "state": "running",
+   "title": "Mistral C: unit 3: merge main and repeat checks",
+   "agent": "Mistral C",
+   "note": ""
+  },
+  {
+   "n": 1111,
+   "state": "running",
+   "title": "Mistral B: unit 5",
+   "agent": "Mistral B",
    "note": ""
   }
  ],
