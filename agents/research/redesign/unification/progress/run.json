@@ -964,15 +964,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1203,
-   "task": "#1203 one signal table",
+   "task": "#1203 merge main into the one signal table and repeat the checks",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-08T09:01:41+01:00",
-   "dispatch_id": "list-20261208-mistral-c-1203",
+   "recorded_at": "2026-12-08T13:01:11+01:00",
+   "dispatch_id": "list-20261208-mistral-c-merge",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1213,
-   "task": "#1213 unit 1 of the list: dmx: in the one address parser",
+   "task": "#1213 unit 3: the Art-Net listen adapter",
    "queue": [],
-   "recorded_at": "2026-12-08T12:22:44+01:00",
-   "dispatch_id": "list-20261208-devin-b-u1addr",
+   "recorded_at": "2026-12-08T13:01:11+01:00",
+   "dispatch_id": "list-20261208-devin-b-u3",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1139,13 +1139,6 @@
    "note": ""
   },
   {
-   "n": 1203,
-   "state": "running",
-   "title": "One signal table",
-   "agent": "Mistral C",
-   "note": ""
-  },
-  {
    "n": 1183,
    "state": "running",
    "title": "#1183 with #1179 u4 and u5: the proof on scene 25",
@@ -1160,13 +1153,6 @@
    "note": ""
   },
   {
-   "n": 1213,
-   "state": "running",
-   "title": "unit 1 of the list: dmx: in the one address parser",
-   "agent": "Devin B",
-   "note": ""
-  },
-  {
    "n": 1193,
    "state": "running",
    "title": "unit 2: one loop search",
@@ -1178,6 +1164,20 @@
    "state": "running",
    "title": "the rest of #1178: an optional sketch input on a shipped spore",
    "agent": "Devin C",
+   "note": ""
+  },
+  {
+   "n": 1203,
+   "state": "running",
+   "title": "merge main into the one signal table and repeat the checks",
+   "agent": "Mistral C",
+   "note": ""
+  },
+  {
+   "n": 1213,
+   "state": "running",
+   "title": "unit 3: the Art-Net listen adapter",
+   "agent": "Devin B",
    "note": ""
   }
  ],
