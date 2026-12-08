@@ -59,6 +59,8 @@ export interface InterfaceItem {
 	text?: string;
 	/** An inlet the run can go without (#1178, MASTERS rule 9: a hand-drawn sketch for a shot): unwired, the spore gets an empty input and the canvas still runs. Omit for a required inlet; only an In item may set it. */
 	optional?: boolean;
+	/** Signals this inlet also takes, in place of its own: an answer's vote feeds a value, a job ends a run (#1206). Omit for an inlet that takes only its own signal; only an In item may list them. */
+	also?: Signal[];
 	accepts: InterfaceAccepts;
 }
 

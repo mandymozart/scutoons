@@ -297,7 +297,7 @@
 			"webtoon": ["scene-1-b", "scene-1", "scene-3"]
 		},
 		{
-			"name": "a page without a renderer reads vertical, and a from-slice needs no image of its own",
+			"name": "a page without a renderer reads vertical, and a from-slice needs no image of its own; a from with nothing to serve stays as stored",
 			"chapter": {
 				"number": 4,
 				"scenes": [
@@ -305,25 +305,28 @@
 						"id": "story-31",
 						"canon": "scene-31",
 						"representations": [
+							{ "kind": "script", "id": "story-31-script", "ref": "season-script:catpope:4", "scene": 31 },
 							{ "kind": "scene", "id": "story-31-blocking", "ref": "scene:catpope-4-31-blocking" },
 							{ "kind": "still", "id": "story-31-still", "ref": "image:winter-still" },
 							{
 								"kind": "webtoon",
 								"id": "scene-31",
 								"slices": [
-									{ "from": { "rep": "story-31-blocking", "camera": "wide" }, "shot": "sb-31-1" },
+									{ "from": { "rep": "story-31-blocking", "camera": "wide" }, "shot": "sb-31-1", "width": 390, "height": 624 },
 									{ "from": { "rep": "story-31-still" } },
-									{ "image": "catpope/4/31-1.webp", "width": 390, "height": 624 }
+									{ "image": "catpope/4/31-1.webp", "width": 390, "height": 624 },
+									{ "from": { "rep": "story-31-script" } }
 								]
 							}
 						],
 						"picks": [{ "by": "webtoon", "rep": "scene-31" }],
-						"shots": [{ "id": "sb-31-1", "camera": "wide" }]
+						"shots": [{ "id": "sb-31-1", "camera": "wide", "asset": "image:catpope/4/31-1-still.webp" }]
 					}
 				]
 			},
 			"problems": [],
-			"webtoon": ["scene-31"]
+			"webtoon": ["scene-31"],
+			"fromPictures": { "scene-31": ["catpope/4/31-1-still.webp", "winter-still", null, null] }
 		}
 	]
 }

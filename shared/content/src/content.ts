@@ -384,8 +384,10 @@ export interface SliceItem {
 /**
  * What a slice shows instead of its own picture (#1111): another representation of the same story scene –
  * a scene through a camera, a still, a picture rep. When `from` is set, `image` / `width` / `height` are not
- * required (the core's check, deck-story validate/group.rs; the schema allows them absent). The reader's
- * form carries it until the server resolves it (u3).
+ * required (the core's check, deck-story validate/group.rs; the schema allows them absent). The server resolves
+ * it when the chapter is served (#1111 unit 3): the served slice carries the concrete picture as its `image` and
+ * no `from` – the reader never reads it; a slice whose `from` names nothing with a file to serve (a script, song,
+ * video or generator ref) is served as stored.
  */
 export interface SliceFrom {
 	/** the representation's id in this story scene */
@@ -404,7 +406,7 @@ export interface Slice extends SensitiveFlag {
 	image: string;
 	/** the master's version the picture's canvas instance took (`image` a `generator:<id>` only, deck-story `Pin`). The reader ignores it. */
 	pin?: Pin;
-	/** another representation of the same story scene this slice shows (#1111); then the picture fields below are not required */
+	/** another representation of the same story scene this slice shows (#1111); then the picture fields below are not required. The reader ignores it: the server resolves it when the chapter is served */
 	from?: SliceFrom;
 	/** Size of the image in px (1x): the reader reserves the space before the lazy image loads. */
 	width: number;

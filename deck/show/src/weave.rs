@@ -3,7 +3,8 @@
 //! live in the Rust core). `show_weave` mirrors `nodes::row_graph` spore for spore and wire for wire: the reader (the
 //! story events of far) and the clock, the row that fires (its fire inlet takes the Find lines, inlet.rs), the cells as
 //! its out spores with the ports of `wiring::ports`, the sends node; threads are the row's own wires plus the wires
-//! drawn by hand (`row.wires`, each with its `Home` in the document); the canvas is the row's `Canvas` mapped 1:1.
+//! drawn by hand (`row.wires`, each with its `Home` in the document); the canvas is the row's own – the contract's
+//! `Canvas`, stored on the row as it is (#1206 unit 4).
 use crate::canvas;
 use crate::document::{Cell, Moment, Show};
 use crate::nodes::{self, CLOCK, READER, ROW, SENDS};
@@ -20,7 +21,9 @@ fn port(pin: &Pin, dir: sp::Direction) -> sp::Port {
     sp::Port { id: pin.label.clone(), label: pin.label.clone(), signal: pin.signal, dir, many: None, hidden: None, matter: None }
 }
 
-/// a pin as the contract's interface item: a control's value is its number, an event inlet takes any of its events
+/// a pin as the contract's interface item: a control's value is its number, an event inlet takes any of its events –
+/// and the two looser wires are declared here, on the inlet: an event inlet also takes a job (a run's change of state
+/// makes something happen), a value inlet an answer's vote (#1206)
 fn item(pin: &Pin, dir: sp::Direction) -> sp::InterfaceItem {
     sp::InterfaceItem {
         id: pin.label.clone(),
@@ -35,6 +38,11 @@ fn item(pin: &Pin, dir: sp::Direction) -> sp::InterfaceItem {
         unit: None,
         text: None,
         optional: None,
+        also: match (dir, pin.signal) {
+            (sp::Direction::In, Signal::Event) => Some(vec![Signal::Job]),
+            (sp::Direction::In, Signal::Control) => Some(vec![Signal::Vote]),
+            _ => None,
+        },
         accepts: if dir == sp::Direction::In && pin.signal == Signal::Event { sp::InterfaceAccepts::Many } else { sp::InterfaceAccepts::One },
     }
 }
@@ -85,25 +93,6 @@ fn family_of(kind: &str) -> sp::Family {
 
 /// the row's canvas as the contract's `Canvas`, mapped 1:1 (the shape deck-show keeps per row; hand placement is not
 /// kept today)
-fn canvas_of(c: &canvas::Canvas) -> sp::Canvas {
-    sp::Canvas {
-        groups: (!c.groups.is_empty()).then(|| {
-            c.groups
-                .iter()
-                .map(|g| sp::Group { id: g.id.clone(), label: g.label.clone(), colour: Some(g.colour.clone()), spores: g.nodes.clone(), folded: Some(g.folded) })
-                .collect()
-        }),
-        notes: (!c.notes.is_empty()).then(|| {
-            c.notes
-                .iter()
-                .map(|n| sp::Note { id: n.id.clone(), text: n.text.clone(), author: (!n.author.is_empty()).then(|| n.author.clone()), near: n.node.clone() })
-                .collect()
-        }),
-        folded: (!c.folded.is_empty()).then(|| c.folded.iter().map(|(k, v)| (k.clone(), *v)).collect()),
-        placed: None,
-    }
-}
-
 /// The weave of row `row` of `show`: one level of the spore network, scope `show`, context the row's level address
 /// (`show:<id>/<row>`). The row's far nodes (far.rs) are not projected yet – they hang from the editor's loader.
 pub fn show_weave(show: &Show, row: usize) -> sp::Weave {
@@ -173,11 +162,11 @@ pub fn show_weave(show: &Show, row: usize) -> sp::Weave {
             threads.push(thread((&from.id, &out.id), (&o.id, wiring::MIRRORS), Signal::Scene, None));
         }
     }
-    // the wires drawn by hand, each with its home in the document
-    for p in wiring::placed(show, r) {
-        let at = r.wires.iter().position(|w| *w == p.wire).unwrap_or_default();
-        let home = sp::Home { doc: doc.clone(), path: format!("/rows/{row}/wires/{at}") };
-        threads.push(thread((&p.wire.from, &p.wire.out), (&p.wire.to, &p.wire.into), p.signal, Some(home)));
+    // the wires drawn by hand, each with its home in the document; the signal is the outlet's (the one owner of the
+    // number), an end that no longer stands is not projected – the validator names it
+    for (i, t) in r.wires.iter().enumerate() {
+        let Some((_, _, signal)) = wiring::placed_at(show, r, t) else { continue };
+        threads.push(sp::Thread { signal, home: Some(sp::Home { doc: doc.clone(), path: format!("/rows/{row}/wires/{i}") }), ..t.clone() });
     }
     // the sends node: one address outlet per address the row sends to
     if !r.addresses.is_empty() {
@@ -193,7 +182,7 @@ pub fn show_weave(show: &Show, row: usize) -> sp::Weave {
         threads,
         stubs: Vec::new(),
         problems: Vec::new(),
-        canvas: (!r.nodes.is_empty()).then(|| canvas_of(&r.nodes)),
+        canvas: (!canvas::is_empty(&r.nodes)).then(|| r.nodes.clone()),
         home: Some(sp::Home { doc, path: format!("/rows/{row}") }),
     }
 }
@@ -204,7 +193,6 @@ mod tests {
     use crate::document::parse;
     use crate::far::tests::SHOW as FAR_OUTLETS;
     use crate::nodes::row_graph;
-    use crate::wiring::CellWire;
     use deck_kit::base::graph::Graph;
 
     const TOP_TOY: &str = include_str!("../fixtures/top-toy.show.json");
@@ -292,7 +280,7 @@ mod tests {
     #[test]
     fn a_hand_wire_is_a_thread_with_its_home_in_the_document() {
         let mut s = parse(WIRED).unwrap();
-        s.rows[0].wires.push(CellWire::new("wall", "ends", "floor", "fire"));
+        s.rows[0].wires.push(wiring::thread("wall", "ends", "floor", "fire", Signal::Event));
         let w = show_weave(&s, 0);
         let t = w.threads.iter().find(|t| t.home.is_some()).expect("the hand wire as a thread");
         assert_eq!((t.from.spore.as_str(), t.from.port.as_str(), t.to.spore.as_str(), t.to.port.as_str(), t.signal), ("wall", "ends", "floor", "fire", Signal::Event));
@@ -302,27 +290,64 @@ mod tests {
         assert_eq!(own, w.threads.len() - 1);
     }
 
-    /// the canvas maps 1:1; an empty canvas is not written
+    /// the two looser wires are declared on the inlet: an answer's vote feeds a value, a job ends a run (#1206)
     #[test]
-    fn the_canvas_maps_one_to_one() {
+    fn the_looser_wires_are_declared_on_the_inlet() {
+        let s = parse(
+            r#"{ "id": "a", "version": 1, "toons": ["catpope"],
+        "outlets": [{ "id": "ask" }, { "id": "stage" }],
+    "questions": [
+        {
+            "id": "q1",
+            "typed": { "question": { "en": "Which way?", "de": "Welcher Weg?" }, "options": [{ "en": "Left" }, { "en": "Right", "de": "Rechts" }, { "en": "Stay" }] },
+            "rule": "majority",
+            "seconds": 30,
+            "fallback": 2,
+            "show": true
+        }
+    ],
+        "rows": [{ "id": "one", "cells": {
+            "ask": { "mode": "ask", "question": "q1" },
+            "stage": { "mode": "play", "piece": "character:keys", "values": { "speed": 0.5 } } } }] }"#,
+        )
+        .unwrap();
+        let w = show_weave(&s, 0);
+        let item = |spore: &str, id: &str, dir: sp::Direction| {
+            w.spores
+                .iter()
+                .find(|x| x.id == spore)
+                .and_then(|x| x.interface.as_ref())
+                .and_then(|i| i.items.iter().find(|x| x.id == id && x.dir == dir))
+                .unwrap_or_else(|| panic!("{spore} has no item {id}"))
+        };
+        assert_eq!(item("stage", "fire", sp::Direction::In).also, Some(vec![Signal::Job]), "an event inlet takes a job in its place");
+        assert_eq!(item("stage", "speed", sp::Direction::In).also, Some(vec![Signal::Vote]), "a value inlet takes an answer's vote");
+        assert_eq!(item("ask", "answer", sp::Direction::Out).also, None, "an outlet declares nothing");
+        // the shared check takes the looser wire and still refuses what does not feed
+        assert_eq!(protocol::spore_checks::check_thread(&w, &wiring::thread("ask", "answer", "stage", "speed", Signal::Vote)), Ok(()));
+        assert!(matches!(
+            protocol::spore_checks::check_thread(&w, &wiring::thread("ask", "ends", "stage", "speed", Signal::Event)),
+            Err(protocol::spore_checks::WireRefusal::Mismatch { .. })
+        ));
+        assert_eq!(protocol::spore_checks::check_thread(&w, &wiring::thread("ask", "ends", "stage", "fire", Signal::Event)), Ok(()), "the exact wire still goes");
+    }
+
+    /// the canvas is the row's own: the contract's shape stored on the row, not a mapping; an empty canvas is not written
+    #[test]
+    fn the_canvas_is_the_row_s_own_shape() {
         let s = parse(TOP_TOY).unwrap();
         let w = show_weave(&s, 0);
-        if s.rows[0].nodes.is_empty() {
+        if canvas::is_empty(&s.rows[0].nodes) {
             assert!(w.canvas.is_none());
         }
         let row = s.rows[0].id.clone();
         let s = canvas::edit(&s, &row, &canvas::Edit::Group { nodes: vec![READER.into(), CLOCK.into()] }).unwrap().show;
         let s = canvas::edit(&s, &row, &canvas::Edit::Note { node: Some(ROW.into()), author: "Tilman".into() }).unwrap().show;
-        let s = canvas::edit(&s, &s.rows[0].id.clone(), &canvas::Edit::NoteText { note: s.rows[0].nodes.notes[0].id.clone(), to: "louder here".into() }).unwrap().show;
+        let s = canvas::edit(&s, &s.rows[0].id.clone(), &canvas::Edit::NoteText { note: canvas::notes(&s.rows[0].nodes)[0].id.clone(), to: "louder here".into() }).unwrap().show;
         let s = canvas::edit(&s, &row, &canvas::Edit::Fold { node: ROW.into() }).unwrap().show;
         let w = show_weave(&s, 0);
-        let c = w.canvas.expect("the row's canvas");
-        let g = &s.rows[0].nodes.groups[0];
-        assert_eq!(c.groups.as_ref().unwrap().as_slice(), &[sp::Group { id: g.id.clone(), label: g.label.clone(), colour: Some(g.colour.clone()), spores: g.nodes.clone(), folded: Some(g.folded) }]);
-        let n = &s.rows[0].nodes.notes[0];
-        assert_eq!(c.notes.as_ref().unwrap().as_slice(), &[sp::Note { id: n.id.clone(), text: n.text.clone(), author: Some(n.author.clone()), near: n.node.clone() }]);
-        assert_eq!(c.folded.as_ref().unwrap().get(ROW), Some(&true));
-        assert!(c.placed.is_none(), "hand placement is not kept today");
+        assert_eq!(w.canvas, Some(s.rows[0].nodes.clone()), "the row's canvas, unchanged");
+        assert!(w.canvas.as_ref().unwrap().placed.is_none(), "hand placement is not kept today");
     }
 
     /// a row without events has no reader; a row out of range is an empty weave of the show's scope

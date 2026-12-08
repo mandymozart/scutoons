@@ -422,12 +422,14 @@ pub struct Row {
     /// the relay tests it); none = everyone in the column. Every fact holds (protocol `filter::passes`)
     #[serde(rename = "where", default, skip_serializing_if = "BTreeMap::is_empty")]
     pub r#where: BTreeMap<String, protocol::Filter>,
-    /// cells of this row wired to each other by their ports (wiring.rs)
+    /// cells of this row wired to each other by their ports, as the contract's threads (wiring.rs; the storage move
+    /// with its migration is #1207)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub wires: Vec<crate::wiring::CellWire>,
-    /// the node view's groups, notes and nodes folded by hand (canvas.rs)
-    #[serde(default, skip_serializing_if = "crate::canvas::Canvas::is_empty")]
-    pub nodes: crate::canvas::Canvas,
+    pub wires: Vec<protocol::spore_network::Thread>,
+    /// the node view's groups, notes and nodes folded by hand: the contract's canvas (canvas.rs), stored on the row
+    /// (the storage move with its migration is #1207)
+    #[serde(default, skip_serializing_if = "crate::canvas::is_empty")]
+    pub nodes: protocol::spore_network::Canvas,
 }
 
 /// One address a row sends to: `character:yellowmouse > dance:samba`, filtered (for the workshop by group and device).

@@ -1,0 +1,109 @@
+// motion.test.ts (#1214 U2): the browser motion bridge on a fake MotionEnv – a phone held at 30°, a turn and a
+// shake burst produce deck-core U1's values through the real live_core.wasm; no browser window or real sensor is touched.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { WasmCore } from '../../live-core/src/engine.ts';
+import { MotionSensors } from '../../live-core/src/motion.ts';
+import { wasmPath } from '../../live-core/scripts/wasm.ts';
+import {
+	connectMotion,
+	motionSupported,
+	MOTION_ACCEL,
+	MOTION_TILT_X,
+	MOTION_TILT_Y,
+	MOTION_TURN,
+	type DeviceMotionLike,
+	type DeviceOrientationLike,
+	type MotionEnv,
+	type MotionReading
+} from '../src/motion.ts';
+
+type Kind = 'devicemotion' | 'deviceorientation';
+type Listener = ((e: DeviceMotionLike) => void) | ((e: DeviceOrientationLike) => void);
+
+const path = wasmPath();
+const skip = existsSync(path) ? false : 'live_core.wasm is not built – npm run build:wasm -w shared/live-core';
+
+function fakeEnv() {
+	const listeners: Partial<Record<Kind, Listener>> = {};
+	const calls: string[] = [];
+	let clock = 0;
+	const env = {
+		addEventListener(type: Kind, fn: Listener) {
+			calls.push(`+${type}`);
+			listeners[type] = fn;
+		},
+		removeEventListener(type: Kind, fn: Listener) {
+			calls.push(`-${type}`);
+			if (listeners[type] === fn) delete listeners[type];
+		},
+		now: () => clock,
+		screenAngle: () => 0
+	} as MotionEnv;
+	return {
+		env,
+		calls,
+		listeners,
+		set now(ms: number) {
+			clock = ms;
+		},
+		motion(e: DeviceMotionLike) {
+			(listeners.devicemotion as ((e: DeviceMotionLike) => void) | undefined)?.(e);
+		},
+		orientation(e: DeviceOrientationLike) {
+			(listeners.deviceorientation as ((e: DeviceOrientationLike) => void) | undefined)?.(e);
+		}
+	};
+}
+
+const close = (a: number, b: number, label: string) => assert.ok(Math.abs(a - b) < 1e-6, `${label}: ${a} != ${b}`);
+
+test('motion support is a capability the caller passes in, never a window lookup in the test', () => {
+	assert.equal(motionSupported({ DeviceMotionEvent: function DeviceMotionEvent() {} }), true);
+	assert.equal(motionSupported({}), false);
+});
+
+test('a fake env at 30° produces U1’s motion values from deck-core wasm, and a spike burst is one rate-capped shake', { skip }, async () => {
+	const wasm = await WasmCore.instantiate(readFileSync(path), 48_000, 2);
+	const core = new MotionSensors(wasm);
+	const fake = fakeEnv();
+	const readings: MotionReading[] = [];
+	const link = connectMotion((r) => readings.push(r), core, fake.env);
+	assert.deepEqual(fake.calls, ['+deviceorientation', '+devicemotion']);
+
+	fake.orientation({ alpha: 0, beta: 0, gamma: 30 });
+	assert.equal(readings.length, 0, 'orientation carries the sample orientation but is not a motion reading alone');
+	fake.motion({
+		accelerationIncludingGravity: { x: 4.905, y: -2.4525, z: 9.81 },
+		rotationRate: { alpha: 171.88733853924697, beta: 0, gamma: 0 },
+		timeStamp: 1000
+	});
+	assert.equal(readings.length, 1);
+	const first = readings[0];
+	close(first.values[MOTION_TILT_X], 0.5, 'motion:tilt.x');
+	close(first.values[MOTION_TILT_Y], -0.25, 'motion:tilt.y');
+	close(first.values[MOTION_TURN], 3 / (Math.PI * 2), 'motion:turn');
+	close(first.values[MOTION_ACCEL], 0.07143834459395988, 'motion:accel');
+	close(first.sample.rotation[2], 3, 'rotation rate is degrees/s at the browser, rad/s in the sample');
+	assert.notDeepEqual(first.sample.orientation, [0, 0, 0, 1], 'the 30° orientation rode along');
+	assert.equal(first.shake, false);
+
+	const spike = (timeStamp: number) =>
+		fake.motion({
+			accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 + 9 },
+			rotationRate: { alpha: 0, beta: 0, gamma: 0 },
+			timeStamp
+		});
+	spike(1100);
+	spike(1200);
+	spike(1600);
+	assert.deepEqual(readings.slice(1).map((r) => r.shake), [true, false, true], 'one shake, none inside the cap, one at its boundary');
+	assert.equal(readings[1].sample.atMs, 1100);
+
+	link.close();
+	assert.deepEqual(fake.calls.at(-2), '-deviceorientation');
+	assert.deepEqual(fake.calls.at(-1), '-devicemotion');
+	fake.motion({ accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, timeStamp: 1700 });
+	assert.equal(readings.length, 4, 'the sensor let go');
+});

@@ -103,7 +103,7 @@ mod tests {
     #[test]
     fn a_folded_group_takes_no_piece_and_hides_its_free_column_from_the_canvas() {
         let mut s = show();
-        s.rows[0].nodes.groups.push(crate::canvas::Group { id: "g1".into(), label: "pair".into(), colour: "#808080".into(), nodes: vec!["floor".into(), "sky".into()], folded: true });
+        s.rows[0].nodes.groups = Some(vec![protocol::spore_network::Group { id: "g1".into(), label: "pair".into(), colour: Some("#808080".into()), spores: vec!["floor".into(), "sky".into()], folded: Some(true) }]);
         let (g, _) = folded(row_graph(&s, 0, &[]), &s, 0);
         let pill = g.node("group:g1").expect("the pill");
         assert!(piece(&s, &s.rows[0], &g, Some(pill), "scene:bells").unwrap_err().ends_with("takes no piece: drop it on a cell of the row"));

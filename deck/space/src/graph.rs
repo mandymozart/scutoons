@@ -48,7 +48,7 @@ impl PortType {
             Self::Audio | Self::Event => InterfaceAccepts::Many,
             Self::Video | Self::Control => InterfaceAccepts::One,
         };
-        Socket { direction, signal, kinds, accepts }
+        Socket { direction, signal, kinds, also: &[], accepts }
     }
 }
 
