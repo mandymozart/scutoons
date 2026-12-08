@@ -16,7 +16,7 @@ every handover, so the context of the sheppard work doesnt grow?" A new shepherd
 5. One short message to the owner per round: what is in, what runs, what waits for them. Use `get_usage` once per round (plan and context).
 
 **Changeover:** when `get_usage` shows this session's context over 200,000 tokens, settle the round, `S save`, and open a fresh session
-(`start_session`, fresh, in this checkout, prompt: "You are the SCUTOONS shepherd now. Read
+(`start_session`, fresh, in this checkout, Sonnet 5.5 at medium as `C:/Development/agents/models.json` says, prompt: "You are the SCUTOONS shepherd now. Read
 agents/research/redesign/unification/progress/SHEPHERD.md and run its loop."). The app refuses that on a turn no person started: then it
 becomes a card the owner clicks, and this session keeps the loop until then. Two shepherds never run: the old one stops its `S wait` first.
 At 2 percent of the weekly Claude allowance left: the same, to Codex or Mistral.
