@@ -59,6 +59,9 @@ impl App {
         if self.args.main_menu_open {
             self.main_menu_press(Some(main_menu::Press::Line(main_menu::Line::Do(bar::Action::Open))));
         }
+        if self.args.main_menu_search {
+            self.main_menu_press(Some(main_menu::Press::Line(main_menu::Line::Search)));
+        }
         if st.resumed && self.session_file.is_some() {
             self.note(resume::resumed_words(&self.session, now_secs()));
         }
@@ -280,6 +283,9 @@ impl App {
         self.panels_moved = true;
         let q = self.library.browser.filter.query.clone();
         self.library.browser.typing = Some(deck_kit::base::text::Field::with(&q));
+        if self.args.frames.is_some() {
+            tracing::info!(target: "deck_editor::main_menu", library_open = !self.panels().floats.closed(crate::library::PANEL), home = self.switcher_shows(), empty = ?self.empty_ws, "search");
+        }
     }
 
     /// what the switcher shows this frame, when it shows (nothing open: Home; else over the workspace)
@@ -293,9 +299,10 @@ impl App {
         Some(SwitchData { home: !self.switcher, recent, cards: self.switch_cards(), creator })
     }
 
-    /// the switcher shows: opened (the row's ⌄, the strip's +), or Home – nothing in front, no workspace opened empty
+    /// the switcher shows: opened (the row's ⌄, the strip's +), or Home – nothing in front, no workspace opened empty, and
+    /// Home's Library closed (☰ Open … and Search show it in the workspaces' place, #1189)
     pub(crate) fn switcher_shows(&self) -> bool {
-        self.switcher || (self.tabs.front.is_none() && self.empty_ws.is_none())
+        self.switcher || (self.tabs.front.is_none() && self.empty_ws.is_none() && self.home_panels.floats.closed(crate::library::PANEL))
     }
 
     /// the ☰ menu's foot: the load in words
@@ -322,13 +329,19 @@ impl App {
         views
     }
 
-    /// the line an empty workspace shows on its stage
+    /// the line an empty workspace shows on its stage: ☰ Open … shows its Library (Home's panels, #1189)
     pub(crate) fn empty_words(&self) -> Option<String> {
-        let w = self.empty_ws.filter(|_| self.tabs.front.is_none() && !self.switcher)?;
+        if self.tabs.front.is_some() || self.switcher {
+            return None;
+        }
+        let Some(w) = self.empty_ws else {
+            // Home with its Library open: the workspaces wait behind it
+            return (!self.home_panels.floats.closed(crate::library::PANEL)).then(|| "Home: a double click in the Library opens it in its tab; close the Library for the workspaces.".to_string());
+        };
         let how = match w {
-            Workspace::Scene => "open a scene (☰ Open) or start a new one (☰ New)",
-            Workspace::Rigging => "open a character, an item or a module (☰ Open)",
-            Workspace::Show => "open a show (☰ Open) or start a new one (☰ New)",
+            Workspace::Scene => "open a scene from the Library (☰ Open) or start a new one (☰ New)",
+            Workspace::Rigging => "open a character, an item or a module from the Library (☰ Open)",
+            Workspace::Show => "open a show from the Library (☰ Open) or start a new one (☰ New)",
             Workspace::Story => return None,
         };
         Some(format!("{}: nothing open yet – {how}.", w.word()))
