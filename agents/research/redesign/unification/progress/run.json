@@ -964,15 +964,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1206,
-   "task": "#1206 unit 3: merge main again (#1185 is in)",
+   "task": "#1206 unit 4",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-08T23:00:40+01:00",
-   "dispatch_id": "list-20261208-mistral-c-u3merge2",
+   "recorded_at": "2026-12-08T23:16:25+01:00",
+   "dispatch_id": "list-20261208-mistral-c-u4",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -983,17 +983,17 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
-   "current": 1193,
-   "task": "#1193 Devin A, READ-ONLY: check the done-when of #1193",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-08T22:02:41+01:00",
-   "dispatch_id": "list-20261208-devin-a-verify",
+   "recorded_at": "2026-12-08T23:16:25+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1213,
-   "task": "#1213 Devin B: DMX unit 6, create the worktree",
+   "task": "#1213 unit 6: merge main (#1206 u3 is in) and repeat checks",
    "queue": [],
-   "recorded_at": "2026-12-08T22:02:33+01:00",
-   "dispatch_id": "list-20261208-devin-b-u6b",
+   "recorded_at": "2026-12-08T23:16:25+01:00",
+   "dispatch_id": "list-20261208-devin-b-u6merge",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1160,13 +1160,6 @@
    "note": ""
   },
   {
-   "n": 1213,
-   "state": "running",
-   "title": "Devin B: DMX unit 6, create the worktree",
-   "agent": "Devin B",
-   "note": ""
-  },
-  {
    "n": 1193,
    "state": "running",
    "title": "Devin A, READ-ONLY: check the done-when of #1193",
@@ -1181,13 +1174,6 @@
    "note": ""
   },
   {
-   "n": 1206,
-   "state": "running",
-   "title": "unit 3: merge main again (#1185 is in)",
-   "agent": "Mistral C",
-   "note": ""
-  },
-  {
    "n": 1214,
    "state": "running",
    "title": "unit 2: merge main and repeat checks",
@@ -1199,6 +1185,20 @@
    "state": "running",
    "title": "unit 5, now that unit 3 is in",
    "agent": "Mistral B",
+   "note": ""
+  },
+  {
+   "n": 1213,
+   "state": "running",
+   "title": "unit 6: merge main (#1206 u3 is in) and repeat checks",
+   "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1206,
+   "state": "running",
+   "title": "unit 4",
+   "agent": "Mistral C",
    "note": ""
   }
  ],
