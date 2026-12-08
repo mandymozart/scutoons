@@ -105,6 +105,7 @@ test('a missing own value refuses the run: the core\'s sentence, nothing saved',
 	await h.run('use_master', { ...SLOT, master: MASTER });
 	const inputs = await h.run('read_run', SLOT);
 	assert.equal(inputs.json.refusals.length, 2);
+	assert.deepEqual(inputs.json.shots.map((s: any) => [s.shot, s.ready]), [['25-1', false], ['25-2', false]]);
 	const refused = await h.run('run_by_hand', { ...SLOT, results: [{ work: 'scene:blocking-25@2' }] });
 	assert.equal(refused.error, true);
 	assert.match(refused.text, /shot 25-1/);
@@ -124,6 +125,7 @@ test('a run by hand lands as a version and the pick follows; one shot alone keep
 	assert.deepEqual(ran.json.run.versions, ['result.1']);
 	assert.equal(ran.json.run.picked, 'result.1');
 	const one = await h.run('read_run', { ...SLOT, shot: '25-2' });
+	assert.deepEqual(one.json.shots.map((s: any) => [s.shot, s.ready]), [['25-1', true], ['25-2', true]]);
 	assert.equal(one.json.rest, 'result.1');
 	assert.equal(one.json.rest_result.work, 'scene:blocking-25@2');
 	const shot = await h.run('run_by_hand', { ...SLOT, shot: '25-2', results: [{ work: 'scene:blocking-25@3' }] });

@@ -117,6 +117,16 @@ pub struct View {
     pub review: Option<ReviewView>,
 }
 
+/// Whether one shot's prompt evaluates (#1182): a run for that shot needs only its own values (MASTERS.md rule 11), so
+/// a shot is `ready` when none of its prompts has a problem; `problems` says what each one lacks. Slot-wide refusals – no
+/// producer, a wildcard that stands for nothing, nothing picked to take the rest from – are `Inputs.refusals`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ShotReady {
+    pub shot: String,
+    pub ready: bool,
+    pub problems: Vec<ProblemView>,
+}
+
 /// What a run by hand would get (#1186 `read_run`): the producer the fired event starts, the provenance its version
 /// records, the prompt text it reads per shot, the version a run for one shot takes the rest from – and every reason
 /// it refuses, as sentences (empty: it runs).
@@ -131,6 +141,8 @@ pub struct Inputs {
     pub shot: Option<String>,
     pub base: Option<BaseView>,
     pub prompts: Vec<PromptView>,
+    /// every shot of the slot's story scene with whether its own prompt evaluates (empty: a scene without shots)
+    pub shots: Vec<ShotReady>,
     /// for one shot: the picked version the rest comes from, and its result
     pub rest: Option<String>,
     pub rest_result: Option<Artifact>,
@@ -274,7 +286,6 @@ pub fn inputs(doc: &Value, chapter: &str, scene: &str, representation: &str, fir
     let weave = authored(doc, chapter, scene, representation, &canvas, representation)?;
     let producer = weave.threads.iter().find(|t| t.from == fire).map(|t| t.to.spore.clone());
     let slot = Slot::new(chapter, scene, representation);
-    let stored = authoring::resolve(doc, &canvas, base(doc, scene, representation).as_ref(), representation)?;
     let mut refusals = Vec::new();
     if let Some(shot) = shot {
         if let Some(problem) = super::part_problem(doc, chapter, scene, representation, shot)? {
@@ -285,22 +296,33 @@ pub fn inputs(doc: &Value, chapter: &str, scene: &str, representation: &str, fir
         refusals.push("The event starts nothing on this canvas.".into());
     }
     refusals.extend(wildcards(doc, chapter, scene, representation, &weave.spores).into_iter().map(|w| format!("{}: {}", w.spore, w.why)));
-    let (prompts, problems) = prompt_views(&super::prompts_in(doc, &slot, &weave)?);
-    refusals.extend(problems.into_iter().map(|p| match &p.part {
+    // every shot's prompt, each shot's readiness; a run for one shot refuses only for that shot's problems
+    let (prompts, problems) = prompt_views(&super::prompts_in(doc, &slot, &weave, None)?);
+    let ready = shots(doc, scene)
+        .into_iter()
+        .map(|id| {
+            let mine: Vec<ProblemView> = problems.iter().filter(|p| p.part.as_deref() == Some(id.as_str())).cloned().collect();
+            ShotReady { ready: mine.is_empty(), shot: id, problems: mine }
+        })
+        .collect();
+    let counted = problems.into_iter().filter(|p| shot.is_none() || p.part.is_none() || p.part.as_deref() == shot);
+    refusals.extend(counted.map(|p| match &p.part {
         Some(part) => format!("{} (shot {part}): {}", p.spore, p.text),
         None => format!("{}: {}", p.spore, p.text),
     }));
     let results = read(doc, chapter, &slot.level())?;
     let rest = shot.and(results.as_ref().and_then(Results::rest));
+    let version = super::canvas_version(doc, &canvas)?;
     Ok(Inputs {
         canvas,
         fire,
         producer,
-        version: stored.version,
+        version,
         from: super::seen(doc, scene, representation),
         shot: shot.map(str::to_string),
         base: base_view(doc, scene, representation),
         prompts: prompts.into_iter().filter(|p| shot.is_none() || p.part.as_deref() == shot || p.part.is_none()).collect(),
+        shots: ready,
         rest: rest.map(key),
         rest_result: rest.and_then(|id| results.as_ref()?.item(id)?.take.artifact().cloned()),
         refusals,

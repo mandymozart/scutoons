@@ -202,3 +202,61 @@ fn the_mcp_fixture_is_this_chapter_and_master() {
     let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("the fixture: SCUTOONS_WRITE_FIXTURE=1")).unwrap();
     assert_eq!(stored, fixture, "the fixture is stale: SCUTOONS_WRITE_FIXTURE=1 cargo test -p deck-spores the_mcp_fixture");
 }
+
+/// #1182: a run for one shot needs only that shot's own values (MASTERS.md rule 11); a whole run needs every shot's. The
+/// editor's run and the driver's run by hand record the same canvas version – the stored document's.
+#[test]
+fn a_run_for_one_shot_needs_only_its_own_value_and_both_runs_record_the_canvas_version() {
+    let mut doc = ready();
+    let fire = sp::End { spore: driver::BY_HAND.0.into(), port: driver::BY_HAND.1.into() };
+    let near = sp::Point { x: 2.0, y: 3.0 };
+    let version = story::canvas_doc(&doc, MASTER).unwrap().unwrap().version;
+    assert!(version > 1, "the master's edits bumped its version: {version}");
+
+    // a whole run to pick from, by the editor's run (the stub's failed take) and by hand (a result)
+    assert_eq!(story::run_for(&mut doc, CHAPTER, "story-25", "blocking", &fire, near.clone(), None), Ok(true));
+    driver::drive(&mut doc, CHAPTER, "story-25", "blocking", None, None, vec![passed("scene:blocking-25@2")]).unwrap();
+    let view = driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap();
+    assert_eq!(view.versions.len(), 2);
+    assert!(view.versions.iter().all(|v| v.made_by.version == version), "{:?}", view.versions);
+    assert_eq!(driver::inputs(&doc, CHAPTER, "story-25", "blocking", None, None).unwrap().version, version);
+
+    // only shot 25-2 has its value now
+    assert!(story::clear_own(&mut doc, "story-25", "blocking", "extra", None).unwrap());
+    assert!(story::set_own(&mut doc, "story-25", "blocking", "extra", Some("25-2"), "close up").unwrap());
+
+    // the driver sees which shots are ready
+    let whole = driver::inputs(&doc, CHAPTER, "story-25", "blocking", None, None).unwrap();
+    assert_eq!(whole.refusals.len(), 1, "{:?}", whole.refusals);
+    assert!(whole.refusals[0].contains("shot 25-1"), "{:?}", whole.refusals);
+    let ready: Vec<(&str, bool)> = whole.shots.iter().map(|s| (s.shot.as_str(), s.ready)).collect();
+    assert_eq!(ready, [("25-1", false), ("25-2", true)]);
+    assert_eq!(whole.shots[0].problems[0].code, "missing-value");
+    assert!(whole.shots[1].problems.is_empty());
+    let one = driver::inputs(&doc, CHAPTER, "story-25", "blocking", None, Some("25-2")).unwrap();
+    assert!(one.refusals.is_empty(), "{:?}", one.refusals);
+    assert_eq!(one.shots, whole.shots, "readiness is reported for every shot either way");
+    let other = driver::inputs(&doc, CHAPTER, "story-25", "blocking", None, Some("25-1")).unwrap();
+    assert_eq!(other.refusals.len(), 1, "{:?}", other.refusals);
+
+    // the whole run refuses: no new version, by either path
+    let before = doc.clone();
+    assert!(driver::drive(&mut doc, CHAPTER, "story-25", "blocking", None, None, vec![passed("scene:blocking-25@3")]).is_err());
+    assert_eq!(doc, before);
+    assert_eq!(story::run_for(&mut doc, CHAPTER, "story-25", "blocking", &fire, near.clone(), None), Ok(true));
+    assert_eq!(driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap().versions.len(), 2, "the refused run wrote no version");
+    // shot 25-1 alone refuses too
+    assert_eq!(story::run_for(&mut doc, CHAPTER, "story-25", "blocking", &fire, near.clone(), Some("25-1")), Ok(true));
+    assert_eq!(driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap().versions.len(), 2);
+
+    // a run for shot 25-2 runs, by the editor and by hand, each recording the canvas's version
+    assert_eq!(story::run_for(&mut doc, CHAPTER, "story-25", "blocking", &fire, near, Some("25-2")), Ok(true));
+    let ran = driver::drive(&mut doc, CHAPTER, "story-25", "blocking", None, Some("25-2"), vec![passed("scene:blocking-25@4")]).unwrap();
+    assert_eq!(ran.run, 4);
+    let view = driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap();
+    assert_eq!(view.versions.len(), 4);
+    for made in &view.versions[2..] {
+        assert_eq!(made.part.as_ref().map(|p| p.shot.as_str()), Some("25-2"));
+        assert_eq!(made.made_by.version, version, "{made:?}");
+    }
+}
