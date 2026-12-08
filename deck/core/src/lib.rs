@@ -3,7 +3,8 @@
 //! - **Always:** `math` (sines with the same bits on every target), `lanes` (the `F8` vector ops), `smooth` (control values glide into audio – no zipper, #188), `limiter` (the output's soft
 //!   cap), `monitor` (the stats every deck shows, #364), `lead` (the adaptive output lead, #365), `meters` (the level
 //!   meters' ballistics and dB scale), `load` (the CPU / GPU meters' sampling, smoothing and peak), `devices` (a device message's words, its lamp's activity – #373) and `stage` (the
-//!   deck-native modules a scene needs, the carried part of a scene), `ui_tone` (the UI's short tones on top of the output), `units` (the units
+//!   deck-native modules a scene needs, the carried part of a scene), `sensors` (the motion/place source fold and shake
+//!   detector, #1214), `ui_tone` (the UI's short tones on top of the output), `units` (the units
 //!   a value is shown and typed in, and their conversions – every unit-switch field's), `curve` (the one keyed value over time:
 //!   keys, handles, Step · Linear · Bezier · Ease).
 //! - **Modules** (cargo features): `analysis` (the FFT: bands, the analyzer), `tempo` (the tempo map, quantize, tap, the
@@ -29,6 +30,7 @@ pub mod load;
 pub mod math;
 pub mod meters;
 pub mod monitor;
+pub mod sensors;
 pub mod smooth;
 pub mod solo;
 pub mod sound_preview;
