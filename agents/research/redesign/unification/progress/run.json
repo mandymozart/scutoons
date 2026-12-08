@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1213,
-   "task": "#1213 Devin B: unit 5: last merge, narrow checks",
+   "task": "#1213 Devin B: DMX unit 6",
    "queue": [],
-   "recorded_at": "2026-12-08T21:05:19+01:00",
-   "dispatch_id": "list-20261208-devin-b-u5merge3",
+   "recorded_at": "2026-12-08T21:40:41+01:00",
+   "dispatch_id": "list-20261208-devin-b-u6",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1181,17 +1181,17 @@
    "note": ""
   },
   {
-   "n": 1213,
-   "state": "running",
-   "title": "Devin B: unit 5: last merge, narrow checks",
-   "agent": "Devin B",
-   "note": ""
-  },
-  {
    "n": 1214,
    "state": "running",
    "title": "Devin C: unit 2: no TypeScript copy of the fold",
    "agent": "Devin C",
+   "note": ""
+  },
+  {
+   "n": 1213,
+   "state": "running",
+   "title": "Devin B: DMX unit 6",
+   "agent": "Devin B",
    "note": ""
   }
  ],
