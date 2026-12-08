@@ -10,17 +10,17 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T22:43+01:00 — main 27c8f5cc1, not pushed
+STATE 2026-12-08T23:00+01:00 — main 9bb6b5526, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: dispatched #1210 — #1210 generated canvas gesture types, one provider [list-20261208-mistral-a-u1]
-- Mistral B: dispatched #1111 — #1111 Mistral B: unit 5 [list-20261208-mistral-b-u5] → #1178 optional sketch input, after #1202
-- Mistral C: dispatched #1206 — #1206 Mistral C: unit 3: merge main and repeat checks [list-20261208-mistral-c-u3merge] → #1210 generated canvas types
+- Mistral B: dispatched #1111 — #1111 unit 5, now that unit 3 is in [list-20261208-mistral-b-u5b] → #1178 optional sketch input, after #1202
+- Mistral C: dispatched #1206 — #1206 unit 3: merge main again (#1185 is in) [list-20261208-mistral-c-u3merge2] → #1210 generated canvas types
 - Devin A: dispatched #1193 — #1193 Devin A, READ-ONLY: check the done-when of #1193 [list-20261208-devin-a-verify] → #1193 u2: one loop search
 - Devin B: dispatched #1213 — #1213 Devin B: DMX unit 6, create the worktree [list-20261208-devin-b-u6b]
-- Devin C: dispatched #1214 — #1214 Devin C: unit 2: no TypeScript copy of the fold [list-20261208-devin-c-u2fix] → #1206 u1: the show row as a weave, after #1203
+- Devin C: dispatched #1214 — #1214 unit 2: merge main and repeat checks [list-20261208-devin-c-u2merge] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1208 — #1208 DeepSeek A, READ-ONLY: prep for #1208 [list-20261208-deepseek-a-prep]
 - DeepSeek B: dispatched #1209 — #1209 DeepSeek B, READ-ONLY: prep for #1209 [list-20261208-deepseek-b-prep]
 - DeepSeek C: idle #None —  [-]
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 9bb6b5526 Merge #1111: unit 3, from-slices served resolved. Refs #1111
 - 77912c384 Merge #1185: the master Shot picture. Refs #1185
 - e36d57aef Merge main into feature/1185-shot-picture. Refs #1185
 - 27ec44615 Merge #1111: unit 4, slices with a source. Refs #1111
@@ -41,8 +42,7 @@ Last merges on main:
 - 2728cb558 Merge #1213: unit 5, DMX input as a spore. Refs #1213
 - 629abf38d Merge branch 'main' into feature/1213-u5-dmx-spore
 - 4f4fac991 Merge #1193: unit 5, show and rig use the shared loop walk. Refs #1193
-- 34f2b600b Merge main into feature/1213-u5-dmx-spore for u5merge2
-Heavy lock: held by devin-c-1214u2fix since 22:35 · waiting, in order: ·   1. mistral-c-u3merge ·   2. mistral-b-u5 ·   3. devin-b-1213u6
+Heavy lock: free · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
