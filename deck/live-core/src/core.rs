@@ -37,6 +37,15 @@ struct DmxInput {
     stats: Stats,
 }
 
+/// What one DMX input frame did inside the core: the control inlet writes and the threshold crossings it caused.
+/// The host needs the crossing count to hand the same device event to the show conductor; the engine's own event
+/// inlets were already fed synchronously.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct DmxInputReport {
+    pub written: usize,
+    pub events: usize,
+}
+
 pub struct Core {
     rate: f32,
     channels: usize,
@@ -194,11 +203,18 @@ impl Core {
     /// into the engine's event inlets. The control half keeps the newest when several frames arrive inside one quantum.
     /// Returns the control inlet writes.
     pub fn dmx_input(&mut self, universe: u16, ch: u16, values: &[u8]) -> usize {
-        let Some(dmx) = self.dmx.as_mut() else { return 0 };
+        self.dmx_input_report(universe, ch, values).written
+    }
+
+    /// `dmx_input` with the crossings counted for the host. A crossing is one physical `dmx.cross` even when several
+    /// watches overlap; the show conductor hears the event by its name, while the engine's receivers filter its props.
+    pub fn dmx_input_report(&mut self, universe: u16, ch: u16, values: &[u8]) -> DmxInputReport {
+        let Some(dmx) = self.dmx.as_mut() else { return DmxInputReport::default() };
         dmx.events.clear();
         if dmx.adapter.feed_range(universe, u64::from(ch), values, &mut dmx.events).is_err() {
-            return 0;
+            return DmxInputReport::default();
         }
+        let events = dmx.events.len();
         for event in dmx.events.drain(..) {
             let outlets = &mut dmx.routing.outlets;
             dmx.routing.table.route(event, &mut dmx.stats, |o, e| outlets.get_mut(o).is_some_and(|ring| ring.push(e).is_ok()));
@@ -215,7 +231,7 @@ impl Core {
                 written += 1;
             }
         }
-        written
+        DmxInputReport { written, events }
     }
 
     /// #409: the deck's live context (its `Deck::context` – the mood, persona, the being's senses) for the engine's

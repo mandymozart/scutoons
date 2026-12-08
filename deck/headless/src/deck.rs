@@ -223,7 +223,12 @@ impl Deck {
 
     /// #1213: one DMX input frame into the core (`ch` its first 1-based channel) – the device input path in miniature
     pub fn dmx(&mut self, universe: u16, ch: u16, values: &[u8]) -> Result<usize, String> {
-        self.host.core().ok_or_else(|| "no scene loaded".to_string()).map(|core| core.dmx_input(universe, ch, values))
+        self.dmx_report(universe, ch, values).map(|report| report.written)
+    }
+
+    /// `dmx` with the threshold crossings counted, for the host to hand `dmx.cross` to a show conductor.
+    pub fn dmx_report(&mut self, universe: u16, ch: u16, values: &[u8]) -> Result<live_core::DmxInputReport, String> {
+        self.host.core().ok_or_else(|| "no scene loaded".to_string()).map(|core| core.dmx_input_report(universe, ch, values))
     }
 
     /// what the core heard last at `node.port` (an input) or `node.<output>` – the analysis frame's values
