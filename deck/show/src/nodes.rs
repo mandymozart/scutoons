@@ -118,7 +118,7 @@ pub fn row_graph(show: &Show, row: usize, far: &[FarLink]) -> Graph {
     for n in &mut g.nodes {
         let id = n.id.clone();
         n.collapsed = canvas::is_folded(show, r, &id);
-        n.group = r.nodes.groups.iter().position(|grp| grp.nodes.contains(&id));
+        n.group = canvas::groups(&r.nodes).iter().position(|grp| grp.spores.contains(&id));
         n.picture = match r.cells.get(&id) {
             Some(Cell::Play { piece: Some(p), .. } | Cell::Values { piece: p, .. }) => Some(p.clone()),
             _ => None,
@@ -171,7 +171,7 @@ fn value_of(g: &Graph, l: &Link, r: &crate::document::Row) -> Option<String> {
 pub fn folded(g: Graph, show: &Show, row: usize) -> (Graph, Vec<(usize, Vec<usize>)>) {
     let Some(r) = show.rows.get(row) else { return (g, Vec::new()) };
     let mut g = g;
-    for (k, grp) in r.nodes.groups.iter().enumerate().filter(|(_, x)| x.folded) {
+    for (k, grp) in canvas::groups(&r.nodes).iter().enumerate().filter(|(_, x)| x.folded == Some(true)) {
         let members: Vec<usize> = (0..g.nodes.len()).filter(|&i| g.nodes[i].group == Some(k)).collect();
         if members.is_empty() {
             continue;
@@ -179,7 +179,7 @@ pub fn folded(g: Graph, show: &Show, row: usize) -> (Graph, Vec<(usize, Vec<usiz
         let pill = Node { id: format!("{GROUP}{}", grp.id), title: grp.label.clone(), kind: "group", detail: format!("{} nodes", members.len()), group: Some(k), ..Node::default() };
         g = g.fold(&members, pill);
     }
-    let frames = (0..r.nodes.groups.len()).map(|k| (k, (0..g.nodes.len()).filter(|&i| g.nodes[i].group == Some(k)).collect::<Vec<_>>())).filter(|(_, m)| !m.is_empty()).collect();
+    let frames = (0..canvas::groups(&r.nodes).len()).map(|k| (k, (0..g.nodes.len()).filter(|&i| g.nodes[i].group == Some(k)).collect::<Vec<_>>())).filter(|(_, m)| !m.is_empty()).collect();
     (g, frames)
 }
 
@@ -289,7 +289,7 @@ mod tests {
         let (g, frames) = folded(row_graph(&s, 0, &[]), &s, 0);
         assert_eq!(frames.len(), 1);
         assert_eq!(frames[0].1.len(), 2, "an open group frames its two nodes");
-        let id = s.rows[0].nodes.groups[0].id.clone();
+        let id = canvas::groups(&s.rows[0].nodes)[0].id.clone();
         let s = canvas::edit(&s, &row, &canvas::Edit::Fold { node: format!("{GROUP}{id}") }).unwrap().show;
         let whole = row_graph(&s, 0, &[]);
         let (g2, frames) = folded(whole.clone(), &s, 0);

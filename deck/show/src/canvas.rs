@@ -1,9 +1,10 @@
 //! The node view's own part of a row: groups (nodes framed with a label and a colour, folded to one pill), notes (a
-//! comment with its author, beside a node) and the nodes folded or opened by hand. Edited like the rows (rows.rs).
+//! comment with its author, beside a node) and the nodes folded or opened by hand. The shapes are the contract's
+//! (`protocol::spore_network::Canvas`, stored on the row); this module keeps the edits (#1206 unit 4: one canvas shape,
+//! the show's own goes) and how a node comes folded. Edited like the rows (rows.rs).
 use crate::document::{Cell, Show};
 use crate::rows::Edited;
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use protocol::spore_network as sp;
 
 /// a group's colours, in the order new groups take them (the kit's `[groups]`)
 pub fn colours() -> [String; 6] {
@@ -12,52 +13,32 @@ pub fn colours() -> [String; 6] {
 /// a folded group's pill in the graph: `group:<id>`
 pub const GROUP: &str = deck_kit::base::graph::PILL;
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Canvas {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub groups: Vec<Group>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub notes: Vec<Note>,
-    /// a node folded (true) or opened (false) by hand, by its id; none: as it comes (a kept cell folded)
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub folded: BTreeMap<String, bool>,
+/// the canvas's groups; none kept: none
+pub fn groups(c: &sp::Canvas) -> &[sp::Group] {
+    c.groups.as_deref().unwrap_or(&[])
 }
 
-impl Canvas {
-    pub fn is_empty(&self) -> bool {
-        self.groups.is_empty() && self.notes.is_empty() && self.folded.is_empty()
+/// the canvas's notes; none kept: none
+pub fn notes(c: &sp::Canvas) -> &[sp::Note] {
+    c.notes.as_deref().unwrap_or(&[])
+}
+
+/// whether the canvas holds nothing (an empty canvas is not stored on the row)
+pub fn is_empty(c: &sp::Canvas) -> bool {
+    c.groups.as_deref().unwrap_or(&[]).is_empty() && c.notes.as_deref().unwrap_or(&[]).is_empty() && c.folded.as_ref().is_none_or(|f| f.is_empty())
+}
+
+/// drop what an edit emptied, so an empty canvas is not stored
+fn tidy(c: &mut sp::Canvas) {
+    if c.groups.as_deref().is_none_or(<[sp::Group]>::is_empty) {
+        c.groups = None;
     }
-
-    pub fn group(&self, id: &str) -> Option<&Group> {
-        self.groups.iter().find(|g| g.id == id)
+    if c.notes.as_deref().is_none_or(<[sp::Note]>::is_empty) {
+        c.notes = None;
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Group {
-    pub id: String,
-    pub label: String,
-    /// `#rrggbb`
-    pub colour: String,
-    /// the node ids it frames
-    pub nodes: Vec<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub folded: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Note {
-    pub id: String,
-    pub text: String,
-    /// who wrote it (the member's name)
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub author: String,
-    /// the node it stands beside; none: after the graph
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub node: Option<String>,
+    if c.folded.as_ref().is_none_or(|f| f.is_empty()) {
+        c.folded = None;
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -83,7 +64,7 @@ pub fn folded_as_it_comes(show: &Show, row: &crate::document::Row, node: &str) -
 
 /// whether `node` stands folded in `row`
 pub fn is_folded(show: &Show, row: &crate::document::Row, node: &str) -> bool {
-    row.nodes.folded.get(node).copied().unwrap_or_else(|| folded_as_it_comes(show, row, node))
+    row.nodes.folded.as_ref().and_then(|f| f.get(node).copied()).unwrap_or_else(|| folded_as_it_comes(show, row, node))
 }
 
 /// the first free id `<stem>-<n>`
@@ -97,21 +78,27 @@ pub fn edit(show: &Show, row: &str, e: &Edit) -> Result<Edited, String> {
     let at = next.rows.iter().position(|r| r.id == row).ok_or_else(|| format!("no row '{row}'"))?;
     let r = &next.rows[at].clone();
     let c = &mut next.rows[at].nodes;
-    let group_at = |c: &Canvas, id: &str| c.groups.iter().position(|g| g.id == id).ok_or_else(|| format!("no group '{id}'"));
+    let group_at = |c: &sp::Canvas, id: &str| groups(c).iter().position(|g| g.id == id).ok_or_else(|| format!("no group '{id}'"));
     let said = match e {
         Edit::Fold { node } => match node.strip_prefix(GROUP) {
             Some(id) => {
                 let i = group_at(c, id)?;
-                let g = &mut c.groups[i];
-                g.folded = !g.folded;
-                format!("group {} {}", g.label, if g.folded { "folded" } else { "opened" })
+                let g = &mut c.groups.as_mut().unwrap()[i];
+                g.folded = Some(!g.folded.unwrap_or(false));
+                format!("group {} {}", g.label, if g.folded == Some(true) { "folded" } else { "opened" })
             }
             None => {
                 let to = !is_folded(show, r, node);
                 match to == folded_as_it_comes(show, r, node) {
-                    true => c.folded.remove(node),
-                    false => c.folded.insert(node.clone(), to),
-                };
+                    true => {
+                        if let Some(f) = c.folded.as_mut() {
+                            f.remove(node);
+                        }
+                    }
+                    false => {
+                        c.folded.get_or_insert_with(Default::default).insert(node.clone(), to);
+                    }
+                }
                 format!("{node} {}", if to { "folded" } else { "opened" })
             }
         },
@@ -119,54 +106,56 @@ pub fn edit(show: &Show, row: &str, e: &Edit) -> Result<Edited, String> {
             if nodes.is_empty() {
                 return Err("no node selected to group".into());
             }
-            for g in &mut c.groups {
-                g.nodes.retain(|n| !nodes.contains(n));
+            let c_groups = c.groups.get_or_insert_with(Vec::new);
+            for g in c_groups.iter_mut() {
+                g.spores.retain(|n| !nodes.contains(n));
             }
-            c.groups.retain(|g| !g.nodes.is_empty());
-            let id = free("group", |id| c.group(id).is_some());
+            c_groups.retain(|g| !g.spores.is_empty());
+            let id = free("group", |id| c_groups.iter().any(|g| g.id == id));
             let all = colours();
-            let colour = all.iter().find(|k| !c.groups.iter().any(|g| g.colour == **k)).unwrap_or(&all[c.groups.len() % all.len()]).clone();
-            let label = format!("group {}", c.groups.len() + 1);
-            c.groups.push(Group { id, label: label.clone(), colour, nodes: nodes.clone(), folded: false });
+            let colour = all.iter().find(|k| !c_groups.iter().any(|g| g.colour.as_deref() == Some(k.as_str()))).unwrap_or(&all[c_groups.len() % all.len()]).clone();
+            let label = format!("group {}", c_groups.len() + 1);
+            c_groups.push(sp::Group { id, label: label.clone(), colour: Some(colour), spores: nodes.clone(), folded: Some(false) });
             format!("{label}: {} grouped", nodes.len())
         }
         Edit::GroupLabel { group, to } => {
             let i = group_at(c, group)?;
             match to.trim() {
-                "" => format!("{} ungrouped", c.groups.remove(i).label),
+                "" => format!("{} ungrouped", c.groups.as_mut().unwrap().remove(i).label),
                 to => {
-                    c.groups[i].label = to.into();
+                    c.groups.as_mut().unwrap()[i].label = to.into();
                     format!("group named {to}")
                 }
             }
         }
         Edit::GroupColour { group } => {
             let i = group_at(c, group)?;
-            let g = &mut c.groups[i];
+            let g = &mut c.groups.as_mut().unwrap()[i];
             let all = colours();
-            let k = all.iter().position(|k| *k == g.colour).map_or(0, |k| (k + 1) % all.len());
-            g.colour = all[k].clone();
+            let k = g.colour.as_deref().and_then(|c| all.iter().position(|k| *k == c)).map_or(0, |k| (k + 1) % all.len());
+            g.colour = Some(all[k].clone());
             format!("{} recoloured", g.label)
         }
         Edit::Note { node, author } => {
-            let id = free("note", |id| c.notes.iter().any(|n| n.id == id));
-            c.notes.push(Note { id, text: String::new(), author: author.clone(), node: node.clone() });
+            let id = free("note", |id| notes(c).iter().any(|n| n.id == id));
+            c.notes.get_or_insert_with(Vec::new).push(sp::Note { id, text: String::new(), author: (!author.is_empty()).then(|| author.clone()), near: node.clone() });
             "note added".into()
         }
         Edit::NoteText { note, to } => {
-            let i = c.notes.iter().position(|n| n.id == *note).ok_or_else(|| format!("no note '{note}'"))?;
+            let i = notes(c).iter().position(|n| n.id == *note).ok_or_else(|| format!("no note '{note}'"))?;
             match to.trim() {
                 "" => {
-                    c.notes.remove(i);
+                    c.notes.as_mut().unwrap().remove(i);
                     "note removed".into()
                 }
                 to => {
-                    c.notes[i].text = to.into();
+                    c.notes.as_mut().unwrap()[i].text = to.into();
                     "note written".into()
                 }
             }
         }
     };
+    tidy(c);
     Ok(Edited { show: next, said, row: Some(row.into()) })
 }
 
@@ -187,13 +176,13 @@ mod tests {
         let (s, row) = show();
         let kept = s.outlets.iter().find(|o| !s.rows[0].cells.contains_key(&o.id)).map(|o| o.id.clone());
         let e = edit(&s, &row, &Edit::Fold { node: "row".into() }).unwrap();
-        assert_eq!(e.show.rows[0].nodes.folded.get("row"), Some(&true));
+        assert_eq!(e.show.rows[0].nodes.folded.as_ref().unwrap().get("row"), Some(&true));
         let back = edit(&e.show, &row, &Edit::Fold { node: "row".into() }).unwrap();
-        assert!(back.show.rows[0].nodes.is_empty(), "opened again: as it comes, nothing kept");
+        assert!(is_empty(&back.show.rows[0].nodes), "opened again: as it comes, nothing kept");
         if let Some(k) = kept {
             assert!(is_folded(&s, &s.rows[0], &k), "a kept cell comes folded");
             let open = edit(&s, &row, &Edit::Fold { node: k.clone() }).unwrap();
-            assert_eq!(open.show.rows[0].nodes.folded.get(&k), Some(&false));
+            assert_eq!(open.show.rows[0].nodes.folded.as_ref().unwrap().get(&k), Some(&false));
         }
     }
 
@@ -203,12 +192,12 @@ mod tests {
         let a = edit(&s, &row, &Edit::Group { nodes: vec!["reader".into(), "clock".into()] }).unwrap();
         let b = edit(&a.show, &row, &Edit::Group { nodes: vec!["clock".into(), "row".into()] }).unwrap();
         let c = &b.show.rows[0].nodes;
-        assert_eq!(c.groups.len(), 2);
-        assert_eq!(c.groups[0].nodes, ["reader"], "the clock left the first group");
-        assert_ne!(c.groups[0].colour, c.groups[1].colour);
-        assert_ne!(c.groups[0].id, c.groups[1].id);
+        assert_eq!(groups(c).len(), 2);
+        assert_eq!(groups(c)[0].spores, ["reader"], "the clock left the first group");
+        assert_ne!(groups(c)[0].colour, groups(c)[1].colour);
+        assert_ne!(groups(c)[0].id, groups(c)[1].id);
         let gone = edit(&b.show, &row, &Edit::Group { nodes: vec!["reader".into()] }).unwrap();
-        assert_eq!(gone.show.rows[0].nodes.groups.len(), 2, "an emptied group goes");
+        assert_eq!(groups(&gone.show.rows[0].nodes).len(), 2, "an emptied group goes");
         assert!(edit(&s, &row, &Edit::Group { nodes: vec![] }).is_err());
     }
 
@@ -216,32 +205,32 @@ mod tests {
     fn a_group_folds_is_named_recoloured_and_ungrouped_by_an_empty_name() {
         let (s, row) = show();
         let a = edit(&s, &row, &Edit::Group { nodes: vec!["reader".into()] }).unwrap().show;
-        let id = a.rows[0].nodes.groups[0].id.clone();
+        let id = groups(&a.rows[0].nodes)[0].id.clone();
         let f = edit(&a, &row, &Edit::Fold { node: format!("{GROUP}{id}") }).unwrap().show;
-        assert!(f.rows[0].nodes.groups[0].folded);
+        assert_eq!(groups(&f.rows[0].nodes)[0].folded, Some(true));
         let n = edit(&f, &row, &Edit::GroupLabel { group: id.clone(), to: " sources ".into() }).unwrap().show;
-        assert_eq!(n.rows[0].nodes.groups[0].label, "sources");
+        assert_eq!(groups(&n.rows[0].nodes)[0].label, "sources");
         let k = edit(&n, &row, &Edit::GroupColour { group: id.clone() }).unwrap().show;
-        assert_eq!(k.rows[0].nodes.groups[0].colour, colours()[1]);
+        assert_eq!(groups(&k.rows[0].nodes)[0].colour.as_deref(), Some(colours()[1].as_str()));
         assert_eq!(colours()[0], "#5fb3ff", "the stored form stays the hex the documents hold");
         let u = edit(&k, &row, &Edit::GroupLabel { group: id, to: "".into() }).unwrap().show;
-        assert!(u.rows[0].nodes.groups.is_empty());
+        assert!(is_empty(&u.rows[0].nodes));
     }
 
     #[test]
     fn a_note_keeps_its_author_and_goes_when_emptied() {
         let (s, row) = show();
         let a = edit(&s, &row, &Edit::Note { node: Some("row".into()), author: "Tilman".into() }).unwrap().show;
-        let id = a.rows[0].nodes.notes[0].id.clone();
+        let id = notes(&a.rows[0].nodes)[0].id.clone();
         let w = edit(&a, &row, &Edit::NoteText { note: id.clone(), to: "louder here".into() }).unwrap().show;
-        let n = &w.rows[0].nodes.notes[0];
-        assert_eq!((n.text.as_str(), n.author.as_str(), n.node.as_deref()), ("louder here", "Tilman", Some("row")));
+        let n = &notes(&w.rows[0].nodes)[0];
+        assert_eq!((n.text.as_str(), n.author.as_deref(), n.near.as_deref()), ("louder here", Some("Tilman"), Some("row")));
         let e = edit(&w, &row, &Edit::NoteText { note: id, to: " ".into() }).unwrap().show;
-        assert!(e.rows[0].nodes.notes.is_empty());
+        assert!(is_empty(&e.rows[0].nodes));
     }
 
     #[test]
-    fn the_canvas_is_stored_with_the_row_and_refuses_unknown_fields() {
+    fn the_canvas_is_stored_with_the_row() {
         let (s, row) = show();
         let a = edit(&s, &row, &Edit::Group { nodes: vec!["reader".into()] }).unwrap().show;
         let a = edit(&a, &row, &Edit::Note { node: None, author: "me".into() }).unwrap().show;
@@ -249,7 +238,9 @@ mod tests {
         assert!(json.contains("\"nodes\":{\"groups\""), "{json}");
         assert_eq!(parse(&json).unwrap(), a, "read back the same");
         assert!(!serde_json::to_string(&s).unwrap().contains("\"nodes\":"), "an empty canvas is not written");
-        let bad = json.replacen("\"folded\"", "\"foldd\"", 1).replacen("\"label\":", "\"lable\":", 1);
-        assert!(parse(&bad).is_err(), "an unknown field is refused");
+        let bad = json.replacen("\"cells\"", "\"cels\"", 1);
+        assert!(parse(&bad).is_err(), "an unknown field on the row is refused");
+        let shared = json.replacen("\"folded\":false", "\"folded\":false,\"extra\":1", 1);
+        assert_eq!(parse(&shared).unwrap(), a, "the canvas keeps the contract's shared shape: an unknown field inside it is ignored, not refused");
     }
 }
