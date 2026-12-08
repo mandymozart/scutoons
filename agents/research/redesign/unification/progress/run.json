@@ -1022,15 +1022,15 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1214,
-   "task": "#1214 Devin C: sensors unit 2",
+   "task": "#1214 Devin C: unit 2: no TypeScript copy of the fold",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-08T19:58:21+01:00",
-   "dispatch_id": "list-20261208-devin-c-u2",
+   "recorded_at": "2026-12-08T21:24:15+01:00",
+   "dispatch_id": "list-20261208-devin-c-u2fix",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1167,13 +1167,6 @@
    "note": ""
   },
   {
-   "n": 1214,
-   "state": "running",
-   "title": "Devin C: sensors unit 2",
-   "agent": "Devin C",
-   "note": ""
-  },
-  {
    "n": 1111,
    "state": "running",
    "title": "Mistral B: unit 4: merge main and repeat checks",
@@ -1192,6 +1185,13 @@
    "state": "running",
    "title": "Devin B: unit 5: last merge, narrow checks",
    "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1214,
+   "state": "running",
+   "title": "Devin C: unit 2: no TypeScript copy of the fold",
+   "agent": "Devin C",
    "note": ""
   }
  ],
