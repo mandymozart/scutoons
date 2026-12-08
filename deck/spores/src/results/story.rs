@@ -19,7 +19,7 @@ use protocol::spore_network::{End, Level, Point, Scope, Weave};
 use serde_json::Value;
 
 use super::pick::{PickSpore, Rule};
-use super::{edit::Command, Finish, Results, RunSpec, Take};
+use super::{edit::Command, Finish, Results, RunSpec, Take, TrailEntry};
 use crate::authoring::{self, Use};
 use crate::builtin;
 use crate::inputs;
@@ -447,10 +447,14 @@ impl Slot {
     }
 }
 
-/// One event published on the chapter: the use that published it and its name.
+type StoryTrail = event_rules::Trail<TrailEntry>;
+
+/// One event published on the chapter: the use that published it, its name and the trail of
+/// slot-qualified wire ends its chain already fired.
 struct Published {
     by: Slot,
     name: &'static str,
+    trail: StoryTrail,
 }
 
 /// Every canvas use of the chapter, including inline webtoon slice pictures.
@@ -588,7 +592,7 @@ pub fn hear_target(
     if listeners.is_empty() {
         return Ok(false);
     }
-    let produced = fire_targets(doc, listeners)?;
+    let produced = fire_targets(doc, listeners, &StoryTrail::new())?;
     deliver(doc, produced)?;
     Ok(true)
 }
@@ -634,8 +638,10 @@ pub fn run_for(
         return Err("The event starts nothing on this canvas.".to_string());
     }
     let slot = Slot::new(chapter, scene, representation);
-    let produced = fire_many(doc, &slot, &canvas, &weave, &ends, near, shot)?;
-    deliver(doc, published(&slot, produced)).map(|_| true)
+    let trail = first_trail(&slot, &ends);
+    let firing = Firing { slot: &slot, canvas: &canvas, weave: &weave, trail: &trail };
+    let produced = fire_many(doc, firing, &ends, near, shot)?;
+    deliver(doc, published(&slot, produced, &trail)).map(|_| true)
 }
 
 /// Why the slot cannot run for `shot` alone (MASTERS.md rule 11, qualifier 1) – `None` = it can: the shot is one of the
@@ -655,12 +661,55 @@ pub fn part_problem(doc: &Value, chapter: &str, scene: &str, representation: &st
     Ok(rest.is_none().then(|| "Nothing is picked yet to take the other shots from: run all shots first.".to_string()))
 }
 
-/// What one slot's firing produced, as events published by it.
-fn published(by: &Slot, names: Vec<&'static str>) -> Vec<Published> {
+/// What one slot's firing produced, as events published by it with the trail that caused them.
+fn published(by: &Slot, names: Vec<&'static str>, trail: &StoryTrail) -> Vec<Published> {
     names
         .into_iter()
-        .map(|name| Published { by: by.clone(), name })
+        .map(|name| Published { by: by.clone(), name, trail: trail.clone() })
         .collect()
+}
+
+fn trail_entry(slot: &Slot, end: &End) -> TrailEntry {
+    TrailEntry {
+        slot: owner(&slot.chapter, &slot.level()),
+        end: end.clone(),
+    }
+}
+
+/// `trail` plus every end this firing is allowed to fire, duplicate ends once.
+fn trail_with(slot: &Slot, mut trail: StoryTrail, ends: &[End]) -> StoryTrail {
+    for end in ends {
+        let entry = trail_entry(slot, end);
+        if !trail.fires(&entry) {
+            trail.push(entry);
+        }
+    }
+    trail
+}
+
+/// The first play's ends seed the chain's trail, so a listener wiring back to one of them is a loop.
+fn first_trail(slot: &Slot, ends: &[End]) -> StoryTrail {
+    trail_with(slot, StoryTrail::new(), ends)
+}
+
+fn record_stop(doc: &mut Value, slot: &Slot, end: &End, text: String) -> Result<(), String> {
+    let level = slot.level();
+    let mut results = read(doc, &slot.chapter, &level)?
+        .unwrap_or_else(|| Results::new(owner(&slot.chapter, &level)));
+    results.stop_event(end, text);
+    store(doc, &level, &results)
+}
+
+fn clear_stop(doc: &mut Value, slot: &Slot, end: &End) -> Result<(), String> {
+    let level = slot.level();
+    let Some(mut results) = read(doc, &slot.chapter, &level)? else {
+        return Ok(());
+    };
+    if !results.event_stops().iter().any(|stop| stop.spore == end.spore && stop.port == end.port) {
+        return Ok(());
+    }
+    results.clear_event_stop(end);
+    store(doc, &level, &results)
 }
 
 /// The producers directly downstream of `producer` in weave order: a spore the weave carries matter
@@ -774,21 +823,30 @@ fn fire_pick(
     Ok(Some(Vec::new()))
 }
 
+/// The canvas use one event firing runs on, with the trail that caused it.
+#[derive(Clone, Copy)]
+struct Firing<'a> {
+    slot: &'a Slot,
+    canvas: &'a str,
+    weave: &'a Weave,
+    trail: &'a StoryTrail,
+}
+
 /// The wire ends one firing reaches: a pick's "Pick now" inlet delivers the pick event; every other
 /// inlet starts its producer. The producers wired after those producers then run in `run_order`.
 /// The canvas's own events these runs produce come back for the caller's `deliver`.
 fn fire_many(
     doc: &mut Value,
-    slot: &Slot,
-    canvas: &str,
-    weave: &Weave,
+    firing: Firing<'_>,
     ends: &[End],
     near: Point,
     shot: Option<&str>,
 ) -> Result<Vec<&'static str>, String> {
+    let Firing { slot, weave, .. } = firing;
     let mut produced = Vec::new();
     let mut roots = Vec::new();
     for to in ends {
+        clear_stop(doc, slot, to)?;
         if to.port == super::pick::EVENT {
             if let Some(picked) = fire_pick(doc, slot, weave, to)? {
                 produced.extend(picked);
@@ -807,7 +865,7 @@ fn fire_many(
                 .cloned()
                 .unwrap_or_else(|| near.clone())
         };
-        produced.extend(run_once(doc, slot, canvas, weave, producer, at, shot)?);
+        produced.extend(run_once(doc, firing, producer, at, shot)?);
     }
     Ok(produced)
 }
@@ -823,13 +881,12 @@ fn fire_many(
 /// the picked version it takes the rest from on its version (`Results::restart_for`).
 fn run_once(
     doc: &mut Value,
-    slot: &Slot,
-    canvas: &str,
-    weave: &Weave,
+    firing: Firing<'_>,
     producer: String,
     near: Point,
     shot: Option<&str>,
 ) -> Result<Vec<&'static str>, String> {
+    let Firing { slot, canvas, weave, trail } = firing;
     let level = slot.level();
     let mut results = read(doc, &slot.chapter, &level)?
         .unwrap_or_else(|| Results::new(owner(&slot.chapter, &level)));
@@ -843,15 +900,19 @@ fn run_once(
         && inputs::missing(weave, &producer).is_empty();
     let version = canvas_version(doc, &slot.scene, &slot.representation)?;
     let started = results
-        .restart_for(resolved.then(|| RunSpec {
-            canvas: canvas.into(),
-            version,
-            from: slot
-                .from
-                .unwrap_or_else(|| seen(doc, &slot.scene, &slot.representation)),
-            producer,
-            near,
-        }), shot.map(str::to_string))
+        .restart_for_trail(
+            resolved.then(|| RunSpec {
+                canvas: canvas.into(),
+                version,
+                from: slot
+                    .from
+                    .unwrap_or_else(|| seen(doc, &slot.scene, &slot.representation)),
+                producer,
+                near,
+            }),
+            shot.map(str::to_string),
+            Some(trail.clone()),
+        )
         .started;
     let Some(started) = started else {
         store(doc, &level, &results)?;
@@ -1001,8 +1062,9 @@ fn same_use(left: &Slot, right: &Slot) -> bool {
 
 /// All wire ends one published event reaches, fired per canvas use: every end a listener reaches is
 /// one root of `fire_many`, so fan-out order and downstream chains follow the same rules as a play
-/// by hand. What the firings produce comes back for `deliver` as events published by their use.
-fn fire_targets(doc: &mut Value, targets: Vec<Target>) -> Result<Vec<Published>, String> {
+/// by hand. An end already on the event's trail is the loop closing: it does not fire, its canvas
+/// keeps the stopped sentence, and the chain goes on through the ends that are still fresh.
+fn fire_targets(doc: &mut Value, targets: Vec<Target>, source_trail: &StoryTrail) -> Result<Vec<Published>, String> {
     let mut done = vec![false; targets.len()];
     let mut events = Vec::new();
     for first in 0..targets.len() {
@@ -1020,17 +1082,32 @@ fn fire_targets(doc: &mut Value, targets: Vec<Target>) -> Result<Vec<Published>,
             }
         }
         let target = &targets[first];
-        let ends: Vec<End> = group.iter().map(|index| targets[*index].to.clone()).collect();
-        let produced = fire_many(
-            doc,
-            &target.slot,
-            &target.canvas,
-            &target.weave,
-            &ends,
-            target_near(target),
-            None,
-        )?;
-        events.extend(published(&target.slot, produced));
+        let mut fresh: Vec<(usize, End)> = Vec::new();
+        for index in &group {
+            let end = targets[*index].to.clone();
+            if fresh.iter().any(|(_, fired)| *fired == end) {
+                continue;
+            }
+            let entry = trail_entry(&target.slot, &end);
+            if source_trail.fires(&entry) {
+                let sentence = event_rules::stopped_sentence(source_trail, &entry);
+                record_stop(doc, &target.slot, &end, sentence)?;
+            } else {
+                fresh.push((*index, end));
+            }
+        }
+        if fresh.is_empty() {
+            for index in group {
+                done[index] = true;
+            }
+            continue;
+        }
+        let ends: Vec<End> = fresh.iter().map(|(_, end)| end.clone()).collect();
+        let trail = trail_with(&target.slot, source_trail.clone(), &ends);
+        let near = target_near(&targets[fresh[0].0]);
+        let firing = Firing { slot: &target.slot, canvas: &target.canvas, weave: &target.weave, trail: &trail };
+        let produced = fire_many(doc, firing, &ends, near, None)?;
+        events.extend(published(&target.slot, produced, &trail));
         for index in group {
             done[index] = true;
         }
@@ -1054,7 +1131,7 @@ fn deliver(doc: &mut Value, first: Vec<Published>) -> Result<(), String> {
         if hops > MAX_EVENT_HOPS {
             break;
         }
-        queue.extend(fire_targets(doc, targets)?);
+        queue.extend(fire_targets(doc, targets, &event.trail)?);
     }
     Ok(())
 }
@@ -1124,7 +1201,7 @@ pub fn changed(
         store(doc, &level, &results)?;
         let mut by = Slot::new(chapter, scene, representation);
         by.from = Some(*current);
-        deliver(doc, vec![Published { by, name: CHANGED }])?;
+        deliver(doc, vec![Published { by, name: CHANGED, trail: StoryTrail::new() }])?;
     }
     Ok(!due.is_empty())
 }
@@ -1172,6 +1249,7 @@ pub fn edit(
             vec![Published {
                 by: Slot::new(chapter, scene, representation),
                 name: canvas_events::PICKED,
+                trail: StoryTrail::new(),
             }],
         )?;
     }
