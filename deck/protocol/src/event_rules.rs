@@ -191,6 +191,7 @@ mod tests {
             stubs: vec![],
             problems: vec![],
             canvas: None,
+            home: None,
         }
     }
 

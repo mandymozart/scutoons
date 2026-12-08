@@ -14,6 +14,7 @@ pub mod paint;
 pub mod pick;
 pub mod registry;
 pub mod results;
+pub mod startup;
 pub mod state;
 pub mod view;
 pub mod weave;

@@ -47,6 +47,7 @@ fn weave() -> sp::Weave {
         stubs: Vec::new(),
         problems: Vec::new(),
         canvas: None,
+        home: None,
     }
 }
 
@@ -586,7 +587,7 @@ fn results_in_an_unfolded_inside_do_not_hide_the_group_menu() {
     use crate::{menu::Action, Hit, State};
 
     let mut inside = weave();
-    inside.scope = sp::Scope::Rig;
+    inside.home = Some(sp::Home { doc: "rig:test".into(), path: "/spore_groups/0".into() });
     inside.context = "rig/group:group-1".into();
     let mut results = Results::new("one-use");
     run(
@@ -598,7 +599,7 @@ fn results_in_an_unfolded_inside_do_not_hide_the_group_menu() {
     results.project(&mut inside).unwrap();
 
     let mut parent = weave();
-    parent.scope = sp::Scope::Rig;
+    parent.home = Some(sp::Home { doc: "rig:test".into(), path: String::new() });
     let mut outer = video_picker();
     outer.id = "group-1".into();
     outer.kind = "group".into();

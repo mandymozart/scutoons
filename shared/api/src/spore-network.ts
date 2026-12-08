@@ -3,7 +3,7 @@
 /** What travels on a port or thread – deck-kit's one signal table (deck/kit/src/base/signal.rs, owner 2026-11-17 [design]): its shapes and colours draw every port and thread. OSCT's `value` is `control`, its `node` is `address`, its `media` is `picture`. `job` is a run that starts, progresses and ends (a generation, a night run, a publish); `asset` is a reference to a Library asset of any kind (a picture that arrived, an approved text) – owner 2026-11-21: spores get job and asset signals. */
 export type Signal = 'event' | 'control' | 'clock' | 'audio' | 'picture' | 'address' | 'vote' | 'scene' | 'far' | 'job' | 'asset';
 
-/** Which documents a weave projects: `story` chapters and toons, `xr` experiences, `show` rows and cells, `rig` rigs and instruments, `scene` deck scenes, `creator` the creator's own events that can trigger spores (a night run, a publish, a draft saved, a job triggered, a picture arriving in another spore, a budget authorized, a Kanon text or script approved, a storyboard cut, a chapter's status changed – owner 2026-11-21), `network` the spore network's levels above them all. */
+/** Which documents a weave projects: `story` chapters and toons, `xr` experiences, `show` rows and cells, `rig` rigs and instruments, `scene` deck scenes, `creator` the creator's own events that can trigger spores (a night run, a publish, a draft saved, a job triggered, a picture arriving in another spore, a budget authorized, a Kanon text or script approved, a storyboard cut, a chapter's status changed – owner 2026-11-21), `network` the spore network's levels above them all. Only a projector writes it: a canvas never asks it what kind it is, it is opened with a `Startup` (#1204). */
 export type Scope = 'story' | 'xr' | 'show' | 'rig' | 'scene' | 'creator' | 'network';
 
 /** The driver that runs a spore (the runtimes): the `reader` (the VN runner), `xr` (OSCT's engine in the reader), the `conductor`, a `deck` (the engine, its own audio context), the `server` (jobs, generations), the `editor` (authoring-time nodes only, never at reading time). */
@@ -203,4 +203,34 @@ export interface Weave {
 	stubs: Stub[];
 	problems: Problem[];
 	canvas?: Canvas;
+	/** The document and the pointer that store this level; none: a projection no document stores as such. */
+	home?: Home;
+}
+
+/** A spore the canvas is opened with: an in spore that feeds it (a slot's source) or an out spore it ends in (a slot's output, a rig's outlet, a row's fire). Its id is the spore's on the canvas; its one item says what it carries. */
+export interface Required {
+	id: string;
+	label: string;
+	/** What the spore is, in the one grammar; omit when it is the canvas's own (an output). */
+	address?: string;
+	item: InterfaceItem;
+	/** The canvas cannot take it off. */
+	locked?: boolean;
+}
+
+/** The member's rights on this canvas. */
+export interface Who {
+	/** The member may change what the canvas's home stores. */
+	edit: boolean;
+}
+
+/** The facts a canvas is opened with (#1204): nothing past opening asks what kind of canvas it is. */
+export interface Startup {
+	/** The address the canvas is opened on: a slot, a rig level, a show's row. */
+	on: string;
+	requires: Required[];
+	home: Home;
+	/** This use shares a weave whose home is elsewhere. */
+	instance?: boolean;
+	who: Who;
 }

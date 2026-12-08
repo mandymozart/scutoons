@@ -51,7 +51,7 @@ impl Signal {
 	}
 }
 
-/// Which documents a weave projects: `story` chapters and toons, `xr` experiences, `show` rows and cells, `rig` rigs and instruments, `scene` deck scenes, `creator` the creator's own events that can trigger spores (a night run, a publish, a draft saved, a job triggered, a picture arriving in another spore, a budget authorized, a Kanon text or script approved, a storyboard cut, a chapter's status changed – owner 2026-11-21), `network` the spore network's levels above them all.
+/// Which documents a weave projects: `story` chapters and toons, `xr` experiences, `show` rows and cells, `rig` rigs and instruments, `scene` deck scenes, `creator` the creator's own events that can trigger spores (a night run, a publish, a draft saved, a job triggered, a picture arriving in another spore, a budget authorized, a Kanon text or script approved, a storyboard cut, a chapter's status changed – owner 2026-11-21), `network` the spore network's levels above them all. Only a projector writes it: a canvas never asks it what kind it is, it is opened with a `Startup` (#1204).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Scope {
 	#[serde(rename = "story")]
@@ -551,4 +551,41 @@ pub struct Weave {
 	pub problems: Vec<Problem>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub canvas: Option<Canvas>,
+	/// The document and the pointer that store this level; none: a projection no document stores as such.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub home: Option<Home>,
+}
+
+/// A spore the canvas is opened with: an in spore that feeds it (a slot's source) or an out spore it ends in (a slot's output, a rig's outlet, a row's fire). Its id is the spore's on the canvas; its one item says what it carries.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Required {
+	pub id: String,
+	pub label: String,
+	/// What the spore is, in the one grammar; omit when it is the canvas's own (an output).
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub address: Option<String>,
+	pub item: InterfaceItem,
+	/// The canvas cannot take it off.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub locked: Option<bool>,
+}
+
+/// The member's rights on this canvas.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Who {
+	/// The member may change what the canvas's home stores.
+	pub edit: bool,
+}
+
+/// The facts a canvas is opened with (#1204): nothing past opening asks what kind of canvas it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Startup {
+	/// The address the canvas is opened on: a slot, a rig level, a show's row.
+	pub on: String,
+	pub requires: Vec<Required>,
+	pub home: Home,
+	/// This use shares a weave whose home is elsewhere.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub instance: Option<bool>,
+	pub who: Who,
 }
