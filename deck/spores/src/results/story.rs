@@ -12,6 +12,7 @@ use deck_space::rig::content::Pin;
 use deck_space::story::{Based, Version};
 use std::collections::HashSet;
 
+use protocol::canvas_events;
 use protocol::spore_network as sp;
 use protocol::spore_network::{End, Level, Point, Scope, Weave};
 use serde_json::Value;
@@ -388,21 +389,12 @@ pub fn project(
 /// of this canvas produces stops spinning here.
 const MAX_EVENT_HOPS: u32 = 16;
 
-/// The canvas's own events a run publishes (TRANSFORMS §7): what the Chapter scope offers per canvas.
-pub const CANVAS_EVENTS: [&str; 5] = [
-    "canvas.started",
-    "canvas.succeeded",
-    "canvas.failed",
-    "canvas.refused",
-    "canvas.picked",
-];
-
 /// The base's change (§4, the wired rerun): the event `changed` publishes, heard by `event:changed`.
-const CHANGED: &str = "changed";
+pub(crate) const CHANGED: &str = "changed";
 
 /// An event name as its Here start spore's kind (`canvas.failed` → `event:canvas:failed`,
 /// `changed` → `event:changed`).
-fn event_kind(name: &str) -> String {
+pub(crate) fn event_kind(name: &str) -> String {
     format!("event:{}", name.replacen('.', ":", 1))
 }
 
@@ -469,20 +461,14 @@ fn slots(doc: &Value) -> Vec<(String, String)> {
     found
 }
 
-/// The Chapter scope of the add menu (#1151, TRANSFORMS §7): every other canvas use of the chapter
-/// and its own events, each an `event:address` candidate with the listened address stored
-/// (`builtin::address_candidate`). The host appends them to `builtin::candidates()`.
-pub fn chapter_events(
-    doc: &Value,
-    chapter: &str,
-    scene: &str,
-    representation: &str,
-) -> Vec<protocol::spore_checks::Candidate> {
+/// The Chapter scope of the add menu (#1151, TRANSFORMS §7): every canvas use of the chapter and its
+/// own events, each an `event:address` candidate with the listened address stored
+/// (`builtin::address_candidate`).
+pub(crate) fn chapter_events(doc: &Value, chapter: &str) -> Vec<protocol::spore_checks::Candidate> {
     slots(doc)
         .into_iter()
-        .filter(|(s, r)| (s.as_str(), r.as_str()) != (scene, representation))
         .flat_map(|(s, r)| {
-            CANVAS_EVENTS.map(|name| {
+            canvas_events::ALL.map(|name| {
                 builtin::address_candidate(
                     &listen_address(chapter, &s, &r, name),
                     &format!("{s}/{r} \u{2014} {name}"),
@@ -546,9 +532,8 @@ pub fn scene_targets(scene: &deck_space::scene_document::SceneDocument) -> Vec<S
 /// The targets' events of the Chapter scope (#1140, TRANSFORMS §7): for every scene representation of
 /// the chapter (`ref: scene:<id>`), the enabled targets `targets_of` names for its deck scene – the
 /// host's held scene drafts, `scene_targets` – each with its found, lost and tap as an `event:address`
-/// candidate (`builtin::address_candidate`, `target_address`). The host appends them to
-/// `builtin::candidates()` with `chapter_events`.
-pub fn target_events(
+/// candidate (`builtin::address_candidate`, `target_address`).
+pub(crate) fn target_events(
     doc: &Value,
     chapter: &str,
     targets_of: impl Fn(&str) -> Vec<String>,
@@ -690,7 +675,7 @@ fn fire_at(
             if results.event_pick(&picker).is_some() {
                 record_based(doc, &slot.scene, &slot.representation, &results)?;
                 store(doc, &level, &results)?;
-                return Ok(vec!["canvas.picked"]);
+                return Ok(vec![canvas_events::PICKED]);
             }
             // a pick event that picks nothing ends the delivery here
             return Ok(Vec::new());
@@ -742,7 +727,7 @@ fn run_once(
         .started;
     let Some(started) = started else {
         store(doc, &level, &results)?;
-        return Ok(vec!["canvas.refused"]);
+        return Ok(vec![canvas_events::REFUSED]);
     };
     let picker = PickSpore::in_weave(weave, "pick", Rule::Latest).unwrap_or_default();
     let finished = results.finish(
@@ -752,15 +737,15 @@ fn run_once(
     );
     record_based(doc, &slot.scene, &slot.representation, &results)?;
     store(doc, &level, &results)?;
-    let mut produced = vec!["canvas.started"];
+    let mut produced = vec![canvas_events::STARTED];
     match finished {
         Finish::Finished { picked, .. } => {
-            produced.push("canvas.succeeded");
+            produced.push(canvas_events::SUCCEEDED);
             if picked.is_some() {
-                produced.push("canvas.picked");
+                produced.push(canvas_events::PICKED);
             }
         }
-        _ => produced.push("canvas.failed"),
+        _ => produced.push(canvas_events::FAILED),
     }
     Ok(produced)
 }
@@ -1012,7 +997,7 @@ pub fn edit(
             doc,
             vec![Published {
                 by: Slot::new(chapter, scene, representation),
-                name: "canvas.picked",
+                name: canvas_events::PICKED,
             }],
         )?;
     }

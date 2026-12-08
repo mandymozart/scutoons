@@ -31,7 +31,7 @@ fn the_tab_says_what_the_canvas_is() {
 fn new_master_puts_the_canvas_as_used_here_into_a_bundle_and_the_canvas_is_its_first_instance() {
     let mut doc = master_in_two_slots();
     story::set_own(&mut doc, SLOT.0, SLOT.1, "extra", None, "slow").unwrap();
-    let hand = builtin::candidates().into_iter().find(|c| c.id == "event:hand").unwrap();
+    let hand = crate::registry::shipped().into_iter().find(|c| c.id == "event:hand").unwrap();
     let add = Command::Add { spore: Box::new(builtin::candidate_spore(&hand, "cue", MASTER)), at: protocol::spore_network::Point { x: 1.0, y: 2.0 }, join: None };
     for command in [Command::SetText { spore: "prompt".into(), text: "{action}, at night. {extra}".into() }, add] {
         assert!(story::canvas_edit(&mut doc, CHAPTER, SLOT.0, SLOT.1, &command).unwrap());

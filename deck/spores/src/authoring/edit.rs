@@ -27,7 +27,7 @@ pub const NOT_AT_HOME: &str = "The canvas's weave changes at its home.";
 pub enum Command {
     /// spores carried to these places (canvas rems): the carry's end, a group moves by its members
     Move { at: Vec<(String, sp::Point)> },
-    /// a spore made of a candidate (`builtin::candidates`), placed at `at`; `join` wires the outlet the
+    /// a spore made of a candidate (`registry::candidates`), placed at `at`; `join` wires the outlet the
     /// add grew from into the chosen inlet at once
     Add {
         // boxed: a spore is ~384 bytes, the other commands a few words (clippy::large_enum_variant)

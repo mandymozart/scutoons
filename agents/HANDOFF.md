@@ -20,13 +20,16 @@ Progress page: http://localhost:8777/progress.html, rebuilt from run.json every 
 
 **Lane plan (2026-12-08, the owner: "plan the stages for the new work coming in . to make depencies and devleopment efficeint"):**
 one track per lane, cut by files, so lanes meet only at merges. Gates are GitHub blocked-by links; the stages are on the page.
-- Masters (Claude A): #1180 u4, u5, then #1179 u4, u5, #1183, #1185. Closes the Unification order's last big stage.
-- Canvas core (Claude B): #1202, #1193, #1196, #1204, #1205 (a picture for the owner first), #1208, #1209. Waits for #1180 from #1204 on.
-- XR, then the show (Claude C): #1117 first, so the owner can test on the phones; then #1206, #1207, #1211. #1206 and a show row's wires
-  starting to play: show the owner first.
-- Small units (Mistral): #1203 (opens #1206), #1178, #1210. Inputs after #1202: #1213 (Art-Net first), #1214, #1212 (the weave half of
-  #1140), #1215 last. #1140's look as a module after #1117.
-- Last: #1199, #1198, #1194, #1197, then the Fable audit #1200. Outside the stages: #1192.
+- **Who builds what (owner, 2026-12-08: "i want to save allowance"):** cheap first. Mistral inventories a ticket and cuts it into one-hour
+  units; Devin on SWE 2.1, DeepSeek on V4.1 Flash high (both free, those models only; brief `.git/lines/cheap-lane-brief.md`;
+  DeepSeek: `to-deepseek.md`, code and docs only, no database, seed, keys or logs) and Mistral build the units; Mistral reviews. Claude
+  only for new shared contracts, joins that clash in meaning, and the proof on scene 25. After the three Claude workers of this morning
+  return, at most ONE Claude worker at a time.
+- Claude, in order: #1179 u4 and u5 with the master and proof of #1183, then #1204, #1208, #1209. #1185 after #1183.
+- Cheap, ready: #1193 u1 and u2, #1213's parser, #1043. After #1203: #1206 units 1 to 5, then #1207. After #1202: #1178's rest, #1210 (needs
+  #1204), #1213 and #1214 units. #1193 u3 to u6 and #1196 unit by unit, each merged before the next.
+- Waits for the owner: #1140's look (RULES L7), #1205's picture, a show row's wires starting to play (#1206).
+- Last: #1199, #1198, #1194, #1197, then the Fable audit #1200. Outside the stages: #1192, #1216.
 - Builds are the bottleneck (one at a time): write first, one check script per unit, a merge gate that covers several returns at once.
 
 **Run:** merge target `main` in `C:/Development/scutoons` (run.json `merge_target`), nothing pushed. Lane workspaces
@@ -49,20 +52,27 @@ Owner stops only for: data loss, production moves, public API surface changes, u
 card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T09:39+01:00 — main 02e9994c8, not pushed
+STATE 2026-12-08T10:35+01:00 — main 2c836fe00, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: working #1180 — #1180 u4 and u5: tab menu, New master, the review of a newer master [list-20261208-claude-a-1180u45] → #1179 u4 new slots start from a master, u5 Library by bundle, #1183 the proof on story scene 25, #1185 Shot picture
-- Claude B: working #1202 — #1202 one add list for every canvas [list-20261208-claude-b-1202] → #1193 event rules, then #1196 the trail, #1204 startup context, then #1205 and #1208
-- Claude C: working #1117 — #1117 XR prototype: the deck draws, 8th Wall tracks [list-20261208-claude-c-1117] → #1206 show row from a weave, then #1207 and #1211
+- Claude A: working #1180 — #1180 u4 and u5: tab menu, New master, the review of a newer master [list-20261208-claude-a-1180u45] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude B: working #1202 — #1202 one add list for every canvas [list-20261208-claude-b-1202] → #1204 startup context, when the Claude slot is free
+- Claude C: working #1117 — #1117 XR prototype: the deck draws, 8th Wall tracks [list-20261208-claude-c-1117]
 - Mistral A: dispatched #1125 — #1125 browser run of the chapter check; pictures for #665 and #668 [list-20261208-mistral-a-1125shots]
-- Mistral B: dispatched #1069 — Review of today's merges against the rules [list-20261208-mistral-b-mergereview] → #1178 optional sketch input, after #1202
+- Mistral B: dispatched #1111 — #1111 u4: slices with a source, schema and validation [list-20261208-mistral-b-1111u4] → #1178 optional sketch input, after #1202
 - Mistral C: dispatched #1203 — #1203 one signal table [list-20261208-mistral-c-1203] → #1210 generated canvas types
-- Devin A: parked #None — Weekly allowance used up [-]
-- Devin B: parked #None — Weekly allowance used up [-]
-- Devin C: parked #None — Weekly allowance used up [-]
+- Devin A: dispatched #1193 — #1193 u1: shared event rules, pure module [list-20261208-devin-a-1193u1] → #1193 u2: one loop search
+- Devin B: dispatched #1213 — #1213 u1: reading an Art-Net packet [list-20261208-devin-b-1213u1]
+- Devin C: dispatched #1043 — #1043: the Library reads all assets [list-20261208-devin-c-1043] → #1206 u1: the show row as a weave, after #1203
+- DeepSeek A: dispatched #1204 — Prep for #1204: the startup context [list-20261208-deepseek-a-1204prep]
+- DeepSeek B: dispatched #1214 — Prep for #1214: motion and position [list-20261208-deepseek-b-1214prep]
+- DeepSeek C: dispatched #1039 — #1039: the thumbnail size in one place [list-20261208-deepseek-c-1039]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
 Waiting on the owner:
+- #1140 poster look: may a module add shading code to the core's drawing pass?: RULES L7 says ask first; the shepherd recommends yes, with a limit on loops
+- #1183 scene 25: the blocking is itself the canon: suggestion: the script stands in as the input; Claude A checks the plan first
+- Push before the one canvas is finished?: about 980 commits and the December posters wait behind 17 more units
+- #1213 DMX: is the universe number part of the address?: naming question, on the ticket
 - With the next push: remove the host's push cron job: #672 removed /api/push/cron with the creator's PWA; the host's cron entry that calls it does nothing after the push
 - #272 crossfade: parked by the owner (12-02): dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop
 - #1087 production migration: READY: Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step
@@ -77,7 +87,7 @@ Last merges on main:
 - 1d8b2feae Merge #1182 unit 3: By hand runs the shot picked on the timeline or all shots; a refused run says why; a one-shot run brings its camera's keys. Refs #1182
 - e410d27cc Merge branch 'main' into chore/659-group-bar-goes
 - 513b60108 Merge #672: the creator's PWA goes. Refs #672
-Heavy lock: held by claude-c-1117 since 09:05 · waiting, in order: ·   1. claude-a-1180 ·   2. claude-b-1202 ·   3. mistral-a-1125 ·   4. mistral-c-1203
+Heavy lock: held by claude-b-1202 since 10:30 · waiting, in order: ·   1. mistral-a-1125 ·   2. claude-c-1117 ·   3. mistral-c-1203 ·   4. claude-a-1180
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

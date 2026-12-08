@@ -21,6 +21,7 @@ use deck_spores::builtin;
 use deck_spores::hand::{self, DropTarget, WireDrop};
 use deck_spores::input::{Event, Gesture};
 use deck_spores::menu as spore_menu;
+use deck_spores::registry;
 use deck_spores::results::edit as result_edit;
 use deck_spores::results::projection;
 use deck_spores::results::story as result_story;
@@ -647,31 +648,26 @@ impl StoryCanvas {
         }
     }
 
-    /// What the slot's add menu may make: the shipped kinds and the Chapter scope's addressed events –
-    /// the other canvas uses' own events of the open chapter (#1151, `result_story::chapter_events`)
-    /// and the found, lost and tap of the printed targets in its scenes' held drafts (#1140,
-    /// `result_story::target_events`).
+    /// The one add list (`registry`), with the open chapter's canvases and the targets of its held scene drafts.
     fn candidates(story: &Story) -> Vec<spore_checks::Candidate> {
-        let mut candidates = builtin::candidates();
-        if let (Some(slot), Some(doc), Some(chapter)) =
-            (story.canvas_slot(), story.canvas_doc(), Self::chapter(story))
-        {
-            candidates.extend(result_story::chapter_events(
-                doc,
-                &chapter,
-                &slot.scene,
-                &slot.representation,
-            ));
-            let targets_of = |id: &str| {
-                story
-                    .scene_draft(id)
-                    .and_then(|draft| deck_space::scene_document::SceneDocument::from_value(draft.clone()).ok())
-                    .map(|scene| result_story::scene_targets(&scene))
-                    .unwrap_or_default()
-            };
-            candidates.extend(result_story::target_events(doc, &chapter, targets_of));
-        }
-        candidates
+        let targets = |id: &str| {
+            story
+                .scene_draft(id)
+                .and_then(|draft| deck_space::scene_document::SceneDocument::from_value(draft.clone()).ok())
+                .map(|scene| result_story::scene_targets(&scene))
+                .unwrap_or_default()
+        };
+        let address = Self::chapter(story).unwrap_or_default();
+        let chapter = story
+            .canvas_doc()
+            .filter(|_| !address.is_empty())
+            .map(|doc| registry::Chapter { doc, address: &address, targets: &targets });
+        let place = story.canvas_slot().map_or(registry::Place::Master, |slot| registry::Place::Slot {
+            chapter: &address,
+            scene: &slot.scene,
+            representation: &slot.representation,
+        });
+        registry::candidates(&registry::Sources { chapter, rig: None }, &place)
     }
 
     /// The base's draft version bump heard (#1151, TRANSFORMS §4): every canvas use of the open

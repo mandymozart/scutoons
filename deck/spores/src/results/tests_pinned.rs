@@ -184,7 +184,7 @@ fn overwrites_additions_and_the_copy_stand_on_the_pinned_version() {
     let mut doc = chapter();
     pinned::take_version(&mut doc, CHAPTER, "story-25", "render", &first).unwrap();
     pinned::take_version(&mut doc, CHAPTER, "story-26", "film", &second).unwrap();
-    let candidate = crate::builtin::candidates().into_iter().find(|c| c.id == "event:hand").unwrap();
+    let candidate = crate::registry::shipped().into_iter().find(|c| c.id == "event:hand").unwrap();
     let cue = crate::builtin::candidate_spore(&candidate, "cue", MASTER);
     for command in [
         Command::Add { spore: Box::new(cue), at: protocol::spore_network::Point { x: 1.0, y: 2.0 }, join: None },
@@ -233,7 +233,7 @@ fn find<'a>(changes: &'a [Change], label: &str) -> &'a Change {
 }
 
 fn cue(id: &str) -> protocol::spore_network::Spore {
-    let candidate = crate::builtin::candidates().into_iter().find(|c| c.id == "event:hand").unwrap();
+    let candidate = crate::registry::shipped().into_iter().find(|c| c.id == "event:hand").unwrap();
     crate::builtin::candidate_spore(&candidate, id, MASTER)
 }
 

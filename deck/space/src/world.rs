@@ -20,6 +20,7 @@ use crate::rig::address::Address;
 use anyhow::{anyhow, bail, Result};
 use deck_events::patch::{NoteNames, Patch};
 use deck_events::Names;
+pub use protocol::canvas_events;
 
 /// What a far source's holder may be from the toon's address book (#477; owner 2026-11-10: an address is real only where a
 /// receiver of that type exists): the kinds a deck answers as a holder today – far.rs `offers` matches a `character` or an
@@ -86,7 +87,8 @@ pub struct World {
     pub filter: Filter,
 }
 
-pub const SOUND_LIFECYCLE: [&str; 2] = ["canvas.started", "canvas.refused"];
+/// what a sound canvas can publish of `canvas_events`: it makes no result and has no pick
+pub const SOUND_LIFECYCLE: [&str; 2] = [canvas_events::STARTED, canvas_events::REFUSED];
 /// Set by the rig compiler from track membership, including tracks with underscores.
 pub const CANVAS_TRACK: &str = "_canvas_track";
 
@@ -95,7 +97,7 @@ pub fn sound_events(kind: &str, params: &toml::Table) -> &'static [&'static str]
     if kind == "events" && params.get("start").and_then(|v| v.as_str()).is_some() {
         &SOUND_LIFECYCLE
     } else if kind == "world" && matches!(params.get("source").and_then(|v| v.as_str()), Some("hand" | "midi" | "canvas")) {
-        &["canvas.refused"]
+        &[canvas_events::REFUSED]
     } else {
         &[]
     }
@@ -158,7 +160,7 @@ impl World {
         match source {
             Source::Canvas(_) => {
                 if listen.len() != 1 || !SOUND_LIFECYCLE.contains(&listen[0].as_str()) {
-                    bail!("world node '{id}': this sound canvas publishes canvas.started and canvas.refused");
+                    bail!("world node '{id}': this sound canvas publishes {}", SOUND_LIFECYCLE.join(" and "));
                 }
             }
             Source::Hand => {
