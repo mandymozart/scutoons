@@ -1,6 +1,6 @@
-//! The small prompt a new scene or a new experience starts with: its name and its id, the id suggested from the name until
+//! The small prompt a new scene, a new experience or a new master canvas starts with: its name and its id, the id suggested from the name until
 //! it is typed by hand. The id's rule and the suggestion are the core's (scene_document.rs, experience.rs `id_problem`,
-//! `suggest_id`); a taken id is the editor's list. Enter creates, Esc and Cancel open nothing.
+//! `suggest_id`; a master's: masters.rs, deck-spores' slug); a taken id is the editor's list. Enter creates, Esc and Cancel open nothing.
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::text::Field;
 use deck_kit::base::tokens::Tokens;
@@ -12,6 +12,7 @@ use winit::keyboard::{Key, NamedKey};
 pub enum Made {
     Scene,
     Experience,
+    Master,
 }
 
 impl Made {
@@ -19,6 +20,7 @@ impl Made {
         match self {
             Made::Scene => "scene",
             Made::Experience => "experience",
+            Made::Master => "master",
         }
     }
 
@@ -26,6 +28,7 @@ impl Made {
         match self {
             Made::Scene => deck_space::scene_document::id_problem(id),
             Made::Experience => deck_space::experience::id_problem(id),
+            Made::Master => (!deck_space::masters::valid_id(id)).then(|| format!("'{id}' is no master id (a-z, 0-9, _ . -, at most 64)")),
         }
     }
 
@@ -33,6 +36,7 @@ impl Made {
         match self {
             Made::Scene => deck_space::scene_document::suggest_id(name),
             Made::Experience => deck_space::experience::suggest_id(name),
+            Made::Master => deck_spores::authoring::slug(name).chars().take(64).collect(),
         }
     }
 }
@@ -81,6 +85,14 @@ impl ScenePrompt {
         let mut name = Field::with("");
         name.focused = true;
         ScenePrompt { made, name, id: Field::with(""), focus: Focus::Name, own_id: false, taken, hits: Vec::new() }
+    }
+
+    /// a name offered, the id suggested from it
+    pub fn named(mut self, name: &str) -> ScenePrompt {
+        self.name = Field::with(name);
+        self.name.focused = true;
+        self.follow();
+        self
     }
 
     /// why the scene cannot be made yet (none = it can)

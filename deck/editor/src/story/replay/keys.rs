@@ -57,8 +57,9 @@ impl App {
             45 => self.inspector_click(&InspectorPress::ReviewFollow { kind: FollowKind::Keys, mode: FollowMode::Take }),
             48 => {
                 let review = self.story_editor.story.inspector().and_then(|view| view.review).ok_or("No follow settings")?;
-                if (review.follow.keys, review.waiting.len()) != (FollowMode::Take, 0) {
-                    return Err(format!("Expected keys to follow and none to wait, found {:?}, {}", review.follow.keys, review.waiting.len()));
+                let keys = review.follow.map(|follow| follow.keys);
+                if (keys, review.waiting.len()) != (Some(FollowMode::Take), 0) {
+                    return Err(format!("Expected keys to follow and none to wait, found {keys:?}, {}", review.waiting.len()));
                 }
                 println!("Story keys follow, no change waits");
                 self.keys_click(|p| p["added"][0]["header"].clone())

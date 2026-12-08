@@ -5,7 +5,7 @@
 //! the prompt spore gives the Inspector its five lines (two with this use's values, three missing, said in words);
 //! a line typed is stored as that shot's own value in the chapter draft and taken back again; the version card shows
 //! its result and what made it; the empty ground shows nothing; a press in the tree gives the Inspector back; the canon
-//! prompt says its mistyped name with did-you-mean.
+//! prompt says its mistyped name with did-you-mean. The last picture holds the slot's add menu, opened by a right click.
 use super::{App, ChapterKey, InspectorPress, MouseButton, Pick, CHAPTER};
 use crate::show;
 use deck_ui::story_editor::{Beside, BesideView};
@@ -121,6 +121,11 @@ impl App {
                 {
                     return Err(format!("The mistyped name is not said: {values:?}"));
                 }
+            }
+            28 => {
+                // the picture shows the slot's add menu
+                let at = self.story_editor.canvas.point_on(None).ok_or("No empty ground on the canvas")?;
+                self.replay_story_click(at, MouseButton::Right);
             }
             C_LAST => {
                 self.beside_values()?;

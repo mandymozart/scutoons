@@ -40,7 +40,7 @@ pub(super) fn master_in_two_slots() -> serde_json::Value {
     master.id = MASTER.into();
     master.name = "Shot master".into();
     master.home = LIBRARY.into();
-    let candidate = builtin::candidates().into_iter().find(|c| c.id == builtin::PROMPT).unwrap();
+    let candidate = crate::registry::shipped().into_iter().find(|c| c.id == builtin::PROMPT).unwrap();
     master.spores.push(builtin::candidate_spore(&candidate, "prompt", MASTER));
     let check = story::project(&doc, CHAPTER, "story-25", "render", "render").unwrap();
     assert!(master.edit(LIBRARY, &check, &Command::Declare { name: "extra".into(), declared: true }).unwrap());
@@ -69,7 +69,7 @@ fn by_hand() -> sp::End {
 
 #[test]
 fn a_prompt_spore_holds_its_text_on_the_one_interface_and_the_master_declares_its_names() {
-    let candidate = builtin::candidates().into_iter().find(|c| c.id == builtin::PROMPT).unwrap();
+    let candidate = crate::registry::shipped().into_iter().find(|c| c.id == builtin::PROMPT).unwrap();
     let spore = builtin::candidate_spore(&candidate, "prompt", MASTER);
     assert!(protocol::spore_checks::interface_problems(&spore).is_empty());
     assert_eq!(builtin::prompt_text(&spore), Some(""));

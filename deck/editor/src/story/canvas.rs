@@ -10,7 +10,8 @@
 //! back; a spore added and the wires to and from it are its additions, its own to take out. A change of the master's
 //! own spores or wires makes the canvas a copy named after its slot, on which it lands. The core decides which
 //! (`results::story::canvas_edit`), and the float's head says what it is – "Instance of <name>", "copy of <name>
-//! v<version>".
+//! v<version>" – as the canvas's tab: a press on it opens its menu (U17), a copy made there and then, New master asked of
+//! the host, as a newer version of the master is (masters.rs).
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
@@ -20,10 +21,12 @@ use deck_spores::builtin;
 use deck_spores::hand::{self, DropTarget, WireDrop};
 use deck_spores::input::{Event, Gesture};
 use deck_spores::menu as spore_menu;
+use deck_spores::registry;
 use deck_spores::results::edit as result_edit;
 use deck_spores::results::projection;
 use deck_spores::results::story as result_story;
 use deck_spores::results::story::master as result_master;
+use deck_spores::results::story::{pinned, tab};
 use deck_spores::weave::{self, Drawn};
 use deck_spores::{view, At, Hit, State};
 use deck_ui::story_editor::Story;
@@ -42,9 +45,36 @@ enum Action {
     TakeBack(String),
     /// the master's try-on (#1176): the slot that uses it opens in its place
     TryOn(result_master::Use),
+    /// the tab's menu: what the canvas is
+    Is(tab::Holds),
+    Copy,
+    /// a new master in this bundle (its id and name); none takes one yet
+    NewMaster(Option<(String, String)>),
 }
 
-/// The canvas's right-click offer: the rows and the action each asks.
+impl Action {
+    /// what its row reads
+    fn words(&self, row: &result_edit::Row) -> String {
+        match self {
+            Action::TryOn(slot) => slot.label.clone(),
+            Action::Is(holds) => holds.words().into(),
+            Action::Copy => tab::Holds::Copy.words().into(),
+            Action::NewMaster(Some((_, bundle))) => format!("New master in {bundle}"),
+            Action::NewMaster(None) => "New master".into(),
+            _ => row.label.into(),
+        }
+    }
+}
+
+/// What a press on the canvas's head or tab asks of the host.
+pub(super) enum Ask {
+    /// the version of its master (its scene-content entry) reviewed and taken
+    Newer(Value),
+    /// the canvas kept as a new master in `bundle`, `name` offered
+    NewMaster { bundle: String, name: String },
+}
+
+/// The canvas's menu, opened by a right click or its tab: the rows and the action each asks.
 struct CanvasMenu {
     at: (f32, f32),
     rows: Vec<(result_edit::Row, Action)>,
@@ -101,6 +131,10 @@ struct Add {
 enum HeadButton {
     Keep(u32),
     RunAgain,
+    /// the tab: the label opens its menu
+    Tab,
+    /// a newer version of the master, or the first one of a draft's
+    Newer,
     /// a master with wildcards opened with no slot: "Pick a slot to try it on" stands where Run would (#1176)
     TryOn,
 }
@@ -116,6 +150,8 @@ struct Mark {
 /// the base's mark, and their buttons.
 struct Said {
     label: Option<String>,
+    /// the label is a slot's canvas tab: a press opens its menu
+    tab: bool,
     mark: Option<String>,
     buttons: Vec<(HeadButton, &'static str)>,
 }
@@ -133,8 +169,8 @@ impl Said {
     }
 
     /// Drawn against the right end of `row`: the buttons, the mark, the label last. Words too long for the row are
-    /// cut, the label's first; the buttons stay. Where each button lies.
-    fn draw(&self, d: &mut DrawList, t: &Tokens, row: Rect) -> Vec<(Rect, HeadButton)> {
+    /// cut, the label's first; the buttons stay. Where each button lies, the tab with them.
+    fn draw(&self, d: &mut DrawList, t: &Tokens, row: Rect, cursor: (f32, f32)) -> Vec<(Rect, HeadButton)> {
         let (pad, small) = (t.size.pad, t.size.small);
         let y = row.y + (t.size.row - small * 1.25) * 0.5 - 2.0;
         let mut x = (row.x + row.w - self.width(d, t)).max(row.x + if self.buttons.is_empty() { pad } else { 0.0 });
@@ -144,11 +180,19 @@ impl Said {
             placed.push((r, *button));
             x = r.x + r.w + pad * 0.5;
         }
-        for (words, colour) in [(&self.mark, t.color.warn), (&self.label, t.color.muted)] {
+        for (words, colour, tab) in [(&self.mark, t.color.warn, false), (&self.label, t.color.muted, self.tab)] {
             let Some(words) = words else { continue };
             // half a pixel of slack: the sums of widths round
             let shown = controls::fit_sans(d, small, words, (row.x + row.w - pad - x).max(0.0) + 0.5);
-            x += d.sans(x, y, small, &shown, colour) + pad;
+            let r = Rect { x: x - pad * 0.5, y: row.y + 2.0, w: d.sans_width(small, &shown) + pad, h: t.size.row - 8.0 };
+            let over = tab && r.has(cursor.0, cursor.1);
+            if tab {
+                placed.push((r, HeadButton::Tab));
+            }
+            if over {
+                d.outline(r.x, r.y, r.w, r.h, (r.h * 0.5, 1.0), t.color.line);
+            }
+            x += d.sans(x, y, small, &shown, if over { t.color.text } else { colour }) + pad;
         }
         placed
     }
@@ -168,8 +212,12 @@ pub(crate) struct StoryCanvas {
     rem: f32,
     menu: Option<CanvasMenu>,
     add: Option<Add>,
-    /// how the slot holds the canvas (§6a.3): "Instance of <name>", "copy of <name> v<version>"
-    label: Option<String>,
+    /// the slot's canvas tab: what the canvas is (§6a.3), "Instance of <name>", "copy of <name> v<version>"
+    tab: Option<tab::Tab>,
+    /// the version of its master the slot may take, and the bundles a new master may go into (the host's, masters.rs)
+    pub(super) newer: Option<pinned::Update>,
+    pub(super) bundles: Vec<(String, String)>,
+    pub(super) asked: Option<Ask>,
     carry: Option<Carry>,
     hand: hand::WireDrag,
     last_at: (f32, f32),
@@ -355,15 +403,17 @@ impl StoryCanvas {
     fn said(&self, story: &Story) -> Said {
         if let Some(master) = &self.master {
             let buttons = master.try_on().map(|word| (HeadButton::TryOn, word)).into_iter().collect();
-            return Said { label: Some(master.label()), mark: None, buttons };
+            return Said { label: Some(master.label()), tab: false, mark: None, buttons };
         }
         let mark = self.mark(story);
         let run = mark.as_ref().filter(|mark| mark.run).map(|_| (HeadButton::RunAgain, "Run again"));
         let keep = mark.as_ref().and_then(|mark| mark.keep).map(|at| (HeadButton::Keep(at), "Keep"));
+        let newer = self.newer.as_ref().map(|newer| (HeadButton::Newer, if newer.first { "Pin" } else { "New version" }));
         Said {
-            label: self.label.clone(),
+            label: self.tab.as_ref().map(|tab| tab.label.clone()),
+            tab: true,
             mark: mark.map(|mark| mark.text),
-            buttons: run.into_iter().chain(keep).collect(),
+            buttons: run.into_iter().chain(keep).chain(newer).collect(),
         }
     }
 
@@ -421,7 +471,7 @@ impl StoryCanvas {
             self.master = story
                 .canvas_doc()
                 .and_then(|doc| result_master::open(doc, canvas).ok());
-            self.label = None;
+            self.tab = None;
             self.drawn = self.master.as_ref().map(|master| weave::graph(&master.weave));
             return;
         }
@@ -460,10 +510,10 @@ impl StoryCanvas {
         }
         self.source = signature;
         self.let_go();
-        self.label = (|| {
+        self.tab = (|| {
             let slot = story.canvas_slot()?;
             let chapter = Self::chapter(story)?;
-            result_story::canvas_label(story.canvas_doc()?, &chapter, &slot.scene, &slot.representation).ok()?
+            tab::tab(story.canvas_doc()?, &chapter, &slot.scene, &slot.representation).ok()?
         })();
         self.drawn = (|| {
             let slot = story.canvas_slot()?;
@@ -525,6 +575,39 @@ impl StoryCanvas {
         true
     }
 
+    /// The tab's menu (U17): what the canvas is, then what can be made of it – a copy of an instance, a new master in
+    /// each bundle that takes one.
+    fn offer_tab(&mut self, at: (f32, f32)) {
+        let Some(tab) = &self.tab else { return };
+        let copy = (tab.holds == tab::Holds::Instance).then_some(Action::Copy);
+        let bundles: Vec<Action> = if self.bundles.is_empty() {
+            vec![Action::NewMaster(None)]
+        } else {
+            self.bundles.iter().cloned().map(|bundle| Action::NewMaster(Some(bundle))).collect()
+        };
+        let row = |action| (result_edit::Row { id: "canvas_tab", label: "", enabled: true }, action);
+        let rows = [Action::Is(tab.holds)].into_iter().chain(copy).chain(bundles).map(row).collect();
+        self.menu = Some(CanvasMenu { at, rows, rects: Vec::new() });
+    }
+
+    /// The slot's canvas made a copy without a change of it, from the tab's menu.
+    fn make_copy(&self, story: &mut Story) {
+        let (Some(slot), Some(chapter)) = (story.canvas_slot().cloned(), Self::chapter(story)) else { return };
+        let mut why = None;
+        let copied = story.edit_chapter("Make the canvas a copy", |doc| {
+            match result_story::clone_for_slot(doc, &chapter, &slot.scene, &slot.representation) {
+                Ok(copy) => copy.map(|_| ()),
+                Err(refused) => {
+                    why = Some(refused);
+                    None
+                }
+            }
+        });
+        if !copied {
+            story.status = Some(why.unwrap_or_else(|| "the chapter draft cannot take it now".into()));
+        }
+    }
+
     /// `id` is a spore the canvas authors – not a use's own results laid over it (those move, group and
     /// delete through `result_edit` whatever the use).
     fn authored(&self, drawn: &Drawn, id: &str) -> bool {
@@ -565,31 +648,26 @@ impl StoryCanvas {
         }
     }
 
-    /// What the slot's add menu may make: the shipped kinds and the Chapter scope's addressed events –
-    /// the other canvas uses' own events of the open chapter (#1151, `result_story::chapter_events`)
-    /// and the found, lost and tap of the printed targets in its scenes' held drafts (#1140,
-    /// `result_story::target_events`).
+    /// The one add list (`registry`), with the open chapter's canvases and the targets of its held scene drafts.
     fn candidates(story: &Story) -> Vec<spore_checks::Candidate> {
-        let mut candidates = builtin::candidates();
-        if let (Some(slot), Some(doc), Some(chapter)) =
-            (story.canvas_slot(), story.canvas_doc(), Self::chapter(story))
-        {
-            candidates.extend(result_story::chapter_events(
-                doc,
-                &chapter,
-                &slot.scene,
-                &slot.representation,
-            ));
-            let targets_of = |id: &str| {
-                story
-                    .scene_draft(id)
-                    .and_then(|draft| deck_space::scene_document::SceneDocument::from_value(draft.clone()).ok())
-                    .map(|scene| result_story::scene_targets(&scene))
-                    .unwrap_or_default()
-            };
-            candidates.extend(result_story::target_events(doc, &chapter, targets_of));
-        }
-        candidates
+        let targets = |id: &str| {
+            story
+                .scene_draft(id)
+                .and_then(|draft| deck_space::scene_document::SceneDocument::from_value(draft.clone()).ok())
+                .map(|scene| result_story::scene_targets(&scene))
+                .unwrap_or_default()
+        };
+        let address = Self::chapter(story).unwrap_or_default();
+        let chapter = story
+            .canvas_doc()
+            .filter(|_| !address.is_empty())
+            .map(|doc| registry::Chapter { doc, address: &address, targets: &targets });
+        let place = story.canvas_slot().map_or(registry::Place::Master, |slot| registry::Place::Slot {
+            chapter: &address,
+            scene: &slot.scene,
+            representation: &slot.representation,
+        });
+        registry::candidates(&registry::Sources { chapter, rig: None }, &place)
     }
 
     /// The base's draft version bump heard (#1151, TRANSFORMS §4): every canvas use of the open
@@ -684,8 +762,7 @@ impl StoryCanvas {
         let Some(doc) = story.canvas_doc() else {
             return false;
         };
-        // the canvas as this use reads it: on an instance the master with what the use lays over it
-        let Some(stored) = result_story::use_canvas(doc, &slot.scene, &slot.representation).ok().flatten() else {
+        let Some(canvas) = result_story::canvas(doc, &slot.scene, &slot.representation) else {
             return false;
         };
         let Some(candidate) = Self::candidates(story)
@@ -694,8 +771,10 @@ impl StoryCanvas {
         else {
             return false;
         };
-        let id = stored.free_spore_id(&candidate.label);
-        let spore = builtin::candidate_spore(&candidate, &id, &stored.id);
+        let Ok(id) = result_story::free_spore_id(doc, &slot.scene, &slot.representation, &candidate.label) else {
+            return false;
+        };
+        let spore = builtin::candidate_spore(&candidate, &id, canvas);
         self.canvas_command(
             story,
             canvas_edit::Command::Add {
@@ -770,7 +849,7 @@ impl StoryCanvas {
         };
         let legend = Rect { w: if below { head.w } else { head.w - width }, ..head };
         view::legend(d, t, &drawn.graph, legend, end);
-        self.head_buttons = said.draw(d, t, row);
+        self.head_buttons = said.draw(d, t, row, cursor);
         let top = head.h + if below { row.h } else { 0.0 };
         let canvas = Rect { y: area.y + top, h: (area.h - top).max(0.0), ..area };
         let laid = view::lay(
@@ -904,14 +983,9 @@ impl StoryCanvas {
             return;
         }
         let Some(menu) = &mut self.menu else { return };
-        let labels: Vec<&str> = menu
-            .rows
-            .iter()
-            .map(|(row, action)| match action {
-                Action::TryOn(slot) => slot.label.as_str(),
-                _ => row.label,
-            })
-            .collect();
+        let words: Vec<String> = menu.rows.iter().map(|(row, action)| action.words(row)).collect();
+        let labels: Vec<&str> = words.iter().map(String::as_str).collect();
+        let ticked: Vec<bool> = menu.rows.iter().map(|(_, action)| matches!(action, Action::Is(_))).collect();
         let w = labels
             .iter()
             .map(|l| d.sans_width(t.size.font, l))
@@ -925,12 +999,12 @@ impl StoryCanvas {
                 (area.y + area.h - controls::choice_menu_height(t, labels.len())).max(area.y),
             ),
         );
-        menu.rects = controls::menu(d, t, at, w, &labels, &[], cursor);
+        menu.rects = controls::menu(d, t, at, w, &labels, &ticked, cursor);
     }
 
     /// what the head says of the use: "Instance of …", "copy of …"
     pub(crate) fn label(&self) -> Option<&str> {
-        self.label.as_deref()
+        self.tab.as_ref().map(|tab| tab.label.as_str())
     }
 
     /// what is selected on the canvas: spore ids and result cards' keys (`result.<run>[.<take>]`)
@@ -956,6 +1030,20 @@ impl StoryCanvas {
         })
     }
 
+    /// the canvas's selection let go: the Inspector beside it shows the open review
+    pub(super) fn select_nothing(&mut self) {
+        self.state.selected.clear();
+    }
+
+    /// the tab and the newer version's button as last drawn, for the check run
+    pub(crate) fn tab_button(&self) -> Option<Rect> {
+        self.head_buttons.iter().find(|(_, b)| matches!(b, HeadButton::Tab)).map(|(r, _)| *r)
+    }
+
+    pub(crate) fn newer_button(&self) -> Option<Rect> {
+        self.head_buttons.iter().find(|(_, b)| matches!(b, HeadButton::Newer)).map(|(r, _)| *r)
+    }
+
     /// The head's "Pick a slot to try it on" as last drawn (#1176): where a master with no slot offers its slots.
     pub(crate) fn try_on_button(&self) -> Option<Rect> {
         self.head_buttons.iter().find(|(_, b)| matches!(b, HeadButton::TryOn)).map(|(r, _)| *r)
@@ -967,13 +1055,7 @@ impl StoryCanvas {
         menu.rects
             .iter()
             .zip(&menu.rows)
-            .map(|(r, (row, action))| {
-                let label = match action {
-                    Action::TryOn(slot) => slot.label.clone(),
-                    _ => row.label.to_string(),
-                };
-                (*r, label)
-            })
+            .map(|(r, (row, action))| (*r, action.words(row)))
             .collect()
     }
 
@@ -1037,6 +1119,13 @@ impl StoryCanvas {
                             });
                         }
                     }
+                    Action::Is(_) => {}
+                    Action::Copy => self.make_copy(story),
+                    Action::NewMaster(Some((bundle, _))) => {
+                        let name = self.tab.as_ref().map(|tab| tab.master_name.clone()).unwrap_or_default();
+                        self.asked = Some(Ask::NewMaster { bundle, name });
+                    }
+                    Action::NewMaster(None) => story.status = Some("No bundle takes a new master yet".into()),
                     Action::TryOn(slot) => {
                         story.try_on(&slot.scene, &slot.representation);
                     }
@@ -1053,13 +1142,13 @@ impl StoryCanvas {
             return true;
         }
         // The mark's head buttons (Keep, Run again) answer before the widget's own press.
-        if let Some(button) = self
-            .head_buttons
-            .iter()
-            .find(|(r, _)| r.has(x, y))
-            .map(|(_, button)| *button)
-        {
+        if let Some((at, button)) = self.head_buttons.iter().find(|(r, _)| r.has(x, y)).copied() {
             match button {
+                HeadButton::Tab => self.offer_tab((at.x, at.y + at.h)),
+                HeadButton::Newer => {
+                    self.state.selected.clear();
+                    self.asked = self.newer.take().map(|newer| Ask::Newer(newer.placement));
+                }
                 HeadButton::Keep(at) => self.keep(story, at),
                 HeadButton::RunAgain => self.run_again(story),
                 HeadButton::TryOn => {

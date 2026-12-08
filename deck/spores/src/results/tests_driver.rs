@@ -45,7 +45,7 @@ fn master(doc: &Value) -> CanvasDoc {
             }
         }
     }
-    let candidate = builtin::candidates().into_iter().find(|c| c.id == builtin::PROMPT).unwrap();
+    let candidate = crate::registry::shipped().into_iter().find(|c| c.id == builtin::PROMPT).unwrap();
     master.spores.push(builtin::candidate_spore(&candidate, "prompt", MASTER));
     let check = story::project(doc, CHAPTER, "story-25", "render", "render").unwrap();
     assert!(master.edit(LIBRARY, &check, &Command::Declare { name: "extra".into(), declared: true }).unwrap());
@@ -199,7 +199,7 @@ fn a_weave_change_on_an_instance_makes_it_a_copy() {
     assert!(story::canvas_doc(&doc, MASTER).unwrap().unwrap().spores.iter().any(|s| s.id == "prompt"), "the master keeps its prompt");
 
     let mut doc = ready();
-    let candidate = builtin::candidates().into_iter().find(|c| c.id == builtin::PROMPT).unwrap();
+    let candidate = crate::registry::shipped().into_iter().find(|c| c.id == builtin::PROMPT).unwrap();
     let spore = builtin::candidate_spore(&candidate, "prompt-2", MASTER);
     let add = json!({ "op": "edit", "scene": "story-25", "representation": "blocking", "command": { "op": "add", "spore": spore, "at": { "x": 1.0, "y": 1.0 }, "join": null } });
     let added = ask(&mut doc, add).unwrap();
@@ -250,7 +250,7 @@ fn additions_read_back_with_their_marks_and_are_taken_back() {
         request.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         request
     };
-    let candidate = builtin::candidates().into_iter().find(|c| c.id == "event:hand").unwrap();
+    let candidate = crate::registry::shipped().into_iter().find(|c| c.id == "event:hand").unwrap();
     for command in [
         json!({ "op": "add", "spore": builtin::candidate_spore(&candidate, "cue", MASTER), "at": { "x": 1.0, "y": 1.0 }, "join": null }),
         json!({ "op": "connect", "from": { "spore": "cue", "port": "events" }, "to": { "spore": "render", "port": "start" } }),
