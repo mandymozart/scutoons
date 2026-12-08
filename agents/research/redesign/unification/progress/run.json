@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1204,
-   "task": "#1204 Claude B: #1204 the startup context",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-08T18:26:41+01:00",
-   "dispatch_id": "list-20261208-claude-b-context",
+   "recorded_at": "2026-12-08T19:05:11+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1157,13 +1157,6 @@
    "state": "running",
    "title": "Devin A: unit 5 of the list",
    "agent": "Devin A",
-   "note": ""
-  },
-  {
-   "n": 1204,
-   "state": "running",
-   "title": "Claude B: #1204 the startup context",
-   "agent": "Claude B",
    "note": ""
   },
   {

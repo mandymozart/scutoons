@@ -10,10 +10,10 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T19:03+01:00 — main 5765d8b52, not pushed
+STATE 2026-12-08T19:05+01:00 — main 3b62ecea7, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
-- Claude B: dispatched #1204 — #1204 Claude B: #1204 the startup context [list-20261208-claude-b-context] → #1204 startup context, when the Claude slot is free
+- Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: dispatched #1196 — #1196 Mistral A: picture of the stopped loop sentence [list-20261208-mistral-a-shot]
 - Mistral B: dispatched #1111 — #1111 u4: slices with a source, schema and validation [list-20261208-mistral-b-1111u4] → #1178 optional sketch input, after #1202
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 3b62ecea7 Merge #1204: one startup context for every canvas. Refs #1204
 - e0beeca2c Merge #1039: the thumbnail size stands in one place. Fixes #1039
 - 932818558 Merge #1193: unit 4 of the shared event rules. Refs #1193
 - 36121268f Merge #1193: unit 3 of the shared event rules. Refs #1193
@@ -41,8 +42,7 @@ Last merges on main:
 - 0c1c61694 Merge main into feature/1193-u3
 - 8b02420da Merge #1183: Script to scene proven on scene 25, new slots start from their bundle's master. Refs #1183 #1179
 - 4f1a9d36d Merge main (291a88a69) into feature/1183-proof-scene25. Refs #1183
-- d11b52d3f Merge #1213: a threshold crossing becomes a dmx event. Refs #1213
-Heavy lock: held by claude-b-1204 since 18:50 · waiting, in order: ·   1. devin-b-1213u5merge
+Heavy lock: held by devin-b-1213u5merge since 19:03 · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
