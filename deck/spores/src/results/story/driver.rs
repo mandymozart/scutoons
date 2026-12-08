@@ -1,0 +1,441 @@
+//! The driver's seam (#1186, MASTERS.md §7 decision 2): the owner's own AI, outside the app, drives a slot's canvas
+//! over the MCP – no model is called by the app. It reads what the canvas is and what a run would get, writes what a
+//! driver writes (own values, a run by hand with its result as a new version, the pick, a master taken as an instance,
+//! a clone, a weave change), and every rule is the one the editor runs: the same refusals as `run_for`, the same pick
+//! spore, the same events delivered. One JSON request in, one JSON answer out (`request`); a write answers with the
+//! changed chapter document, which the caller saves as a new draft.
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use protocol::spore_network::{End, Point};
+
+use super::{authored, base, canvas, deliver, owner, published, read, record_based, shots, store, Slot};
+use super::super::canvas::key;
+use super::super::pick::{PickSpore, Rule};
+use super::super::{Artifact, Finish, ItemId, Part, Results, RunSpec, Take};
+use crate::authoring::{self, CanvasDoc, Use};
+use crate::wildcard;
+use deck_space::story::MadeBy;
+use deck_space::variables::OwnValues;
+
+/// the "by hand" event spore's play every canvas a slot weaves carries (`builtin::fresh`)
+pub const BY_HAND: (&str, &str) = ("by-hand", "events");
+
+/// One slot of the chapter that holds a canvas: the scene, the representation path and the canvas's address.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SlotRef {
+    pub scene: String,
+    pub representation: String,
+    pub canvas: String,
+}
+
+/// The representation the slot's source spore stands for (`based.on`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BaseView {
+    pub label: String,
+    pub address: String,
+    pub kind: String,
+}
+
+/// One prompt spore's text, evaluated for one part (`None` = the whole output).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PromptView {
+    pub spore: String,
+    pub part: Option<String>,
+    pub text: String,
+}
+
+/// Why a prompt spore's text does not evaluate for one part: the engine's code, the name and its sentence.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ProblemView {
+    pub spore: String,
+    pub part: Option<String>,
+    pub code: String,
+    pub name: Option<String>,
+    pub text: String,
+}
+
+/// A wildcard spore that stands for nothing in this slot.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WildcardView {
+    pub spore: String,
+    pub why: String,
+}
+
+/// One version (a run, a take of it) the slot's results hold.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct VersionView {
+    /// the id the pick names: `result.<run>` or `result.<run>.<take>`
+    pub id: String,
+    pub run: u32,
+    pub take: Option<u32>,
+    pub made_by: MadeBy,
+    pub producer: String,
+    pub result: Take,
+    pub part: Option<Part>,
+    pub picked: bool,
+}
+
+/// The slot's review mark (`story::review`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ReviewView {
+    pub base: Option<String>,
+    pub seen: Option<u32>,
+    pub made_from: Option<u32>,
+    pub waiting: bool,
+    pub orphaned: bool,
+}
+
+/// What a slot's canvas is (#1186): the canvas its ref names and how the slot holds it, the document (stored, or the
+/// shipped canvas's authored weave), what it outputs, its own values and prompts, and its versions with the pick.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct View {
+    pub scene: String,
+    pub representation: String,
+    pub canvas: Option<String>,
+    /// `home` (the slot may change the weave) or `instance` (shared, locked: "Clone it first")
+    #[serde(rename = "use")]
+    pub holds: Option<&'static str>,
+    /// "Instance of <name>" / "clone of <name> v<n>"
+    pub label: Option<String>,
+    pub document: Option<CanvasDoc>,
+    /// the kind word its required output yields (`scene`, `video`, `still` …): a `scene` is made of parts, the shots
+    pub output: Option<String>,
+    pub base: Option<BaseView>,
+    /// the slot's story scene's shots, by id: the parts a prompt is evaluated for
+    pub shots: Vec<String>,
+    /// the names the master declares as its own (each use sets a value)
+    pub declared: Vec<String>,
+    pub own: OwnValues,
+    pub prompts: Vec<PromptView>,
+    pub problems: Vec<ProblemView>,
+    pub wildcards: Vec<WildcardView>,
+    pub versions: Vec<VersionView>,
+    pub picked: Option<String>,
+    /// a run's number while one is open
+    pub running: Option<u32>,
+    pub review: Option<ReviewView>,
+}
+
+/// What a run by hand would get (#1186 `read_run`): the producer the fired event starts, the provenance its version
+/// records, the prompt text it reads per shot, the version a run for one shot takes the rest from – and every reason
+/// it refuses, as sentences (empty: it runs).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Inputs {
+    pub canvas: String,
+    pub fire: End,
+    pub producer: Option<String>,
+    /// the canvas's version and the base's version the run is made from
+    pub version: u32,
+    pub from: u32,
+    pub shot: Option<String>,
+    pub base: Option<BaseView>,
+    pub prompts: Vec<PromptView>,
+    /// for one shot: the picked version the rest comes from, and its result
+    pub rest: Option<String>,
+    pub rest_result: Option<Artifact>,
+    pub refusals: Vec<String>,
+}
+
+/// What a run by hand wrote.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Driven {
+    /// the new version's run number and the ids of its takes
+    pub run: u32,
+    pub versions: Vec<String>,
+    pub picked: Option<String>,
+    /// the canvas's own events it published (`canvas.started`, `canvas.succeeded` / `canvas.failed`, `canvas.picked`)
+    pub events: Vec<&'static str>,
+}
+
+/// One request of the driver's seam. The slot is a story scene's id and a representation path, as everywhere.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Request {
+    Slots,
+    View { scene: String, representation: String },
+    Inputs { scene: String, representation: String, fire: Option<End>, shot: Option<String> },
+    SetOwn { scene: String, representation: String, name: String, part: Option<String>, text: String },
+    ClearOwn { scene: String, representation: String, name: String, part: Option<String> },
+    Drive { scene: String, representation: String, fire: Option<End>, shot: Option<String>, takes: Vec<Take> },
+    Pick { scene: String, representation: String, run: u32, take: Option<u32> },
+    TakeMaster { scene: String, representation: String, master: CanvasDoc },
+    Clone { scene: String, representation: String },
+    Edit { scene: String, representation: String, command: authoring::edit::Command },
+}
+
+/// Every slot of the chapter that holds a canvas, in the chapter's order.
+pub fn slots(doc: &Value) -> Vec<SlotRef> {
+    super::slots(doc)
+        .into_iter()
+        .filter_map(|(scene, representation)| {
+            let canvas = canvas(doc, &scene, &representation)?.to_string();
+            Some(SlotRef { scene, representation, canvas })
+        })
+        .collect()
+}
+
+fn base_view(doc: &Value, scene: &str, representation: &str) -> Option<BaseView> {
+    base(doc, scene, representation).map(|b| BaseView { label: b.label, address: b.address, kind: b.kind })
+}
+
+fn prompt_views(prompts: &super::Prompts) -> (Vec<PromptView>, Vec<ProblemView>) {
+    let made = prompts.made.iter().map(|p| PromptView { spore: p.spore.clone(), part: p.part.clone(), text: p.text.clone() }).collect();
+    let problems = prompts
+        .problems
+        .iter()
+        .map(|p| ProblemView { spore: p.spore.clone(), part: p.part.clone(), code: p.problem.code.clone(), name: p.problem.name.clone(), text: p.problem.text.clone() })
+        .collect();
+    (made, problems)
+}
+
+fn wildcards(doc: &Value, chapter: &str, scene: &str, representation: &str, spores: &[protocol::spore_network::Spore]) -> Vec<WildcardView> {
+    let here = wildcard::Context::slot(chapter, scene, representation);
+    wildcard::unresolved(doc, Some(&here), spores).into_iter().map(|u| WildcardView { spore: u.spore, why: u.why }).collect()
+}
+
+fn versions(results: &Results) -> Vec<VersionView> {
+    let picked = results.picked().map(|item| item.id);
+    results
+        .items()
+        .iter()
+        .map(|item| VersionView {
+            id: key(item.id),
+            run: item.id.run,
+            take: item.id.take,
+            made_by: item.made_by.clone(),
+            producer: item.producer.clone(),
+            result: item.take.clone(),
+            part: item.part.clone(),
+            picked: picked == Some(item.id),
+        })
+        .collect()
+}
+
+/// What the slot's canvas is (`View`). A slot without a canvas answers with an empty view; a slot that is none is
+/// refused.
+pub fn view(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Result<View, String> {
+    if super::rep_of(doc, scene, representation).is_none() {
+        return Err(format!("{scene}/{representation} is no slot of this chapter."));
+    }
+    let canvas = canvas(doc, scene, representation).map(str::to_string);
+    let based = base_view(doc, scene, representation);
+    let results = read(doc, chapter, &super::level(scene, representation))?;
+    let mut view = View {
+        scene: scene.into(),
+        representation: representation.into(),
+        canvas: canvas.clone(),
+        holds: None,
+        label: None,
+        document: None,
+        output: None,
+        base: based,
+        shots: shots(doc, scene),
+        declared: Vec::new(),
+        own: super::own_values(doc, scene, representation)?,
+        prompts: Vec::new(),
+        problems: Vec::new(),
+        wildcards: Vec::new(),
+        versions: results.as_ref().map(versions).unwrap_or_default(),
+        picked: results.as_ref().and_then(Results::picked).map(|item| key(item.id)),
+        running: results.as_ref().and_then(Results::running).map(|ticket| ticket.number()),
+        review: super::review(doc, chapter, scene, representation)?.map(|r| ReviewView {
+            base: r.base,
+            seen: r.seen,
+            made_from: r.made_from,
+            waiting: r.waiting,
+            orphaned: r.orphaned,
+        }),
+    };
+    let Some(canvas) = canvas else { return Ok(view) };
+    view.holds = super::canvas_use(doc, chapter, scene, representation)?.map(|u| match u {
+        Use::Home => "home",
+        Use::Instance => "instance",
+    });
+    view.label = super::canvas_label(doc, chapter, scene, representation)?;
+    view.document = Some(authoring::resolve(doc, &canvas, base(doc, scene, representation).as_ref(), representation)?);
+    view.output = super::canvas_output(doc, &canvas)?;
+    view.declared = super::declared(doc, scene, representation)?.into_iter().collect();
+    let (prompts, problems) = prompt_views(&super::prompts(doc, chapter, scene, representation)?);
+    view.prompts = prompts;
+    view.problems = problems;
+    let weave = authored(doc, chapter, scene, representation, &canvas, representation)?;
+    view.wildcards = wildcards(doc, chapter, scene, representation, &weave.spores);
+    Ok(view)
+}
+
+/// What a run by hand of the slot's canvas would get (`Inputs`): `fire` is the event spore's outlet it fires (default
+/// the "by hand" one), `shot` one shot of the slot's story scene (`None` = all of them). Read only.
+pub fn inputs(doc: &Value, chapter: &str, scene: &str, representation: &str, fire: Option<&End>, shot: Option<&str>) -> Result<Inputs, String> {
+    let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) else {
+        return Err("The slot has no canvas to run.".into());
+    };
+    let fire = fire.cloned().unwrap_or_else(|| End { spore: BY_HAND.0.into(), port: BY_HAND.1.into() });
+    let weave = authored(doc, chapter, scene, representation, &canvas, representation)?;
+    let producer = weave.threads.iter().find(|t| t.from == fire).map(|t| t.to.spore.clone());
+    let slot = Slot::new(chapter, scene, representation);
+    let stored = authoring::resolve(doc, &canvas, base(doc, scene, representation).as_ref(), representation)?;
+    let mut refusals = Vec::new();
+    if let Some(shot) = shot {
+        if let Some(problem) = super::part_problem(doc, chapter, scene, representation, shot)? {
+            refusals.push(problem);
+        }
+    }
+    if producer.is_none() {
+        refusals.push("The event starts nothing on this canvas.".into());
+    }
+    refusals.extend(wildcards(doc, chapter, scene, representation, &weave.spores).into_iter().map(|w| format!("{}: {}", w.spore, w.why)));
+    let (prompts, problems) = prompt_views(&super::prompts_in(doc, &slot, &weave)?);
+    refusals.extend(problems.into_iter().map(|p| match &p.part {
+        Some(part) => format!("{} (shot {part}): {}", p.spore, p.text),
+        None => format!("{}: {}", p.spore, p.text),
+    }));
+    let results = read(doc, chapter, &slot.level())?;
+    let rest = shot.and(results.as_ref().and_then(Results::rest));
+    Ok(Inputs {
+        canvas,
+        fire,
+        producer,
+        version: stored.version,
+        from: super::seen(doc, scene, representation),
+        shot: shot.map(str::to_string),
+        base: base_view(doc, scene, representation),
+        prompts: prompts.into_iter().filter(|p| shot.is_none() || p.part.as_deref() == shot || p.part.is_none()).collect(),
+        rest: rest.map(key),
+        rest_result: rest.and_then(|id| results.as_ref()?.item(id)?.take.artifact().cloned()),
+        refusals,
+    })
+}
+
+/// A run by hand (#1186): the driver ran the canvas outside the app and hands its `takes`; they land as one new
+/// version of the slot – for one shot, which keeps the rest from the picked version, or for all – and the canvas's
+/// pick spore picks by its rule. Refused, the document unchanged, for every reason `inputs` names.
+pub fn drive(doc: &mut Value, chapter: &str, scene: &str, representation: &str, fire: Option<&End>, shot: Option<&str>, takes: Vec<Take>) -> Result<Driven, String> {
+    let inputs = inputs(doc, chapter, scene, representation, fire, shot)?;
+    if !inputs.refusals.is_empty() {
+        return Err(inputs.refusals.join(" "));
+    }
+    if takes.is_empty() {
+        return Err("A run by hand writes at least one take.".into());
+    }
+    if takes.iter().filter_map(Take::artifact).any(|a| a.work.trim().is_empty()) {
+        return Err("A take's result names no work.".into());
+    }
+    let producer = inputs.producer.clone().unwrap_or_default();
+    let weave = authored(doc, chapter, scene, representation, &inputs.canvas, representation)?;
+    let near = weave.canvas.as_ref().and_then(|c| c.placed.as_ref()).and_then(|placed| placed.get(&producer)).cloned().unwrap_or(Point { x: 0.0, y: 0.0 });
+    let slot = Slot::new(chapter, scene, representation);
+    let level = slot.level();
+    let mut results = read(doc, chapter, &level)?.unwrap_or_else(|| Results::new(owner(chapter, &level)));
+    let spec = RunSpec { canvas: inputs.canvas.clone(), version: inputs.version, from: inputs.from, producer, near };
+    let ticket = results.restart_for(Some(spec), shot.map(str::to_string)).started.ok_or("The run could not start.")?;
+    let picker = PickSpore::in_weave(&weave, "pick", Rule::Latest).unwrap_or_default();
+    let count = takes.len();
+    let finished = results.finish(&ticket, takes, &picker);
+    record_based(doc, scene, representation, &results)?;
+    store(doc, &level, &results)?;
+    let mut events = vec!["canvas.started"];
+    match finished {
+        Finish::Finished { picked, .. } => {
+            events.push("canvas.succeeded");
+            if picked.is_some() {
+                events.push("canvas.picked");
+            }
+        }
+        _ => events.push("canvas.failed"),
+    }
+    deliver(doc, published(&slot, events.clone()))?;
+    let run = ticket.number();
+    let versions = (1..=count)
+        .map(|index| key(ItemId { run, take: (count > 1).then_some(index as u32) }))
+        .collect();
+    let picked = read(doc, chapter, &level)?.and_then(|r| r.picked().map(|item| key(item.id)));
+    Ok(Driven { run, versions, picked, events })
+}
+
+/// The pick by hand: version `run` (take `take` of a run with several) becomes the slot's pick. Refused on a version
+/// the slot does not hold or one without a result. `true` = the document changed.
+pub fn pick(doc: &mut Value, chapter: &str, scene: &str, representation: &str, run: u32, take: Option<u32>) -> Result<bool, String> {
+    let id = ItemId { run, take };
+    let results = read(doc, chapter, &super::level(scene, representation))?.ok_or("The slot has no versions yet.")?;
+    let item = results.item(id).ok_or_else(|| format!("The slot holds no version {}.", key(id)))?;
+    if item.take.artifact().is_none() {
+        return Err(format!("Version {} holds no result to pick.", key(id)));
+    }
+    super::edit(doc, chapter, scene, representation, super::Command::Pick { id: key(id) })
+}
+
+/// A Library master taken as the slot's instance (MASTERS.md rule 3): the master's document lands in the chapter's
+/// `canvases` as it is – its home stays the Library, so the slot shares it locked – and the slot's ref names it. Refused
+/// on a canvas that is no master and while the chapter holds another version of it. `true` = the document changed.
+pub fn take_master(doc: &mut Value, scene: &str, representation: &str, master: &CanvasDoc) -> Result<bool, String> {
+    if master.home != authoring::LIBRARY {
+        return Err(format!("{} is no master: its home is {}, not the Library.", master.id, master.home));
+    }
+    let mut changed = false;
+    match authoring::read(doc, &master.id)? {
+        Some(held) if held.version != master.version => {
+            return Err(format!("The chapter holds {} v{} already: its instances stay on that version (rule 3).", master.id, held.version));
+        }
+        Some(_) => {}
+        None => {
+            let mut next = doc.clone();
+            authoring::store(&mut next, master)?;
+            // the stored document passes the same checks every read makes
+            authoring::read(&next, &master.id)?;
+            *doc = next;
+            changed = true;
+        }
+    }
+    Ok(super::use_as_instance(doc, scene, representation, &master.id)? || changed)
+}
+
+/// One driver request on the chapter document (`Request`). A read answers with its view; a write answers with
+/// `{ changed, doc, … }` – the changed chapter document the caller saves as a new draft – and changes `doc` in place.
+pub fn request(doc: &mut Value, chapter: &str, request: Request) -> Result<Value, String> {
+    let written = |doc: &Value, changed: bool, extra: Value| -> Value {
+        let mut out = serde_json::json!({ "changed": changed, "doc": doc });
+        if let (Some(out), Value::Object(extra)) = (out.as_object_mut(), extra) {
+            out.extend(extra);
+        }
+        out
+    };
+    Ok(match request {
+        Request::Slots => json(&slots(doc))?,
+        Request::View { scene, representation } => json(&view(doc, chapter, &scene, &representation)?)?,
+        Request::Inputs { scene, representation, fire, shot } => json(&inputs(doc, chapter, &scene, &representation, fire.as_ref(), shot.as_deref())?)?,
+        Request::SetOwn { scene, representation, name, part, text } => {
+            let changed = super::set_own(doc, &scene, &representation, &name, part.as_deref(), &text)?;
+            written(doc, changed, Value::Null)
+        }
+        Request::ClearOwn { scene, representation, name, part } => {
+            let changed = super::clear_own(doc, &scene, &representation, &name, part.as_deref())?;
+            written(doc, changed, Value::Null)
+        }
+        Request::Drive { scene, representation, fire, shot, takes } => {
+            let driven = drive(doc, chapter, &scene, &representation, fire.as_ref(), shot.as_deref(), takes)?;
+            written(doc, true, serde_json::json!({ "run": json(&driven)? }))
+        }
+        Request::Pick { scene, representation, run, take } => {
+            let changed = pick(doc, chapter, &scene, &representation, run, take)?;
+            written(doc, changed, Value::Null)
+        }
+        Request::TakeMaster { scene, representation, master } => {
+            let changed = take_master(doc, &scene, &representation, &master)?;
+            written(doc, changed, serde_json::json!({ "canvas": master.id }))
+        }
+        Request::Clone { scene, representation } => {
+            let clone = super::clone_for_slot(doc, chapter, &scene, &representation)?.ok_or("The slot has no canvas to clone.")?;
+            written(doc, true, serde_json::json!({ "canvas": clone }))
+        }
+        Request::Edit { scene, representation, command } => {
+            let changed = super::canvas_edit(doc, chapter, &scene, &representation, &command)?;
+            written(doc, changed, Value::Null)
+        }
+    })
+}
+
+/// a serializable answer as JSON, its error as text
+fn json<T: Serialize>(value: &T) -> Result<Value, String> {
+    serde_json::to_value(value).map_err(|why| why.to_string())
+}

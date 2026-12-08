@@ -15,6 +15,8 @@ mod tests;
 mod tests_prompt;
 #[cfg(test)]
 mod tests_part;
+#[cfg(test)]
+mod tests_driver;
 
 use pick::{PickChange, PickSpore, Trigger};
 

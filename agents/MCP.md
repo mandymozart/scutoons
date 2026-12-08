@@ -308,3 +308,14 @@ in `test/`) + `storyboard-refs.ts` (the files on the member's machine). Content 
   answers the creator's scene page (`/scenes/<id>`); no publish tool (the API refuses an AI token's publish anyway).
   Format 2 for the agent: `scutoons://rules/scenes` (the types read from shared/api/src/scene.ts). The member publishes on
   the creator's Scenes page, which shows the core's 422 problems or "the check is not reachable" (503).
+
+## 13. A slot's canvas, driven from outside (#1186, 2026-12-07)
+- The owner's own AI is the driver (MASTERS.md §7 decision 2): no model is called by the app. src/canvas.ts asks the core
+  (deck-spores `results::story::driver` through space-web's `story_canvas`, loaded like the history rules) on the
+  chapter's newest draft; no canvas rule is in TypeScript.
+- Read: `list_canvas_slots`, `read_canvas` (canvas, home / instance, document, output kind, own values, prompts per shot
+  with their problems, wildcards, versions, pick, review), `read_run` (what a run by hand gets and every refusal as a
+  sentence), `read_master` (a Library master `generator:<id>`).
+- Write (creators; each a NEW chapter draft with base / 409 and the creator's link): `set_own_value`, `clear_own_value`,
+  `run_by_hand` (the driver's results as one new version, for one shot or all – refused like the editor's run: a missing
+  own value, one shot on a file output, nothing picked yet …), `pick_version`, `use_master`, `clone_canvas`, `edit_canvas`.

@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { historyView, type HistoryExports, type HistoryView } from '@scutoons/content';
+import { canvasView, historyView, type CanvasExports, type CanvasView, type HistoryExports, type HistoryView } from '@scutoons/content';
 import { loadContentCore } from '@scutoons/live-deck/content-core';
 import { BUNDLED, ROOT } from './config.ts';
 
@@ -59,15 +59,20 @@ export async function bootContentCore(): Promise<void> {
 	await loadContentCore(coreSource());
 }
 
-/** the core's history rules (the same module bootContentCore installed, loaded once on the first revert) */
-export function coreHistory(): () => Promise<HistoryView> {
-	let core: Promise<HistoryView> | null = null;
+/** a view over the one space-web module bootContentCore installed, loaded once on its first use (a failed load retries) */
+function coreView<T>(wrap: (mod: unknown) => T): () => Promise<T> {
+	let core: Promise<T> | null = null;
 	return () =>
 		(core ??= loadContentCore(coreSource())
-			// the one space-web module carries the content getters and the history_* exports
-			.then((mod) => historyView(mod as unknown as HistoryExports))
+			.then(wrap)
 			.catch((e) => {
 				core = null;
 				throw e;
 			}));
 }
+
+/** the core's history rules (#687): the history_* exports of the one module */
+export const coreHistory = () => coreView((mod) => historyView(mod as HistoryExports));
+
+/** the core's canvas driver (#1186): its `story_canvas` export */
+export const coreCanvas = () => coreView((mod) => canvasView(mod as CanvasExports));
