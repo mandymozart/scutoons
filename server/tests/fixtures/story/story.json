@@ -311,19 +311,20 @@
 								"kind": "webtoon",
 								"id": "scene-31",
 								"slices": [
-									{ "from": { "rep": "story-31-blocking", "camera": "wide" }, "shot": "sb-31-1" },
+									{ "from": { "rep": "story-31-blocking", "camera": "wide" }, "shot": "sb-31-1", "width": 390, "height": 624 },
 									{ "from": { "rep": "story-31-still" } },
 									{ "image": "catpope/4/31-1.webp", "width": 390, "height": 624 }
 								]
 							}
 						],
 						"picks": [{ "by": "webtoon", "rep": "scene-31" }],
-						"shots": [{ "id": "sb-31-1", "camera": "wide" }]
+						"shots": [{ "id": "sb-31-1", "camera": "wide", "asset": "image:catpope/4/31-1-still.webp" }]
 					}
 				]
 			},
 			"problems": [],
-			"webtoon": ["scene-31"]
+			"webtoon": ["scene-31"],
+			"fromPictures": { "scene-31": ["catpope/4/31-1-still.webp", "winter-still", null] }
 		}
 	]
 }
