@@ -10,18 +10,18 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T18:36+01:00 — main ba613b5f1, not pushed
+STATE 2026-12-08T18:44+01:00 — main f71c2209e, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1204 — #1204 Claude B: #1204 the startup context [list-20261208-claude-b-context] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
-- Mistral A: idle #None —  [-]
+- Mistral A: dispatched #1196 — #1196 Mistral A: picture of the stopped loop sentence [list-20261208-mistral-a-shot]
 - Mistral B: dispatched #1111 — #1111 u4: slices with a source, schema and validation [list-20261208-mistral-b-1111u4] → #1178 optional sketch input, after #1202
 - Mistral C: dispatched #1206 — #1206 merge main into the node view and repeat the checks [list-20261208-mistral-c-u2merge] → #1210 generated canvas types
 - Devin A: dispatched #1193 — #1193 Devin A: unit 5 of the list [list-20261208-devin-a-u5] → #1193 u2: one loop search
 - Devin B: dispatched #1213 — #1213 unit 5: merge main and repeat checks [list-20261208-devin-b-u5merge]
 - Devin C: idle #None —  [-] → #1206 u1: the show row as a weave, after #1203
-- DeepSeek A: dispatched #1204 — Prep for #1204: the startup context [list-20261208-deepseek-a-1204prep]
+- DeepSeek A: idle #None —  [-]
 - DeepSeek B: dispatched #1214 — Prep for #1214: motion and position [list-20261208-deepseek-b-1214prep]
 - DeepSeek C: dispatched #1039 — #1039: the thumbnail size in one place [list-20261208-deepseek-c-1039]
 - Codex A: parked #None — Out of allowance until the 10th [-]
@@ -42,7 +42,7 @@ Last merges on main:
 - 4f1a9d36d Merge main (291a88a69) into feature/1183-proof-scene25. Refs #1183
 - d11b52d3f Merge #1213: a threshold crossing becomes a dmx event. Refs #1213
 - c78fcaea7 Merge #1206: the show row as a weave. Refs #1206
-Heavy lock: held by devin-b-1213u5merge since 18:28 · nobody waits
+Heavy lock: held by devin-b-1213u5merge since 18:28 · waiting, in order: ·   1. deepseek-c-1039 ·   2. claude-b-1204
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
