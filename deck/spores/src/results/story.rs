@@ -716,15 +716,17 @@ fn run_once(
         .unwrap_or_else(|| Results::new(owner(&slot.chapter, &level)));
     // a wildcard that stands for nothing in this slot refuses the run before it starts (#1176)
     let here = wildcard::Context::slot(&slot.chapter, &slot.scene, &slot.representation);
-    // so does a prompt that reads a name this use has no value for, or one nobody declares (#1177)
+    // so does a prompt that reads a name this use has no value for, or one nobody declares (#1177) – for a run for one
+    // shot only that shot's prompt counts: it writes only that shot (MASTERS.md rule 11)
     // and so does a required input of the producer with nothing wired in; an optional one runs empty (#1178)
     let resolved = wildcard::unresolved(doc, Some(&here), &weave.spores).is_empty()
-        && prompts_in(doc, slot, weave)?.problems.is_empty()
+        && prompts_in(doc, slot, weave, shot)?.problems.is_empty()
         && inputs::missing(weave, &producer).is_empty();
+    let version = canvas_version(doc, canvas)?;
     let started = results
         .restart_for(resolved.then(|| RunSpec {
             canvas: canvas.into(),
-            version: 1,
+            version,
             from: slot
                 .from
                 .unwrap_or_else(|| seen(doc, &slot.scene, &slot.representation)),
@@ -1646,10 +1648,18 @@ pub fn prompts(doc: &Value, chapter: &str, scene: &str, representation: &str) ->
         return Err("The slot has no canvas.".into());
     };
     let weave = authored(doc, chapter, scene, representation, &canvas, representation)?;
-    prompts_in(doc, &Slot::new(chapter, scene, representation), &weave)
+    prompts_in(doc, &Slot::new(chapter, scene, representation), &weave, None)
 }
 
-fn prompts_in(doc: &Value, slot: &Slot, weave: &Weave) -> Result<Prompts, String> {
+/// The canvas's own version a run records on its version (`MadeBy.version`): the stored document's, 1 for a shipped
+/// canvas (`authoring::resolve`). The editor's run and the driver's run by hand both record it.
+pub(crate) fn canvas_version(doc: &Value, canvas: &str) -> Result<u32, String> {
+    Ok(authoring::read(doc, canvas)?.map_or(1, |stored| stored.version))
+}
+
+/// `prompts` on an authored weave; `only` = one shot of the slot's story scene evaluates that shot's prompt alone (a
+/// run for one shot needs only its own values, MASTERS.md rule 11), `None` every shot.
+fn prompts_in(doc: &Value, slot: &Slot, weave: &Weave, only: Option<&str>) -> Result<Prompts, String> {
     let mut found = Prompts::default();
     let texts: Vec<(&str, &str)> = weave
         .spores
@@ -1671,7 +1681,7 @@ fn prompts_in(doc: &Value, slot: &Slot, weave: &Weave) -> Result<Prompts, String
     let parts: Vec<(Option<String>, variables::ContextValues)> = if shots.is_empty() {
         vec![(None, here.variables(doc, &languages))]
     } else {
-        shots.into_iter().map(|shot| {
+        shots.into_iter().filter(|shot| only.is_none_or(|only| shot.as_str() == only)).map(|shot| {
             let context = here.clone().for_shot(&shot).variables(doc, &languages);
             (Some(shot), context)
         }).collect()

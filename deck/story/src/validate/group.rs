@@ -770,16 +770,7 @@ fn check_trigger(
         }
     }
     let t = trigger.get("type").and_then(Json::as_str);
-    if (t == Some("click") || t == Some("hover")) && sample {
-        check_rect(
-            out,
-            trigger.get("rect"),
-            &sub(path, &["rect"]),
-            true,
-            None,
-            false,
-        );
-    } else if trigger.get("rect").is_some() {
+    if ((t == Some("click") || t == Some("hover")) && sample) || trigger.get("rect").is_some() {
         check_rect(
             out,
             trigger.get("rect"),
@@ -849,12 +840,12 @@ fn check_target_place(
     known: Option<&JumpTargets>,
 ) {
     let Some(known) = known else { return };
-    if target.get("type").and_then(Json::as_str) == Some("toon")
-        && is_str(target.get("value"))
-        && known.toons.is_some()
-    {
-        let value = target.get("value").unwrap().as_str().unwrap();
-        if !known.toons.as_ref().unwrap().iter().any(|t| t == value) {
+    if let (Some("toon"), Some(value), Some(toons)) = (
+        target.get("type").and_then(Json::as_str),
+        target.get("value").and_then(Json::as_str),
+        known.toons.as_ref(),
+    ) {
+        if !toons.iter().any(|t| t == value) {
             err(
                 out,
                 sub(path, &["value"]),
@@ -888,7 +879,7 @@ fn check_target_place(
         format!("chapter {value_text}")
     };
     if let Some(chapters) = known.chapters.get(toon) {
-        if !chapters.iter().any(|n| *n == number) {
+        if !chapters.contains(&number) {
             err(
                 out,
                 sub(path, &["value"]),
@@ -1209,20 +1200,21 @@ fn check_actions(out: &mut Vec<Problem>, on_select: Option<&Json>, path: &[Seg],
     }
 }
 
+/// a character reference's fields: its name (or id), persona, look and mood (each may be absent)
+#[derive(Clone, Copy)]
+struct CharacterRef<'j> {
+    name: Option<&'j Json>,
+    persona: Option<&'j Json>,
+    look: Option<&'j Json>,
+    mood: Option<&'j Json>,
+}
+
 /**
  * `checkCharacterRef` (validate.ts): character / persona / look / mood of a VN character reference against the
  * season's cast and the registry. `key` is the field the warning is on ("character" / "name").
  */
-fn check_character_ref(
-    out: &mut Vec<Problem>,
-    r_name: Option<&Json>,
-    r_persona: Option<&Json>,
-    r_look: Option<&Json>,
-    r_mood: Option<&Json>,
-    path: &[Seg],
-    ctx: &CheckCtx,
-    key: &str,
-) {
+fn check_character_ref(out: &mut Vec<Problem>, r: CharacterRef, path: &[Seg], ctx: &CheckCtx, key: &str) {
+    let CharacterRef { name: r_name, persona: r_persona, look: r_look, mood: r_mood } = r;
     let Some(mut name) = nonempty_str(r_name).map(String::from) else {
         return;
     };
@@ -1389,10 +1381,7 @@ pub fn check_event(e: &Json, path: &[Seg], ctx: &CheckCtx, slice_event: bool) ->
                 let p = p_obj.unwrap();
                 check_character_ref(
                     &mut out,
-                    p.get("character"),
-                    p.get("persona"),
-                    None,
-                    None,
+                    CharacterRef { name: p.get("character"), persona: p.get("persona"), look: None, mood: None },
                     &pp,
                     ctx,
                     "character",
@@ -1591,14 +1580,8 @@ pub fn check_event(e: &Json, path: &[Seg], ctx: &CheckCtx, slice_event: bool) ->
             let characters = p_obj
                 .and_then(|p| p.get("characters"))
                 .and_then(Json::as_array);
-            if !is_obj(p) || characters.is_none() {
-                err(
-                    &mut out,
-                    sub(&pp, &["characters"]),
-                    format!("{} needs params.characters[]", ty.unwrap()),
-                );
-            } else {
-                for (i, ch) in characters.unwrap().iter().enumerate() {
+            if let Some(characters) = characters.filter(|_| is_obj(p)) {
+                for (i, ch) in characters.iter().enumerate() {
                     let cp = at(&sub(&pp, &["characters"]), i); // [...pp, 'characters', i]
                     let id = if ch.is_object() {
                         ch.get("character")
@@ -1615,14 +1598,12 @@ pub fn check_event(e: &Json, path: &[Seg], ctx: &CheckCtx, slice_event: bool) ->
                     if nonempty_str(id).is_none() {
                         err(&mut out, sub(&cp, &["character"]), "character is missing");
                     } else {
-                        let (r_name, r_persona, r_look, r_mood) = if ty.unwrap() == "joinScene" {
-                            (id, ch.get("persona"), ch.get("look"), ch.get("mood"))
+                        let r = if ty.unwrap() == "joinScene" {
+                            CharacterRef { name: id, persona: ch.get("persona"), look: ch.get("look"), mood: ch.get("mood") }
                         } else {
-                            (id, ch.get("persona"), None, None)
+                            CharacterRef { name: id, persona: ch.get("persona"), look: None, mood: None }
                         };
-                        check_character_ref(
-                            &mut out, r_name, r_persona, r_look, r_mood, &cp, ctx, key,
-                        );
+                        check_character_ref(&mut out, r, &cp, ctx, key);
                     }
                     // `ch?.variant ?? ch?.position?.variant`
                     let view = ch
@@ -1648,6 +1629,12 @@ pub fn check_event(e: &Json, path: &[Seg], ctx: &CheckCtx, slice_event: bool) ->
                         }
                     }
                 }
+            } else {
+                err(
+                    &mut out,
+                    sub(&pp, &["characters"]),
+                    format!("{} needs params.characters[]", ty.unwrap()),
+                );
             }
         }
         "askText" => {
@@ -1662,10 +1649,7 @@ pub fn check_event(e: &Json, path: &[Seg], ctx: &CheckCtx, slice_event: bool) ->
                 if p.get("character").is_some_and(truthy) {
                     check_character_ref(
                         &mut out,
-                        p.get("character"),
-                        p.get("persona"),
-                        None,
-                        None,
+                        CharacterRef { name: p.get("character"), persona: p.get("persona"), look: None, mood: None },
                         &pp,
                         ctx,
                         "character",

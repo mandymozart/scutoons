@@ -83,7 +83,7 @@ fn custom_preset<'a>(id: Option<&Json>, presets: Option<&'a Json>) -> Option<&'a
 }
 
 /// `collageLook` (collage.ts): the look `id` names – a code look first, else a custom preset
-fn collage_look<'a>(id: Option<&Json>, presets: Option<&'a Json>) -> Option<Json> {
+fn collage_look(id: Option<&Json>, presets: Option<&Json>) -> Option<Json> {
     let id = id?.as_str()?;
     code_look(id).or_else(|| custom_preset(Some(&Json::String(id.to_string())), presets).cloned())
 }
@@ -185,7 +185,7 @@ pub fn collage_problems(pieces: Option<&Json>, host: CollageHost, presets: Optio
             }
             Some(id) => seen.push(id),
         }
-        if !p.get("src").and_then(Json::as_str).is_some_and(|s| is_piece_file(s)) {
+        if !p.get("src").and_then(Json::as_str).is_some_and(is_piece_file) {
             out.push(Problem::new(
                 "error",
                 vec![i.into(), "src".into()],

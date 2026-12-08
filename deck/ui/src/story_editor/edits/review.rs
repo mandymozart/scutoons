@@ -115,7 +115,7 @@ impl Story {
         if held
             .picked
             .as_ref()
-            .is_some_and(|at| !held.read.as_ref().is_some_and(|((_, ..), r)| r.changes.iter().any(|c| c.at == *at)))
+            .is_some_and(|at| !held.read.as_ref().is_some_and(|(_, r)| r.changes.iter().any(|c| c.at == *at)))
         {
             held.picked = None;
         }

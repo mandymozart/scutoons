@@ -388,7 +388,7 @@ pub fn check_world_map(map: &Json, options: MapValidateOptions) -> Vec<Problem> 
                     }
                 }
                 if list.iter().all(|c| cell(c).is_some()) {
-                    let cells: Vec<HexCell> = list.iter().filter_map(|c| cell(c)).collect();
+                    let cells: Vec<HexCell> = list.iter().filter_map(&cell).collect();
                     if !cells_connected(&cells, Some(HexCell { q: 0, r: 0 })) {
                         add!("error", q.clone(), format!("{what}: the ground cells must be one connected patch with the place's own cell (0 / 0) in it"));
                     }

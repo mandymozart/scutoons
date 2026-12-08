@@ -592,7 +592,7 @@ impl StoryCanvas {
         self.canvas_command(
             story,
             canvas_edit::Command::Add {
-                spore,
+                spore: Box::new(spore),
                 at: near,
                 join: addition.wire,
             },

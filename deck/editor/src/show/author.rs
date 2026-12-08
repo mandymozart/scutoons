@@ -98,9 +98,9 @@ fn draw_once(d: &mut DrawList, t: &Tokens, host: &mut Host, (w, h): (f32, f32), 
             tree.push(controls::TreeRow { depth: 1, label: s.id.clone(), detail: s.detail.clone(), icon: "folder", open: Some(false), selected: picked });
         }
         let mut kinds = vec![super::TreeKind::Conductor];
-        kinds.extend(std::iter::repeat(super::TreeKind::Seat).take(seats.len()));
+        kinds.extend(std::iter::repeat_n(super::TreeKind::Seat, seats.len()));
         let flow = Rect { x: a.x, y, w: a.w, h: tree.len() as f32 * t.size.tree_row + t.size.edge + t.size.row };
-        let (laid, choices, kept) = super::filtered_tree(d, t, Rect { x: a.x, y, w: a.w, h: 0.0 }, &tree, &kinds, flow, pointer, false, host.tree_filters[super::TREE_OUTLINE]);
+        let (laid, choices, kept) = super::filtered_tree(d, t, Rect { x: a.x, y, w: a.w, h: 0.0 }, (&tree, &kinds), (flow, pointer), false, host.tree_filters[super::TREE_OUTLINE]);
         for (r, i) in laid.rows.iter().zip(kept.iter()) {
             host.hits.push((*r, if *i == 0 { Hit::Crumb(depth) } else { Hit::Enter(*i - 1) }));
         }
@@ -115,7 +115,7 @@ fn draw_once(d: &mut DrawList, t: &Tokens, host: &mut Host, (w, h): (f32, f32), 
         let can_add = !host.locked;
         let role_kinds = vec![super::TreeKind::Role; role_rows.len()];
         let flow = Rect { x: a.x, y, w: a.w, h: role_rows.len() as f32 * t.size.tree_row + t.size.edge + t.size.row };
-        let (laid, choices, kept) = super::filtered_tree(d, t, Rect { x: a.x, y, w: a.w, h: 0.0 }, &role_rows, &role_kinds, flow, pointer, can_add, host.tree_filters[super::TREE_ROLES]);
+        let (laid, choices, kept) = super::filtered_tree(d, t, Rect { x: a.x, y, w: a.w, h: 0.0 }, (&role_rows, &role_kinds), (flow, pointer), can_add, host.tree_filters[super::TREE_ROLES]);
         for (r, i) in laid.rows.iter().zip(kept.iter()) {
             host.hits.push((*r, Hit::Role(*i)));
         }

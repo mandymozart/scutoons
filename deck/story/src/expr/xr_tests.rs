@@ -36,7 +36,7 @@ fn text<'a>(case: &'a Json, key: &str) -> &'a str {
 
 #[track_caller]
 fn same(got: &Json, expect: Option<&Json>, what: &str) {
-    assert!(deep_equal(got, expect.unwrap()), "{what}\n   got: {}\nexpect: {}", got.to_string(), expect.unwrap().to_string());
+    assert!(deep_equal(got, expect.unwrap()), "{what}\n   got: {}\nexpect: {}", got, expect.unwrap());
 }
 
 /// the answer without its `requests` (they are checked on their own)

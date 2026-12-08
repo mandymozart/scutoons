@@ -213,13 +213,13 @@ impl Story {
             }
             Pick::Representation(rep) => {
                 // a webtoon scene opens onto its page: all of its slices in reading order (#1111)
-                let Some(scene) = self.scene.clone().filter(|id| {
+                let scene = self.scene.clone().filter(|id| {
                     self.scene_by_id(id).is_some_and(|s| s.representations.iter().any(|r| r.id() == rep))
                 }).or_else(|| {
                     self.current_chapter()?.scenes.iter()
                         .find(|s| s.representations.iter().any(|r| r.id() == rep))
                         .map(|s| s.id.clone())
-                }) else { return None };
+                })?;
                 self.reveal_scene(&scene);
                 self.clear_stage_pick();
                 self.representation = Some(rep.clone());

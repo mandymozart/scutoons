@@ -29,7 +29,8 @@ pub enum Command {
     /// a spore made of a candidate (`builtin::candidates`), placed at `at`; `join` wires the outlet the
     /// add grew from into the chosen inlet at once
     Add {
-        spore: sp::Spore,
+        // boxed: a spore is ~384 bytes, the other commands a few words (clippy::large_enum_variant)
+        spore: Box<sp::Spore>,
         at: sp::Point,
         join: Option<SporeJoin>,
     },
@@ -281,7 +282,7 @@ impl CanvasDoc {
                     .placed
                     .get_or_insert_with(Default::default)
                     .insert(spore.id.clone(), at.clone());
-                self.spores.push(spore.clone());
+                self.spores.push(sp::Spore::clone(spore));
                 self.threads.extend(wire);
                 true
             }
