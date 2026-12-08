@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Scutoons\Tests\Infrastructure;
 
 use RuntimeException;
+use Scutoons\Infrastructure\Database\MigrationRunner;
 use Scutoons\Infrastructure\Database\ProdSeed;
 use Scutoons\Tests\TestCase;
 
@@ -59,5 +60,42 @@ final class ProdSeedTest extends TestCase
     {
         $this->expectException(RuntimeException::class);
         ProdSeed::load($this->db, "INSERT INTO `users` (`id`) VALUES ('u1');\n");
+    }
+
+    public function testTheSeedsDayComesFromItsHeader(): void
+    {
+        self::assertSame('2026-11-23', ProdSeed::day("-- SCUTOONS production seed\n-- Extracted 2026-11-23 22:46 UTC from x.sql: only …\n"));
+        self::assertSame('2026-11-23', ProdSeed::day("-- phpMyAdmin SQL Dump\n-- Generation Time: Nov 23, 2026 at 10:46 PM\n"));
+        self::assertNull(ProdSeed::day(self::DUMP));
+        self::assertSame(gmdate('Y-m-d'), ProdSeed::day(ProdSeed::render(['catalog_items' => []], 'dump.sql')), 'render() writes the header day() reads');
+    }
+
+    /**
+     * #1190: a seed older than the story-scenes migration brings a chapter's legacy `groups` back; remigrate() runs every
+     * migration from the seed's day again, so the local database has story scenes and no groups (a second run is the same)
+     */
+    public function testMigrationsSinceTheSeedsDayRunAgainAfterItsLoad(): void
+    {
+        $chapter = '{"number":1,"title":{"de":"Eins"},"groups":[{"id":"scene-1","renderer":{"type":"vertical"},"slices":[{"image":"a.webp"}]},{"id":"scene-1-b","renderer":{"type":"vertical"},"slices":[{"image":"b.webp"}]},{"id":"intro","renderer":{"type":"vertical"},"slices":[]}]}';
+        $dump = "-- Extracted 2026-11-23 22:46 UTC from test.sql\n"
+            . "INSERT INTO `entity_versions` (`id`, `entity_key`, `kind`, `toon`, `locale`, `json`, `author`, `created_at`, `status`, `message`) VALUES\n"
+            . "(1, 'chapter:tst:1', 'chapter', 'tst', NULL, '" . addslashes($chapter) . "', NULL, '2026-11-20 10:00:00', 'published', NULL);\n";
+        self::assertTrue(ProdSeed::load($this->db, $dump)['loaded']);
+        self::assertSame(['groups' => 1, 'storyboards' => 0, 'scenes' => 0], ProdSeed::legacy($this->db), 'the seed brought the legacy shape back');
+
+        $day = ProdSeed::day($dump);
+        self::assertSame('2026-11-23', $day);
+        $runner = new MigrationRunner($this->db, self::root() . '/migrations');
+        $result = ProdSeed::remigrate($this->db, $runner, $day, fn() => null);
+        self::assertContains('2026-12-03-story-scenes.mysql.sql', $result['files']);
+        self::assertContains('2026-11-23-factory-stepseq.mysql.sql', $result['files'], 'the seed\'s own day too (a file of that day may be newer than the export)');
+        self::assertNotContains('2026-11-22-rig-default.mysql.sql', $result['files'], 'nothing before the seed\'s day');
+        self::assertSame(['groups' => 0, 'storyboards' => 0, 'scenes' => 1], $result['legacy']);
+        $doc = json_decode((string) $this->db->value("SELECT json FROM entity_versions WHERE entity_key = 'chapter:tst:1'"), true);
+        self::assertSame(['story-1', 'story-intro'], array_column($doc['scenes'], 'id'));
+
+        $again = ProdSeed::remigrate($this->db, $runner, $day, fn() => null);
+        self::assertSame($result['legacy'], $again['legacy'], 'idempotent');
+        self::assertSame($doc, json_decode((string) $this->db->value("SELECT json FROM entity_versions WHERE entity_key = 'chapter:tst:1'"), true));
     }
 }

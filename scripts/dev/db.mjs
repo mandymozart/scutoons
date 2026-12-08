@@ -5,14 +5,17 @@
 //
 //   npm run dev:db                 = up: start the container (wait until healthy), create the databases, migrate, load
 //                                    production's content + catalog (server/db/prod-seed.sql, gitignored – how to get
-//                                    it is printed when it is missing), a local promo code, (re)start the API on it,
+//                                    it is printed when it is missing), the sandbox toon, every migration dated on or
+//                                    after the seed's day again (#1190: the seed is older than they are; then a check
+//                                    that no chapter keeps legacy groups), a local promo code, (re)start the API on it,
 //                                    the test user. Idempotent: run it any time (an unchanged seed is not loaded again)
 //   npm run dev:db -- up --no-api  the same without touching the API dev server / test user (e.g. a second worktree)
-//   npm run dev:db seed            load server/db/prod-seed.sql again (--force: even when unchanged – local edits of
+//   npm run dev:db seed            load server/db/prod-seed.sql again, then the migrations since its day again (--force: even when unchanged – local edits of
 //                                  content / catalog / assets are replaced); -- seed --from=<dump.sql> extracts it from
 //                                  any phpMyAdmin export first (only the 15 seed tables are kept)
 //   npm run dev:db sandbox         rebuild the dev-only sandbox toon from the database's character registry (up does it
-//                                  after a seed load; shared/content/scripts/make-sandbox.ts)
+//                                  after a seed load; shared/content/scripts/make-sandbox.ts), then the migrations
+//                                  since the seed's day again (it still writes chapters with groups)
 //   npm run dev:db media           media missing in the local media/ folder from bunny.net (plan; -- media --apply copies;
 //                                  never deletes, never overwrites; -- media --prefix=catpope/ for one folder)
 //   npm run dev:db status          container, database, what the API runs on
@@ -97,6 +100,13 @@ function seed(args = []) {
 	return status === 0;
 }
 
+/** db:prod-seed --remigrate: the migrations dated on or after the seed's day again + the no-legacy-groups check (#1190) */
+function remigrate() {
+	const status = phpConsole(['db:prod-seed', '--remigrate']).status;
+	if (status === 2) return; // no seed file: the migrations ran on the starter rows already
+	if (status !== 0) fail('the migrations since the seed did not leave the one model (db:prod-seed --remigrate)');
+}
+
 async function apiAnswers() {
 	try {
 		return (await fetch(local('api', '/api/health/'), { signal: AbortSignal.timeout(3000) })).status < 500;
@@ -154,6 +164,8 @@ async function up(noApi = rest.includes('--no-api')) {
 	if (seed()) {
 		console.log('\nSandbox toon (dev only, from the character registry) …');
 		if (!sandbox()) console.warn('  the sandbox could not be built (npm run dev:db sandbox to retry)');
+		console.log('\nMigrations since the seed again (php bin/console db:prod-seed --remigrate) …');
+		remigrate();
 	}
 	// a promo code to sign up with (npm run dev:test-user, the apps' sign-up form)
 	const r = compose(['exec', '-T', 'mariadb', 'mariadb', '--default-character-set=utf8mb4', `-u${MARIADB.user}`, `-p${MARIADB.pass}`, MARIADB.name], {
@@ -203,7 +215,8 @@ switch (command) {
 	}
 	case 'sandbox':
 		containerUp();
-		process.exit(sandbox() ? 0 : 1);
+		if (!sandbox()) process.exit(1);
+		remigrate();
 		break;
 	case 'media':
 		media();
