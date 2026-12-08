@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T22:11+01:00 — main 27ec44615, not pushed
+STATE 2026-12-08T22:28+01:00 — main 77912c384, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -34,15 +34,15 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 77912c384 Merge #1185: the master Shot picture. Refs #1185
+- e36d57aef Merge main into feature/1185-shot-picture. Refs #1185
 - 27ec44615 Merge #1111: unit 4, slices with a source. Refs #1111
 - 14885ee63 Merge #1193: unit 6, the live graph uses the shared rules. Refs #1193
 - 2728cb558 Merge #1213: unit 5, DMX input as a spore. Refs #1213
 - 629abf38d Merge branch 'main' into feature/1213-u5-dmx-spore
 - 4f4fac991 Merge #1193: unit 5, show and rig use the shared loop walk. Refs #1193
 - 34f2b600b Merge main into feature/1213-u5-dmx-spore for u5merge2
-- 5d489ec67 Merge main into feature/1111-u4-slice-from: main's #1214 sensors, story masters, canvas-view and spore-network schema moves under u4's from-slices; clean merge, no conflicts. Refs #1111
-- fe8861313 Merge #1214: unit 1, motion and position as source values. Refs #1214
-Heavy lock: free · nobody waits
+Heavy lock: held by mistral-c-u3merge since 22:24 · waiting, in order: ·   1. mistral-b-u5 ·   2. devin-c-1214u2fix
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

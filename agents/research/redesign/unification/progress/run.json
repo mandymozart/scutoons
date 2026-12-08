@@ -897,7 +897,7 @@
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-08T19:05:11+01:00",
+   "recorded_at": "2026-12-08T22:25:59+01:00",
    "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
