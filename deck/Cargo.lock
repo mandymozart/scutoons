@@ -3120,8 +3120,11 @@ version = "0.1.0"
 dependencies = [
  "deck-core",
  "deck-engine",
+ "deck-events",
  "deck-outputs",
  "deck-space",
+ "protocol",
+ "rtrb",
  "serde_json",
  "toml 0.8.23",
 ]
