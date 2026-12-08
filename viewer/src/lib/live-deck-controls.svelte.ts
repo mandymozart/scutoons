@@ -1,7 +1,7 @@
 // The browser deck's controls as page state (#209): the selection (the sticks follow it), MIDI learn and Web MIDI, the
 // mappings per deck – a thin layer over @scutoons/live-deck's Hands (which bridges deck-space's controls, wasm). The
 // route (/live/deck) and its panel read these runes; the logic stays in Rust (DECISIONS 2026-10-31).
-import { Hands, connectMidi, midiSupported, pollPad, type MidiLink, type PadSink, type Spec } from '@scutoons/live-deck';
+import { Hands, connectMidi, midiSupported, motionWanted, pollPad, startMotionIfWanted, type MidiLink, type MotionCoreSource, type MotionLink, type MotionReading, type PadSink, type Spec } from '@scutoons/live-deck';
 import { m } from '$lib/paraglide/messages.js';
 
 export class DeckControlsState {
@@ -12,9 +12,15 @@ export class DeckControlsState {
 	learn = $state(false);
 	learning = $state('');
 	midiStatus = $state('');
+	/** #1214 U3: why the motion sensor is absent; empty while unneeded or running */
+	motionStatus = $state('');
+	/** U5 feeds the readings into the controls; U3 only starts or names the sensor */
+	onMotion: (reading: MotionReading) => void = () => {};
 	/** bumped when the mappings change: the knobs re-read their labels */
 	private tick = $state(0);
 	private midi: MidiLink | null = null;
+	private motion: MotionLink | null = null;
+	private motionStarting = false;
 	/** #228: a Gamepad API pad on the two sticks and the selection (A / Y cycle it – the core's rules) */
 	private readonly pad: PadSink = {
 		stickDown: (side) => this.hands?.stickDown(side),
@@ -106,6 +112,21 @@ export class DeckControlsState {
 		this.midi?.send(bytes, atMs);
 	}
 
+	/** #1214 U3: the deck's Start tap is the motion sensor's one prompt; only loaded text naming motion asks. */
+	async startMotion(core: MotionCoreSource) {
+		if (this.motion || this.motionStarting) return;
+		this.motionStarting = true;
+		try {
+			const wanted = !!this.hands && motionWanted(this.hands.text);
+			const started = await startMotionIfWanted(wanted, (reading) => this.onMotion(reading), core);
+			if (started.state === 'started') this.motion = started.link;
+			else if (started.state === 'denied') this.motionStatus = m['live_deck.motion_denied']();
+			else if (started.state === 'unavailable') this.motionStatus = m['live_deck.motion_unavailable']();
+		} finally {
+			this.motionStarting = false;
+		}
+	}
+
 	async startMidi() {
 		if (this.midi) return;
 		if (!midiSupported()) {
@@ -125,6 +146,7 @@ export class DeckControlsState {
 		// no pad: the sticks that were down go up
 		if (this.hands) pollPad(this.hands.c, [], this.pad);
 		this.midi?.close();
+		this.motion?.close();
 		this.hands?.c.free?.();
 	}
 }

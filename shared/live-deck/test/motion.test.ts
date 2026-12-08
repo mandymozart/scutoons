@@ -9,12 +9,15 @@ import { wasmPath } from '../../live-core/scripts/wasm.ts';
 import {
 	connectMotion,
 	motionSupported,
+	motionWanted,
+	startMotionIfWanted,
 	MOTION_ACCEL,
 	MOTION_TILT_X,
 	MOTION_TILT_Y,
 	MOTION_TURN,
 	type DeviceMotionLike,
 	type DeviceOrientationLike,
+	type MotionCore,
 	type MotionEnv,
 	type MotionReading
 } from '../src/motion.ts';
@@ -62,6 +65,58 @@ const close = (a: number, b: number, label: string) => assert.ok(Math.abs(a - b)
 test('motion support is a capability the caller passes in, never a window lookup in the test', () => {
 	assert.equal(motionSupported({ DeviceMotionEvent: function DeviceMotionEvent() {} }), true);
 	assert.equal(motionSupported({}), false);
+});
+
+const stillCore = (): MotionCore => ({
+	motionOrientation: () => [0, 0, 0, 1],
+	motionFold: () => [0, 0, 0, 0],
+	motionShake: () => false,
+	motionShakeReset: () => {}
+});
+
+test('U3: the Start tap asks only when a motion source is wanted; denied never listens, granted starts', async () => {
+	assert.equal(motionWanted('motion tilt.x voice.cutoff\n'), true, 'the controls text source line');
+	assert.equal(motionWanted('source = "motion:tilt.x"'), true, 'a canvas source address');
+	assert.equal(motionWanted('cc 1 7 voice.cutoff\n'), false);
+	assert.equal(motionWanted('emotion tilt.x voice.cutoff\n'), false);
+
+	let asked = 0;
+	const askMotion = async () => {
+		asked++;
+		return 'granted';
+	};
+	const unneeded = fakeEnv();
+	const skipped = await startMotionIfWanted(false, () => {}, stillCore(), { env: unneeded.env, askMotion, supported: true });
+	assert.equal(skipped.state, 'unneeded');
+	assert.equal(asked, 0, 'no source: no prompt');
+	assert.deepEqual(unneeded.calls, []);
+
+	const deniedEnv = fakeEnv();
+	const denied = await startMotionIfWanted(true, () => {}, stillCore(), { env: deniedEnv.env, askMotion: async () => 'denied', supported: true });
+	assert.equal(denied.state, 'denied');
+	assert.equal(denied.link, null);
+	assert.deepEqual(deniedEnv.calls, [], 'denied: no listener');
+
+	const unavailableEnv = fakeEnv();
+	let unavailableAsked = 0;
+	const unavailable = await startMotionIfWanted(true, () => {}, stillCore(), {
+		env: unavailableEnv.env,
+		askMotion: async () => {
+			unavailableAsked++;
+			return 'granted';
+		},
+		supported: false
+	});
+	assert.equal(unavailable.state, 'unavailable');
+	assert.equal(unavailableAsked, 0, 'an unavailable sensor is not asked for');
+	assert.deepEqual(unavailableEnv.calls, []);
+
+	const grantedEnv = fakeEnv();
+	const granted = await startMotionIfWanted(true, () => {}, stillCore(), { env: grantedEnv.env, askMotion, supported: true });
+	assert.equal(granted.state, 'started');
+	assert.equal(asked, 1);
+	assert.deepEqual(grantedEnv.calls, ['+deviceorientation', '+devicemotion']);
+	granted.link?.close();
 });
 
 test('a fake env at 30° produces U1’s motion values from deck-core wasm, and a spike burst is one rate-capped shake', { skip }, async () => {

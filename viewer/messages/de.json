@@ -1010,6 +1010,8 @@
 		"midi_no_inputs": "MIDI: kein Controller verbunden",
 		"midi_none": "Kein Web MIDI in diesem Browser",
 		"midi_denied": "MIDI: {reason}",
+		"motion_denied": "Bewegung: verweigert",
+		"motion_unavailable": "Bewegung: nicht verfügbar",
 		"midi_unmap": "MIDI-Zuordnung entfernen",
 		"midi_problems": "Nicht geladene Zuordnungen: {lines}",
 		"knob_hint": "{label}: hoch / runter ziehen · Shift fein · Doppelklick setzt zurück",

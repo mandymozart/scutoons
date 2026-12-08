@@ -1,7 +1,9 @@
 // motion.ts (#1214 U2): DeviceMotion and DeviceOrientation for the browser deck. Only the browser adapter lives here:
 // events become timestamped raw samples in deck-core's sensor semantics. The orientation quaternion, the fold and the
 // shake detector run in deck-core through live_core.wasm; the generated contract in motion-sensors.ts carries only the
-// source names and their wire order. The prompt, whether a canvas needs the sensor and mappings are later units / the core's.
+// source names and their wire order. U3's prompt gate lives here; mappings and feeding the values are later units / the core's.
+import { WasmCore } from '@scutoons/live-core/engine';
+import { MotionSensors } from '@scutoons/live-core/motion';
 import {
 	MOTION_ACCEL,
 	MOTION_SHAKE,
@@ -58,6 +60,9 @@ export interface DeviceOrientationLike {
 export type MotionEventKind = 'devicemotion' | 'deviceorientation';
 export type MotionEventLike = DeviceMotionLike | DeviceOrientationLike;
 
+/** the browser's motion permission question, where it has one (iOS); a test hands in its own answer */
+export type AskMotion = () => Promise<string>;
+
 /** the browser pieces the bridge needs (the page's globals; a test hands in its own, never `window`) */
 export interface MotionEnv {
 	addEventListener(type: MotionEventKind, fn: (e: MotionEventLike) => void): void;
@@ -65,6 +70,8 @@ export interface MotionEnv {
 	now(): number;
 	/** the screen's angle (°); 0 where the browser does not say */
 	screenAngle(): number;
+	/** iOS' permission question, asked on the Start tap; absent where the browser does not ask */
+	askMotion?: AskMotion;
 }
 
 /** DeviceMotion is the motion source's minimum: orientation alone has no acceleration and therefore no shake. */
@@ -82,7 +89,8 @@ export function browserMotionEnv(): MotionEnv {
 		addEventListener: (type, fn) => g.addEventListener(type, fn as EventListener),
 		removeEventListener: (type, fn) => g.removeEventListener(type, fn as EventListener),
 		now: () => performance.now(),
-		screenAngle: () => g.screen?.orientation?.angle ?? 0
+		screenAngle: () => g.screen?.orientation?.angle ?? 0,
+		askMotion: browserMotionAsk(g)
 	};
 }
 
@@ -91,6 +99,77 @@ const vector = (v: VectorLike | null | undefined): Vec3 => [number(v?.x), number
 
 export interface MotionLink {
 	close(): void;
+}
+
+type PermissionConstructor = { requestPermission?: () => Promise<string> } | undefined;
+
+/** DeviceMotion and DeviceOrientation can each carry iOS' requestPermission. Ask both; one no means no sensor. */
+export function browserMotionAsk(scope: unknown = globalThis): AskMotion | undefined {
+	const s = scope as { DeviceMotionEvent?: PermissionConstructor; DeviceOrientationEvent?: PermissionConstructor } | undefined;
+	const asks: [object, () => Promise<string>][] = [];
+	for (const owner of [s?.DeviceMotionEvent, s?.DeviceOrientationEvent]) {
+		if (owner && typeof owner.requestPermission === 'function') asks.push([owner, owner.requestPermission]);
+	}
+	if (!asks.length) return undefined;
+	return async () => {
+		for (const [owner, ask] of asks) {
+			if ((await ask.call(owner)) !== 'granted') return 'denied';
+		}
+		return 'granted';
+	};
+}
+
+/** whether loaded mapping/canvas text names a motion source (`motion tilt.x …` in controls text, `motion:…` in a canvas) */
+export const motionWanted = (text: string) => /(^|[^a-z0-9_])motion(?:\s|:)/.test(text.toLowerCase());
+
+export type MotionStartState = 'unneeded' | 'unavailable' | 'denied' | 'started';
+
+export interface MotionStart {
+	state: MotionStartState;
+	link: MotionLink | null;
+}
+
+export interface MotionStartOptions {
+	env?: MotionEnv;
+	/** the permission answer; default the environment's `askMotion` */
+	askMotion?: AskMotion;
+	/** the capability answer; tests pass it so no window is touched */
+	supported?: boolean;
+}
+
+/** A motion core only has to be made after permission was granted (the wasm is not fetched for a denied or unneeded sensor). */
+export type MotionCoreSource = MotionCore | (() => Promise<MotionCore>);
+
+/** deck-core's motion rules in their own live_core.wasm instance, fetched lazily at the Start tap. */
+export async function motionCoreFromWasm(wasm: string | URL): Promise<MotionCore> {
+	const answer = await fetch(wasm);
+	if (!answer.ok) throw new Error(`live_core.wasm: ${answer.status}`);
+	const core = await WasmCore.instantiate(await answer.arrayBuffer(), 48_000, 2);
+	return new MotionSensors(core);
+}
+
+/** U3: start the browser motion sensor only when a loaded source wants it. Anything but granted leaves the deck playing without a listener. */
+export async function startMotionIfWanted(
+	wanted: boolean,
+	onReading: (reading: MotionReading) => void,
+	core: MotionCoreSource,
+	options: MotionStartOptions = {}
+): Promise<MotionStart> {
+	if (!wanted) return { state: 'unneeded', link: null };
+	if (!(options.supported ?? motionSupported())) return { state: 'unavailable', link: null };
+	const env = options.env ?? browserMotionEnv();
+	const ask = options.askMotion ?? env.askMotion;
+	try {
+		if (ask && (await ask()) !== 'granted') return { state: 'denied', link: null };
+	} catch {
+		return { state: 'denied', link: null };
+	}
+	try {
+		const motionCore = typeof core === 'function' ? await core() : core;
+		return { state: 'started', link: connectMotion(onReading, motionCore, env) };
+	} catch {
+		return { state: 'unavailable', link: null };
+	}
 }
 
 /** Listen to the phone's motion sensors and hand every DeviceMotion event on as one reading. U3 asks the permission before calling this. */
