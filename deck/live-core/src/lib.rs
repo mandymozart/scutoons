@@ -37,7 +37,7 @@ pub use crate::clock::Clock;
 pub use crate::core::Core;
 use deck_core::lead::{AdaptiveLead, DeviceClass};
 use deck_core::monitor::AudioWindow;
-use deck_core::sensors::{fold_motion_parts, orientation_quat, ShakeDetector};
+use deck_core::sensors::{fold_motion_parts, orientation_quat, ShakeDetector, MOTION_VALUE_ORDER};
 use deck_core::tempo::Anchor;
 use deck_engine::control::Context;
 
@@ -281,7 +281,9 @@ impl Host {
     /// `tilt.x`, `tilt.y`, `turn`, `accel` (the generated TypeScript contract names the same order).
     pub fn motion_fold(&mut self, ax: f32, ay: f32, az: f32, rz: f32) -> *const f32 {
         let values = fold_motion_parts(ax, ay, az, rz);
-        self.motion_values = [values.tilt_x, values.tilt_y, values.turn, values.accel];
+        for (i, address) in MOTION_VALUE_ORDER.into_iter().enumerate() {
+            self.motion_values[i] = values.get(address).expect("the motion fold answers every ordered source");
+        }
         self.motion_values.as_ptr()
     }
 
