@@ -23,7 +23,7 @@ type Step = { name: string; cmd: string; args: string[]; cwd: string; env?: Reco
 
 export const steps = (check: boolean): Step[] => [
 	{ name: 'protocol (schema.json → protocol.ts, generated.rs)', cmd: npm, args: ['run', 'generate', '-w', 'shared/live', ...(check ? ['--', '--check'] : [])], cwd: root },
-	{ name: 'wire codecs (wire.rs, signals.rs, clock.rs → wire.ts, signals.ts, clock-state.ts)', cmd: 'cargo', args: ['run', '-q', '-p', 'live-core', '--features', 'codegen', '--bin', 'codecs-ts', ...(check ? ['--', '--check'] : [])], cwd: `${root}/deck` },
+	{ name: 'wire codecs (wire.rs, signals.rs, clock.rs, sensors.rs → wire.ts, signals.ts, clock-state.ts, motion-fold.ts)', cmd: 'cargo', args: ['run', '-q', '-p', 'live-core', '--features', 'codegen', '--bin', 'codecs-ts', ...(check ? ['--', '--check'] : [])], cwd: `${root}/deck` },
 	{ name: 'server contracts (address book schema, content tables → Rust, TS, PHP)', cmd: 'node', args: ['--experimental-transform-types', '--no-warnings', 'server/schema/generate.ts', ...(check ? ['--check'] : [])], cwd: root }
 ];
 

@@ -15,6 +15,8 @@ pub const MOTION_TILT_Y: &str = "motion:tilt.y";
 pub const MOTION_TURN: &str = "motion:turn";
 /// the source address of acceleration away from gravity
 pub const MOTION_ACCEL: &str = "motion:accel";
+/// the shake event's source address
+pub const MOTION_SHAKE: &str = "motion:shake";
 /// the source address of latitude
 pub const PLACE_LAT: &str = "place:lat";
 /// the source address of longitude
@@ -41,6 +43,43 @@ fn finite(v: f32) -> f32 {
     } else {
         0.0
     }
+}
+
+fn q_mul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    let [ax, ay, az, aw] = a;
+    let [bx, by, bz, bw] = b;
+    [
+        ax * bw + aw * bx + ay * bz - az * by,
+        ay * bw + aw * by + az * bx - ax * bz,
+        az * bw + aw * bz + ax * by - ay * bx,
+        aw * bw - ax * bx - ay * by - az * bz,
+    ]
+}
+
+fn q_axis_angle(axis: [f32; 3], angle: f32) -> [f32; 4] {
+    let s = (angle / 2.0).sin();
+    [axis[0] * s, axis[1] * s, axis[2] * s, (angle / 2.0).cos()]
+}
+
+/// Euler angles (rad) in the `YXZ` order the browser's DeviceOrientation conversion uses.
+fn q_euler_yxz(x: f32, y: f32, z: f32) -> [f32; 4] {
+    let [c1, c2, c3] = [(x / 2.0).cos(), (y / 2.0).cos(), (z / 2.0).cos()];
+    let [s1, s2, s3] = [(x / 2.0).sin(), (y / 2.0).sin(), (z / 2.0).sin()];
+    [
+        s1 * c2 * c3 + c1 * s2 * s3,
+        c1 * s2 * c3 - s1 * c2 * s3,
+        c1 * c2 * s3 - s1 * s2 * c3,
+        c1 * c2 * c3 + s1 * s2 * s3,
+    ]
+}
+
+/// DeviceOrientationEvent's alpha/beta/gamma (degrees) and the screen angle into the phone orientation quaternion
+/// `x/y/z/w`. This is the phone orientation, not the handheld camera's pose: it does not turn the camera out of the
+/// phone's back. Non-finite angles read as zero.
+pub fn orientation_quat(alpha: f32, beta: f32, gamma: f32, screen: f32) -> [f32; 4] {
+    let d = std::f32::consts::PI / 180.0;
+    let q = q_euler_yxz(finite(beta) * d, finite(alpha) * d, -finite(gamma) * d);
+    q_mul(q, q_axis_angle([0.0, 0.0, 1.0], -finite(screen) * d))
 }
 
 /// One timestamped motion sample, already in the deck's channel semantics: acceleration x/y/z (m/s², gravity
@@ -352,6 +391,22 @@ mod tests {
                 (PLACE_ACCURACY, 12.0)
             ]
         );
+    }
+
+    #[test]
+    fn device_orientation_angles_become_the_phone_quaternion() {
+        let close_q = |q: [f32; 4], want: [f32; 4]| {
+            for i in 0..4 {
+                assert!((q[i] - want[i]).abs() < 1e-5, "{q:?} != {want:?}");
+            }
+        };
+        close_q(orientation_quat(0.0, 0.0, 0.0, 0.0), [0.0, 0.0, 0.0, 1.0]);
+        let s = 0.5f32.sqrt();
+        close_q(orientation_quat(90.0, 0.0, 0.0, 0.0), [0.0, s, 0.0, s]);
+        close_q(orientation_quat(0.0, 90.0, 0.0, 0.0), [s, 0.0, 0.0, s]);
+        close_q(orientation_quat(0.0, 0.0, 90.0, 0.0), [0.0, 0.0, -s, s]);
+        close_q(orientation_quat(0.0, 0.0, 0.0, 90.0), [0.0, 0.0, -s, s]);
+        close_q(orientation_quat(f32::NAN, f32::INFINITY, 0.0, 0.0), [0.0, 0.0, 0.0, 1.0]);
     }
 
     #[test]
