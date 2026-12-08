@@ -19,6 +19,7 @@
 		"shared/live-core/src/clock.ts": "adapter: the clock state block decoded (generated), the page's clock",
 		"shared/live-core/src/engine.ts": "adapter: live_core.wasm behind memory views (the worker's side)",
 		"shared/live-core/src/index.ts": "adapter: LiveCore – the worker, the worklet, the rings; the dropout count and the core's audio window to the page's monitor",
+		"shared/live-core/src/motion.ts": "adapter: live_core.wasm's numeric motion sensor exports (deck-core sensors.rs) behind memory views for the browser motion adapter (#1214)",
 		"shared/live-core/src/messages.ts": "types: worker and page messages",
 		"shared/live-core/src/ring.ts": "adapter: the SharedArrayBuffer audio rings",
 		"shared/live-core/src/wasm-io.ts": "adapter: UTF-8 inbox commands and signed outbox results at the Wasm boundary",

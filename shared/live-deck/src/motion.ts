@@ -29,31 +29,10 @@ export interface MotionReading {
 
 /** the sensor calls deck-core exports through live_core.wasm (all rules and numbers are the core's) */
 export interface MotionCore {
-	orientationQuat(alpha: number, beta: number, gamma: number, screen: number): Quat;
-	foldMotion(sample: MotionSample): MotionValues;
-	shake(sample: MotionSample, values: MotionValues): boolean;
-	resetShake(): void;
-}
-
-/** the live-core wasm exports the motion adapter needs */
-export interface MotionWasm {
 	motionOrientation(alpha: number, beta: number, gamma: number, screen: number): Quat;
 	motionFold(ax: number, ay: number, az: number, rz: number): [number, number, number, number];
 	motionShake(accel: number, atMs: number): boolean;
 	motionShakeReset(): void;
-}
-
-/** deck-core behind the browser deck's live-core wasm: numeric answers in, the generated source order out. No rule here. */
-export function wasmMotionCore(wasm: MotionWasm): MotionCore {
-	return {
-		orientationQuat: (alpha, beta, gamma, screen) => wasm.motionOrientation(alpha, beta, gamma, screen),
-		foldMotion(sample) {
-			const folded = wasm.motionFold(sample.accel[0], sample.accel[1], sample.accel[2], sample.rotation[2]);
-			return Object.fromEntries(MOTION_VALUE_ORDER.map((address, i) => [address, folded[i]])) as MotionValues;
-		},
-		shake: (sample, values) => wasm.motionShake(values[MOTION_ACCEL], sample.atMs),
-		resetShake: () => wasm.motionShakeReset()
-	};
 }
 
 interface VectorLike {
@@ -116,11 +95,11 @@ export interface MotionLink {
 
 /** Listen to the phone's motion sensors and hand every DeviceMotion event on as one reading. U3 asks the permission before calling this. */
 export function connectMotion(onReading: (reading: MotionReading) => void, core: MotionCore, env: MotionEnv = browserMotionEnv()): MotionLink {
-	let orientation = core.orientationQuat(0, 0, 0, 0);
-	core.resetShake();
+	let orientation = core.motionOrientation(0, 0, 0, 0);
+	core.motionShakeReset();
 	const onOrientation = (e: MotionEventLike) => {
 		const o = e as DeviceOrientationLike;
-		orientation = core.orientationQuat(number(o.alpha), number(o.beta), number(o.gamma), env.screenAngle());
+		orientation = core.motionOrientation(number(o.alpha), number(o.beta), number(o.gamma), env.screenAngle());
 	};
 	const onMotion = (e: MotionEventLike) => {
 		const rate = (e as DeviceMotionLike).rotationRate;
@@ -132,8 +111,10 @@ export function connectMotion(onReading: (reading: MotionReading) => void, core:
 			orientation,
 			atMs: typeof motion.timeStamp === 'number' && Number.isFinite(motion.timeStamp) ? motion.timeStamp : env.now()
 		};
-		const values = core.foldMotion(sample);
-		onReading({ sample, values, shake: core.shake(sample, values) });
+		const folded = core.motionFold(sample.accel[0], sample.accel[1], sample.accel[2], sample.rotation[2]);
+		const values: MotionValues = {} as MotionValues;
+		for (let i = 0; i < MOTION_VALUE_ORDER.length; i++) values[MOTION_VALUE_ORDER[i]] = folded[i];
+		onReading({ sample, values, shake: core.motionShake(values[MOTION_ACCEL], sample.atMs) });
 	};
 	env.addEventListener('deviceorientation', onOrientation);
 	env.addEventListener('devicemotion', onMotion);

@@ -13,7 +13,8 @@
 		"./worker": "./src/worker.ts",
 		"./worklet": "./src/worklet.ts",
 		"./engine": "./src/engine.ts",
-		"./wasm-path": "./scripts/wasm.ts"
+		"./wasm-path": "./scripts/wasm.ts",
+		"./motion": "./src/motion.ts"
 	},
 	"files": [
 		"src"

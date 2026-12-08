@@ -4,11 +4,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { WasmCore } from '../../live-core/src/engine.ts';
+import { MotionSensors } from '../../live-core/src/motion.ts';
 import { wasmPath } from '../../live-core/scripts/wasm.ts';
 import {
 	connectMotion,
 	motionSupported,
-	wasmMotionCore,
 	MOTION_ACCEL,
 	MOTION_TILT_X,
 	MOTION_TILT_Y,
@@ -66,7 +66,7 @@ test('motion support is a capability the caller passes in, never a window lookup
 
 test('a fake env at 30° produces U1’s motion values from deck-core wasm, and a spike burst is one rate-capped shake', { skip }, async () => {
 	const wasm = await WasmCore.instantiate(readFileSync(path), 48_000, 2);
-	const core = wasmMotionCore(wasm);
+	const core = new MotionSensors(wasm);
 	const fake = fakeEnv();
 	const readings: MotionReading[] = [];
 	const link = connectMotion((r) => readings.push(r), core, fake.env);
