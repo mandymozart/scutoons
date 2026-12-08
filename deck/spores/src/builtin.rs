@@ -233,6 +233,51 @@ pub(crate) fn instructions_items() -> Vec<sp::InterfaceItem> {
     ]
 }
 
+/// The driver of a still (U17, MASTERS.md rule 10): the member's own AI over the MCP makes a picture from the shot's frame,
+/// its references and the prompts. A driver makes one kind; this one a still, `DRIVER` a scene.
+pub const STILL_DRIVER: &str = "driver:still";
+
+/// The instructions for a still: a brief for a designer, whose picture lands on the canvas as a version.
+pub const STILL_INSTRUCTIONS: &str = "instructions:still";
+
+/// The built-in Frame (U17): one frame of a scene through a camera, made in the app with no driver – the shot's camera in
+/// its story scene's blocking (`results::story::frame`).
+pub const FRAME: &str = "frame";
+
+/// the still driver's Interface: the run's start, the frame, references (optional, rule 9), the prompts, a still out
+pub(crate) fn still_driver_items() -> Vec<sp::InterfaceItem> {
+    use sp::{CarriedKind as K, Direction::*, InterfaceAccepts::*};
+    let mut references = item("references", "References", sp::Signal::Address, In, Some(vec![K::Text]), Many);
+    references.optional = Some(true);
+    vec![
+        item("start", "Start", sp::Signal::Event, In, None, Many),
+        item("frame", "Frame", sp::Signal::Picture, In, Some(vec![K::Still]), One),
+        references,
+        item("prompts", "Prompts", sp::Signal::Address, In, Some(vec![K::Text]), Many),
+        item("out", "Still", sp::Signal::Picture, Out, Some(vec![K::Still]), One),
+    ]
+}
+
+/// the still instructions' Interface: the run's start, the brief's texts, the designer's still out
+pub(crate) fn still_instructions_items() -> Vec<sp::InterfaceItem> {
+    use sp::{CarriedKind as K, Direction::*, InterfaceAccepts::*};
+    vec![
+        item("start", "Start", sp::Signal::Event, In, None, Many),
+        item("brief", "Brief", sp::Signal::Address, In, Some(vec![K::Text]), Many),
+        item("out", "Still", sp::Signal::Picture, Out, Some(vec![K::Still]), One),
+    ]
+}
+
+/// the Frame's Interface: the run's start, a scene seen through a camera, a still out
+pub(crate) fn frame_items() -> Vec<sp::InterfaceItem> {
+    use sp::{CarriedKind as K, Direction::*, InterfaceAccepts::*};
+    vec![
+        item("start", "Start", sp::Signal::Event, In, None, Many),
+        item("scene", "Scene", sp::Signal::Scene, In, Some(vec![K::Scene]), One),
+        item("out", "Still", sp::Signal::Picture, Out, Some(vec![K::Still]), One),
+    ]
+}
+
 /// The prompt spore's kind (#1177, MASTERS rule 6): its one interface item holds the prompt as text (`InterfaceItem.text`),
 /// with variables in braces read through the core's text engine in its `PROMPT` dialect (`deck_story::variables`).
 /// Its outlet carries the evaluated prompt, a text.
@@ -315,8 +360,9 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
             "the canvas's own event – fires when this canvas's run says so; the play starts the run by hand",
         ),
         "render" => Some(NOT_WIRED),
-        DRIVER => Some("your own AI, over the MCP"),
-        INSTRUCTIONS => Some("a designer makes it; the upload lands as a version"),
+        DRIVER | STILL_DRIVER => Some("your own AI, over the MCP"),
+        INSTRUCTIONS | STILL_INSTRUCTIONS => Some("a designer makes it; the upload lands as a version"),
+        FRAME => Some("one frame through the shot's camera, made here"),
         PROMPT => Some("its text takes variables in braces: {action} and {view} from the slot, the master's own from each use"),
         _ => None,
     };

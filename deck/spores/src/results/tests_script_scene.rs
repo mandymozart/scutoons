@@ -12,7 +12,7 @@ use crate::builtin;
 
 const CHAPTER: &str = "chapter:catpope:3";
 const SLOT: (&str, &str) = ("story-25", "blocking");
-const SHOTS: [&str; 7] = ["sb-25-1", "sb-25-2", "sb-25-3", "sb-25-4", "sb-25-5", "sb-25-6", "sb-25-7"];
+pub(super) const SHOTS: [&str; 7] = ["sb-25-1", "sb-25-2", "sb-25-3", "sb-25-4", "sb-25-5", "sb-25-6", "sb-25-7"];
 
 fn chapter() -> Value {
     let shots: Vec<Value> = SHOTS.iter().enumerate().map(|(i, id)| json!({ "id": id, "action": { "de": format!("Handlung {}", i + 1) } })).collect();
@@ -42,7 +42,7 @@ fn wire(doc: &mut Value, from: (&str, &str), to: (&str, &str)) {
 }
 
 /// the blocking slot woven and built into Script to scene, then kept as the master in Cat Pope noir
-fn proof() -> Value {
+pub(super) fn proof() -> Value {
     let mut doc = chapter();
     story::weave_for_slot(&mut doc, CHAPTER, SLOT.0, SLOT.1).unwrap().unwrap();
     add(&mut doc, "wildcard:canon", "canon", "This scene's canon", 0.0);
@@ -73,7 +73,7 @@ fn proof() -> Value {
     doc
 }
 
-fn passed(work: &str) -> Take {
+pub(super) fn passed(work: &str) -> Take {
     Take::Passed(Artifact { work: work.into(), preview: None })
 }
 

@@ -14,7 +14,7 @@ use protocol::canvas_events;
 use protocol::event_rules;
 use protocol::spore_network::{self as sp, End, Point};
 
-use super::{authored, base, canvas, deliver, first_trail, owner, published, read, record_based, shots, store, Slot};
+use super::{authored, base, canvas, deliver, first_trail, frame, owner, parts, published, read, record_based, store, Slot};
 use super::super::canvas::key;
 use super::super::pick::{self, PickSpore, Rule};
 use super::super::{Artifact, Finish, ItemId, Part, Results, RunSpec, Take};
@@ -171,6 +171,23 @@ pub struct ShotReady {
     pub problems: Vec<ProblemView>,
 }
 
+/// One spore wired into an input of the run's producer, and the address it carries here: a wildcard what it stands for
+/// in this slot, a Frame the still it makes (the shot through its camera); a prompt's text is in `Inputs.prompts`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FromView {
+    pub spore: String,
+    pub label: String,
+    pub address: String,
+}
+
+/// One input of the run's producer and what reaches it (empty `from`: an optional input left empty).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FedView {
+    pub item: String,
+    pub optional: bool,
+    pub from: Vec<FromView>,
+}
+
 /// What a run by hand would get (#1186 `read_run`): the producer the fired event starts when it is exactly one,
 /// the provenance its version records, the prompt text it reads per shot, the version a run for one shot takes the
 /// rest from – and every reason it refuses, as sentences (empty: it runs). Fan-out is the event's rule, but this
@@ -185,6 +202,8 @@ pub struct Inputs {
     pub from: u32,
     pub shot: Option<String>,
     pub base: Option<BaseView>,
+    /// the producer's inputs and what reaches each (none while the event starts no single producer)
+    pub fed: Vec<FedView>,
     pub prompts: Vec<PromptView>,
     /// every shot of the slot's story scene with whether its own prompt evaluates (empty: a scene without shots)
     pub shots: Vec<ShotReady>,
@@ -270,6 +289,9 @@ pub enum Request {
     /// a slot that holds nothing starts as an instance of its bundle's master (`start::start`): `placement` is that
     /// master's newest published version
     Start { scene: String, representation: String, placement: Value },
+    /// an event spore's play in the app, as the canvas's play button does (`by_hand::press`): a built-in producer (the
+    /// Frame) makes its result here, any other run is the stub's marked version; the answer says why it was refused
+    Press { scene: String, representation: String, fire: Option<End>, shot: Option<String> },
 }
 
 /// What an edit of a slot's canvas did: whether it changed the chapter and, when a weave change made an instance a copy,
@@ -375,7 +397,7 @@ pub fn view(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Re
         pin: None,
         output: None,
         base: based,
-        shots: shots(doc, scene),
+        shots: parts(doc, scene, representation),
         declared: Vec::new(),
         own: super::own_values(doc, scene, representation)?,
         overwrites: Vec::new(),
@@ -461,10 +483,23 @@ pub(crate) fn inputs_for(doc: &Value, chapter: &str, scene: &str, representation
             crate::inputs::missing(&weave, producer).into_iter().map(|item| format!("{producer}: its required input {item} has nothing wired in.")),
         );
     }
-    refusals.extend(wildcards(doc, chapter, scene, representation, &weave.spores).into_iter().map(|w| format!("{}: {}", w.spore, w.why)));
+    let unresolved = wildcards(doc, chapter, scene, representation, &weave.spores);
+    let fed = match &producer {
+        Some(producer) => fed(doc, chapter, scene, representation, &weave, producer),
+        None => Vec::new(),
+    };
+    // a Frame feeding the producer that makes nothing says why, unless a wildcard behind it says so already
+    if unresolved.is_empty() {
+        for from in fed.iter().flat_map(|input| &input.from) {
+            if let Some(Err(why)) = frame::made(doc, chapter, scene, representation, &weave, &from.spore) {
+                refusals.push(format!("{}: {why}", from.spore));
+            }
+        }
+    }
+    refusals.extend(unresolved.into_iter().map(|w| format!("{}: {}", w.spore, w.why)));
     // every shot's prompt, each shot's readiness; a run for one shot refuses only for that shot's problems
     let (prompts, problems) = prompt_views(&super::prompts_in(doc, &slot, &weave, None)?);
-    let ready = shots(doc, scene)
+    let ready = parts(doc, scene, representation)
         .into_iter()
         .map(|id| {
             let mine: Vec<ProblemView> = problems.iter().filter(|p| p.part.as_deref() == Some(id.as_str())).cloned().collect();
@@ -487,12 +522,37 @@ pub(crate) fn inputs_for(doc: &Value, chapter: &str, scene: &str, representation
         from: super::seen(doc, scene, representation),
         shot: shot.map(str::to_string),
         base: base_view(doc, scene, representation),
+        fed,
         prompts: prompts.into_iter().filter(|p| shot.is_none() || p.part.as_deref() == shot || p.part.is_none()).collect(),
         shots: ready,
         rest: rest.map(key),
         rest_result: rest.and_then(|id| results.as_ref()?.item(id)?.take.artifact().cloned()),
         refusals,
     })
+}
+
+/// The inputs `producer` reads in the slot's authored `weave` and what reaches each (`FedView`).
+fn fed(doc: &Value, chapter: &str, scene: &str, representation: &str, weave: &protocol::spore_network::Weave, producer: &str) -> Vec<FedView> {
+    crate::inputs::inputs(weave, producer)
+        .into_iter()
+        .map(|input| FedView {
+            from: input
+                .from
+                .iter()
+                .filter_map(|end| weave.spores.iter().find(|s| s.id == end.spore))
+                .map(|spore| FromView {
+                    spore: spore.id.clone(),
+                    label: spore.label.clone(),
+                    address: match frame::made(doc, chapter, scene, representation, weave, &spore.id) {
+                        Some(Ok(still)) => still,
+                        _ => spore.address.clone(),
+                    },
+                })
+                .collect(),
+            item: input.item,
+            optional: input.optional,
+        })
+        .collect()
 }
 
 /// A run by hand (#1186): the driver ran the canvas outside the app and hands its `takes`; they land as one new
@@ -511,6 +571,9 @@ pub fn drive(doc: &mut Value, chapter: &str, scene: &str, representation: &str, 
     }
     let producer = inputs.producer.clone().unwrap_or_default();
     let weave = authored(doc, chapter, scene, representation, &inputs.canvas, representation)?;
+    if frame::made_here(&weave, &producer) {
+        return Err(format!("{producer} makes its still in the app, with no driver: press its event instead."));
+    }
     let near = weave.canvas.as_ref().and_then(|c| c.placed.as_ref()).and_then(|placed| placed.get(&producer)).cloned().unwrap_or(Point { x: 0.0, y: 0.0 });
     let slot = Slot::new(chapter, scene, representation);
     let trail = first_trail(&slot, &event_rules::ends_reached(&weave, &inputs.fire));
@@ -740,6 +803,15 @@ pub fn request(doc: &mut Value, chapter: &str, request: Request) -> Result<Value
         Request::NewBundle { name, others } => {
             let made = deck_space::masters::new_bundle(&others, &name)?;
             serde_json::json!({ "changed": true, "doc": json(&made)? })
+        }
+        Request::Press { scene, representation, fire, shot } => {
+            let before = doc.clone();
+            let fire = fire.unwrap_or_else(|| End { spore: BY_HAND.0.into(), port: BY_HAND.1.into() });
+            let refusals = super::by_hand::press(doc, chapter, &scene, &representation, &fire, Point { x: 0.0, y: 0.0 }, shot.as_deref())?;
+            let picked = read(doc, chapter, &super::level(&scene, &representation))?.and_then(|r| r.picked().map(|item| key(item.id)));
+            let shown = super::shown(doc, chapter, &scene, &representation)?;
+            let changed = *doc != before;
+            written(doc, changed, serde_json::json!({ "refusals": refusals, "picked": picked, "shown": shown }))
         }
         Request::Start { scene, representation, placement } => {
             let changed = super::start::start(doc, chapter, &scene, &representation, &placement)?;

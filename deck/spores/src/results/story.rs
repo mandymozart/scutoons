@@ -39,6 +39,8 @@ pub mod tab;
 pub mod start;
 /// the Library's canvases by bundle (#1179)
 pub mod shelf;
+/// the chain from the blocking: a shot through its camera, the built-in Frame
+pub mod frame;
 
 use pinned::{held, master, master_of};
 
@@ -85,7 +87,7 @@ pub fn results(
 }
 
 /// `shots/<shot>/asset` → the story shot's id: the slot of a shot's picture (#1184); `None` on any other slot.
-fn shot_slot(representation: &str) -> Option<&str> {
+pub(crate) fn shot_slot(representation: &str) -> Option<&str> {
     representation.strip_prefix("shots/")?.strip_suffix("/asset").filter(|id| !id.is_empty() && !id.contains('/'))
 }
 
@@ -345,7 +347,11 @@ fn authored(
         home: Some(home(chapter)),
     };
     let base = base(doc, scene, representation);
-    let kind = rep_of(doc, scene, representation).and_then(|rep| rep.get("kind")).and_then(Value::as_str);
+    // a shot's picture and a slice's are stills; a representation's slot holds what its kind says
+    let kind = match start::takes(doc, scene, representation) {
+        Some("still") => Some("still"),
+        _ => rep_of(doc, scene, representation).and_then(|rep| rep.get("kind")).and_then(Value::as_str),
+    };
     let requires = crate::startup::slot(base.as_ref(), label, kind.unwrap_or_default());
     let own = use_over(doc, &level(scene, representation), canvas)?;
     match held(doc, scene, representation)? {
@@ -908,6 +914,7 @@ fn run_once(
         && prompts_in(doc, slot, weave, shot)?.problems.is_empty()
         && inputs::missing(weave, &producer).is_empty();
     let version = canvas_version(doc, &slot.scene, &slot.representation)?;
+    let made_here = frame::takes(doc, &slot.chapter, &slot.scene, &slot.representation, weave, &producer);
     let started = results
         .restart_for_trail(
             resolved.then(|| RunSpec {
@@ -928,11 +935,9 @@ fn run_once(
         return Ok(vec![canvas_events::REFUSED]);
     };
     let picker = PickSpore::in_weave(weave, "pick", Rule::Latest).unwrap_or_default();
-    let finished = results.finish(
-        &started,
-        vec![Take::Failed(builtin::NOT_WIRED.into())],
-        &picker,
-    );
+    // the built-in Frame makes its still here; every other producer's run is the stub's, honestly marked
+    let takes = made_here.unwrap_or_else(|| vec![Take::Failed(builtin::NOT_WIRED.into())]);
+    let finished = results.finish(&started, takes, &picker);
     record_based(doc, &slot.scene, &slot.representation, &results)?;
     store(doc, &level, &results)?;
     let mut produced = vec![canvas_events::STARTED];
@@ -1870,6 +1875,15 @@ fn shots(doc: &Value, scene: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The parts a prompt of the slot's canvas is evaluated for: the shots of its story scene; none for a shot's picture,
+/// which is one output of one shot (MASTERS.md rule 2) and evaluates once, for that shot.
+pub(crate) fn parts(doc: &Value, scene: &str, representation: &str) -> Vec<String> {
+    if shot_slot(representation).is_some() {
+        return Vec::new();
+    }
+    shots(doc, scene)
+}
+
 /// Set one own value on the slot's use (#1177, rule 7: an overwrite on the instance, never a copy of the canvas): the
 /// variable `name` the slot's master declares, for the whole output (`part` = `None`) or one shot of the slot's story
 /// scene. `true` = the document changed.
@@ -1886,6 +1900,9 @@ pub fn set_own(
         return Err(format!("The master declares no {{{name}}}."));
     }
     if let Some(part) = part {
+        if shot_slot(representation).is_some() {
+            return Err(format!("A shot's picture is one output: set {{{name}}} for it without a shot."));
+        }
         if !shots(doc, scene).iter().any(|shot| shot == part) {
             return Err(format!("{part} is no shot of this story scene."));
         }
@@ -1974,7 +1991,7 @@ fn prompts_in(doc: &Value, slot: &Slot, weave: &Weave, only: Option<&str>) -> Re
         .map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect())
         .unwrap_or_default();
     let here = wildcard::Context::slot(&slot.chapter, &slot.scene, &slot.representation);
-    let shots = shots(doc, &slot.scene);
+    let shots = parts(doc, &slot.scene, &slot.representation);
     let parts: Vec<(Option<String>, variables::ContextValues)> = if shots.is_empty() {
         vec![(None, here.variables(doc, &languages))]
     } else {
@@ -2027,7 +2044,7 @@ pub fn spore_values(doc: &Value, chapter: &str, scene: &str, representation: &st
     };
     let declared = declared(doc, scene, representation)?;
     let names = variables::reads(text).into_iter().filter(|name| declared.contains(name)).collect();
-    let shots = shots(doc, scene);
+    let shots = parts(doc, scene, representation);
     let parts = if shots.is_empty() { vec![None] } else { shots.into_iter().map(Some).collect() };
     let problems = prompts_in(doc, &Slot::new(chapter, scene, representation), &weave, None)?
         .problems
