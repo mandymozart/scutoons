@@ -49,13 +49,13 @@ Owner stops only for: data loss, production moves, public API surface changes, u
 card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T09:12+01:00 — main e1ddb41f0, not pushed
+STATE 2026-12-08T09:27+01:00 — main 6931bff03, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: working #1180 — #1180 u4 and u5: tab menu, New master, the review of a newer master [list-20261208-claude-a-1180u45] → #1179 u4 new slots start from a master, u5 Library by bundle, #1183 the proof on story scene 25, #1185 Shot picture
 - Claude B: working #1202 — #1202 one add list for every canvas [list-20261208-claude-b-1202] → #1193 event rules, then #1196 the trail, #1204 startup context, then #1205 and #1208
 - Claude C: working #1117 — #1117 XR prototype: the deck draws, 8th Wall tracks [list-20261208-claude-c-1117] → #1206 show row from a weave, then #1207 and #1211
 - Mistral A: dispatched #1125 — #1125 browser run of the chapter check; pictures for #665 and #668 [list-20261208-mistral-a-1125shots]
-- Mistral B: dispatched #1183 — Prep for #1183: the proof on story scene 25 [list-20261208-mistral-b-1183prep] → #1178 optional sketch input, after #1202
+- Mistral B: dispatched #1193 — Prep for #1193 and #1196: the shared event rules [list-20261208-mistral-b-1193prep] → #1178 optional sketch input, after #1202
 - Mistral C: dispatched #1203 — #1203 one signal table [list-20261208-mistral-c-1203] → #1210 generated canvas types
 - Devin A: parked #None — Weekly allowance used up [-]
 - Devin B: parked #None — Weekly allowance used up [-]
@@ -77,7 +77,7 @@ Last merges on main:
 - 1d8b2feae Merge #1182 unit 3: By hand runs the shot picked on the timeline or all shots; a refused run says why; a one-shot run brings its camera's keys. Refs #1182
 - e410d27cc Merge branch 'main' into chore/659-group-bar-goes
 - 513b60108 Merge #672: the creator's PWA goes. Refs #672
-Heavy lock: held by claude-c-1117 since 09:05 · waiting, in order: ·   1. claude-a-1180 ·   2. claude-b-1202 ·   3. mistral-a-1125
+Heavy lock: held by claude-c-1117 since 09:05 · waiting, in order: ·   1. claude-a-1180 ·   2. claude-b-1202 ·   3. mistral-a-1125 ·   4. mistral-c-1203
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
