@@ -8612,18 +8612,6 @@
 						2,
 						"representations",
 						1,
-						"renderer",
-						"type"
-					],
-					"message": "renderer.type must be vertical or horizontal (the reader shows \"Renderer is missing\")"
-				},
-				{
-					"level": "error",
-					"path": [
-						"scenes",
-						2,
-						"representations",
-						1,
 						"id"
 					],
 					"message": "group needs an id (its address: jumps and ?label= links name it)"
@@ -8658,7 +8646,7 @@
 						"renderer",
 						"type"
 					],
-					"message": "renderer.type must be vertical or horizontal (the reader shows \"Renderer is missing\")"
+					"message": "renderer.type must be vertical or horizontal"
 				},
 				{
 					"level": "error",

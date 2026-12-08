@@ -7,7 +7,7 @@
 //! descriptor), its parameters and seed, the context it starts with (character, persona, mood – the live one is #409's),
 //! and the strips its `@gain` targets drive; routes reach it as `policy:<port>`.
 //! The being's `character` (from the subject) and `expose` (the instruments' shown parameters) come along.
-use super::address::{node_port, Address, Leaf, CAMERA, OPEN, SOURCES, TRIGGER};
+use super::address::{dmx_channel_number, node_port, Address, Leaf, CAMERA, DMX, OPEN, SOURCES, TRIGGER};
 use super::instrument::canonical;
 use super::policy::{self, Member};
 use super::wiring::Home;
@@ -126,6 +126,16 @@ impl Rig {
                 Leaf::Port { track: Some(t), node, port } => Some((prefixed(&t, &format!("{node}.{port}")), Some(t))),
                 Leaf::Policy(port) => Some((format!("{}.{port}", policy::NODE), Some(policy::NODE.to_string()))),
                 Leaf::Being(input) => Some((format!("space.{input}"), None)),
+                Leaf::Source(scope, name) if scope == DMX => {
+                    let channel = dmx_channel_number(&name);
+                    channel.and_then(|channel| {
+                        played.iter().flat_map(|p| p.patch.nodes.iter().map(move |n| (p, n)))
+                            .find(|(_, n)| n.kind == "world"
+                                && n.params.get("source").and_then(|v| v.as_str()) == Some("dmx")
+                                && n.params.get("channel").and_then(|v| v.as_integer()) == Some(i64::from(channel)))
+                            .map(|(p, n)| (prefixed(&p.track, &format!("{}.value", n.id)), Some(p.track.clone())))
+                    })
+                }
                 Leaf::Source(scope, name) => super::address::source_slot(&scope, &name).map(|slot| (slot.to_string(), None)),
                 Leaf::Member { track, member } if member == OPEN => {
                     let nodes = played.iter().filter(|p| p.track == track).flat_map(|p| &p.patch.nodes);

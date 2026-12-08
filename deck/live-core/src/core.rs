@@ -10,7 +10,10 @@ use deck_core::meters::Meters;
 use deck_core::tempo::{Config, Now, Shared};
 use std::sync::Arc;
 use deck_engine::control::{Context, Controls};
+use deck_engine::dispatch::Routing;
 use deck_engine::{tempo_config, Build, DeckConfig, Engine, Handles, Seams, Sequencing, QUANTUM};
+use deck_events::adapters::dmx::Dmx;
+use deck_events::{Event, Stats};
 use deck_space::graph::{Graph, Kind, PortType};
 use deck_core::stage::carries_node;
 use deck_space::rig::engine::carries;
@@ -23,6 +26,15 @@ struct Row {
     ins: usize,
     outs: Vec<PortType>,
     at: usize,
+}
+
+/// The live deck's DMX input path: latest values and crossings in deck-events' adapter, then the engine's routing rings.
+/// There is no dispatcher thread in the worker; `dmx_input` fans the events out synchronously before the next quantum.
+struct DmxInput {
+    adapter: Dmx,
+    routing: Routing,
+    events: Vec<Event>,
+    stats: Stats,
 }
 
 pub struct Core {
@@ -48,6 +60,10 @@ pub struct Core {
     /// the device messages since the last `take_signals` (signal records) and the ones just handed out
     signals: Vec<u8>,
     signals_out: Vec<u8>,
+    /// #1213: the DMX world nodes' control inlet rings (suggested universe, channel, producer), filled by `dmx_input`
+    dmx_values: Vec<(Option<u16>, u16, rtrb::Producer<f32>)>,
+    /// the DMX input adapter and event routing, present when the scene has a DMX world node
+    dmx: Option<DmxInput>,
 }
 
 /// room for the device messages of one analysis frame before a push would allocate
@@ -89,6 +105,30 @@ impl Core {
             })
             .collect();
         let outputs = Self::outputs_of(&scene, &graph)?;
+        let mut dmx_worlds = Vec::new();
+        for node in graph.nodes.iter().filter(|n| n.kind == Kind::World) {
+            let world = deck_space::world::World::of(node).map_err(|e| format!("{e:#}"))?;
+            if let deck_space::world::Source::Dmx { channel, universe, threshold } = world.source {
+                dmx_worlds.push((world.listen, channel, universe, threshold));
+            }
+        }
+        let dmx = if dmx_worlds.is_empty() {
+            None
+        } else {
+            let mut adapter = Dmx::new(&mut handles.events.names, None);
+            for (listen, channel, universe, threshold) in &dmx_worlds {
+                if listen.iter().any(|name| name == deck_events::adapters::dmx::CROSS) {
+                    adapter.watch_routed(*universe, *channel, *threshold).map_err(|e| e.to_string())?;
+                }
+            }
+            Some(DmxInput {
+                adapter,
+                routing: handles.events.take_routing(),
+                events: Vec::with_capacity(deck_events::graph::INJECT_CAP),
+                stats: Stats::default(),
+            })
+        };
+        let dmx_values = handles.events.take_dmx_values();
         Ok(Core {
             rate,
             channels,
@@ -104,6 +144,8 @@ impl Core {
             outputs,
             signals: Vec::with_capacity(SIGNALS),
             signals_out: Vec::with_capacity(SIGNALS),
+            dmx_values,
+            dmx,
             graph,
         })
     }
@@ -144,6 +186,36 @@ impl Core {
 
     pub fn fire_spore(&mut self, slot: &str) -> Result<usize, &'static str> {
         self.handles.events.fire_spore(slot)
+    }
+
+    /// #1213: one input universe's DMX frame (`ch` its first 1-based channel). deck-events' DMX adapter owns the latest
+    /// levels and threshold crossings; every DMX world spore whose channel is inside the range and whose suggested
+    /// universe is open or matches gets the newest level as a control value 0…1, and crossings are routed synchronously
+    /// into the engine's event inlets. The control half keeps the newest when several frames arrive inside one quantum.
+    /// Returns the control inlet writes.
+    pub fn dmx_input(&mut self, universe: u16, ch: u16, values: &[u8]) -> usize {
+        let Some(dmx) = self.dmx.as_mut() else { return 0 };
+        dmx.events.clear();
+        if dmx.adapter.feed_range(universe, u64::from(ch), values, &mut dmx.events).is_err() {
+            return 0;
+        }
+        for event in dmx.events.drain(..) {
+            let outlets = &mut dmx.routing.outlets;
+            dmx.routing.table.route(event, &mut dmx.stats, |o, e| outlets.get_mut(o).is_some_and(|ring| ring.push(e).is_ok()));
+        }
+        let mut written = 0;
+        for (suggested, channel, tx) in &mut self.dmx_values {
+            if !suggested.is_none_or(|u| u == universe) || *channel < ch {
+                continue;
+            }
+            let at = usize::from(*channel - ch);
+            if values.get(at).is_none() { continue };
+            let Some(level) = dmx.adapter.value(universe, *channel) else { continue };
+            if tx.push(f32::from(level) / 255.0).is_ok() {
+                written += 1;
+            }
+        }
+        written
     }
 
     /// #409: the deck's live context (its `Deck::context` – the mood, persona, the being's senses) for the engine's

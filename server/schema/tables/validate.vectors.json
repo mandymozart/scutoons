@@ -157,20 +157,6 @@
 							0,
 							"representations",
 							0,
-							"renderer",
-							"type"
-						],
-						"message": "renderer.type must be vertical or horizontal (the reader shows \"Renderer is missing\")"
-					},
-					{
-						"level": "error",
-						"file": "chapter-partial.json",
-						"locale": null,
-						"path": [
-							"scenes",
-							0,
-							"representations",
-							0,
 							"id"
 						],
 						"message": "group needs an id (its address: jumps and ?label= links name it)"
@@ -455,20 +441,6 @@
 							"keyvisual"
 						],
 						"message": "keyvisual must be an object { image, video? } (string form is outdated)"
-					},
-					{
-						"level": "error",
-						"file": "chapter.json",
-						"locale": null,
-						"path": [
-							"scenes",
-							0,
-							"representations",
-							0,
-							"renderer",
-							"type"
-						],
-						"message": "renderer.type must be vertical or horizontal (the reader shows \"Renderer is missing\")"
 					},
 					{
 						"level": "error",

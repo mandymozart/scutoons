@@ -29,12 +29,16 @@ required-features = ["codegen"]
 deck-core = { workspace = true, features = ["analysis", "tempo"] }
 # the one engine, its walk / events hosts inside the block (the browser has no sequencer thread)
 deck-engine = { path = "../engine", features = ["events"] }
+# DMX input state and threshold events (dmx.cross), routed into the engine's event inlets
+deck-events = { path = "../events" }
 # the scene, the graph and the browser's split (rig/engine.rs `lower` over deck-core's `BROWSER_MODULES`)
 deck-space = { path = "../space", default-features = false }
 # the scene's [outputs] (#211) in the browser: the platform-free engine (no ports, no threads), no `host` runner (#282)
 deck-outputs = { path = "../outputs", default-features = false }
 toml = { workspace = true }
+rtrb = "0.3"
 
 [dev-dependencies]
+protocol = { path = "../protocol" }
 serde_json = { workspace = true }
 toml = { workspace = true }

@@ -2056,21 +2056,26 @@ pub fn check_slice(s: &Json, path: &[Seg], ctx: &CheckCtx) -> Vec<Problem> {
         err(&mut out, path.to_vec(), "slice must be an object");
         return out;
     }
-    if nonempty_str(s.get("image")).is_none() {
-        err(&mut out, sub(path, &["image"]), "slice.image is missing");
-    }
-    // every slice carries its size (lazy loading reserves the space; the audio triggers need real slice heights)
-    for key in ["width", "height"] {
-        let v = s.get(key);
-        if !num(v.unwrap_or(&Json::Null)).is_some_and(|n| n > 0.0) {
-            err(
-                &mut out,
-                sub(path, &[key]),
-                format!(
-                    "slice.{key} is missing (px of the image, the standard is {} × {})",
-                    DEFAULT_SLICE_WIDTH as i64, 624
-                ),
-            );
+    // #1111 u4: a slice with `from` shows another representation of the story scene, so it needs no
+    // picture of its own; without `from` the picture and its size are required (lazy loading reserves
+    // the space; the audio triggers need real slice heights)
+    let from_set = s.get("from").is_some_and(|f| !matches!(f, Json::Null));
+    if !from_set {
+        if nonempty_str(s.get("image")).is_none() {
+            err(&mut out, sub(path, &["image"]), "slice.image is missing");
+        }
+        for key in ["width", "height"] {
+            let v = s.get(key);
+            if !num(v.unwrap_or(&Json::Null)).is_some_and(|n| n > 0.0) {
+                err(
+                    &mut out,
+                    sub(path, &[key]),
+                    format!(
+                        "slice.{key} is missing (px of the image, the standard is {} × {})",
+                        DEFAULT_SLICE_WIDTH as i64, 624
+                    ),
+                );
+            }
         }
     }
     if let Some(w) = num(s.get("width").unwrap_or(&Json::Null)) {
@@ -3065,14 +3070,20 @@ pub fn check_group(g: &Json, path: &[Seg], ctx: &CheckCtx) -> Vec<Problem> {
         err(&mut out, path.to_vec(), "group must be an object");
         return out;
     }
-    let renderer = g.get("renderer");
-    if renderer.is_none()
-        || !renderer
-            .and_then(|r| r.get("type"))
+    // #1111 u4: a missing `renderer` reads vertical – as in Story's `page` (story.rs) and the reader
+    // (`groupLayout`, the same core rule); only a present but unknown type is an error
+    if let Some(renderer) = g.get("renderer").filter(|r| !matches!(r, Json::Null)) {
+        if !renderer
+            .get("type")
             .and_then(Json::as_str)
             .is_some_and(|t| ["vertical", "horizontal"].contains(&t))
-    {
-        err(&mut out, sub(path, &["renderer", "type"]), "renderer.type must be vertical or horizontal (the reader shows \"Renderer is missing\")");
+        {
+            err(
+                &mut out,
+                sub(path, &["renderer", "type"]),
+                "renderer.type must be vertical or horizontal",
+            );
+        }
     }
     check_renderer_params(&mut out, g, path);
     match nonempty_str(g.get("id")) {
