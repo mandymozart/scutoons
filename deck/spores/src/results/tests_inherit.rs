@@ -128,7 +128,7 @@ fn by_hand_spore(id: &str) -> protocol::spore_network::Spore {
 }
 
 fn add(id: &str) -> Command {
-    Command::Add { spore: by_hand_spore(id), at: Point { x: 1.0, y: 2.0 }, join: None }
+    Command::Add { spore: Box::new(by_hand_spore(id)), at: Point { x: 1.0, y: 2.0 }, join: None }
 }
 
 fn wire_to_render(from: &str) -> Command {
