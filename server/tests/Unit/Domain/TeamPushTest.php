@@ -6,8 +6,6 @@ namespace Scutoons\Tests\Domain;
 use Psr\Http\Message\ResponseInterface;
 use Scutoons\Domain\Admin\Proposals;
 use Scutoons\Domain\Auth\Sessions;
-use Scutoons\Domain\Content\EntityKey;
-use Scutoons\Domain\Content\EntityStore;
 use Scutoons\Domain\Push\PushSender;
 use Scutoons\Domain\Push\PushSubscriptions;
 use Scutoons\Domain\Push\TeamPush;
@@ -20,7 +18,7 @@ use Slim\Psr7\Factory\ServerRequestFactory;
 
 /**
  * Team push (agents/research/PWA-APPS.md §5, owner 2026-10-18): each kind to its own tool's browsers, never to the
- * person who made the change, once per thing, the person's own switch, the drafts run from the cron, the admin's test.
+ * person who made the change, once per thing, the person's own switch, the admin's test.
  */
 final class TeamPushTest extends TestCase
 {
@@ -37,7 +35,7 @@ final class TeamPushTest extends TestCase
     protected function settings(): array
     {
         self::$keys ??= WebPushCrypto::generateKeys();
-        return ['VAPID_PUBLIC_KEY' => self::$keys['public'], 'VAPID_PRIVATE_KEY' => self::$keys['private'], 'PUSH_CRON_KEY' => 'cron-key'] + parent::settings();
+        return ['VAPID_PUBLIC_KEY' => self::$keys['public'], 'VAPID_PRIVATE_KEY' => self::$keys['private']] + parent::settings();
     }
 
     protected function setUp(): void
@@ -85,18 +83,6 @@ final class TeamPushTest extends TestCase
         return $names;
     }
 
-    private function reviewer(string $userId, string $toon = 't'): void
-    {
-        $this->db->run("INSERT INTO content_review_rules (toon, user_id, rule, created_at, created_by) VALUES (?, ?, 'reviewer', ?, NULL)", [$toon, $userId, $this->clock->utc()]);
-    }
-
-    /** a draft of chapter 1 of toon `t` by `author`, saved `minutesAgo` minutes ago */
-    private function draft(string $author, int $minutesAgo, string $path = 'chapter1.json'): int
-    {
-        $key = 'chapter:t:' . (int) preg_replace('/\D/', '', $path);
-        return $this->get(EntityStore::class)->insert(EntityKey::parse($key), '{"title":"x","scenes":[]}', $author, 'draft', null, $this->clock->utc(-$minutesAgo * 60));
-    }
-
     // ── preferences ──────────────────────────────────────────────────────────────────────────────────────
 
     public function testTheKindsFollowTheRoles(): void
@@ -105,10 +91,10 @@ final class TeamPushTest extends TestCase
         $creator = ['id' => $this->person('cora', [Roles::CREATOR])];
         $admin = ['id' => $this->person('ada', [Roles::ADMIN])];
         $liaison = ['id' => $this->person('lia', ['liaison'])];
-        self::assertSame(['creator.reviews', 'creator.drafts'], $team->kindsFor($creator, 'creator'));
+        self::assertSame([], $team->kindsFor($creator, 'creator'));
         self::assertSame([], $team->kindsFor($creator, 'admin'));
         self::assertSame(['admin.proposals'], $team->kindsFor($admin, 'admin'));
-        self::assertSame(['creator.reviews', 'creator.drafts'], $team->kindsFor($admin, 'creator'), 'admins may use the creator');
+        self::assertSame([], $team->kindsFor($admin, 'creator'), 'the creator has no team push');
         self::assertSame(['embassy.due', 'embassy.mail'], $team->kindsFor($liaison, 'embassy'));
 
         $prefs = $team->prefs($liaison, 'embassy');
@@ -127,7 +113,7 @@ final class TeamPushTest extends TestCase
     {
         $author = $this->person('ada', [Roles::ADMIN], 'admin');
         $this->person('bob', [Roles::ADMIN], 'admin');
-        $this->person('cleo', [Roles::ADMIN], 'creator'); // an admin without a browser in the admin app
+        $this->person('cleo', [Roles::ADMIN], 'embassy'); // an admin without a browser in the admin app
         $this->person('cora', [Roles::CREATOR], 'admin'); // not an admin
         $off = $this->person('dan', [Roles::ADMIN], 'admin');
         $this->get(TeamPush::class)->setPref(['id' => $off], 'admin.proposals', false);
@@ -137,51 +123,6 @@ final class TeamPushTest extends TestCase
         $this->get(TeamPush::class)->proposalCreated($proposal, ['id' => $author]);
         self::assertSame([], $this->received(), 'once per proposal');
         self::assertSame('admin.proposals', $this->db->value('SELECT kind FROM push_sends ORDER BY id DESC LIMIT 1'));
-    }
-
-    public function testAPublishingRequestGoesToTheReviewersNeverTheAuthor(): void
-    {
-        $author = $this->person('xena', [Roles::CREATOR], 'creator');
-        $reviewer = $this->person('rita', [Roles::CREATOR], 'creator');
-        $team = $this->get(TeamPush::class);
-        $team->reviewRequested([$reviewer, $author], ['t'], 2, [7, 8], ['id' => $author, 'email' => 'xena@example.com']);
-        self::assertSame(['rita-creator'], $this->received());
-        $team->reviewRequested([$reviewer], ['t'], 2, [7, 8], ['id' => $author]);
-        self::assertSame([], $this->received(), 'the same request once');
-        $team->reviewRequested([$reviewer], ['t'], 1, [9], ['id' => $author]);
-        self::assertSame(['rita-creator'], $this->received(), 'a new request again');
-    }
-
-    public function testDraftsSomeoneElseSavedGoOnlyToTheToonsReviewers(): void
-    {
-        $xena = $this->person('xena', [Roles::CREATOR], 'creator');
-        $rita = $this->person('rita', [Roles::CREATOR], 'creator');
-        $this->person('carl', [Roles::CREATOR], 'creator'); // a creator, not a reviewer of t
-        $star = $this->person('sam', [Roles::ADMIN], 'creator');
-        $this->reviewer($rita);
-        $this->reviewer($star, '*');
-        $this->reviewer($xena);
-        $team = $this->get(TeamPush::class);
-
-        $this->draft($xena, 5); // still being saved
-        self::assertSame(['toons' => 0, 'notified' => 0, 'delivered' => 0], $team->cron());
-        $this->draft($xena, 60, 'chapter2.json');
-        $result = $team->cron();
-        self::assertSame(['rita-creator', 'sam-creator'], $this->received(), 'the reviewers (also *), never xena herself, not carl');
-        self::assertSame(2, $result['notified']);
-        $team->cron();
-        self::assertSame([], $this->received(), 'told once');
-
-        // rita's own draft: only the others hear of it
-        $this->draft($rita, 45, 'chapter3.json');
-        $team->cron();
-        self::assertSame(['sam-creator', 'xena-creator'], $this->received());
-
-        // a draft with an open publishing request is the reviews kind's
-        $id = $this->draft($xena, 90, 'chapter4.json');
-        $this->db->run("INSERT INTO content_reviews (entity_key, toon, version_id, author, note, state, created_at) VALUES ('chapter:t:4', 't', ?, ?, NULL, 'pending', ?)", [$id, $xena, $this->clock->utc()]);
-        $team->cron();
-        self::assertSame([], $this->received());
     }
 
     public function testTheEmbassyReminderOncePerDay(): void
@@ -226,13 +167,14 @@ final class TeamPushTest extends TestCase
         return (array) json_decode((string) $response->getBody(), true);
     }
 
-    public function testThePrefsTheCronAndTheAdminsTest(): void
+    public function testThePrefsAndTheAdminsTest(): void
     {
         $ada = $this->person('ada', [Roles::ADMIN]);
         $token = $this->get(Sessions::class)->create($ada);
 
         self::assertSame(401, $this->request('GET', '/api/push/prefs?app=admin')->getStatusCode());
         self::assertSame(400, $this->request('GET', '/api/push/prefs?app=shop', null, $token)->getStatusCode());
+        self::assertSame(400, $this->request('GET', '/api/push/prefs?app=creator', null, $token)->getStatusCode(), 'the creator has no notification preferences');
         $prefs = self::json($this->request('GET', '/api/push/prefs?app=admin', null, $token));
         self::assertSame([['kind' => 'admin.proposals', 'on' => true, 'push' => true]], $prefs['kinds']);
         $set = self::json($this->request('PUT', '/api/push/prefs', ['kind' => 'admin.proposals', 'on' => false], $token));
@@ -242,17 +184,11 @@ final class TeamPushTest extends TestCase
         $sub = $this->request('POST', '/api/push/subscribe', ['subscription' => ['endpoint' => 'https://fcm.googleapis.com/fcm/send/ada-x', 'keys' => ['p256dh' => self::UA_KEY, 'auth' => self::AUTH]], 'locale' => 'en', 'app' => 'admin'], $token);
         self::assertSame(200, $sub->getStatusCode());
         self::assertSame('admin', $this->db->value("SELECT app FROM push_subscriptions WHERE endpoint LIKE '%ada-x'"));
-        self::assertSame(400, $this->request('POST', '/api/push/subscribe', ['subscription' => ['endpoint' => 'https://fcm.googleapis.com/fcm/send/y', 'keys' => ['p256dh' => self::UA_KEY, 'auth' => self::AUTH]], 'app' => 'shop'])->getStatusCode());
+        self::assertSame(400, $this->request('POST', '/api/push/subscribe', ['subscription' => ['endpoint' => 'https://fcm.googleapis.com/fcm/send/y', 'keys' => ['p256dh' => self::UA_KEY, 'auth' => self::AUTH]], 'app' => 'creator'])->getStatusCode(), 'the creator no longer takes push subscriptions');
 
         // the admin's test: to their own admin browser, also with the kind switched off
         $test = self::json($this->request('POST', '/api/admin/push/team-test', ['kind' => 'admin.proposals'], $token));
         self::assertSame(1, $test['delivered']);
         self::assertSame(['ada-x'], $this->received());
-        self::assertSame(409, $this->request('POST', '/api/admin/push/team-test', ['kind' => 'creator.drafts'], $token)->getStatusCode(), 'no creator browser');
-
-        // the cron: a key
-        self::assertSame(403, $this->request('GET', '/api/push/cron?key=wrong')->getStatusCode());
-        $cron = self::json($this->request('GET', '/api/push/cron?key=cron-key'));
-        self::assertSame(['toons' => 0, 'notified' => 0, 'delivered' => 0], $cron['result']);
     }
 }
