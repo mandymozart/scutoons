@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T18:51+01:00 — main e0beeca2c, not pushed
+STATE 2026-12-08T19:03+01:00 — main 5765d8b52, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1204 — #1204 Claude B: #1204 the startup context [list-20261208-claude-b-context] → #1204 startup context, when the Claude slot is free
@@ -21,9 +21,9 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Devin A: dispatched #1193 — #1193 Devin A: unit 5 of the list [list-20261208-devin-a-u5] → #1193 u2: one loop search
 - Devin B: dispatched #1213 — #1213 unit 5: merge main and repeat checks [list-20261208-devin-b-u5merge]
 - Devin C: dispatched #1214 — #1214 Devin C: sensors unit 1 [list-20261208-devin-c-u1] → #1206 u1: the show row as a weave, after #1203
-- DeepSeek A: idle #None —  [-]
-- DeepSeek B: idle #None —  [-]
-- DeepSeek C: idle #None —  [-]
+- DeepSeek A: dispatched #1208 — #1208 DeepSeek A, READ-ONLY: prep for #1208 [list-20261208-deepseek-a-prep]
+- DeepSeek B: dispatched #1209 — #1209 DeepSeek B, READ-ONLY: prep for #1209 [list-20261208-deepseek-b-prep]
+- DeepSeek C: dispatched #1185 — #1185 DeepSeek C, READ-ONLY: prep for #1185 [list-20261208-deepseek-c-prep]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
 - Qwen A: parked #None — Parked by the owner: slow and wrong on a one-file test [-]
