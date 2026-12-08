@@ -56,6 +56,9 @@ impl App {
         if self.args.main_menu {
             self.open_main_menu(self.args.views_open.then_some(main_menu::Side::Views));
         }
+        if self.args.main_menu_open {
+            self.main_menu_press(Some(main_menu::Press::Line(main_menu::Line::Do(bar::Action::Open))));
+        }
         if st.resumed && self.session_file.is_some() {
             self.note(resume::resumed_words(&self.session, now_secs()));
         }
