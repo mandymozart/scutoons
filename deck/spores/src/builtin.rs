@@ -169,6 +169,38 @@ pub(crate) fn render_items() -> Vec<sp::InterfaceItem> {
     ]
 }
 
+/// The driver spore's kind (MASTERS.md rule 10, U18): what makes a scene outside the app – the member's own AI over the
+/// MCP (decision 2, RULES G2), whose result a run by hand hands in (`results::story::driver::drive`). No model is called
+/// by the app.
+pub const DRIVER: &str = "driver";
+
+/// The instructions spore's kind (rule 10): a brief for a designer, whose upload lands on the canvas as a version.
+pub const INSTRUCTIONS: &str = "instructions";
+
+/// The driver's Interface: the run's start, the canon, the sketches (optional, rule 9), the prompts, a scene out.
+pub(crate) fn driver_items() -> Vec<sp::InterfaceItem> {
+    use sp::{CarriedKind as K, Direction::*, InterfaceAccepts::*};
+    let mut sketches = item("sketches", "Sketches", sp::Signal::Picture, In, Some(vec![K::Still]), Many);
+    sketches.optional = Some(true);
+    vec![
+        item("start", "Start", sp::Signal::Event, In, None, Many),
+        item("canon", "Canon", sp::Signal::Address, In, Some(vec![K::Reference]), One),
+        sketches,
+        item("prompts", "Prompts", sp::Signal::Address, In, Some(vec![K::Text]), Many),
+        item("out", "Scene", sp::Signal::Scene, Out, Some(vec![K::Scene]), One),
+    ]
+}
+
+/// The instructions' Interface: the run's start, the brief's texts, the designer's scene out.
+pub(crate) fn instructions_items() -> Vec<sp::InterfaceItem> {
+    use sp::{CarriedKind as K, Direction::*, InterfaceAccepts::*};
+    vec![
+        item("start", "Start", sp::Signal::Event, In, None, Many),
+        item("brief", "Brief", sp::Signal::Address, In, Some(vec![K::Text]), Many),
+        item("out", "Scene", sp::Signal::Scene, Out, Some(vec![K::Scene]), One),
+    ]
+}
+
 /// The prompt spore's kind (#1177, MASTERS rule 6): its one interface item holds the prompt as text (`InterfaceItem.text`),
 /// with variables in braces read through the core's text engine in its `PROMPT` dialect (`deck_story::variables`).
 /// Its outlet carries the evaluated prompt, a text.
@@ -251,6 +283,8 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
             "the canvas's own event – fires when this canvas's run says so; the play starts the run by hand",
         ),
         "render" => Some(NOT_WIRED),
+        DRIVER => Some("your own AI, over the MCP"),
+        INSTRUCTIONS => Some("a designer makes it; the upload lands as a version"),
         PROMPT => Some("its text takes variables in braces: {action} and {view} from the slot, the master's own from each use"),
         _ => None,
     };
@@ -267,9 +301,10 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
 
 /// What a representation's slot takes its canvas's required output to be, by the stored `kind`
 /// (`results::story::weave_for_slot`, the Library pick's "what fits"): the output inlet's signal and
-/// carried kind. `None` = the slot takes no canvas (a script, a scene).
+/// carried kind. `None` = the slot takes no canvas (a script). A scene slot's canvas makes a scene (a blocking, U18).
 pub(crate) fn takes(kind: &str) -> Option<(sp::Signal, Option<sp::CarriedKind>)> {
     match kind {
+        "scene" => Some((sp::Signal::Scene, Some(sp::CarriedKind::Scene))),
         "video" => Some((sp::Signal::Picture, Some(sp::CarriedKind::Video))),
         "still" | "sketch" => Some((sp::Signal::Picture, Some(sp::CarriedKind::Still))),
         "song" => Some((sp::Signal::Audio, None)),

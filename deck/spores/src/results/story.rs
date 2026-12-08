@@ -34,6 +34,10 @@ pub mod master;
 pub mod pinned;
 /// what the slot's canvas is, and New master (#1180)
 pub mod tab;
+/// a new slot starts as an instance of its bundle's master (#1179)
+pub mod start;
+/// the Library's canvases by bundle (#1179)
+pub mod shelf;
 
 use pinned::{held, master, master_of};
 
@@ -112,6 +116,17 @@ pub fn canvas<'a>(doc: &'a Value, scene: &str, representation: &str) -> Option<&
         rep.get("ref")?
     };
     reference.as_str().filter(|r| r.starts_with("generator:"))
+}
+
+/// What a slot shows where the stage or a picture reads it (rule 11: the pick points at the version the slot holds): a
+/// canvas slot its picked version's result (`scene:<id>@<n>`), any other slot the address it names. `None`: a canvas
+/// slot with nothing picked yet, or no such slot.
+pub fn shown(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Result<Option<String>, String> {
+    if canvas(doc, scene, representation).is_none() {
+        return Ok(rep_of(doc, scene, representation).and_then(|rep| rep.get("ref")).and_then(Value::as_str).map(str::to_string));
+    }
+    let results = read(doc, chapter, &level(scene, representation))?;
+    Ok(results.as_ref().and_then(Results::picked).and_then(|item| item.take.artifact()).map(|artifact| artifact.work.clone()))
 }
 
 fn rep_mut<'a>(doc: &'a mut Value, scene: &str, id: &str) -> Option<&'a mut Value> {

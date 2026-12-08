@@ -548,6 +548,8 @@ impl App {
                 "shot" => self.replay_story_shot(frames),
                 "canvas" => self.replay_story_canvas(frames),
                 "masters" => self.replay_story_masters(frames),
+                "bundles" => self.replay_story_bundles(frames),
+                "proof" => self.replay_story_proof(frames),
                 "copy" => self.replay_story_copy(frames),
                 "wildcards" => self.replay_story_wildcards(frames),
                 "by-hand" => self.replay_story_by_hand(frames),

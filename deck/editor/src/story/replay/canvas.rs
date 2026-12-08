@@ -137,7 +137,7 @@ impl App {
     }
 
     /// a real press on the canvas: on a spore or a result card, or the empty ground
-    fn canvas_click(&mut self, id: Option<&str>) -> Result<(), String> {
+    pub(super) fn canvas_click(&mut self, id: Option<&str>) -> Result<(), String> {
         let at = self.story_editor.canvas.point_on(id).ok_or_else(|| format!("No drawn place on the canvas for {id:?}"))?;
         self.replay_story_click(at, MouseButton::Left);
         Ok(())
@@ -147,7 +147,7 @@ impl App {
         self.story_editor.story.canvas_inspector().ok_or_else(|| "The Inspector does not follow the canvas".to_string())
     }
 
-    fn beside_values(&self) -> Result<deck_ui::story_editor::SporeValues, String> {
+    pub(super) fn beside_values(&self) -> Result<deck_ui::story_editor::SporeValues, String> {
         match self.beside()? {
             BesideView { shown: Some(Beside::Values(values)), .. } => Ok(values),
             other => Err(format!("No values beside the canvas: {other:?}")),
