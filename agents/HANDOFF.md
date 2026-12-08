@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T12:22+01:00 — main 9545fa92b, not pushed
+STATE 2026-12-08T12:33+01:00 — main fdda57049, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1183 — #1183 #1183 with #1179 u4 and u5: the proof on scene 25 [list-20261208-claude-a-proof25] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -18,7 +18,7 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral A: dispatched #1125 — #1125 fix: the chapter editor never loads its docs [list-20261208-mistral-a-loadfix]
 - Mistral B: dispatched #1111 — #1111 u4: slices with a source, schema and validation [list-20261208-mistral-b-1111u4] → #1178 optional sketch input, after #1202
 - Mistral C: dispatched #1203 — #1203 one signal table [list-20261208-mistral-c-1203] → #1210 generated canvas types
-- Devin A: dispatched #1193 — #1193 merge main into the u1 branch [list-20261208-devin-a-u1merge] → #1193 u2: one loop search
+- Devin A: dispatched #1193 — #1193 unit 2: one loop search [list-20261208-devin-a-u2] → #1193 u2: one loop search
 - Devin B: dispatched #1213 — #1213 unit 1 of the list: dmx: in the one address parser [list-20261208-devin-b-u1addr]
 - Devin C: dispatched #1043 — #1043 merge main into the Library fix and repeat the checks [list-20261208-devin-c-merge] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1204 — Prep for #1204: the startup context [list-20261208-deepseek-a-1204prep]
@@ -34,15 +34,15 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- fdda57049 Merge #1193: shared event rules as a pure module. Refs #1193
 - 9545fa92b Merge #1213: reading an Art-Net ArtDmx packet. Refs #1213
+- 965b84a88 Merge main into #1193 unit 1 event rules. Refs #1193
 - e565dec41 Merge #1180: tab menu, New master, review of a newer master version. Refs #1180
 - 2cbc9f399 Merge main (#1202, one add list for every canvas) into #1180 units 4 and 5. Refs #1180 #1202
 - 84cf416da Merge #1202: one add list for every canvas. Refs #1202
 - 414e89bbe Merge main into #1180 units 4 and 5. Refs #1180
 - ede78af74 Merge #672 and #659: the creator's PWA goes (an installed worker is unregistered on the next visit), the unused phone bar goes; a reader test's type fixed. Refs #672 #659
-- a54529d60 Merge #1180 unit 3 with #1179 unit 3, #1176 unit 2 and the rest of #1186: a change of the master's own weave makes a copy, a slot is pinned to its master's version, a master opens with no slot, the MCP reports additions. Refs #1180 #1179 #1176 #1186
-- 16729eac4 Merge main (3d1880c6b) into #1180 unit 3. Refs #1180
-Heavy lock: held by mistral-c-1203 since 12:21 · waiting, in order: ·   1. claude-a-1183 ·   2. mistral-a-loadfix
+Heavy lock: held by devin-c-1043merge since 12:29 · waiting, in order: ·   1. claude-a-1183 ·   2. mistral-a-loadfix ·   3. devin-b-1213addr ·   4. mistral-c-1203
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
