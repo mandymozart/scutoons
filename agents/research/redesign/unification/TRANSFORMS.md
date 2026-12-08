@@ -225,7 +225,7 @@ The look's module slot (owner's thought, LOOKS §8, recorded only) stays as it w
 | 18 | a wire the receiving spore has no inlet for | only ends of the same type connect | 7 |
 | 19 | a far start event while the relay is down | lost; the spore shows its far source cannot be reached | 7 |
 | 20 | listening to another toon | rights on both toons (admin); that toon sees its listeners in "Sends" | 7 |
-| 21 | a paid spore started from the network | asks once when a start event is wired; budget control is #1147, later | 5 |
+| 21 | a paid spore started from the network | asks once when a start event is wired; since 2026-12-08 a spore that creates costs needs special clearance; both it and budgets: #1147 | 5 |
 | 22 | a canvas's own events | a refused run fires "refused", not "failed" | 7 |
 
 *(#1175, 2026-12-07: where the answers above say "clone", the screen word is "copy", and a parameter change on an instance is an overwrite, not a clone — MASTERS.md §6; see 6a.)*
@@ -236,8 +236,8 @@ The prototype shows each of these as an "open question" where it is met and deci
 
 23. **The weave changes under an instance.** The canvas is edited at its home; an instance's results were made with the older weave. A mark with Run again and Keep (as for a base), a run by itself, or nothing?
 24. **Who edits a canvas that has instances.** Here: its home slot and the Library, and every instance follows. Should such an edit say "used in 3 slots" first? When the home slot lets go of the canvas, is its home the Library?
-25. **An event wired to one spore.** Does the canvas run from that spore on (what lies before is taken from the last run), or always the whole weave? The same for the hand's "run the selected spores".
-26. **Picked results in the Library.** When the pick moves on, does the entry become the new result (one entry, its versions) or does a second entry appear? Does a slot that took the old one as a file hear of it?
-27. **Loops the check cannot see.** The refusal sees the canvases on this deck. A loop through a far deck or another toon cannot be seen from here, nor one that closes when a canvas is picked into a slot later. Is a guard at run time enough (stop after one round, with a warning)?
+25. **An event wired to one spore.** Does the canvas run from that spore on (what lies before is taken from the last run), or always the whole weave? The same for the hand's "run the selected spores". **Answered 2026-12-08:** the spore and the spores connected to it, as the weave goes (#1193). Reruns of a default behaviour are event spores too; far spores are visible (#1194).
+26. **Picked results in the Library.** When the pick moves on, does the entry become the new result (one entry, its versions) or does a second entry appear? Does a slot that took the old one as a file hear of it? **Answered 2026-12-08:** it depends on master, instance or clone. *(My reading, to be confirmed: an instance's entry follows its own pick as a new version of the same entry; a clone has an entry of its own; a master holds no result.)*
+27. **Loops the check cannot see.** The refusal sees the canvases on this deck. A loop through a far deck or another toon cannot be seen from here, nor one that closes when a canvas is picked into a slot later. Is a guard at run time enough (stop after one round, with a warning)? **Answered 2026-12-08:** an event carries the trail of what its chain already fired, and nothing on it fires again (#1196). Simulating the runs comes later, as a warning while wiring and picking (#1197). A loop on purpose goes through a loop spore, finite or infinite, either with a condition (#1198); conditions as spores, as in OSCT (#1199). Research: #1195.
 
 Also seen while drawing: lap 3 L1 made Upload a quiet icon at the end of Find; U11 draws Upload and Weave as two buttons with words, so that Weave can be read. Icon or word is the owner's call.

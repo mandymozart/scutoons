@@ -33,6 +33,7 @@ impl super::Story {
         };
         self.canvas_serial += 1;
         self.canvas_slot = Some(slot);
+        self.leave_canvas_selection();
         true
     }
 
@@ -49,6 +50,7 @@ impl super::Story {
             representation: format!("{id}/slices/{index}/image"),
         });
         self.canvas_serial += 1;
+        self.leave_canvas_selection();
         true
     }
 
@@ -60,6 +62,7 @@ impl super::Story {
         }
         self.canvas_slot = Some(CanvasSlot { scene: key.scene.clone(), representation: format!("shots/{}/asset", key.shot) });
         self.canvas_serial += 1;
+        self.leave_canvas_selection();
         true
     }
 
@@ -67,6 +70,7 @@ impl super::Story {
         if self.canvas_slot.take().is_some() {
             self.canvas_serial += 1;
         }
+        self.leave_canvas_selection();
     }
 
     /// bumps when the canvas opens, changes slot or closes; the hosts reopen the float on a rise

@@ -319,3 +319,16 @@ in `test/`) + `storyboard-refs.ts` (the files on the member's machine). Content 
 - Write (creators; each a NEW chapter draft with base / 409 and the creator's link): `set_own_value`, `clear_own_value`,
   `run_by_hand` (the driver's results as one new version, for one shot or all – refused like the editor's run: a missing
   own value, one shot on a file output, nothing picked yet …), `pick_version`, `use_master`, `clone_canvas`, `edit_canvas`.
+- Instances (unit 2, MASTERS.md rule 7 / #1180): `read_canvas` lists an instance's `overwrites` (place, spore, value, the
+  master's value it saw, mark changed / gone); `edit_canvas` takes a place, a prompt's text or a declared name on an
+  instance as its overwrite (the master never moves) and a weave change as a copy for the slot (`copy` names it);
+  `take_back` gives an overwrite back (by `at` or by spore). No "Clone it first" refusal is left; an added spore
+  and its wires are the instance's own additions.
+- Masters and bundles (unit 2, #1179's catalog kinds `canvases` / `canvas-bundles`, over `/api/entities`): `read_bundle`;
+  `edit_master` (a master's weave at its Library home, version bumped, a new draft of `generator:<id>`); `bundle_master`
+  (add a master to `canvas-bundle:<id>` or take it out – the core's `Bundle::save_problems` against the universe's other
+  bundles and the masters there are, both read from the platform-wide entity index: a master held twice is refused).
+  Drafts only; the member publishes in the creator (the core checks again on publish, `/validate`).
+- A run for one shot of a blocked scene (unit 2, #1182): `run_by_hand` with `shot` takes the run's whole scene document
+  as `scene`; the core (`shot_run::write_shot`) merges that shot into the picked version the rest comes from, saved as a
+  new draft of that scene over `/api/scenes`, and the take's work is `scene:<id>@<stamp>` of it.

@@ -729,14 +729,19 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1181,
-   "task": "#1181 the Inspector beside a canvas",
-   "queue": [],
-   "recorded_at": "2026-12-07T23:13:14+01:00",
-   "dispatch_id": "list-20261207-claude-a-1181",
+   "state": "working",
+   "current": 1179,
+   "task": "#1179 u3: the pin of a master on a slot",
+   "queue": [
+    {
+     "n": 1117,
+     "note": "XR reader prototype, one target (owner: yes, 2026-12-08)"
+    }
+   ],
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "list-20261208-claude-a-1179u3",
    "mailbox": "from-claude.md",
-   "worker": "fb3699b8",
+   "worker": "shepherd subagent",
    "note": ""
   },
   {
@@ -745,14 +750,48 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
+   "state": "working",
    "current": 1180,
-   "task": "#1180 u2 (u1 merged: overwrites over the master, no 'Clone it first')",
-   "queue": [],
-   "recorded_at": "2026-12-08T01:55:28+01:00",
-   "dispatch_id": "list-20261208-claude-b-1180u2",
+   "task": "#1180 u3: a weave change makes a copy; #1176 u2 joined",
+   "queue": [
+    {
+     "n": 1180,
+     "note": "u4 tab menu and New master, u5 the review (need #1179 u3)"
+    },
+    {
+     "n": 1201,
+     "note": "one description, add list and event rules for every canvas; before #1193, #1196, #1198, #1199"
+    },
+    {
+     "n": 1193,
+     "note": "an event runs its spore and the ones wired after it"
+    }
+   ],
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "list-20261208-claude-b-1180u3",
    "mailbox": "from-claude.md",
-   "worker": "fb3699b8",
+   "worker": "shepherd subagent",
+   "note": ""
+  },
+  {
+   "id": "claude-c",
+   "vendor": "Claude",
+   "name": "Claude C",
+   "role": "worker",
+   "color": "#d97757",
+   "state": "working",
+   "current": 1182,
+   "task": "#1182 u3: run this shot or all, in the editor",
+   "queue": [
+    {
+     "n": 1140,
+     "note": "poster look toon as a module (owner 2026-12-08)"
+    }
+   ],
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "list-20261208-claude-c-1182u3",
+   "mailbox": "from-claude.md",
+   "worker": "shepherd subagent",
    "note": ""
   },
   {
@@ -761,12 +800,12 @@
    "name": "Mistral A",
    "role": "worker",
    "color": "#fa520f",
-   "state": "working",
-   "current": 422,
-   "task": "backlog audits #422-#472 (5xx-13, 5xx-15)",
+   "state": "dispatched",
+   "current": 1125,
+   "task": "#1125 browser run of the chapter check; pictures for #665 and #668",
    "queue": [],
-   "recorded_at": "2026-12-08T03:13:31+01:00",
-   "dispatch_id": "list-20261208-mistral-a-backlog5xx-13",
+   "recorded_at": "2026-12-08T07:06:38+01:00",
+   "dispatch_id": "list-20261208-mistral-a-1125shots",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -777,12 +816,28 @@
    "name": "Mistral B",
    "role": "worker",
    "color": "#fa520f",
-   "state": "idle",
-   "current": 1069,
-   "task": "owner digest merged; free",
+   "state": "working",
+   "current": 672,
+   "task": "#672: remove the creator's PWA",
    "queue": [],
-   "recorded_at": "2026-12-08T04:13:10+01:00",
-   "dispatch_id": "list-20261208-mistral-b-ownerdigest",
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "list-20261208-mistral-b-672",
+   "mailbox": "from-mistral.md",
+   "worker": "watcher",
+   "note": ""
+  },
+  {
+   "id": "mistral-c",
+   "vendor": "Mistral",
+   "name": "Mistral C",
+   "role": "worker",
+   "color": "#fa520f",
+   "state": "dispatched",
+   "current": 659,
+   "task": "#659: the last phone leftover",
+   "queue": [],
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "list-20261208-mistral-c-659",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -791,68 +846,49 @@
    "id": "devin-a",
    "vendor": "Devin",
    "name": "Devin A",
-   "role": "worker",
+   "role": "Unused lane",
    "color": "#2f6feb",
-   "state": "working",
-   "current": 1190,
-   "task": "#1190 dev:db seed + later migrations (local only)",
-   "queue": [
-    {
-     "n": 672,
-     "note": "remove the creator's PWA"
-    },
-    {
-     "n": 659,
-     "note": "remainder: group-bar + dev checks"
-    }
-   ],
-   "recorded_at": "2026-12-08T04:13:10+01:00",
-   "dispatch_id": "list-20261208-devin-a-1190",
+   "state": "parked",
+   "current": null,
+   "task": "Weekly allowance used up",
+   "queue": [],
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
-   "worker": "6ec2800d",
-   "note": ""
+   "worker": "",
+   "note": "Open work moved to the Claude and Mistral lanes, 2026-12-08"
   },
   {
    "id": "devin-b",
    "vendor": "Devin",
    "name": "Devin B",
-   "role": "worker",
+   "role": "Unused lane",
    "color": "#2f6feb",
-   "state": "working",
-   "current": 1186,
-   "task": "#1186 u2: MCP masters/bundles, one-shot merge, overwrites",
-   "queue": [
-    {
-     "n": 1182,
-     "note": "u3 editor 'this shot / all'"
-    }
-   ],
-   "recorded_at": "2026-12-08T02:47:14+01:00",
-   "dispatch_id": "list-20261208-devin-b-1186u2",
+   "state": "parked",
+   "current": null,
+   "task": "Weekly allowance used up",
+   "queue": [],
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
-   "worker": "a19c90fb",
-   "note": ""
+   "worker": "",
+   "note": "Open work moved to the Claude and Mistral lanes, 2026-12-08"
   },
   {
    "id": "devin-c",
    "vendor": "Devin",
    "name": "Devin C",
-   "role": "worker",
+   "role": "Unused lane",
    "color": "#2f6feb",
-   "state": "working",
-   "current": 1191,
-   "task": "#1191 fix main red (3 clippy lints + 1 test)",
-   "queue": [
-    {
-     "n": 1176,
-     "note": "u2 returned (ea22c0f98): merges after #1191"
-    }
-   ],
-   "recorded_at": "2026-12-08T03:13:31+01:00",
-   "dispatch_id": "list-20261208-devin-c-1191",
+   "state": "parked",
+   "current": null,
+   "task": "Weekly allowance used up",
+   "queue": [],
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
-   "worker": "a98578fc",
-   "note": "an older fix/1040-cell-camera-and-column branch exists; compare on return"
+   "worker": "",
+   "note": "Open work moved to the Claude and Mistral lanes, 2026-12-08"
   },
   {
    "id": "codex-a",
@@ -864,8 +900,10 @@
    "current": null,
    "task": "Out of allowance until the 10th",
    "queue": [],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
-   "note": "Last owner-supplied report exhausted allowance. Current balance unverified; work is being recovered by active lanes, not silently restarted."
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "note": "Last owner-supplied report exhausted allowance. Current balance unverified; work is being recovered by active lanes, not silently restarted.",
+   "dispatch_id": "",
+   "worker": ""
   },
   {
    "id": "codex-b",
@@ -877,94 +915,68 @@
    "current": null,
    "task": "Out of allowance until the 10th",
    "queue": [],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
-   "note": "Second Codex lane explicitly unused. Historical exhausted allowance is not a current balance reading; no automatic paid restart."
+   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "note": "Second Codex lane explicitly unused. Historical exhausted allowance is not a current balance reading; no automatic paid restart.",
+   "dispatch_id": "",
+   "worker": ""
   }
  ],
  "running": [
   {
-   "n": 1184,
+   "n": 1179,
    "state": "running",
-   "title": "Shot Inspector u2: picture slot",
-   "agent": "Claude A",
-   "note": "u1 merged 2352fe58d; gate running"
-  },
-  {
-   "n": 1180,
-   "state": "running",
-   "title": "Inheritance on the canvas",
-   "agent": "Claude B",
-   "note": "L"
-  },
-  {
-   "n": 1181,
-   "state": "running",
-   "title": "Inspector beside a canvas",
+   "title": "The pin on a slot",
    "agent": "Claude A",
    "note": ""
   },
   {
-   "n": 1186,
+   "n": 1180,
    "state": "running",
-   "title": "MCP canvas tools u2",
-   "agent": "Devin B",
-   "note": "u1 merged"
+   "title": "A weave change makes a copy",
+   "agent": "Claude B",
+   "note": ""
   },
   {
-   "n": 1191,
+   "n": 1182,
    "state": "running",
-   "title": "main red: clippy + one test",
-   "agent": "Devin C",
-   "note": "fix forward"
+   "title": "Run this shot or all",
+   "agent": "Claude C",
+   "note": ""
   },
   {
-   "n": 1190,
+   "n": 672,
    "state": "running",
-   "title": "dev:db seed + migrations",
-   "agent": "Devin A",
-   "note": "local only"
+   "title": "The creator's PWA goes",
+   "agent": "Mistral B",
+   "note": ""
+  },
+  {
+   "n": 659,
+   "state": "running",
+   "title": "Last phone leftover",
+   "agent": "Mistral C",
+   "note": ""
+  },
+  {
+   "n": 1125,
+   "state": "running",
+   "title": "Chapter check in the browser",
+   "agent": "Mistral A",
+   "note": ""
   }
  ],
  "waiting": [
   {
-   "title": "main is red since ~03:10 (fix in flight, #1191)",
-   "holds": "3 clippy lints and 1 deck-spores test from tonight's merges meeting; nothing pushed"
-  },
-  {
    "title": "#272 crossfade: parked by the owner (12-02)",
    "holds": "dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop"
-  },
-  {
-   "title": "#1187 shot lights → light objects: 5 owner points before the migration runs",
-   "holds": "merged locally, migration 2026-12-07-shot-lights written + tested, not run. Confirm: per-shot 'shots' field on the light; first story shot's light wins on a shared camera; migrated lights now light the detail look too; note/source/shadow/accent words not carried; frozen publications untouched (issuecomment-7497018291)"
   },
   {
    "title": "#1087 production migration: READY",
    "holds": "Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step"
   },
   {
-   "title": "#1174 annotations: concept choice",
-   "holds": "Mistral audit posted (28 rows, 3 options; hybrid suggested) — owner picks before design pictures and child tickets"
-  },
-  {
-   "title": "#1117 XR reader: one-target way-B prototype",
-   "holds": "plan in agents/research/XR-DECK-RENDERER.md (merged); owner: approve to start, on #1117"
-  },
-  {
-   "title": "#1140 plugin-parity half",
-   "holds": "needs the owner's corrected staging references for toon / cutout / cutout-shadow"
-  },
-  {
-   "title": "#665, #668: only the chat shots missing",
-   "holds": "Mistral: every clause already in main except the screenshots"
-  },
-  {
-   "title": "#669, #666: wait on lap 3 Stage F / Stage H",
-   "holds": "blocked-by links set; scheduling is the owner's"
-  },
-  {
-   "title": "#1060, #1061: where products and editions live",
-   "holds": "lap 3 Stage H audit: products/editions stay in EDITED_KINDS until the owner names a home for shop-only products and unlinked editions; #666 waits on them"
+   "title": "#669: waits on lap 3 Stage F",
+   "holds": "scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)"
   },
   {
    "title": "Backlog audit: tickets that need the owner's call",

@@ -90,6 +90,26 @@ final class MigrationRunner
     }
 
     /**
+     * Runs every migration dated on or after $day again, in name order, as migrate() runs a pending one, and records it.
+     * Local databases only (ProdSeed::remigrate, #1190): a production seed taken on $day brings back the rows these files
+     * had changed (e.g. a chapter's `groups` before 2026-12-03-story-scenes). The files are idempotent (a second run
+     * changes nothing), so one that had already run on production when the seed was taken is harmless. Never on production.
+     * @param callable(string): void $log
+     * @return list<string> the files run again
+     */
+    public function rerunSince(string $day, callable $log): array
+    {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) !== 1) throw new \InvalidArgumentException("Not a day (YYYY-MM-DD): $day");
+        $files = array_values(array_filter($this->files(), fn(string $file) => strcmp(substr($file, 0, 10), $day) >= 0));
+        foreach ($files as $file) {
+            [$count, $skipped] = $this->runMigration($this->path($file));
+            $this->record($file);
+            $log("  again    $file ($count statements, $skipped skipped)");
+        }
+        return $files;
+    }
+
+    /**
      * The dry run of the pending files: per file its statements with their kind (SqlStatement), and for a file of data
      * statements only the rows each one would change – run in a transaction that is rolled back. Each file is counted on
      * its own, before the files above it ran (a data file that needs a pending DDL file above it may fail here).

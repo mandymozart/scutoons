@@ -4,12 +4,19 @@ A fresh orchestrator session starts here (`C:\Development\ORCHESTRATION.md` §1,
 updates this file before it ends; it is the only state that carries over. Long sessions are expensive (the deck
 orchestrator ≈ $445 list over 2026-10-29 … 11-01, `agents/costs.json`), so sessions are short and this file is complete.
 
-## CURRENT — NIGHT SHIFT 2026-12-07, Devin shepherd → Claude shepherd (Refs #1069)
+## CURRENT — shepherd: Claude since 2026-12-08 06:20 (Devin out of weekly allowance; Codex out until the 10th) (Refs #1069)
 
-**Takeover:** the owner: "if you run out of devin usage allowance, prepare handover before. claude will take over
-becoming the sheppard. lets say we do this at 2 percent allowance left". Devin's allowance cannot be read (meter:
-"no allowance source found for this account (#104)"), so this section is refreshed after every cycle and is
-always current. Claude: read this section, `progress/shepherd-learnings.md`, then the mailbox tails.
+**Next takeover:** the owner, 2026-12-08: run until 2 percent of the Claude allowance is left, then hand over to "the next
+sheppard in line, codex or mistral". The reading is the app's usage tool (weekly, all models; 22 percent used at 06:30).
+This section is kept current after every cycle. A new shepherd reads it, `progress/shepherd-learnings.md`, then the outbox tails.
+
+**Owner's rules for this run (2026-12-08):** each vendor runs 2 to 3 lanes, one item per lane at a time. Claude takes the complex
+tickets, Mistral the smaller ones and audits. Devin and Codex stay empty. One worktree per lane; worktree and build output are
+purged right after the merge (`git worktree remove`, then `npm run deck:target -- --clear`), so disk space never stops the run.
+Everything on C: under `C:/Development`, nothing on D: (slow). Claude workers are the shepherd's own subagents (Agent tool) and are
+NOT posted to `to-claude.md`: the Claude watcher session still polls it and would start them twice. Their common brief:
+`.git/lines/claude-lane-brief.md`. They write ACK, PROGRESS and RETURN to `from-claude.md`. Mistral runs through its watcher and `to-mistral.md`.
+Progress page: http://localhost:8777/progress.html, rebuilt from run.json every 30 s by `build.py --watch`.
 
 **Run:** merge target `main` in `C:/Development/scutoons` (run.json `merge_target`), nothing pushed. Lane workspaces
 `C:/Development/scutoons-lanes/<vendor>-<lane>`, one per lane, made on demand, cleared after the merge
@@ -31,39 +38,34 @@ Owner stops only for: data loss, production moves, public API surface changes, u
 card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T04:13+01:00 — main 8b49adefd, not pushed
+STATE 2026-12-08T07:18+01:00 — main 183baae73, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: dispatched #1181 — #1181 the Inspector beside a canvas [list-20261207-claude-a-1181]
-- Claude B: dispatched #1180 — #1180 u2 (u1 merged: overwrites over the master, no 'Clone it first') [list-20261208-claude-b-1180u2]
-- Mistral A: working #422 — backlog audits #422-#472 (5xx-13, 5xx-15) [list-20261208-mistral-a-backlog5xx-13]
-- Mistral B: idle #1069 — owner digest merged; free [list-20261208-mistral-b-ownerdigest]
-- Devin A: working #1190 — #1190 dev:db seed + later migrations (local only) [list-20261208-devin-a-1190] → #672 remove the creator's PWA, #659 remainder: group-bar + dev checks
-- Devin B: working #1186 — #1186 u2: MCP masters/bundles, one-shot merge, overwrites [list-20261208-devin-b-1186u2] → #1182 u3 editor 'this shot / all'
-- Devin C: working #1191 — #1191 fix main red (3 clippy lints + 1 test) [list-20261208-devin-c-1191] → #1176 u2 returned (ea22c0f98): merges after #1191
+- Claude A: working #1179 — #1179 u3: the pin of a master on a slot [list-20261208-claude-a-1179u3] → #1117 XR reader prototype, one target (owner: yes, 2026-12-08)
+- Claude B: working #1180 — #1180 u3: a weave change makes a copy; #1176 u2 joined [list-20261208-claude-b-1180u3] → #1180 u4 tab menu and New master, u5 the review (need #1179 u3), #1201 one description, add list and event rules for every canvas; before #1193, #1196, #1198, #1199, #1193 an event runs its spore and the ones wired after it
+- Claude C: working #1182 — #1182 u3: run this shot or all, in the editor [list-20261208-claude-c-1182u3] → #1140 poster look toon as a module (owner 2026-12-08)
+- Mistral A: dispatched #1125 — #1125 browser run of the chapter check; pictures for #665 and #668 [list-20261208-mistral-a-1125shots]
+- Mistral B: working #672 — #672: remove the creator's PWA [list-20261208-mistral-b-672]
+- Mistral C: dispatched #659 — #659: the last phone leftover [list-20261208-mistral-c-659]
+- Devin A: parked #None — Weekly allowance used up [-]
+- Devin B: parked #None — Weekly allowance used up [-]
+- Devin C: parked #None — Weekly allowance used up [-]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
 Waiting on the owner:
-- main is red since ~03:10 (fix in flight, #1191): 3 clippy lints and 1 deck-spores test from tonight's merges meeting; nothing pushed
 - #272 crossfade: parked by the owner (12-02): dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop
-- #1187 shot lights → light objects: 5 owner points before the migration runs: merged locally, migration 2026-12-07-shot-lights written + tested, not run. Confirm: per-shot 'shots' field on the light; first story shot's light wins on a shared camera; migrated lights now light the detail look too; note/source/shadow/accent words not carried; frozen publications untouched (issuecomment-7497018291)
 - #1087 production migration: READY: Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step
-- #1174 annotations: concept choice: Mistral audit posted (28 rows, 3 options; hybrid suggested) — owner picks before design pictures and child tickets
-- #1117 XR reader: one-target way-B prototype: plan in agents/research/XR-DECK-RENDERER.md (merged); owner: approve to start, on #1117
-- #1140 plugin-parity half: needs the owner's corrected staging references for toon / cutout / cutout-shadow
-- #665, #668: only the chat shots missing: Mistral: every clause already in main except the screenshots
-- #669, #666: wait on lap 3 Stage F / Stage H: blocked-by links set; scheduling is the owner's
-- #1060, #1061: where products and editions live: lap 3 Stage H audit: products/editions stay in EDITED_KINDS until the owner names a home for shop-only products and unlinked editions; #666 waits on them
+- #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 62409bc18 Merge #1191 with #1180 unit 2, #1181 and #1186 unit 2: main green again (deck-spores 121, deck-story 73, deck-ui 109, deck-editor 402, clippy -D warnings, wasm32, core-only, deck-deps). Refs #1191 #1180 #1181 #1186
+- 3cbccb8a7 Merge #1190: after the dev seed every migration since its day runs again; a fresh stack has story scenes and no groups. Refs #1190
+- 694ea33dd Merge #1186 unit 2: MCP masters, bundles, overwrites and a one-shot scene merge. Refs #1186 #1191
+- fe545e8a1 Merge #1181: the Inspector beside a canvas follows the canvas's selection. Refs #1181
+- 21b43a0f8 Merge #1180 unit 2: a spore added on an instance lies over its master. Refs #1180
+- e9b348fcf Merge branch 'main' into fix/1191-main-red
+- 8dcd6bfd1 Merge main (08d1fec67: #1189) into feature/1180-u2-added-spores. Refs #1180
 - 8b49adefd Merge #1189: Home gets a Library panel, so ☰ Open … and Search show it from Home and an empty workspace; nothing goes on stage. Refs #1189
-- e675a7e3b Merge the owner-questions digest for 2026-12-08 (Mistral B). Refs #1069
-- 22b256729 Merge #1188 + #1125: clippy -D warnings clean on the whole workspace (every lint fixed in code); check:creator-chapter keeps only the live chapter page. Refs #1188 #1125
-- 424db538c Merge #1182 follow-up: a run for one shot needs only that shot's own values; the driver reports per-shot readiness; editor and driver record the canvas's real version. Refs #1182
-- ed529821c Merge #1180 unit 1: a parameter or place change on an instance is an overwrite over its master (taken back where it equals the master again); only a weave change makes a copy; 'Clone it first' goes. Refs #1180
-- d43a8a219 Merge #1029: ☰ Open … and Ctrl O open the Library of the workspace in front. Refs #1029
-- 95439f1f8 Merge #1186 unit 1: the MCP reads, writes and runs a slot's canvas through the core (driver.rs, story_canvas wasm); no model is called by the app. Refs #1186
-- e110b9619 Merge main (7afbba91d, #1178 optional inputs) into feature/1180-canvas-inheritance: both test modules kept. Refs #1180
-Heavy lock: held by claude-b-1180u2 since 04:08 · waiting, in order: ·   1. devin-b-1186u2 ·   2. devin-c-1191 ·   3. claude-a-1181
+Heavy lock: held by claude-a-1179 since 07:18 · waiting, in order: ·   1. claude-b-1180u3 ·   2. mistral-b-672 ·   3. mistral-a-1125
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

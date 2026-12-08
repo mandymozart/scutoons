@@ -148,18 +148,19 @@ pub struct Results {
     heard: Option<u32>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     switched: std::collections::BTreeSet<String>,
-    /// what this use, an instance, changed of its master (MASTERS.md rule 7): kept with the canvas they were made on,
-    /// so a slot pointed at another canvas reads none of them
+    /// what this use, an instance, lays over its master (MASTERS.md rule 7): its overwrites and its additions, kept
+    /// with the canvas they were made on, so a slot pointed at another canvas reads none of them
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    overwrites: Option<Overwrites>,
+    over: Option<OverMaster>,
 }
 
-/// An instance's overwrites over the canvas they were made on (`generator:<id>`), the shape a variant keeps over its
-/// base (`deck_space::scene_based::Overwrite`).
+/// What an instance lays over the canvas it was made on (`generator:<id>`): its overwrites in the shape a variant
+/// keeps over its base (`deck_space::scene_based::Overwrite`), and the spores and wires it adds.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Overwrites {
+pub struct OverMaster {
     pub canvas: String,
-    pub list: Vec<deck_space::scene_based::Overwrite>,
+    #[serde(flatten)]
+    pub own: crate::authoring::Over,
 }
 
 impl Results {
@@ -177,21 +178,21 @@ impl Results {
             running: None,
             heard: None,
             switched: Default::default(),
-            overwrites: None,
+            over: None,
         }
     }
 
-    /// The use's overwrites over `canvas`; none when it holds none, or holds them over another canvas.
-    pub fn overwrites(&self, canvas: &str) -> &[deck_space::scene_based::Overwrite] {
-        match &self.overwrites {
-            Some(own) if own.canvas == canvas => &own.list,
-            _ => &[],
+    /// What the use lays over `canvas`; nothing when it lays nothing, or lays it over another canvas.
+    pub fn over(&self, canvas: &str) -> crate::authoring::Over {
+        match &self.over {
+            Some(over) if over.canvas == canvas => over.own.clone(),
+            _ => Default::default(),
         }
     }
 
-    /// The use's overwrites over `canvas` from now on; an empty list drops them.
-    pub fn set_overwrites(&mut self, canvas: &str, list: Vec<deck_space::scene_based::Overwrite>) {
-        self.overwrites = (!list.is_empty()).then(|| Overwrites { canvas: canvas.into(), list });
+    /// What the use lays over `canvas` from now on; nothing drops it.
+    pub fn set_over(&mut self, canvas: &str, own: crate::authoring::Over) {
+        self.over = (!own.is_empty()).then(|| OverMaster { canvas: canvas.into(), own });
     }
 
     /// The base's version the use's `event:changed` listeners last heard, if any (#1151).
