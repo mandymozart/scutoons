@@ -902,7 +902,7 @@
    "color": "#d97757",
    "state": "working",
    "current": 1180,
-   "task": "#1180 u3: a weave change makes a copy; #1176 u2 joined",
+   "task": "#1180 u3; joining #1176 u2, #1182 and #1179 u3 for one check run",
    "queue": [
     {
      "n": 1202,
@@ -917,7 +917,7 @@
      "note": "startup context, then #1205 and #1208"
     }
    ],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
+   "recorded_at": "2026-12-08T08:13:58+01:00",
    "dispatch_id": "list-20261208-claude-b-1180u3",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -930,20 +930,16 @@
    "role": "worker",
    "color": "#d97757",
    "state": "working",
-   "current": 1182,
-   "task": "#1182 u3: run this shot or all, in the editor",
+   "current": 1117,
+   "task": "#1117 XR prototype: the deck draws, 8th Wall tracks",
    "queue": [
-    {
-     "n": 1117,
-     "note": "XR prototype, ready for the owner's phones in the morning"
-    },
     {
      "n": 1206,
      "note": "show row from a weave, then #1207 and #1211"
     }
    ],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "list-20261208-claude-c-1182u3",
+   "recorded_at": "2026-12-08T08:13:58+01:00",
+   "dispatch_id": "list-20261208-claude-c-1117",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1105,13 +1101,6 @@
    "note": ""
   },
   {
-   "n": 1182,
-   "state": "running",
-   "title": "Run this shot or all",
-   "agent": "Claude C",
-   "note": ""
-  },
-  {
    "n": 672,
    "state": "running",
    "title": "The creator's PWA goes",
@@ -1130,6 +1119,13 @@
    "state": "running",
    "title": "Chapter check in the browser",
    "agent": "Mistral A",
+   "note": ""
+  },
+  {
+   "n": 1117,
+   "state": "running",
+   "title": "XR prototype, one target",
+   "agent": "Claude C",
    "note": ""
   }
  ],
