@@ -747,10 +747,10 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1180,
-   "task": "#1180 inheritance on the canvas (L), re-posted after the lane was cleared",
+   "task": "#1180 u2 (u1 merged: overwrites over the master, no 'Clone it first')",
    "queue": [],
-   "recorded_at": "2026-12-07T23:47:35+01:00",
-   "dispatch_id": "list-20261207-claude-b-1180b",
+   "recorded_at": "2026-12-08T01:55:28+01:00",
+   "dispatch_id": "list-20261208-claude-b-1180u2",
    "mailbox": "from-claude.md",
    "worker": "fb3699b8",
    "note": ""
@@ -762,11 +762,11 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "working",
-   "current": 603,
-   "task": "backlog audits #603-#692 (6xx-1, 6xx-3)",
+   "current": 249,
+   "task": "backlog audits #249-#346 (5xx-7, 5xx-9)",
    "queue": [],
-   "recorded_at": "2026-12-08T00:28:33+01:00",
-   "dispatch_id": "list-20261208-mistral-a-backlog6xx-1",
+   "recorded_at": "2026-12-08T01:55:28+01:00",
+   "dispatch_id": "list-20261208-mistral-a-backlog5xx-7",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -778,11 +778,11 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "working",
-   "current": 630,
-   "task": "backlog audits #630-#699 (6xx-2, 6xx-4)",
+   "current": 294,
+   "task": "backlog audits #294-#374 (5xx-8, 5xx-10)",
    "queue": [],
-   "recorded_at": "2026-12-08T00:28:33+01:00",
-   "dispatch_id": "list-20261208-mistral-b-backlog6xx-2",
+   "recorded_at": "2026-12-08T01:55:28+01:00",
+   "dispatch_id": "list-20261208-mistral-b-backlog5xx-8",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -819,22 +819,18 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 1186,
-   "task": "#1186 MCP reads and writes a canvas (critical path to #1183)",
+   "current": 1182,
+   "task": "#1182 follow-up: one-shot run needs only that shot's values",
    "queue": [
-    {
-     "n": 1176,
-     "note": "u2 host details"
-    },
     {
      "n": 1182,
      "note": "u3 editor 'this shot / all'"
     }
    ],
-   "recorded_at": "2026-12-07T23:47:35+01:00",
-   "dispatch_id": "list-20261207-devin-b-1186",
+   "recorded_at": "2026-12-08T01:17:26+01:00",
+   "dispatch_id": "list-20261208-devin-b-1182v",
    "mailbox": "from-devin.md",
-   "worker": "7163ce61",
+   "worker": "254b474c",
    "note": ""
   },
   {
@@ -844,13 +840,18 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 1029,
-   "task": "#1029 ☰ Open opens the Library",
-   "queue": [],
-   "recorded_at": "2026-12-07T23:59:20+01:00",
-   "dispatch_id": "list-20261207-devin-c-1029",
+   "current": 1176,
+   "task": "#1176 u2: wildcard details + try-on in the hosts",
+   "queue": [
+    {
+     "n": 1189,
+     "note": "Home/empty workspace show no Library"
+    }
+   ],
+   "recorded_at": "2026-12-08T01:33:17+01:00",
+   "dispatch_id": "list-20261208-devin-c-1176u2",
    "mailbox": "from-devin.md",
-   "worker": "d7e7ceab",
+   "worker": "1dc1c984",
    "note": "an older fix/1040-cell-camera-and-column branch exists; compare on return"
   },
   {
@@ -903,13 +904,6 @@
    "note": "blocks the next push"
   },
   {
-   "n": 1186,
-   "state": "running",
-   "title": "MCP reads and writes a canvas",
-   "agent": "Devin B",
-   "note": "critical path to #1183"
-  },
-  {
    "n": 1180,
    "state": "running",
    "title": "Inheritance on the canvas",
@@ -924,11 +918,18 @@
    "note": ""
   },
   {
-   "n": 1029,
+   "n": 1176,
    "state": "running",
-   "title": "☰ Open opens the Library",
+   "title": "Wildcards u2: host details",
    "agent": "Devin C",
    "note": ""
+  },
+  {
+   "n": 1186,
+   "state": "running",
+   "title": "MCP canvas tools: u1 merged, u2 left",
+   "agent": "queue",
+   "note": "u2: edit Library masters, bundle add, one-shot merge"
   }
  ],
  "waiting": [
@@ -970,7 +971,7 @@
   },
   {
    "title": "Backlog audit: tickets that need the owner's call",
-   "holds": "#762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 — Mistral's verdict comment on each says what decides it"
+   "holds": "#762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 — Mistral's verdict comment on each says what decides it"
   }
  ]
 }
