@@ -136,7 +136,7 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 		'read_canvas',
 		{
 			description:
-				"Reads a slot's canvas on the chapter's newest draft: the canvas it names and how it holds it (`use` home = it changes the weave itself, instance = it shares its master's: `overwrites` lists what it changed of it – `at`, the spore, its `value`, the master's value it saw (`seen`) and its `mark`: changed (the master moved under it since, `now`) or gone (its spore left the master); `additions` lists the spores and wires it adds over it – the id (`spore` or `thread`), the thing itself (`value`) and its `mark`: clash (the master took that id since, so it is kept but not laid over) or broken (a wire with an end that left the master); take_back gives one back; `label` 'Instance of …' / 'copy of … v<n>'), the document (the master's, without overwrites and additions: spores, threads, declared variables, version, clone_of), the output kind (`scene` is made of parts, the shots; a video / still / song is a file), the base, the shots, the use's own values, every prompt's text per shot and why one does not evaluate (`problems`), unresolved wildcards, the versions (each run and take with its result and provenance), the pick and the review mark.",
+				"Reads a slot's canvas on the chapter's newest draft: the canvas it names and how it holds it (`use` home = it changes the weave itself, instance = it shares its master's: `overwrites` lists what it changed of it – `at`, the spore, its `value`, the master's value it saw (`seen`) and its `mark`: changed (the master moved under it since, `now`) or gone (its spore left the master); `additions` lists the spores and wires it adds over it – the id (`spore` or `thread`), the thing itself (`value`) and its `mark`: clash (the master took that id since, so it is kept but not laid over) or broken (a wire with an end that left the master); `left_out` names the master's spores and wires it did not take with a newer version; take_back gives one back; `label` 'Instance of …' / 'copy of … v<n>'), the document (the master's, without overwrites and additions: spores, threads, declared variables, version, clone_of), the output kind (`scene` is made of parts, the shots; a video / still / song is a file), the base, the shots, the use's own values, every prompt's text per shot and why one does not evaluate (`problems`), unresolved wildcards, the versions (each run and take with its result and provenance), the pick and the review mark.",
 			inputSchema: z.object({ chapter: slot.chapter, scene: slot.scene, representation: slot.representation }),
 			annotations: read
 		},
@@ -248,16 +248,16 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 	server.registerTool(
 		'use_master',
 		{
-			description: "The slot takes a Library master as its instance: its ref names the master, shared and locked, its own values per use. `source` published (default): the slot is pinned to the master's newest published version (read_canvas `pin`) and stays on it when the master moves on; on a slot that is this master's instance already, it moves the pin to the newest version and keeps the slot's overwrites, own values and versions – only when the member asked for the newer one. `source` draft: the master's unpublished draft, which has no version to pin; refused while the chapter holds another draft of it. Saved as a new chapter draft.",
-			inputSchema: z.object({ ...slot, master: z.string().regex(/^generator:[a-z0-9][a-z0-9_.-]*$/), source: z.enum(['draft', 'published']).optional(), base }),
+			description: "The slot takes a Library master as its instance: its ref names the master, shared and locked, its own values per use. `source` published (default): the slot is pinned to the master's newest published version (read_canvas `pin`) and stays on it when the master moves on; on a slot that is this master's instance already, a newer version is reviewed first: without an answer for every change nothing is saved and `review` lists them (`changes`: `at`, `what` added / removed / changed, `label`, the master's value `was` and `now`, `yours` where the slot overwrote it, `fate`; `dropped`: own values the master would no longer read, kept). Show them to the member, then call again with `answers` (one change taken or left) and / or `rest` (take or leave the others): what is left stays as the slot reads it, additions, own values and versions are kept, and the pin moves. `source` draft: the master's unpublished draft, which has no version to pin; refused while the chapter holds another draft of it. Saved as a new chapter draft.",
+			inputSchema: z.object({ ...slot, master: z.string().regex(/^generator:[a-z0-9][a-z0-9_.-]*$/), source: z.enum(['draft', 'published']).optional(), answers: z.array(z.object({ at: z.array(z.string()).describe('`review.changes[].at`'), take: z.boolean() })).optional(), rest: z.enum(['take', 'leave']).optional().describe('every change without an answer of its own'), base }),
 			annotations: write
 		},
-		guard(async ({ chapter, scene, representation, master, source, base: at }) => {
+		guard(async ({ chapter, scene, representation, master, source, answers, rest, base: at }) => {
 			if (source === 'draft') return save(chapter, at, { op: 'take_master', scene, representation, master: (await content.getDraft(master)).content }, `instance of ${master} (draft)`);
 			const { placements } = await client.get<{ placements?: Record<string, unknown> }>(`/library/scene-content?placements=${encodeURIComponent(master)}`);
 			const placement = placements?.[master];
 			if (!placement) return fail(`${master} has no published version to pin: the member publishes it in the creator, or take its draft with source "draft".`);
-			return save(chapter, at, { op: 'take_version', scene, representation, placement }, `instance of ${master}`);
+			return save(chapter, at, { op: 'take_version', scene, representation, placement, answers: { changes: answers ?? [], rest: rest && rest === 'take' } }, `instance of ${master}`);
 		})
 	);
 
@@ -285,7 +285,7 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 	server.registerTool(
 		'take_back',
 		{
-			description: "Gives back what an instance lays over its master (MASTERS.md rule 7): the overwrite at `at` (read_canvas `overwrites[].at`), everything of `spore` (its overwrites; an added spore goes with its wires) or the added wire `thread` (read_canvas `additions[]`). The slot reads the master's there again. Saved as a new chapter draft.",
+			description: "Gives back what an instance lays over its master (MASTERS.md rule 7): the overwrite at `at` (read_canvas `overwrites[].at`), everything of `spore` (its overwrites; an added spore goes with its wires) or the added wire `thread` (read_canvas `additions[]`); a spore or wire of `left_out` comes back. The slot reads the master's there again. Saved as a new chapter draft.",
 			inputSchema: z.object({ ...slot, at: z.array(z.string()).optional().describe("one overwrite's place (`overwrites[].at`)"), spore: z.string().optional().describe('every overwrite on this spore, or this added spore with its wires'), thread: z.string().optional().describe('this added wire'), base }),
 			annotations: write
 		},

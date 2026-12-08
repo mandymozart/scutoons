@@ -24,8 +24,9 @@ export type CanvasRequest =
 	| ({ op: 'pick'; run: number; take?: number } & CanvasSlot)
 	/** a master's draft as the slot's instance, without a pin */
 	| ({ op: 'take_master'; master: unknown } & CanvasSlot)
-	/** a master's published version (its scene-content `placements` entry) as the slot's instance, pinned to it */
-	| ({ op: 'take_version'; placement: unknown } & CanvasSlot)
+	/** a master's published version (its scene-content `placements` entry) as the slot's instance, pinned to it; on a slot
+	 *  that follows this master already the answer is its `review` until every change is answered */
+	| ({ op: 'take_version'; placement: unknown; answers?: CanvasAnswers } & CanvasSlot)
 	| ({ op: 'clone' } & CanvasSlot)
 	| ({ op: 'edit'; command: unknown } & CanvasSlot)
 	| ({ op: 'take_back'; at?: string[]; spore?: string; thread?: string } & CanvasSlot)
@@ -35,6 +36,12 @@ export type CanvasRequest =
 	| { op: 'bundle_master'; bundle: unknown; master: string; add: boolean; others: unknown[]; masters?: string[] }
 	/** a run for one shot of a blocked scene merged into the picked version (deck-space shot_run::write_shot) */
 	| { op: 'merge_shot'; picked: unknown; shot: string; run: unknown };
+
+/** a master's review answered: single changes by their place, and what becomes of the `rest` (left out: they wait) */
+export interface CanvasAnswers {
+	changes?: { at: string[]; take: boolean }[];
+	rest?: boolean;
+}
 
 /** a run's result as the driver hands it: a work it made (passed / rejected) or why it failed */
 export type CanvasTake = { passed: { work: string; preview: string | null } } | { rejected: { work: string; preview: string | null } } | { failed: string };

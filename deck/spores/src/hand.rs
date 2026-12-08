@@ -417,10 +417,9 @@ mod tests {
             drag.finish_checked(&drawn, &opened, target, at, Language::English, check)
         else { panic!("blank release should offer insertions") };
         assert_eq!(placed, at);
-        let candidates: Vec<_> = weave.spores.iter().map(|spore| spore_checks::Candidate {
-            id: spore.id.clone(), label: spore.label.clone(), family: spore.family,
-            items: spore.interface.as_ref().unwrap().items.clone(),
-        }).collect();
+        let candidates: Vec<_> = weave.spores.iter().map(|spore| spore_checks::Candidate::new(
+            &spore.id, &spore.label, spore.family, spore.interface.as_ref().unwrap().items.clone(),
+        )).collect();
         let matches = crate::menu::wire_choices(&weave, &from, &candidates).unwrap();
         assert_eq!(matches.len(), 1);
         assert_eq!(matches[0].candidate.id, "render");

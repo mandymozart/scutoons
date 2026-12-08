@@ -360,14 +360,19 @@ impl Api {
         }
     }
 
-    /// the asset library's first page (`GET /api/assets`, an editor's): the answer's text
-    pub fn assets(&self) -> Result<String, String> {
-        let url = format!("{}/assets?pageSize=200", self.base);
+    /// one page of the asset library (`GET /api/assets`, an editor's): the answer's text
+    pub fn assets_page(&self, page: usize) -> Result<String, String> {
+        let url = format!("{}/assets?page={page}&page_size=200", self.base);
         match self.auth(Self::agent().get(&url)).call() {
             Ok(r) => r.into_string().map_err(|e| format!("{url}: {e}")),
             Err(ureq::Error::Status(code, r)) => Err(self.refused_words("assets", code, &r.into_json().unwrap_or_default())),
             Err(e) => Err(format!("{url}: {e}")),
         }
+    }
+
+    /// the asset library's first page (a CDN base is on every page)
+    pub fn assets(&self) -> Result<String, String> {
+        self.assets_page(1)
     }
 
     /// A new file at `path` (`PUT /api/assets/upload?path=`, an editor's, the bytes as the body): the path it landed at
@@ -476,6 +481,43 @@ impl Route {
     /// the server writes the document's `version` itself: never an edit of a person's
     pub fn stamped(&self) -> bool {
         !matches!(self, Route::Entity(_))
+    }
+}
+
+/// Every assets page as the shelf's answer so far, passed on as soon as that page is read. A later page's failure
+/// is reported after the pages already read; their answer stays usable.
+pub(crate) fn assets_paged(mut fetch: impl FnMut(usize) -> Result<String, String>, mut answer: impl FnMut(Result<String, String>)) {
+    let mut items: Vec<serde_json::Value> = Vec::new();
+    let mut cdn = String::new();
+    for page in 1usize.. {
+        let text = match fetch(page) {
+            Ok(text) => text,
+            Err(e) => {
+                answer(Err(format!("assets page {page}: {e}")));
+                return;
+            }
+        };
+        let v: serde_json::Value = match serde_json::from_str(&text) {
+            Ok(v) => v,
+            Err(e) => {
+                answer(Err(format!("assets page {page}: {e}")));
+                return;
+            }
+        };
+        let Some(new) = v["items"].as_array() else {
+            answer(Err(format!("assets page {page}: the answer has no items")));
+            return;
+        };
+        if page == 1 {
+            cdn = v["cdn"].as_str().unwrap_or_default().to_string();
+        }
+        items.extend(new.iter().cloned());
+        let total = v["pagination"]["total"].as_u64().map(|n| usize::try_from(n).unwrap_or(usize::MAX)).unwrap_or(items.len());
+        let done = new.is_empty() || items.len() >= total;
+        answer(Ok(serde_json::json!({ "cdn": cdn.clone(), "items": items.clone() }).to_string()));
+        if done {
+            return;
+        }
     }
 }
 

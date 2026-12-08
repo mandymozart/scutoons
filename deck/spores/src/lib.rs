@@ -12,6 +12,7 @@ pub mod inputs;
 pub mod menu;
 pub mod paint;
 pub mod pick;
+pub mod registry;
 pub mod results;
 pub mod state;
 pub mod view;

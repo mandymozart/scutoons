@@ -1084,7 +1084,7 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
     // A spore added and wired in one step; a wire drawn, moved and cut; a spore removed.
     let by_hand = canvas_edit::Command::Add {
         spore: Box::new(crate::builtin::candidate_spore(
-            &crate::builtin::candidates().into_iter().find(|c| c.id == "event:hand").unwrap(),
+            &crate::registry::shipped().into_iter().find(|c| c.id == "event:hand").unwrap(),
             "by-hand-2",
             &id,
         )),
@@ -1170,7 +1170,7 @@ fn an_event_spore_added_from_the_menu_plays_the_run_it_is_wired_to() {
     // Every event-spore kind the add menu offers lands on the canvas with its play outlet (#1151).
     let added = |kind: &str, at_x: f64| Command::Add {
         spore: Box::new(crate::builtin::candidate_spore(
-            &crate::builtin::candidates().into_iter().find(|c| c.id == kind).unwrap(),
+            &crate::registry::shipped().into_iter().find(|c| c.id == kind).unwrap(),
             &kind.replace(':', "-"),
             &id,
         )),
@@ -1509,7 +1509,7 @@ fn a_canvas_own_event_fires_the_here_start_spore_listening_to_it() {
         let listener = canvas.free_spore_id(kind);
         assert!(story::canvas_edit(doc, chapter, "story-25", "render", &Command::Add {
             spore: Box::new(crate::builtin::candidate_spore(
-                &crate::builtin::candidates().into_iter().find(|c| c.id == kind).unwrap(),
+                &crate::registry::shipped().into_iter().find(|c| c.id == kind).unwrap(),
                 &listener,
                 id,
             )),
@@ -1553,7 +1553,7 @@ fn a_canvas_own_event_fires_the_here_start_spore_listening_to_it() {
     let second = canvas.free_spore_id("Render");
     assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Add {
         spore: Box::new(crate::builtin::candidate_spore(
-            &crate::builtin::candidates().into_iter().find(|c| c.id == "render").unwrap(),
+            &crate::registry::shipped().into_iter().find(|c| c.id == "render").unwrap(),
             &second,
             &id,
         )),
@@ -1594,7 +1594,7 @@ fn a_canvas_event_loop_ends_at_the_hop_cap() {
     let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
     assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Add {
         spore: Box::new(crate::builtin::candidate_spore(
-            &crate::builtin::candidates().into_iter().find(|c| c.id == "event:canvas:failed").unwrap(),
+            &crate::registry::shipped().into_iter().find(|c| c.id == "event:canvas:failed").unwrap(),
             "on-failed",
             &id,
         )),
@@ -1641,11 +1641,10 @@ fn the_chapter_scope_browses_the_other_canvases_events_with_their_addresses() {
 
     let chapter = "chapter:catpope:3";
     let (doc, _, second) = two_uses(chapter);
-    let offered = story::chapter_events(&doc, chapter, "story-26", "render");
-    assert_eq!(offered.len(), story::CANVAS_EVENTS.len(), "the other use's own events, not this one's");
+    let candidates = on_story_26(&doc, chapter, &|_| Vec::new());
+    let offered = addressed(&candidates);
+    assert_eq!(offered.len(), protocol::canvas_events::ALL.len(), "the other use's own events, not this one's");
     assert!(offered.iter().all(|c| c.id.starts_with("event:address:story:chapter:catpope:3/story-25/render#canvas.")));
-    let mut candidates = crate::builtin::candidates();
-    candidates.extend(offered);
     let weave = story::project(&doc, chapter, "story-26", "render", "render").unwrap();
     let scopes = add_rows(&weave, None, &candidates, Language::English, AddPage::Scopes).unwrap();
     let row = scopes.iter().find(|row| row.label == "Chapter").unwrap();
@@ -1657,14 +1656,14 @@ fn the_chapter_scope_browses_the_other_canvases_events_with_their_addresses() {
     let palette = add_rows(&weave, None, &candidates, Language::English, AddPage::Palette).unwrap();
     assert!(!palette.iter().any(|row| row.addition.spore_kind.starts_with(crate::builtin::ADDRESSED)));
     // the instantiated spore keeps the stored address and is an addressed event spore
-    let failed = candidates.iter().find(|c| c.id.ends_with("#canvas.failed")).unwrap();
+    let failed = offered.iter().find(|c| c.id.ends_with("#canvas.failed")).unwrap();
     let spore = crate::builtin::candidate_spore(failed, "on-25-failed", &second);
     assert_eq!(spore.kind, "event:address");
     assert_eq!(spore.address, story::listen_address(chapter, "story-25", "render", "canvas.failed"));
     assert!(crate::weave::event_outlet(&spore).is_some(), "it carries its play");
 
     // no other use offered (a chapter of one canvas, a rig): the scope stays grey with its reason
-    let scopes = add_rows(&weave, None, &crate::builtin::candidates(), Language::English, AddPage::Scopes).unwrap();
+    let scopes = add_rows(&weave, None, &crate::registry::shipped(), Language::English, AddPage::Scopes).unwrap();
     let row = scopes.iter().find(|row| row.label == "Chapter").unwrap();
     assert!(row.addition.spore_kind.is_empty() && row.reason.is_some());
 }
@@ -1676,12 +1675,13 @@ fn an_addressed_listener_on_another_canvas_runs_when_the_publisher_runs() {
 
     let chapter = "chapter:catpope:3";
     let (mut doc, _, second) = two_uses(chapter);
-    let failed = story::chapter_events(&doc, chapter, "story-26", "render")
+    let candidates = on_story_26(&doc, chapter, &|_| Vec::new());
+    let failed = addressed(&candidates)
         .into_iter()
         .find(|c| c.id.ends_with("#canvas.failed"))
         .unwrap();
     assert!(story::canvas_edit(&mut doc, chapter, "story-26", "render", &Command::Add {
-        spore: Box::new(crate::builtin::candidate_spore(&failed, "on-25-failed", &second)),
+        spore: Box::new(crate::builtin::candidate_spore(failed, "on-25-failed", &second)),
         at: Point { x: 10.0, y: 0.0 },
         join: None,
     }).unwrap());
@@ -1740,7 +1740,7 @@ fn a_base_draft_version_bump_fires_the_changed_listener_once() {
 
     let chapter = "chapter:catpope:3";
     let (mut doc, first, _) = two_uses(chapter);
-    let changed = crate::builtin::candidates().into_iter().find(|c| c.id == "event:changed").unwrap();
+    let changed = crate::registry::shipped().into_iter().find(|c| c.id == "event:changed").unwrap();
     let version = |at: u32| move |address: &str| (address == "scene:blocking").then_some(at);
 
     // no listener wired: a bump is nobody's business, the document stays
@@ -1848,11 +1848,24 @@ fn a_far_listener_is_unreachable_even_when_switched_on() {
         story::switch_listener(&mut doc, chapter, "story-26", "render", "far").unwrap();
     }
     let scopes = crate::menu::add_rows(&story::project(&doc, chapter, "story-26", "render", "Render").unwrap(),
-        None, &crate::builtin::candidates(), protocol::spore_text::Language::English, crate::menu::AddPage::Scopes).unwrap();
+        None, &crate::registry::shipped(), protocol::spore_text::Language::English, crate::menu::AddPage::Scopes).unwrap();
     let toon = scopes.iter().find(|row| row.label == "Toon").unwrap();
     assert!(toon.reason.as_deref().unwrap().contains("canvas"));
     assert!(!toon.reason.as_deref().unwrap().contains("rig"));
     assert!(scopes.iter().find(|row| row.label == "Universe").unwrap().reason.as_deref().unwrap().contains("two-toon"));
+}
+
+/// the add list on story-26's render, with the chapter open
+fn on_story_26(doc: &serde_json::Value, chapter: &str, targets: &dyn Fn(&str) -> Vec<String>) -> Vec<protocol::spore_checks::Candidate> {
+    use crate::registry::{candidates, Chapter, Place, Sources};
+    let sources = Sources { chapter: Some(Chapter { doc, address: chapter, targets }), rig: None };
+    candidates(&sources, &Place::Slot { chapter, scene: "story-26", representation: "render" })
+}
+
+/// the addressed events relevant there
+fn addressed(candidates: &[protocol::spore_checks::Candidate]) -> Vec<&protocol::spore_checks::Candidate> {
+    use protocol::spore_checks::Relevance;
+    candidates.iter().filter(|c| c.relevance == Relevance::Here && c.id.starts_with(crate::builtin::ADDRESSED)).collect()
 }
 
 #[test]
@@ -1864,7 +1877,8 @@ fn chapter_scope_includes_webtoon_slice_picture_canvases() {
             { "image": "generator:render" }, { "image": "asset:plain.webp" }
         ]
     }));
-    let events = story::chapter_events(&doc, chapter, "story-26", "render");
+    let candidates = on_story_26(&doc, chapter, &|_| Vec::new());
+    let events = addressed(&candidates);
     assert_eq!(events.len(), 10);
     assert_eq!(events.iter().filter(|event| event.id.contains("/comic/slices/0/image#")).count(), 5);
     assert!(!events.iter().any(|event| event.id.contains("/slices/1/")));
@@ -1931,7 +1945,7 @@ fn the_chapter_scope_offers_a_scenes_targets_found_lost_and_tap() {
     assert!(offered.iter().any(|c| c.label == "poster/wall \u{2014} catpope \u{2014} target.tap"));
 
     // the targets alone open the Chapter scope, beside the canvases' own events
-    let mut candidates = crate::builtin::candidates();
+    let mut candidates = crate::registry::shipped();
     candidates.extend(offered);
     let weave = story::project(&doc, chapter, "story-26", "render", "render").unwrap();
     let scopes = add_rows(&weave, None, &candidates, Language::English, AddPage::Scopes).unwrap();
@@ -2059,7 +2073,7 @@ fn a_master_with_wildcards_resolves_them_from_each_slot_and_refuses_to_run_witho
     master.name = "Script to video".into();
     master.home = LIBRARY.into();
     let add = |kind: &str, id: &str| {
-        let candidate = crate::builtin::candidates().into_iter().find(|c| c.id == kind).unwrap();
+        let candidate = crate::registry::shipped().into_iter().find(|c| c.id == kind).unwrap();
         crate::builtin::candidate_spore(&candidate, id, "generator:script-to-video")
     };
     master.spores.push(add("wildcard:canon", "canon"));

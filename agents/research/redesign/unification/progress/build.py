@@ -295,7 +295,7 @@ for lane in run.get("lanes", []):
         if n:
             vendor_color.setdefault(int(n), (lane.get("vendor", ""), col))
 
-LOGO = {"claude": "anthropic.svg", "mistral": "mistralai.svg", "codex": "openaigym.svg", "devin": "devin.ico"}
+LOGO = {"claude": "anthropic.svg", "mistral": "mistralai.svg", "codex": "openaigym.svg", "devin": "devin.ico", "deepseek": "deepseek.svg"}
 
 def vlogo(col, vendor="", tip=""):
     src = LOGO.get((vendor or "").lower())

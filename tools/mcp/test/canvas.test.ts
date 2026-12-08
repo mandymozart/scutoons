@@ -173,6 +173,21 @@ test('the instance is pinned to the published version; a newer one is taken by a
 	assert.equal((await h.run('read_canvas', SLOT)).json.pin, null);
 });
 
+test('a newer version that changed something is reviewed first: nothing saved until each change is answered', { skip }, async () => {
+	const h = harness();
+	await h.run('use_master', { ...SLOT, master: MASTER });
+	const data: any = { ...structuredClone(fixture.master), version: fixture.master.version + 1, variables: ['extra', 'mood'] };
+	h.published[MASTER] = { ...h.published[MASTER], version: V2, data };
+	const asked = await h.run('use_master', { ...SLOT, master: MASTER });
+	assert.equal(asked.json.saved, false, asked.text);
+	assert.deepEqual(asked.json.review.changes.map((c: any) => [c.label, c.now, c.fate]), [['Names', ['extra', 'mood'], 'waiting']]);
+	assert.equal(h.puts.length, 1);
+	const left = await h.run('use_master', { ...SLOT, master: MASTER, answers: [{ at: asked.json.review.changes[0].at, take: false }] });
+	assert.equal(left.json.pin?.version, V2, left.text);
+	assert.deepEqual((await h.run('read_canvas', SLOT)).json.declared, ['extra']);
+	assert.equal((await h.run('use_master', { ...SLOT, master: MASTER, rest: 'take' })).json.unchanged, true);
+});
+
 test('a missing own value refuses the run: the core\'s sentence, nothing saved', { skip }, async () => {
 	const h = harness();
 	await h.run('use_master', { ...SLOT, master: MASTER });

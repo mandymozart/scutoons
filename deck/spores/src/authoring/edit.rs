@@ -27,7 +27,7 @@ pub const NOT_AT_HOME: &str = "The canvas's weave changes at its home.";
 pub enum Command {
     /// spores carried to these places (canvas rems): the carry's end, a group moves by its members
     Move { at: Vec<(String, sp::Point)> },
-    /// a spore made of a candidate (`builtin::candidates`), placed at `at`; `join` wires the outlet the
+    /// a spore made of a candidate (`registry::candidates`), placed at `at`; `join` wires the outlet the
     /// add grew from into the chosen inlet at once
     Add {
         // boxed: a spore is ~384 bytes, the other commands a few words (clippy::large_enum_variant)
@@ -92,7 +92,7 @@ fn valid(point: &sp::Point) -> bool {
 }
 
 /// a thread id the canvas does not use yet: `wire`, `wire-2`, `wire-3` …
-fn free_thread_id(doc: &CanvasDoc) -> String {
+pub(super) fn free_thread_id(doc: &CanvasDoc) -> String {
     let mut n = 0;
     loop {
         let id = if n == 0 {
@@ -166,28 +166,43 @@ impl CanvasDoc {
         if self.makes_copy(command, own) {
             return Err(NOT_AT_HOME.into());
         }
+        if matches!(command, Command::Add { spore, .. } if own.without_spores.contains(&spore.id)) {
+            return Err("The master has a spore of this id, left out here.".into());
+        }
         let mut read = overlaid(self, own)?;
         read.home = slot.into();
+        let wires: HashSet<String> = read.threads.iter().map(|thread| thread.id.clone()).collect();
         let before: HashSet<String> = read.spores.iter().map(|spore| spore.id.clone()).collect();
         if !read.edit(slot, check, command)? {
             return Ok(None);
         }
+        // a new wire never takes the id of one the use left out
+        for i in 0..read.threads.len() {
+            let id = &read.threads[i].id;
+            if !wires.contains(id) && own.without_threads.contains(id) {
+                let mut taken = read.clone();
+                taken.threads.extend(self.threads.iter().cloned());
+                read.threads[i].id = free_thread_id(&taken);
+            }
+        }
         let json = |doc: &CanvasDoc| serde_json::to_value(doc).map_err(|why| why.to_string());
         let (master, after) = (json(self)?, json(&read)?);
         let mut next = own.clone();
-        let overwrite = |next: &mut Over, at: Vec<String>| {
+        let overwrite = |next: &mut Over, at: Vec<String>| -> Result<(), String> {
             let Some(value) = value_at(&after, &at).flatten() else {
-                return;
+                return Ok(());
             };
             let seen = value_at(&master, &at).flatten();
             next.overwrites.retain(|known| known.at != at);
-            if seen.as_ref() != Some(&value) {
+            // taken back where the use reads this value without it (its spore may be overwritten as a whole)
+            if value_at(&json(&overlaid(self, next)?)?, &at).flatten().as_ref() != Some(&value) {
                 next.overwrites.push(Overwrite { at, value, seen });
             }
+            Ok(())
         };
         if change == Change::Overwrite {
             for at in command.overwrite_paths() {
-                overwrite(&mut next, at);
+                overwrite(&mut next, at)?;
             }
         } else {
             let master_spores: HashSet<&str> = self.spores.iter().map(|spore| spore.id.as_str()).collect();
@@ -211,7 +226,7 @@ impl CanvasDoc {
             next.overwrites.retain(|known| super::spore_of(&known.at).is_none_or(|id| !gone.contains(id)));
             let new: Vec<String> = read.spores.iter().filter(|spore| !before.contains(&spore.id)).map(|spore| spore.id.clone()).collect();
             for id in new {
-                overwrite(&mut next, vec!["layout".into(), "placed".into(), id]);
+                overwrite(&mut next, vec!["layout".into(), "placed".into(), id])?;
             }
         }
         Ok((next != *own).then_some(next))

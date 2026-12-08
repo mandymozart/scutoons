@@ -867,25 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "working",
-   "current": 1180,
-   "task": "#1180 u4 and u5: tab menu, New master, the review of a newer master",
+   "state": "dispatched",
+   "current": 1183,
+   "task": "#1183 #1183 with #1179 u4 and u5: the proof on scene 25",
    "queue": [
     {
-     "n": 1179,
-     "note": "u4 new slots start from a master, u5 Library by bundle"
-    },
-    {
      "n": 1183,
-     "note": "the proof on story scene 25"
-    },
-    {
-     "n": 1185,
-     "note": "Shot picture"
+     "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-08T08:44:49+01:00",
-   "dispatch_id": "list-20261208-claude-a-1180u45",
+   "recorded_at": "2026-12-08T12:01:33+01:00",
+   "dispatch_id": "list-20261208-claude-a-proof25",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -896,21 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "working",
-   "current": 1202,
-   "task": "#1202 one add list for every canvas",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
-     "n": 1193,
-     "note": "event rules, then #1196 the trail"
-    },
-    {
      "n": 1204,
-     "note": "startup context, then #1205 and #1208"
+     "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-08T09:00:12+01:00",
-   "dispatch_id": "list-20261208-claude-b-1202",
+   "recorded_at": "2026-12-08T10:42:18+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -921,16 +909,11 @@
    "name": "Claude C",
    "role": "worker",
    "color": "#d97757",
-   "state": "working",
+   "state": "returned",
    "current": 1117,
-   "task": "#1117 XR prototype: the deck draws, 8th Wall tracks",
-   "queue": [
-    {
-     "n": 1206,
-     "note": "show row from a weave, then #1207 and #1211"
-    }
-   ],
-   "recorded_at": "2026-12-08T08:13:58+01:00",
+   "task": "#1117 waits for the owner's phone test; do not merge or clean the workspace",
+   "queue": [],
+   "recorded_at": "2026-12-08T12:01:33+01:00",
    "dispatch_id": "list-20261208-claude-c-1117",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -944,10 +927,10 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1125,
-   "task": "#1125 browser run of the chapter check; pictures for #665 and #668",
+   "task": "#1125 fix: the chapter editor never loads its docs",
    "queue": [],
-   "recorded_at": "2026-12-08T07:06:38+01:00",
-   "dispatch_id": "list-20261208-mistral-a-1125shots",
+   "recorded_at": "2026-12-08T12:04:59+01:00",
+   "dispatch_id": "list-20261208-mistral-a-loadfix",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -959,16 +942,16 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "dispatched",
-   "current": 1206,
-   "task": "Prep for #1206: the show row drawn from a weave",
+   "current": 1111,
+   "task": "#1111 u4: slices with a source, schema and validation",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-08T09:01:41+01:00",
-   "dispatch_id": "list-20261208-mistral-b-1206prep",
+   "recorded_at": "2026-12-08T10:35:49+01:00",
+   "dispatch_id": "list-20261208-mistral-b-1111u4",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -981,15 +964,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1203,
-   "task": "#1203 one signal table",
+   "task": "#1203 merge main into the one signal table and repeat the checks",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-08T09:01:41+01:00",
-   "dispatch_id": "list-20261208-mistral-c-1203",
+   "recorded_at": "2026-12-08T13:01:11+01:00",
+   "dispatch_id": "list-20261208-mistral-c-merge",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -998,49 +981,107 @@
    "id": "devin-a",
    "vendor": "Devin",
    "name": "Devin A",
-   "role": "Unused lane",
+   "role": "worker",
    "color": "#2f6feb",
-   "state": "parked",
-   "current": null,
-   "task": "Weekly allowance used up",
-   "queue": [],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "",
+   "state": "dispatched",
+   "current": 1193,
+   "task": "#1193 unit 2: one loop search",
+   "queue": [
+    {
+     "n": 1193,
+     "note": "u2: one loop search"
+    }
+   ],
+   "recorded_at": "2026-12-08T12:33:46+01:00",
+   "dispatch_id": "list-20261208-devin-a-u2",
    "mailbox": "from-devin.md",
-   "worker": "",
-   "note": "Open work moved to the Claude and Mistral lanes, 2026-12-08"
+   "worker": "SWE 2.1",
+   "note": "SWE 2.1 only (free)"
   },
   {
    "id": "devin-b",
    "vendor": "Devin",
    "name": "Devin B",
-   "role": "Unused lane",
+   "role": "worker",
    "color": "#2f6feb",
-   "state": "parked",
-   "current": null,
-   "task": "Weekly allowance used up",
+   "state": "dispatched",
+   "current": 1213,
+   "task": "#1213 unit 3: the Art-Net listen adapter",
    "queue": [],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-08T13:01:11+01:00",
+   "dispatch_id": "list-20261208-devin-b-u3",
    "mailbox": "from-devin.md",
-   "worker": "",
-   "note": "Open work moved to the Claude and Mistral lanes, 2026-12-08"
+   "worker": "SWE 2.1",
+   "note": "SWE 2.1 only (free)"
   },
   {
    "id": "devin-c",
    "vendor": "Devin",
    "name": "Devin C",
-   "role": "Unused lane",
+   "role": "worker",
    "color": "#2f6feb",
-   "state": "parked",
-   "current": null,
-   "task": "Weekly allowance used up",
-   "queue": [],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "",
+   "state": "dispatched",
+   "current": 1178,
+   "task": "#1178 the rest of #1178: an optional sketch input on a shipped spore",
+   "queue": [
+    {
+     "n": 1206,
+     "note": "u1: the show row as a weave, after #1203"
+    }
+   ],
+   "recorded_at": "2026-12-08T12:46:16+01:00",
+   "dispatch_id": "list-20261208-devin-c-sketch",
    "mailbox": "from-devin.md",
-   "worker": "",
-   "note": "Open work moved to the Claude and Mistral lanes, 2026-12-08"
+   "worker": "SWE 2.1",
+   "note": "SWE 2.1 only (free)"
+  },
+  {
+   "id": "deepseek-a",
+   "vendor": "DeepSeek",
+   "name": "DeepSeek A",
+   "role": "worker",
+   "color": "#4d6bfe",
+   "state": "dispatched",
+   "current": 1204,
+   "task": "Prep for #1204: the startup context",
+   "queue": [],
+   "recorded_at": "2026-12-08T10:35:49+01:00",
+   "dispatch_id": "list-20261208-deepseek-a-1204prep",
+   "mailbox": "from-deepseek.md",
+   "worker": "V4.1 Flash high",
+   "note": "free model only"
+  },
+  {
+   "id": "deepseek-b",
+   "vendor": "DeepSeek",
+   "name": "DeepSeek B",
+   "role": "worker",
+   "color": "#4d6bfe",
+   "state": "dispatched",
+   "current": 1214,
+   "task": "Prep for #1214: motion and position",
+   "queue": [],
+   "recorded_at": "2026-12-08T10:35:49+01:00",
+   "dispatch_id": "list-20261208-deepseek-b-1214prep",
+   "mailbox": "from-deepseek.md",
+   "worker": "V4.1 Flash high",
+   "note": "free model only"
+  },
+  {
+   "id": "deepseek-c",
+   "vendor": "DeepSeek",
+   "name": "DeepSeek C",
+   "role": "worker",
+   "color": "#4d6bfe",
+   "state": "dispatched",
+   "current": 1039,
+   "task": "#1039: the thumbnail size in one place",
+   "queue": [],
+   "recorded_at": "2026-12-08T10:35:49+01:00",
+   "dispatch_id": "list-20261208-deepseek-c-1039",
+   "mailbox": "from-deepseek.md",
+   "worker": "V4.1 Flash high",
+   "note": "free model only"
   },
   {
    "id": "codex-a",
@@ -1071,16 +1112,25 @@
    "note": "Second Codex lane explicitly unused. Historical exhausted allowance is not a current balance reading; no automatic paid restart.",
    "dispatch_id": "",
    "worker": ""
+  },
+  {
+   "id": "qwen-a",
+   "vendor": "Qwen",
+   "name": "Qwen A",
+   "role": "Local model: tiny read-only tasks",
+   "color": "#7a5cd6",
+   "state": "parked",
+   "current": null,
+   "task": "Parked by the owner: slow and wrong on a one-file test",
+   "queue": [],
+   "recorded_at": "2026-12-08T11:27:05+01:00",
+   "dispatch_id": "",
+   "mailbox": "from-qwen.md",
+   "worker": "",
+   "note": "qwen3.5:9b on Ollama, this PC. Started by .git/lines/qwen-lane.py; no watcher."
   }
  ],
  "running": [
-  {
-   "n": 1125,
-   "state": "running",
-   "title": "Chapter check in the browser",
-   "agent": "Mistral A",
-   "note": ""
-  },
   {
    "n": 1117,
    "state": "running",
@@ -1089,24 +1139,45 @@
    "note": ""
   },
   {
-   "n": 1180,
+   "n": 1183,
    "state": "running",
-   "title": "Tab menu, New master, the review",
+   "title": "#1183 with #1179 u4 and u5: the proof on scene 25",
    "agent": "Claude A",
-   "note": "u3 in Claude B's check run"
+   "note": ""
   },
   {
-   "n": 1202,
+   "n": 1125,
    "state": "running",
-   "title": "One add list for every canvas",
-   "agent": "Claude B",
+   "title": "fix: the chapter editor never loads its docs",
+   "agent": "Mistral A",
+   "note": ""
+  },
+  {
+   "n": 1193,
+   "state": "running",
+   "title": "unit 2: one loop search",
+   "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1178,
+   "state": "running",
+   "title": "the rest of #1178: an optional sketch input on a shipped spore",
+   "agent": "Devin C",
    "note": ""
   },
   {
    "n": 1203,
    "state": "running",
-   "title": "One signal table",
+   "title": "merge main into the one signal table and repeat the checks",
    "agent": "Mistral C",
+   "note": ""
+  },
+  {
+   "n": 1213,
+   "state": "running",
+   "title": "unit 3: the Art-Net listen adapter",
+   "agent": "Devin B",
    "note": ""
   }
  ],

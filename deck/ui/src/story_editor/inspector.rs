@@ -1,6 +1,7 @@
 //! A representation's Inspector: origin, provenance, downstream representations, picks and fields.
 //! Values come from the chapter draft; edits use the one draft mechanism in edits.rs.
-use super::edits::{ReviewAction, ReviewEdit, ReviewFate, ReviewRow};
+use super::edits::{ReviewAction, ReviewEdit, ReviewFate};
+use super::review::{ReviewOf, ReviewSection};
 use super::{DraftTarget, ScriptRequest, Story};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
@@ -219,40 +220,6 @@ pub struct SliceSection {
     /// its stored `width` / `height` (the reader's standard 390 × 624 when unset)
     pub size: (f64, f64),
 }
-
-/// The review section of an Inspector: what follows the base per kind, and its changes since `seen` in their
-/// three groups – the waiting, the not taken and the taken.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ReviewSection {
-    /// the base scene's id
-    pub base: String,
-    /// the base's version the row last took or reviewed
-    pub seen: Option<u32>,
-    /// the setting per kind
-    pub follow: Follow,
-    /// ask: held back until the review answers it
-    pub waiting: Vec<ReviewRow>,
-    /// never: held back, listed
-    pub not_taken: Vec<ReviewRow>,
-    /// taken automatically, each undoable
-    pub taken: Vec<ReviewRow>,
-    /// the change the before/after rows show
-    pub picked: Option<Vec<String>>,
-}
-
-impl ReviewSection {
-    /// the follow kinds in their stored order, with their words on screen
-    pub const KINDS: [(FollowKind, &'static str); 5] = [
-        (FollowKind::Pieces, "pieces"),
-        (FollowKind::Keys, "keys"),
-        (FollowKind::Cameras, "cameras"),
-        (FollowKind::Script, "script"),
-        (FollowKind::Timing, "timing"),
-    ];
-}
-
-/// the select's choices, in the order they sit on screen
-const MODES: [FollowMode; 3] = [FollowMode::Take, FollowMode::Ask, FollowMode::Never];
 
 /// the scene row the representation points at (`scene:<id>`; a versioned `scene:<id>@<n>` is not edited here)
 fn scene_row_id(rep: &Representation) -> Option<&str> {
@@ -487,13 +454,15 @@ impl Story {
                 review.changes.iter().filter(|c| c.fate == fate).cloned().collect()
             };
             view.review = Some(ReviewSection {
+                of: ReviewOf::Base,
                 base: review.base.clone(),
                 seen: review.seen,
-                follow: review.follow,
+                follow: Some(review.follow),
                 waiting: group(ReviewFate::Waiting),
                 not_taken: group(ReviewFate::NotTaken),
                 taken: group(ReviewFate::Taken),
                 picked,
+                notes: Vec::new(),
             });
         }
         Some(view)
@@ -509,23 +478,7 @@ impl Story {
         }
         let Some(view) = self.inspector() else { return 2 };
         let based = 2 * usize::from(!view.based_rows.is_empty()) + view.based_rows.len();
-        let review = view.review.as_ref().map_or(0, |review| {
-            let groups = [&review.waiting, &review.not_taken, &review.taken]
-                .iter()
-                .map(|changes| {
-                    usize::from(!changes.is_empty())
-                        + changes.len() * 2
-                        + changes
-                            .iter()
-                            .filter(|c| review.picked.as_ref() == Some(&c.at))
-                            .count()
-                            * 3
-                })
-                .sum::<usize>();
-            // the section's head, the base row, "reviewed up to", the five kind rows (a little higher than
-            // the tree's), the groups, the close row
-            2 + usize::from(review.seen.is_some()) + ReviewSection::KINDS.len() + 1 + groups + usize::from(groups > 0)
-        });
+        let review = view.review.as_ref().map_or(0, ReviewSection::rows);
         let downstream = usize::from(!view.downstream.is_empty()) + view.downstream.len().min(4);
         let picks = usize::from(!view.picks.is_empty()) + view.picks.len();
         let open = usize::from(view.open.is_some() || view.open_note.is_some());
@@ -591,7 +544,9 @@ impl Story {
             }
             InspectorPress::Reviewed => self.review_edit(ReviewAction::Reviewed, "Reviewed the base's changes"),
             InspectorPress::ReviewPick(at) => {
-                self.pick_review_change(&at);
+                if !self.pick_canvas_change(&at) {
+                    self.pick_review_change(&at);
+                }
                 InspectorAnswer::Edited
             }
             InspectorPress::ActionLocale(_) | InspectorPress::EditAction | InspectorPress::ActionCursor(_) | InspectorPress::View(_)
@@ -602,9 +557,14 @@ impl Story {
         }
     }
 
-    /// One review answer asked on the shown representation's scene row; the host writes it through the core and
+    /// One review answer asked on the open canvas's master (the host closes that review), else on the shown
+    /// representation's scene row; the host writes it through the core and
     /// `finish_review_edit` lands it in the row's draft as every scene edit does.
     fn review_edit(&mut self, action: ReviewAction, message: &'static str) -> InspectorAnswer {
+        if self.canvas_review_shown() {
+            self.ask_canvas_review(action);
+            return InspectorAnswer::Edited;
+        }
         let Some(scene) = self.review_target() else { return InspectorAnswer::Ignored };
         self.ask_review_edit(ReviewEdit { scene, message, action });
         InspectorAnswer::Edited
@@ -1009,60 +969,7 @@ impl InspectorView {
             }
         }
         if let Some(review) = &self.review {
-            y += controls::section(d, t, area.x, y, area.w, "REVIEW", false);
-            row(d, t, area, &mut y, "base", &review.base);
-            if let Some(seen) = review.seen {
-                row(d, t, area, &mut y, "reviewed up to", &format!("v{seen}"));
-            }
-            for (kind, name) in ReviewSection::KINDS {
-                line(d, t, Rect { y, ..area }, name, t.color.muted);
-                let active = MODES.iter().position(|m| *m == review.follow.mode(kind)).unwrap_or(usize::MAX);
-                for (r, mode) in controls::pills(d, t, area.x + t.size.rem(6.0), y + 2.0, t.size.row - 4.0, &["take", "ask", "never"], active)
-                    .into_iter()
-                    .zip(MODES)
-                {
-                    hits.push((r, InspectorPress::ReviewFollow { kind, mode }));
-                }
-                y += t.size.row;
-            }
-            for (title, changes, buttons) in [
-                ("Waiting for you", &review.waiting[..], &["Take", "Keep"][..]),
-                ("Not taken", &review.not_taken[..], &["Take once"][..]),
-                ("Taken automatically", &review.taken[..], &["Undo"][..]),
-            ] {
-                if changes.is_empty() {
-                    continue;
-                }
-                line(d, t, Rect { y, ..area }, &format!("{title} · {}", changes.len()), t.color.muted);
-                y += t.size.row;
-                for change in changes {
-                    let top = y;
-                    row(d, t, area, &mut y, kind_word(change.kind), &change.at.join(" > "));
-                    hits.push((Rect { x: area.x, y: top, w: area.w, h: y - top }, InspectorPress::ReviewPick(change.at.clone())));
-                    for (r, label) in controls::pills(d, t, area.x, y, t.size.row - 4.0, buttons, usize::MAX)
-                        .into_iter()
-                        .zip(buttons)
-                    {
-                        hits.push((r, InspectorPress::ReviewAnswer { at: change.at.clone(), take: *label == "Take" || *label == "Take once" }));
-                    }
-                    y += t.size.row;
-                    if review.picked.as_deref() == Some(&change.at[..]) {
-                        let yours = if change.fate == ReviewFate::Taken { &change.now } else { &change.was };
-                        for (label, value) in [("the base before", &change.was), ("the base now", &change.now), ("yours", yours)] {
-                            row(d, t, area, &mut y, label, &value_text(value));
-                        }
-                    }
-                }
-            }
-            if !(review.waiting.is_empty() && review.not_taken.is_empty() && review.taken.is_empty()) {
-                for (r, press) in controls::pills(d, t, area.x, y, t.size.row - 4.0, &["Take all waiting", "Leave all waiting"], usize::MAX)
-                    .into_iter()
-                    .zip([InspectorPress::ReviewTakeAll, InspectorPress::Reviewed])
-                {
-                    hits.push((r, press));
-                }
-                y += t.size.row;
-            }
+            review.draw(d, t, area, &mut y, hits);
         }
         if !self.downstream.is_empty() {
             y += controls::section(d, t, area.x, y, area.w, "BASED ON THIS", false);
@@ -1178,28 +1085,6 @@ pub(super) fn text_area(
 }
 
 /// a kind's word on screen
-fn kind_word(kind: FollowKind) -> &'static str {
-    match kind {
-        FollowKind::Pieces => "pieces",
-        FollowKind::Keys => "keys",
-        FollowKind::Cameras => "cameras",
-        FollowKind::Script => "script",
-        FollowKind::Timing => "timing",
-    }
-}
-
-/// a listed change's value as one line says it
-fn value_text(value: &Option<Value>) -> String {
-    match value {
-        None => "nothing".into(),
-        Some(Value::Null) => "nothing".into(),
-        Some(Value::String(s)) => s.clone(),
-        Some(Value::Array(list)) => format!("{} entries", list.len()),
-        Some(Value::Object(fields)) => format!("{} fields", fields.len()),
-        Some(other) => other.to_string(),
-    }
-}
-
 pub(super) fn row(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, label: &str, value: &str) {
     controls::row(d, t, area, y, label, &fit_sans(d, t.size.font, value, area.w - t.size.rem(6.0)));
 }

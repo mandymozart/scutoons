@@ -256,7 +256,7 @@ pub fn rig_spores_wire_options(bundle: &str, context: &str, query: &str, locale:
     let query = serde_json::from_str(query).map_err(err)?;
     match query {
         RigWireQuery::Fire { spore, item } => bundle.event_button(context, &protocol::spore_network::End { spore, port: item }).map_err(err),
-        RigWireQuery::Candidates { from } => serde_json::to_string(&checks.candidates_from(from.as_ref())).map_err(err),
+        RigWireQuery::Candidates { from } => serde_json::to_string(&deck_spores::registry::on_rig(&checks, from.as_ref())).map_err(err),
         RigWireQuery::Preview { from, targets, lifted } => {
             let language = protocol::spore_text::Language::from_tag(locale);
             let reasons: Vec<_> = targets.iter().map(|to| checks.check(&from, to, lifted.as_deref(), language).err()).collect();

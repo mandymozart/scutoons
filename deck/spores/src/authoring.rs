@@ -5,7 +5,7 @@
 //! (§6a.2: "a canvas woven for a slot has its home there"), the same map on the Library's document
 //! for the rest. Source, runs, versions, pick and instance listener switches stay with the use.
 //! At home, outside listener switches are authored settings keyed by the spore's identity.
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use protocol::spore_network as sp;
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,7 @@ use crate::builtin::{self, Base};
 use deck_space::scene_based::{self, Marked, Overwrite};
 
 pub mod edit;
+pub mod review;
 
 /// the canvas document format's version
 pub const FORMAT: u32 = 1;
@@ -125,7 +126,8 @@ pub fn spore_of(at: &[String]) -> Option<&str> {
 
 /// What an instance lays over its master (MASTERS.md rule 7), kept with the use: its overwrites, and what it adds –
 /// spores and the wires that are its own (a wire to or from an added spore, either end) – as an entity added to a
-/// variant lies over its base. The places of its added spores are overwrites like any other place.
+/// variant lies over its base. The places of its added spores are overwrites like any other place. `without_*`: the
+/// spores and wires a newer version of the master added and this use left in its review (`review::settle`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Over {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -134,11 +136,15 @@ pub struct Over {
     pub spores: Vec<sp::Spore>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub threads: Vec<sp::Thread>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub without_spores: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub without_threads: BTreeSet<String>,
 }
 
 impl Over {
     pub fn is_empty(&self) -> bool {
-        self.overwrites.is_empty() && self.spores.is_empty() && self.threads.is_empty()
+        *self == Over::default()
     }
 
     /// whether `id` is a spore this use added
@@ -153,11 +159,12 @@ impl Over {
 }
 
 /// The spores of `master` and the ones `own` adds that it lays over: an added spore under an id the master took
-/// since is kept by the use and not laid over (`Added::clash`).
+/// since is kept by the use and not laid over (`Added::clash`). One the use left out is not there.
 fn laid_ids<'a>(master: &'a CanvasDoc, own: &'a Over) -> HashSet<&'a str> {
     let mut ids: HashSet<&str> = master.spores.iter().map(|spore| spore.id.as_str()).collect();
     let added: Vec<&str> = own.spores.iter().map(|spore| spore.id.as_str()).filter(|id| !ids.contains(id)).collect();
     ids.extend(added);
+    ids.retain(|id| !own.without_spores.contains(*id));
     ids.insert(builtin::SOURCE);
     ids
 }
@@ -185,13 +192,18 @@ pub fn overlaid(master: &CanvasDoc, own: &Over) -> Result<CanvasDoc, String> {
         return Ok(master.clone());
     }
     let mut read = master.clone();
+    read.spores.retain(|spore| !own.without_spores.contains(&spore.id));
+    read.threads.retain(|thread| !own.without_threads.contains(&thread.id));
     let spores: HashSet<String> = master.spores.iter().map(|spore| spore.id.clone()).collect();
     read.spores.extend(own.spores.iter().filter(|spore| !spores.contains(&spore.id)).cloned());
     let threads: HashSet<String> = master.threads.iter().map(|thread| thread.id.clone()).collect();
     read.threads.extend(own.threads.iter().filter(|thread| !threads.contains(&thread.id)).cloned());
     let ids = laid_ids(master, own);
     let mut json = serde_json::to_value(&read).map_err(|why| why.to_string())?;
-    for overwrite in own.overwrites.iter().filter(|overwrite| still_there(&ids, &overwrite.at)) {
+    let mut overwrites: Vec<&Overwrite> = own.overwrites.iter().filter(|overwrite| still_there(&ids, &overwrite.at)).collect();
+    // a spore overwritten as a whole goes under the overwrites of its fields
+    overwrites.sort_by_key(|overwrite| overwrite.at.len());
+    for overwrite in overwrites {
         scene_based::put(&mut json, &overwrite.at, overwrite.value.clone());
     }
     serde_json::from_value(json).map_err(|why| format!("The canvas's overwrites leave no readable canvas: {why}"))
@@ -508,7 +520,7 @@ fn is_false(flag: &bool) -> bool {
 }
 
 /// a `generator:` id slug of a name ("Cat Pope walk v3" → `cat-pope-walk-v3`)
-fn slug(name: &str) -> String {
+pub fn slug(name: &str) -> String {
     let mut slug = String::new();
     let mut dash = false;
     for c in name.trim().chars() {
