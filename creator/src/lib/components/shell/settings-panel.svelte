@@ -11,7 +11,7 @@
 
 	/**
 	 * Settings as a floating panel (research/redesign/PLAN.md §2.5, the deck's settings.rs): this machine's look, motion
-	 * and layout are kept in this browser; what belongs to the member (AI, notifications) shows
+	 * and layout are kept in this browser; what belongs to the member (AI) shows
 	 * where an API is there and says "later" where not. Nothing to save: every change holds at once.
 	 */
 	let { onreset }: { onreset: () => void } = $props();
@@ -81,9 +81,6 @@
 	</Section>
 	<Section id="shell-ai" label={m['shell.ai']()} open={false} summary={m['shell.later']()}>
 		<p class="note">{m['shell.ai_note']()} <a href="/docs" target="_blank" rel="noopener">{m['shell.docs']()} ↗</a></p>
-	</Section>
-	<Section id="shell-notifications" label={m['shell.notifications']()} open={false}>
-		<div class="row"><span>{m['shell.push']()}</span><Button href="/notifications">{m['shell.open']()}</Button></div>
 	</Section>
 	<Section id="shell-layout" label={m['shell.layout']()}>
 		<div class="row"><span>{m['shell.reopen_tabs']()}</span><Toggle on={s.reopenTabs} label={m['shell.reopen_tabs']()} onchange={(on) => shell.change({ reopenTabs: on })} /></div>

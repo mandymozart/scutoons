@@ -19,8 +19,8 @@ final class PushSubscriptions
     /** the push services of Chrome / Edge / Firefox / Safari (host suffixes) */
     private const SERVICES = ['fcm.googleapis.com', 'android.googleapis.com', 'push.services.mozilla.com', 'push.apple.com', 'notify.windows.com'];
     public const LOCALES = ['de', 'en'];
-    /** the apps with push: the reader and the three tools */
-    public const APPS = ['viewer', 'creator', 'admin', 'embassy'];
+    /** the apps with push: the reader, admin and embassy */
+    public const APPS = ['viewer', 'admin', 'embassy'];
     /** refused sends in a row (other than 404 / 410) before a subscription is dropped */
     public const MAX_FAILURES = 5;
 

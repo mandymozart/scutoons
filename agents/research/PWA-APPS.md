@@ -1,4 +1,4 @@
-Status: built 2026-10-18 – §2–§4 (the tools installable: manifest, icons, app-shell worker, install / update bars, @scutoons/pwa) and §5 team push after the owner's answers (§6); owner step: PUSH_CRON_KEY + its cronjob (FEATURES 10.108). Reader PWA: research/PWA.md.
+Status: built 2026-10-18; the creator left this scope 2026-12-03 (#672, owner: "get rid of the creator Pwa") – admin and embassy keep §2–§6, the reader keeps research/PWA.md. Historical research below still names the creator.
 
 # PWA-APPS — creator, admin and embassy as installable apps, push for the team
 
