@@ -778,11 +778,11 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "working",
-   "current": 439,
-   "task": "backlog audits #439-#495 (5xx-14, 5xx-16)",
+   "current": 1069,
+   "task": "owner-questions digest (one page for the morning)",
    "queue": [],
-   "recorded_at": "2026-12-08T03:13:31+01:00",
-   "dispatch_id": "list-20261208-mistral-b-backlog5xx-14",
+   "recorded_at": "2026-12-08T03:50:27+01:00",
+   "dispatch_id": "list-20261208-mistral-b-ownerdigest",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -972,7 +972,7 @@
   },
   {
    "title": "Backlog audit: tickets that need the owner's call",
-   "holds": "#762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 — Mistral's verdict comment on each says what decides it"
+   "holds": "#762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it"
   }
  ]
 }
