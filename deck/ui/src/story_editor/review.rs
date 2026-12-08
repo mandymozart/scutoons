@@ -65,19 +65,35 @@ impl ReviewSection {
             .iter()
             .map(|changes| {
                 let picked = changes.iter().filter(|c| self.picked.as_ref() == Some(&c.at)).count();
-                usize::from(!changes.is_empty()) + changes.len() * 2 + picked * 3
+                usize::from(!changes.is_empty()) + changes.len() * 2 + picked * if self.of == ReviewOf::Master { 6 } else { 3 }
             })
             .sum();
+        // the groups' heads and the buttons' rows are a fifth higher than the tree's
+        let high = self.groups().iter().filter(|changes| !changes.is_empty()).count() + self.groups().concat().len() + 1;
         // the section's head, the base row, "reviewed up to", the five kind rows (a little higher than
         // the tree's), the groups, the close row
         let follow = self.follow.map_or(0, |_| Self::KINDS.len() + 1);
-        2 + usize::from(self.seen.is_some()) + follow + groups + usize::from(groups > 0) + self.notes.len()
+        2 + usize::from(self.seen.is_some()) + follow + groups + usize::from(groups > 0) * (1 + high.div_ceil(5)) + self.notes.len()
+    }
+
+    /// the texts drawn wrapped, one per line: the notes, and a picked master's change
+    pub(super) fn words(&self) -> Option<String> {
+        let picked = self.groups().concat().into_iter().find(|change| self.of == ReviewOf::Master && self.picked.as_ref() == Some(&change.at));
+        let values = picked.iter().flat_map(|change| [&change.was, &change.now, yours(change)].map(value_text));
+        let words: Vec<String> = self.notes.iter().cloned().chain(values).collect();
+        (!words.is_empty()).then(|| words.join("
+"))
     }
 
     pub(super) fn draw(&self, d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, hits: &mut Vec<(Rect, InspectorPress)>) {
         let master = self.of == ReviewOf::Master;
         *y += controls::section(d, t, area.x, *y, area.w, "REVIEW", false);
-        row(d, t, area, y, if master { "master" } else { "base" }, &self.base);
+        if master {
+            line(d, t, Rect { y: *y, ..area }, &self.base, t.color.text);
+            *y += t.size.tree_row;
+        } else {
+            row(d, t, area, y, "base", &self.base);
+        }
         if let Some(seen) = self.seen {
             row(d, t, area, y, "reviewed up to", &format!("v{seen}"));
         }
@@ -105,35 +121,35 @@ impl ReviewSection {
             *y += t.size.row;
             for change in changes {
                 let top = *y;
-                let (what, place) = match &change.said {
-                    Some(said) => (said.what, said.place.clone()),
-                    None => (kind_word(change.kind), change.at.join(" > ")),
-                };
-                row(d, t, area, y, what, &place);
+                match &change.said {
+                    Some(said) => {
+                        line(d, t, Rect { y: *y, ..area }, &format!("{}: {}", said.place, said.what), t.color.text);
+                        *y += t.size.tree_row;
+                    }
+                    None => row(d, t, area, y, kind_word(change.kind), &change.at.join(" > ")),
+                }
                 hits.push((Rect { x: area.x, y: top, w: area.w, h: *y - top }, InspectorPress::ReviewPick(change.at.clone())));
                 for (r, label) in controls::pills(d, t, area.x, *y, t.size.row - 4.0, buttons, usize::MAX).into_iter().zip(buttons) {
                     hits.push((r, InspectorPress::ReviewAnswer { at: change.at.clone(), take: label.starts_with("Take") }));
                 }
                 *y += t.size.row;
                 if self.picked.as_deref() == Some(&change.at[..]) {
-                    let yours = match &change.said {
-                        _ if change.fate == ReviewFate::Taken => &change.now,
-                        Some(said) if said.yours.is_some() => &said.yours,
-                        _ => &change.was,
-                    };
-                    let [before, now] = if master { ["the master before", "the master now"] } else { ["the base before", "the base now"] };
-                    for (label, value) in [(before, &change.was), (now, &change.now), ("yours", yours)] {
-                        row(d, t, area, y, label, &value_text(value));
+                    for (label, value) in [("before", &change.was), ("now", &change.now), ("yours", yours(change))] {
+                        let value = value_text(value);
+                        if master {
+                            line(d, t, Rect { y: *y, ..area }, label, t.color.muted);
+                            *y += t.size.tree_row;
+                            wrapped(d, t, area, y, &value);
+                        } else {
+                            let label = if label == "yours" { label.to_string() } else { format!("the base {label}") };
+                            row(d, t, area, y, &label, &value);
+                        }
                     }
                 }
             }
         }
-        let room = area.w - 2.0 * t.size.pad;
         for note in &self.notes {
-            for text in super::beside::words(d, t.size.font, note, room) {
-                line(d, t, Rect { y: *y, ..area }, &text, t.color.text);
-                *y += t.size.tree_row;
-            }
+            wrapped(d, t, area, y, note);
         }
         if self.groups().iter().any(|changes| !changes.is_empty()) {
             let close = if master && self.waiting.is_empty() {
@@ -147,6 +163,22 @@ impl ReviewSection {
             }
             *y += t.size.row;
         }
+    }
+}
+
+fn wrapped(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, text: &str) {
+    for text in super::beside::words(d, t.size.font, text, area.w - 2.0 * t.size.pad) {
+        line(d, t, Rect { y: *y, ..area }, &text, t.color.text);
+        *y += t.size.tree_row;
+    }
+}
+
+/// what is read here: the newer value once taken, else the overwrite there or the value before
+fn yours(change: &ReviewRow) -> &Option<Value> {
+    match &change.said {
+        _ if change.fate == ReviewFate::Taken => &change.now,
+        Some(said) if said.yours.is_some() => &said.yours,
+        _ => &change.was,
     }
 }
 

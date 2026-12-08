@@ -115,7 +115,7 @@ impl BesideView {
     pub(super) fn words(&self) -> Option<String> {
         match &self.shown {
             Some(Beside::Values(values)) if !values.problems.is_empty() => Some(values.problems.join("\n")),
-            _ => self.review.as_ref().filter(|review| !review.notes.is_empty()).map(|review| review.notes.join("\n")),
+            _ => self.review.as_ref().and_then(ReviewSection::words),
         }
     }
 }
