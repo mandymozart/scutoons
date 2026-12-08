@@ -941,10 +941,6 @@
    "holds": "dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop"
   },
   {
-   "title": "#1187 shot lights → light objects: 5 owner points before the migration runs",
-   "holds": "merged locally, migration 2026-12-07-shot-lights written + tested, not run. Confirm: per-shot 'shots' field on the light; first story shot's light wins on a shared camera; migrated lights now light the detail look too; note/source/shadow/accent words not carried; frozen publications untouched (issuecomment-7497018291)"
-  },
-  {
    "title": "#1087 production migration: READY",
    "holds": "Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step"
   },
@@ -967,10 +963,6 @@
   {
    "title": "#669, #666: wait on lap 3 Stage F / Stage H",
    "holds": "blocked-by links set; scheduling is the owner's"
-  },
-  {
-   "title": "#1060, #1061: where products and editions live",
-   "holds": "lap 3 Stage H audit: products/editions stay in EDITED_KINDS until the owner names a home for shop-only products and unlinked editions; #666 waits on them"
   },
   {
    "title": "Backlog audit: tickets that need the owner's call",
