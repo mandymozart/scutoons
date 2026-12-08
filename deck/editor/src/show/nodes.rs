@@ -17,6 +17,7 @@ use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::Rect;
 use deck_show::canvas::{self, Edit, GROUP};
 use deck_spores::input::{Event, Gesture, Key as SporeKey};
+use protocol::spore_network::{Canvas, Weave};
 use winit::keyboard::{Key, NamedKey};
 
 /// the settings' switches, the frames of the groups: the Spores widget's
@@ -45,18 +46,6 @@ impl std::ops::DerefMut for NodeView {
         &mut self.state
     }
 }
-
-/// a row's canvas as the Spores widget paints it (the spore contract's shape; deck-show keeps its own on the row)
-fn spore_canvas(c: &canvas::Canvas) -> protocol::spore_network::Canvas {
-    use protocol::spore_network as sp;
-    sp::Canvas {
-        groups: Some(c.groups.iter().map(|g| sp::Group { id: g.id.clone(), label: g.label.clone(), colour: Some(g.colour.clone()), spores: g.nodes.clone(), folded: Some(g.folded) }).collect()),
-        notes: Some(c.notes.iter().map(|n| sp::Note { id: n.id.clone(), text: n.text.clone(), author: Some(n.author.clone()), near: n.node.clone() }).collect()),
-        folded: Some(c.folded.iter().map(|(k, v)| (k.clone(), *v)).collect()),
-        placed: None,
-    }
-}
-
 
 impl Host {
     /// the view may take input: drawn in 2D with no sheet over it, or taken full
@@ -203,25 +192,26 @@ impl Host {
 }
 
 /// The view in `a` (the panel's content): the Spores widget's head and canvas (deck-spores view.rs) over the row's
-/// graph and canvas, the show's hand and drops over it, a group's label while it is typed.
-pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, (g, frames): (&Graph, &Frames), a: Rect) {
+/// graph and the projector's weave `w` (#1206 unit 2: its levels, its canvas and the weave itself are the widget's
+/// input), the show's hand and drops over it, a group's label while it is typed.
+pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, (g, frames, w): (&Graph, &Frames, &Weave), a: Rect) {
     let (pad, small) = (t.size.pad, t.size.small);
     let head = t.size.row;
-    for (r, hit) in deck_spores::view::head(d, t, &host.nodes, (g, &[]), a, host.cursor) {
+    for (r, hit) in deck_spores::view::head(d, t, &host.nodes, (g, &w.levels), a, host.cursor) {
         host.hits.push((r, Hit::Nodes(hit)));
     }
     let canvas = Rect { x: a.x, y: a.y + head, w: a.w, h: (a.h - head).max(0.0) };
-    let doc = host.shown().rows.get(host.row).map(|r| r.nodes.clone()).unwrap_or_default();
-    let spores = spore_canvas(&doc);
+    let empty = Canvas::default();
+    let doc = w.canvas.as_ref().unwrap_or(&empty);
     let (typing, cursor, flow) = (host.typing.clone(), host.cursor, host.flow);
-    let laid = deck_spores::view::lay(t, &mut host.nodes, (g, frames, &spores, None), cursor, canvas);
+    let laid = deck_spores::view::lay(t, &mut host.nodes, (g, frames, doc, Some(w)), cursor, canvas);
     let (lifted, marked) = node_wire::marks(host);
     let editing = |id: &str| match &typing {
         Some((Typing::Note(x), field)) if x == id => Some(field.text.clone()),
         _ => None,
     };
-    let lent = deck_spores::view::Lent { weave: None, german: false, flow, lifted, marked: &marked, editing: &editing };
-    let hits = deck_spores::view::paint(d, t, &mut host.nodes, (g, &laid, &spores), lent, cursor);
+    let lent = deck_spores::view::Lent { weave: Some(w), german: false, flow, lifted, marked: &marked, editing: &editing };
+    let hits = deck_spores::view::paint(d, t, &mut host.nodes, (g, &laid, doc), lent, cursor);
     host.hits.extend(hits.into_iter().map(|(r, h)| (r, Hit::Nodes(h))));
     node_wire::draw(d, t, host, &laid.cam, canvas);
     node_drop::draw(d, t, host, canvas);
