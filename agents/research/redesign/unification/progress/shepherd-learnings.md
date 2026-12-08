@@ -366,6 +366,12 @@ costs that warm build. With disk free again, the trade is the owner's: keep the 
 ## Joining lanes before the checks (2026-12-08, 08:45)
 - Three lanes in the same files returned within the hour. One worker joined all three branches and ran one script, instead of three
   gates of 25 minutes. The next unit starts on the joined branch while its checks run.
-- A stopped `heavy-lock.mjs run` leaves its ticket in the queue; the dead ticket blocked a free lock until a worker removed it.
-  The lock should drop tickets whose process is gone.
+- A stopped `heavy-lock.mjs run` leaves its ticket for two minutes, then it is dropped; a killed holder leaves the lock itself until
+  someone runs `heavy-lock.mjs release <name>`.
 - The linked node_modules makes TypeScript and the content tests read main's packages, as the linked vendor folder did for PHP.
+
+## A hanging job held the only build slot for 35 minutes (2026-12-08, 09:40)
+A browser test waited on a `curl` without a time limit for a page that never answered; four lanes queued behind it, and the page
+showed the lane as busy. Rules: every network wait and browser run inside a locked job has a time limit, and so has the job
+(`timeout 45m bash <script>`); the lock needs a longest hold time and the last log line of its holder on the page. A shepherd that
+sees a hold over 20 minutes looks for a running compiler before calling it a long build.
