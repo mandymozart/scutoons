@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T22:02+01:00 — main 14885ee63, not pushed
+STATE 2026-12-08T22:02+01:00 — main 9d1175a83, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -18,7 +18,7 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral A: idle #None —  [-]
 - Mistral B: dispatched #1111 — #1111 Mistral B: unit 4: merge main and repeat checks [list-20261208-mistral-b-u4merge] → #1178 optional sketch input, after #1202
 - Mistral C: dispatched #1206 — #1206 Mistral C: unit 3 of the show weave [list-20261208-mistral-c-u3] → #1210 generated canvas types
-- Devin A: idle #None —  [-] → #1193 u2: one loop search
+- Devin A: dispatched #1193 — #1193 Devin A, READ-ONLY: check the done-when of #1193 [list-20261208-devin-a-verify] → #1193 u2: one loop search
 - Devin B: dispatched #1213 — #1213 Devin B: DMX unit 6, create the worktree [list-20261208-devin-b-u6b]
 - Devin C: dispatched #1214 — #1214 Devin C: unit 2: no TypeScript copy of the fold [list-20261208-devin-c-u2fix] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1208 — #1208 DeepSeek A, READ-ONLY: prep for #1208 [list-20261208-deepseek-a-prep]

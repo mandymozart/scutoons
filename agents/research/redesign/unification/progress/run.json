@@ -983,17 +983,17 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1193,
+   "task": "#1193 Devin A, READ-ONLY: check the done-when of #1193",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-08T22:02:31+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-08T22:02:41+01:00",
+   "dispatch_id": "list-20261208-devin-a-verify",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1185,6 +1185,13 @@
    "state": "running",
    "title": "Devin B: DMX unit 6, create the worktree",
    "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1193,
+   "state": "running",
+   "title": "Devin A, READ-ONLY: check the done-when of #1193",
+   "agent": "Devin A",
    "note": ""
   }
  ],
