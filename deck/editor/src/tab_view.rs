@@ -840,10 +840,11 @@ impl crate::App {
             Outcome::Nothing => {}
             Outcome::Cancel => self.scene_prompt = None,
             Outcome::Create(id, name) => {
-                let made = self.scene_prompt.take().map(|p| p.made);
-                match made {
+                let made = self.scene_prompt.take().map(|p| (p.made, p.renaming));
+                match made.map(|(made, _)| made) {
                     Some(crate::scene_prompt::Made::Experience) => self.new_experience_tab(&id, &name),
                     Some(crate::scene_prompt::Made::Master) => self.make_master(&id, &name),
+                    Some(crate::scene_prompt::Made::Bundle) => self.bundle_named(&id, &name, made.is_some_and(|(_, renaming)| renaming)),
                     _ => self.new_scene_tab(&id, &name),
                 }
             }

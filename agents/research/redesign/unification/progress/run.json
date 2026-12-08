@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1183,
-   "task": "#1183 #1183 with #1179 u4 and u5: the proof on scene 25",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-08T12:01:33+01:00",
-   "dispatch_id": "list-20261208-claude-a-proof25",
+   "recorded_at": "2026-12-08T15:38:53+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -964,15 +964,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1206,
-   "task": "#1206 unit 1: the show row as a weave",
+   "task": "#1206 unit 2: the node view drawn from the weave",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-08T13:37:40+01:00",
-   "dispatch_id": "list-20261208-mistral-c-u1",
+   "recorded_at": "2026-12-08T15:10:07+01:00",
+   "dispatch_id": "list-20261208-mistral-c-u2",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -985,15 +985,15 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1193,
-   "task": "#1193 unit 3 of the list",
+   "task": "#1193 merge main into the u3 branch",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-08T13:18:34+01:00",
-   "dispatch_id": "list-20261208-devin-a-u3",
+   "recorded_at": "2026-12-08T15:22:50+01:00",
+   "dispatch_id": "list-20261208-devin-a-u3merge",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1213,
-   "task": "#1213 unit 3: the Art-Net listen adapter",
+   "task": "#1213 unit 5: source plumbing and the DMX spore",
    "queue": [],
-   "recorded_at": "2026-12-08T13:01:11+01:00",
-   "dispatch_id": "list-20261208-devin-b-u3",
+   "recorded_at": "2026-12-08T15:10:07+01:00",
+   "dispatch_id": "list-20261208-devin-b-u5",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1020,17 +1020,17 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
-   "current": 1178,
-   "task": "#1178 the rest of #1178: an optional sketch input on a shipped spore",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-08T12:46:16+01:00",
-   "dispatch_id": "list-20261208-devin-c-sketch",
+   "recorded_at": "2026-12-08T14:57:57+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1139,13 +1139,6 @@
    "note": ""
   },
   {
-   "n": 1183,
-   "state": "running",
-   "title": "#1183 with #1179 u4 and u5: the proof on scene 25",
-   "agent": "Claude A",
-   "note": ""
-  },
-  {
    "n": 1125,
    "state": "running",
    "title": "fix: the chapter editor never loads its docs",
@@ -1153,31 +1146,24 @@
    "note": ""
   },
   {
-   "n": 1178,
+   "n": 1206,
    "state": "running",
-   "title": "the rest of #1178: an optional sketch input on a shipped spore",
-   "agent": "Devin C",
+   "title": "unit 2: the node view drawn from the weave",
+   "agent": "Mistral C",
    "note": ""
   },
   {
    "n": 1213,
    "state": "running",
-   "title": "unit 3: the Art-Net listen adapter",
+   "title": "unit 5: source plumbing and the DMX spore",
    "agent": "Devin B",
    "note": ""
   },
   {
    "n": 1193,
    "state": "running",
-   "title": "unit 3 of the list",
+   "title": "merge main into the u3 branch",
    "agent": "Devin A",
-   "note": ""
-  },
-  {
-   "n": 1206,
-   "state": "running",
-   "title": "unit 1: the show row as a weave",
-   "agent": "Mistral C",
    "note": ""
   }
  ],

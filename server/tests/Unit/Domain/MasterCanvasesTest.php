@@ -68,6 +68,10 @@ final class MasterCanvasesTest extends TestCase
         $this->request('PUT', '/api/entities/generator:shot-picture', $writer, ['content' => self::master('shot-picture', 'Shot picture', 2)]);
         self::assertSame(200, $this->request('POST', '/api/entities/generator:shot-picture/publish', $writer, (object) [])->getStatusCode());
         self::assertSame(2, (int) $this->db->value("SELECT COUNT(*) FROM placement_versions WHERE entity_key = 'generator:shot-picture'"));
+        // the deck editor reads the masters and the bundles a creator may use (the canvas's tab, the Library's bundles)
+        $listed = self::json($this->request('GET', '/api/catalog/docs/canvases', $writer, null));
+        self::assertSame(['shot-picture'], array_column($listed['entries'], 'id'));
+        self::assertSame(200, $this->request('GET', '/api/catalog/docs/canvas-bundles', $writer, null)->getStatusCode());
         $placements = $this->get(PlacementVersions::class);
         $kept = $placements->get('generator:shot-picture', $first);
         self::assertSame(1, $kept['data']->version ?? null, 'the version an instance took reads as it was');

@@ -15,7 +15,7 @@ const MASTER: &str = "generator:script-to-scene";
 fn chapter() -> Value {
     json!({
         "scenes": [
-            { "id": "story-25", "canon": "blocking",
+            { "id": "story-25", "canon": "script",
               "representations": [
                   { "kind": "script", "id": "script", "ref": "script:catpope:3" },
                   { "kind": "scene", "id": "blocking", "ref": "scene:blocking-25", "based": { "on": "script", "seen": 1 } },
