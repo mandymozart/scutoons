@@ -320,6 +320,8 @@ in `test/`) + `storyboard-refs.ts` (the files on the member's machine). Content 
   `run_by_hand` (the driver's results as one new version, for one shot or all – refused like the editor's run: a missing
   own value, one shot on a file output, nothing picked yet …), `pick_version`, `use_master`, `clone_canvas`, `edit_canvas`.
 - `use_master` pins the slot to the master's newest published version (`read_canvas` `pin`, #1179); `source` draft has no pin.
+  On a slot that follows the master already a newer version is reviewed first (#1180, the editor's review): the answer
+  lists the `review`'s changes, nothing saved, until `answers` / `rest` take or leave each; then the pin moves.
 - Instances (unit 2, MASTERS.md rule 7 / #1180): `read_canvas` lists an instance's `overwrites` (place, spore, value, the
   master's value it saw, mark changed / gone) and its `additions` (the spores and wires it adds, each itself as `value`,
   mark clash = the master took its id since / broken = a wire's end left the master); `document` is the master's.

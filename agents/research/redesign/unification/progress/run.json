@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "working",
-   "current": 1180,
-   "task": "#1180 u4 and u5: tab menu, New master, the review of a newer master",
+   "state": "dispatched",
+   "current": 1183,
+   "task": "#1183 #1183 with #1179 u4 and u5: the proof on scene 25",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-08T08:44:49+01:00",
-   "dispatch_id": "list-20261208-claude-a-1180u45",
+   "recorded_at": "2026-12-08T12:01:33+01:00",
+   "dispatch_id": "list-20261208-claude-a-proof25",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "working",
-   "current": 1202,
-   "task": "#1202 one add list for every canvas",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-08T09:00:12+01:00",
-   "dispatch_id": "list-20261208-claude-b-1202",
+   "recorded_at": "2026-12-08T10:42:18+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -909,11 +909,11 @@
    "name": "Claude C",
    "role": "worker",
    "color": "#d97757",
-   "state": "working",
+   "state": "returned",
    "current": 1117,
-   "task": "#1117 XR prototype: the deck draws, 8th Wall tracks",
+   "task": "#1117 waits for the owner's phone test; do not merge or clean the workspace",
    "queue": [],
-   "recorded_at": "2026-12-08T08:13:58+01:00",
+   "recorded_at": "2026-12-08T12:01:33+01:00",
    "dispatch_id": "list-20261208-claude-c-1117",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -927,10 +927,10 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1125,
-   "task": "#1125 browser run of the chapter check; pictures for #665 and #668",
+   "task": "#1125 fix: the chapter editor never loads its docs",
    "queue": [],
-   "recorded_at": "2026-12-08T07:06:38+01:00",
-   "dispatch_id": "list-20261208-mistral-a-1125shots",
+   "recorded_at": "2026-12-08T12:04:59+01:00",
+   "dispatch_id": "list-20261208-mistral-a-loadfix",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -985,15 +985,15 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1193,
-   "task": "#1193 u1: shared event rules, pure module",
+   "task": "#1193 merge main into the u1 branch",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-08T10:30:57+01:00",
-   "dispatch_id": "list-20261208-devin-a-1193u1",
+   "recorded_at": "2026-12-08T11:51:58+01:00",
+   "dispatch_id": "list-20261208-devin-a-u1merge",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1213,
-   "task": "#1213 u1: reading an Art-Net packet",
+   "task": "#1213 unit 1 of the list: dmx: in the one address parser",
    "queue": [],
-   "recorded_at": "2026-12-08T10:30:57+01:00",
-   "dispatch_id": "list-20261208-devin-b-1213u1",
+   "recorded_at": "2026-12-08T12:22:44+01:00",
+   "dispatch_id": "list-20261208-devin-b-u1addr",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1022,15 +1022,15 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1043,
-   "task": "#1043: the Library reads all assets",
+   "task": "#1043 merge main into the Library fix and repeat the checks",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-08T10:30:57+01:00",
-   "dispatch_id": "list-20261208-devin-c-1043",
+   "recorded_at": "2026-12-08T12:22:45+01:00",
+   "dispatch_id": "list-20261208-devin-c-merge",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1112,16 +1112,25 @@
    "note": "Second Codex lane explicitly unused. Historical exhausted allowance is not a current balance reading; no automatic paid restart.",
    "dispatch_id": "",
    "worker": ""
+  },
+  {
+   "id": "qwen-a",
+   "vendor": "Qwen",
+   "name": "Qwen A",
+   "role": "Local model: tiny read-only tasks",
+   "color": "#7a5cd6",
+   "state": "parked",
+   "current": null,
+   "task": "Parked by the owner: slow and wrong on a one-file test",
+   "queue": [],
+   "recorded_at": "2026-12-08T11:27:05+01:00",
+   "dispatch_id": "",
+   "mailbox": "from-qwen.md",
+   "worker": "",
+   "note": "qwen3.5:9b on Ollama, this PC. Started by .git/lines/qwen-lane.py; no watcher."
   }
  ],
  "running": [
-  {
-   "n": 1125,
-   "state": "running",
-   "title": "Chapter check in the browser",
-   "agent": "Mistral A",
-   "note": ""
-  },
   {
    "n": 1117,
    "state": "running",
@@ -1130,44 +1139,49 @@
    "note": ""
   },
   {
-   "n": 1180,
-   "state": "running",
-   "title": "Tab menu, New master, the review",
-   "agent": "Claude A",
-   "note": "u3 in Claude B's check run"
-  },
-  {
-   "n": 1202,
-   "state": "running",
-   "title": "One add list for every canvas",
-   "agent": "Claude B",
-   "note": ""
-  },
-  {
    "n": 1203,
    "state": "running",
    "title": "One signal table",
    "agent": "Mistral C",
    "note": ""
+  },
+  {
+   "n": 1193,
+   "state": "running",
+   "title": "merge main into the u1 branch",
+   "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1183,
+   "state": "running",
+   "title": "#1183 with #1179 u4 and u5: the proof on scene 25",
+   "agent": "Claude A",
+   "note": ""
+  },
+  {
+   "n": 1125,
+   "state": "running",
+   "title": "fix: the chapter editor never loads its docs",
+   "agent": "Mistral A",
+   "note": ""
+  },
+  {
+   "n": 1213,
+   "state": "running",
+   "title": "unit 1 of the list: dmx: in the one address parser",
+   "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1043,
+   "state": "running",
+   "title": "merge main into the Library fix and repeat the checks",
+   "agent": "Devin C",
+   "note": ""
   }
  ],
  "waiting": [
-  {
-   "title": "#1140 poster look: may a module add shading code to the core's drawing pass?",
-   "holds": "RULES L7 says ask first; the shepherd recommends yes, with a limit on loops"
-  },
-  {
-   "title": "#1183 scene 25: the blocking is itself the canon",
-   "holds": "suggestion: the script stands in as the input; Claude A checks the plan first"
-  },
-  {
-   "title": "Push before the one canvas is finished?",
-   "holds": "about 980 commits and the December posters wait behind 17 more units"
-  },
-  {
-   "title": "#1213 DMX: is the universe number part of the address?",
-   "holds": "naming question, on the ticket"
-  },
   {
    "title": "With the next push: remove the host's push cron job",
    "holds": "#672 removed /api/push/cron with the creator's PWA; the host's cron entry that calls it does nothing after the push"

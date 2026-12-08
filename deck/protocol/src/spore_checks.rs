@@ -97,6 +97,21 @@ pub struct Candidate {
     pub label: String,
     pub family: Family,
     pub items: Vec<InterfaceItem>,
+    pub relevance: Relevance,
+}
+
+impl Candidate {
+    pub fn new(id: impl Into<String>, label: impl Into<String>, family: Family, items: Vec<InterfaceItem>) -> Self {
+        Self { id: id.into(), label: label.into(), family, items, relevance: Relevance::Here }
+    }
+}
+
+/// How a candidate fits the place its canvas is opened on: guidance for a menu's order and filter. It refuses nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Relevance {
+    Here,
+    Elsewhere,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

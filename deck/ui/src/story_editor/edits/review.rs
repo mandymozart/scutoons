@@ -28,6 +28,16 @@ pub struct ReviewRow {
     pub was: Option<Value>,
     /// none: gone since
     pub now: Option<Value>,
+    /// a canvas master's change in the core's words; none: the kind and the path say it
+    pub said: Option<ReviewSaid>,
+}
+
+/// A change in words: what happened, where, and the overwrite that lies there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReviewSaid {
+    pub what: &'static str,
+    pub place: String,
+    pub yours: Option<Value>,
 }
 
 /// A scene row's review as the Inspector shows it: the base, what follows of it per kind, and every change since

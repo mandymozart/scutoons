@@ -843,6 +843,7 @@ impl crate::App {
                 let made = self.scene_prompt.take().map(|p| p.made);
                 match made {
                     Some(crate::scene_prompt::Made::Experience) => self.new_experience_tab(&id, &name),
+                    Some(crate::scene_prompt::Made::Master) => self.make_master(&id, &name),
                     _ => self.new_scene_tab(&id, &name),
                 }
             }
