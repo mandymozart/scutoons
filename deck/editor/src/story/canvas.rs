@@ -640,6 +640,7 @@ impl StoryCanvas {
         let carry_preview = self
             .carry
             .as_ref()
+            .filter(|_| self.usage.editable)
             .and_then(|carry| carry.moves(cursor, self.rem * self.state.view.zoom))
             .map(|moves| canvas_edit::preview(&drawn.weave.canvas.clone().unwrap_or_default(), &moves));
         let result_preview = self
@@ -988,10 +989,6 @@ impl StoryCanvas {
         match gesture {
             Some(Gesture::Fire { spore, item }) => self.fire(story, End { spore, port: item }),
             Some(Gesture::TakeSpore { id, from }) if self.authored(drawn, &id) => {
-                if !self.usage.editable {
-                    story.status = Some(canvas_edit::CLONE_FIRST.into());
-                    return true;
-                }
                 let ids: Vec<String> = if self.state.selected.contains(&id) {
                     self.state
                         .selected
@@ -1125,9 +1122,15 @@ impl StoryCanvas {
         }
         if let Some(carry) = self.carry.take() {
             let scale = self.rem * self.state.view.zoom;
-            return carry
-                .moves(self.last_at, scale)
-                .is_some_and(|at| self.canvas_command(story, canvas_edit::Command::Move { at }));
+            // a press that only selects says nothing; an instance refuses the move itself
+            return match carry.moves(self.last_at, scale) {
+                Some(_) if !self.usage.editable => {
+                    story.status = Some(canvas_edit::CLONE_FIRST.into());
+                    true
+                }
+                Some(at) => self.canvas_command(story, canvas_edit::Command::Move { at }),
+                None => false,
+            };
         }
         if self.hand.hand().is_some() {
             let drop = self.finish_wire();
@@ -1184,7 +1187,8 @@ impl StoryCanvas {
 
     /// A drag is held: the pointer stream belongs to the canvas until release or cancel.
     pub(crate) fn held(&self) -> bool {
-        self.moving || self.carry.is_some() || self.hand.hand().is_some()
+        // a press on the empty ground holds the widget's box: its let-go clears the selection
+        self.moving || self.carry.is_some() || self.hand.hand().is_some() || self.state.boxing.is_some()
     }
 
     /// A leave or cancel lets a held drag or wire go without the change.

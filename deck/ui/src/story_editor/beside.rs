@@ -3,7 +3,7 @@
 //! reads, a line for each shot, and in words what keeps it from running. A version: its result, what made it, and
 //! Open in Scene for a scene. Nothing selected: nothing. A press in the tree, on the timeline or the stage gives the
 //! Inspector back. The host's [`CanvasCore`] (deck-spores) reads and writes; a value goes through the chapter-draft save.
-use super::inspector::{line, row, InspectorAnswer, InspectorPress};
+use super::inspector::{line, InspectorAnswer, InspectorPress};
 use super::{CanvasSlot, Story};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::text::Field;
@@ -99,10 +99,11 @@ impl BesideView {
     pub(super) fn rows(&self) -> usize {
         let shown = match &self.shown {
             None => 0,
+            // the section's head is higher than a row: one spare
             Some(Beside::Values(values)) => {
-                1 + values.names.iter().map(|name| 1 + name.lines.len()).sum::<usize>() + values.problems.len()
+                2 + values.names.iter().map(|name| 1 + name.lines.len()).sum::<usize>() + values.problems.len()
             }
-            Some(Beside::Version(version)) => 1 + version.rows.len() + usize::from(version.open.is_some()),
+            Some(Beside::Version(version)) => 2 + version.rows.len() + usize::from(version.open.is_some()),
         };
         shown + usize::from(self.error.is_some())
     }
@@ -281,7 +282,12 @@ impl BesideView {
             Some(Beside::Version(version)) => {
                 y += controls::section(d, t, area.x, y, area.w, &version.label.to_uppercase(), true);
                 for (label, value) in &version.rows {
-                    row(d, t, area, &mut y, label, value);
+                    let at = y + t.size.pad;
+                    d.sans(area.x + t.size.pad, at, t.size.font, label, t.color.muted);
+                    let x = area.x + t.size.rem(5.0);
+                    let value = controls::fit_sans(d, t.size.font, value, area.x + area.w - x - t.size.pad);
+                    d.sans(x, at, t.size.font, &value, t.color.text);
+                    y += t.size.tree_row;
                 }
                 if let Some(scene) = &version.open {
                     let r = controls::pills(d, t, area.x, y + 2.0, t.size.row - 4.0, &["Open in Scene"], usize::MAX)[0];
@@ -348,10 +354,25 @@ impl BesideView {
         }
         let room = area.w - 2.0 * t.size.pad;
         for problem in &values.problems {
-            for (_, text) in controls::text_lines(d, t.size.font, problem, room) {
-                d.sans(area.x + t.size.pad, *y + t.size.pad, t.size.font, text, t.color.stop);
+            for text in words(d, t.size.font, problem, room) {
+                d.sans(area.x + t.size.pad, *y + t.size.pad, t.size.font, &text, t.color.stop);
                 *y += t.size.tree_row;
             }
         }
     }
+}
+
+/// `text` wrapped at its spaces into lines no wider than `room` (a word wider than it stands alone)
+fn words(d: &DrawList, px: f32, text: &str, room: f32) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split(' ').filter(|w| !w.is_empty()) {
+        match lines.last_mut() {
+            Some(line) if d.sans_width(px, &format!("{line} {word}")) <= room => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_string()),
+        }
+    }
+    lines
 }

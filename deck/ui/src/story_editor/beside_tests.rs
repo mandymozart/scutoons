@@ -79,7 +79,9 @@ fn press(story: &mut Story, press: &InspectorPress) -> InspectorAnswer {
     story.inspector_press(inspector_hit(&hits, r.x + r.w * 0.5, r.y + r.h * 0.5).unwrap())
 }
 
-fn saved_own(story: &Story) -> Value {
+/// the slot's own values as the fixture's chapter draft saved them
+fn saved_own(story: &mut Story) -> Value {
+    story.finish_fixture_timeline_saves();
     let saved: Value = serde_json::from_str(&story.saved_fixture().expect("a saved chapter draft")).unwrap();
     saved["chapters"][CHAPTER]["own_values"]["story-fixture/shots/first/asset"]["extra"].clone()
 }
@@ -133,7 +135,7 @@ fn a_typed_line_is_this_shots_own_value_and_is_taken_back_again() {
     for c in ["r", "a", "i", "n"] {
         story.edit_text_field(|field| field.insert(c));
     }
-    assert_eq!(saved_own(&story), json!({ "second": "rain" }));
+    assert_eq!(saved_own(&mut story), json!({ "second": "rain" }));
     let shown = values(&story);
     assert_eq!(shown.names[0].lines[1].value.as_deref(), Some("rain"));
     assert_eq!(shown.problems.len(), 1, "only the first shot misses its value now");
@@ -141,10 +143,10 @@ fn a_typed_line_is_this_shots_own_value_and_is_taken_back_again() {
     // Enter ends the typing, the value stays
     story.edit_text_field(|field| field.insert("\n"));
     assert!(story.text_field().is_none());
-    assert_eq!(saved_own(&story), json!({ "second": "rain" }));
+    assert_eq!(saved_own(&mut story), json!({ "second": "rain" }));
     // the line's clear takes it back: the master's again, missing
     assert_eq!(press(&mut story, &InspectorPress::OwnClear { name: "extra".into(), part: Some("second".into()) }), InspectorAnswer::Edited);
-    assert_eq!(saved_own(&story), json!({}));
+    assert_eq!(saved_own(&mut story), json!({}));
     assert!(values(&story).names[0].lines[1].missing);
     assert!(!draw(&story).iter().any(|(_, p)| matches!(p, InspectorPress::OwnClear { .. })), "nothing to take back");
     // another selection lets go of a line being typed

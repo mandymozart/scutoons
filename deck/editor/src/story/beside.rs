@@ -104,7 +104,7 @@ mod tests {
         let Some(Beside::Values(canon)) = beside(&doc, CHAPTER, &slot(), "canon-prompt").unwrap() else { panic!() };
         assert!(canon.names.is_empty());
         assert_eq!(canon.problems.len(), 1, "the same words for every shot, said once");
-        assert!(canon.problems[0].contains("Did you mean {view}?"), "{}", canon.problems[0]);
+        assert!(canon.problems[0].contains("Did you mean {action}?"), "{}", canon.problems[0]);
         // a spore without values and the empty ground show nothing
         assert_eq!(beside(&doc, CHAPTER, &slot(), "render").unwrap(), None);
         assert_eq!(beside(&doc, CHAPTER, &slot(), "nothing").unwrap(), None);

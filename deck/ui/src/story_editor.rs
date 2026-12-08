@@ -369,7 +369,7 @@ impl Story {
     pub fn load_fixture(&mut self, text: &str) -> Result<(), String> {
         let document: Value = serde_json::from_str(text).map_err(|why| why.to_string())?;
         let Fixture { toons, details, chapters, scripts } = serde_json::from_value(document.clone()).map_err(|why| why.to_string())?;
-        let mut fixture = Self { inspector_review: self.inspector_review, ..Self::default() };
+        let mut fixture = Self { inspector_review: self.inspector_review, canvas_core: self.canvas_core, ..Self::default() };
         fixture.receive(&Read::Toons, toons)?;
         for (toon, data) in details {
             fixture.receive(&Read::Toon(toon), data)?;
@@ -389,7 +389,7 @@ impl Story {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn load_native_fixture(&mut self, text: &str) -> Result<(), String> {
-        let mut fixture = Self { inspector_review: self.inspector_review, ..Self::default() };
+        let mut fixture = Self { inspector_review: self.inspector_review, canvas_core: self.canvas_core, ..Self::default() };
         fixture.load_fixture(text)?;
         let document = fixture.binding.fixture.take().expect("loaded Story fixture");
         if let Some(scenes) = document["scenes"].as_object() {
