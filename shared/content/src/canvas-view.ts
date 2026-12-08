@@ -35,7 +35,15 @@ export type CanvasRequest =
 	/** a master added to or taken out of a bundle, against the universe's other bundles and the masters there are */
 	| { op: 'bundle_master'; bundle: unknown; master: string; add: boolean; others: unknown[]; masters?: string[] }
 	/** a run for one shot of a blocked scene merged into the picked version (deck-space shot_run::write_shot) */
-	| { op: 'merge_shot'; picked: unknown; shot: string; run: unknown };
+	| { op: 'merge_shot'; picked: unknown; shot: string; run: unknown }
+	/** a new canvas for the slot, its output locked to what the slot takes */
+	| ({ op: 'weave' } & CanvasSlot)
+	/** the slot's canvas kept as the master `generator:<id>` in `bundle`; the answer carries the master and the bundle */
+	| ({ op: 'new_master'; id: string; name: string; bundle: unknown; others: unknown[]; masters: string[] } & CanvasSlot)
+	/** a new bundle named `name` among the universe's `others` (the chapter is not read: pass null) */
+	| { op: 'new_bundle'; name: string; others: unknown[] }
+	/** a slot that holds nothing starts as an instance of its bundle's master, pinned to `placement` */
+	| ({ op: 'start'; placement: unknown } & CanvasSlot);
 
 /** a master's review answered: single changes by their place, and what becomes of the `rest` (left out: they wait) */
 export interface CanvasAnswers {
