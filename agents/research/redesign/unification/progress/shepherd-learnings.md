@@ -375,3 +375,7 @@ A browser test waited on a `curl` without a time limit for a page that never ans
 showed the lane as busy. Rules: every network wait and browser run inside a locked job has a time limit, and so has the job
 (`timeout 45m bash <script>`); the lock needs a longest hold time and the last log line of its holder on the page. A shepherd that
 sees a hold over 20 minutes looks for a running compiler before calling it a long build.
+
+## A known trap has to be in the brief (2026-12-08, 10:15)
+Three workers hit the same sccache limit on web-sys (os error 206; cure: an empty `RUSTC_WRAPPER` for wasm32). It stood in older outbox
+lines only. A trap seen twice goes into the common brief the same cycle, for every vendor.
