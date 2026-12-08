@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T13:37+01:00 — main 6257099f1, not pushed
+STATE 2026-12-08T14:27+01:00 — main c993af952, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1183 — #1183 #1183 with #1179 u4 and u5: the proof on scene 25 [list-20261208-claude-a-proof25] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -19,7 +19,7 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral B: dispatched #1111 — #1111 u4: slices with a source, schema and validation [list-20261208-mistral-b-1111u4] → #1178 optional sketch input, after #1202
 - Mistral C: dispatched #1206 — #1206 unit 1: the show row as a weave [list-20261208-mistral-c-u1] → #1210 generated canvas types
 - Devin A: dispatched #1193 — #1193 unit 3 of the list [list-20261208-devin-a-u3] → #1193 u2: one loop search
-- Devin B: dispatched #1213 — #1213 unit 3: the Art-Net listen adapter [list-20261208-devin-b-u3]
+- Devin B: dispatched #1213 — #1213 unit 4: threshold crossing to a dmx event [list-20261208-devin-b-u4]
 - Devin C: dispatched #1178 — #1178 the rest of #1178: an optional sketch input on a shipped spore [list-20261208-devin-c-sketch] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1204 — Prep for #1204: the startup context [list-20261208-deepseek-a-1204prep]
 - DeepSeek B: dispatched #1214 — Prep for #1214: motion and position [list-20261208-deepseek-b-1214prep]
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- c993af952 Merge #1213: the Art-Net listen adapter. Refs #1213
 - 6257099f1 Merge #1203: one signal table. Refs #1203
 - fa556717b Merge main (8f67b88ae) into feature/1203-one-signal-table; all unit checks re-run green on the merge. Refs #1203
 - c00bac888 Merge #1193: one loop search in protocol. Refs #1193
@@ -41,8 +42,7 @@ Last merges on main:
 - 39bfe2677 Merge #1043: the Library reads all assets. Refs #1043
 - fdda57049 Merge #1193: shared event rules as a pure module. Refs #1193
 - aba735dde Merge main into fix/1043-all-assets. Refs #1043
-- 9545fa92b Merge #1213: reading an Art-Net ArtDmx packet. Refs #1213
-Heavy lock: held by mistral-a-loadfix since 13:27 · waiting, in order: ·   1. devin-c-1178sketch ·   2. claude-a-1183 ·   3. devin-b-1213u3 ·   4. mistral-a-loadfix
+Heavy lock: held by mistral-a-loadfix since 14:15 · waiting, in order: ·   1. devin-c-1178sketch ·   2. mistral-c-u1 ·   3. devin-a-1193u3 ·   4. claude-a-1183
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
