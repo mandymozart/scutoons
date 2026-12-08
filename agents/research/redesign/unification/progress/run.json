@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1183,
+   "task": "#1183 #1183 with #1179 u4 and u5: the proof on scene 25",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-08T11:51:51+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-08T12:01:33+01:00",
+   "dispatch_id": "list-20261208-claude-a-proof25",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -909,11 +909,11 @@
    "name": "Claude C",
    "role": "worker",
    "color": "#d97757",
-   "state": "working",
+   "state": "returned",
    "current": 1117,
-   "task": "#1117 XR prototype: the deck draws, 8th Wall tracks",
+   "task": "#1117 waits for the owner's phone test; do not merge or clean the workspace",
    "queue": [],
-   "recorded_at": "2026-12-08T08:13:58+01:00",
+   "recorded_at": "2026-12-08T12:01:33+01:00",
    "dispatch_id": "list-20261208-claude-c-1117",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -1157,6 +1157,13 @@
    "state": "running",
    "title": "merge main into the u1 branch",
    "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1183,
+   "state": "running",
+   "title": "#1183 with #1179 u4 and u5: the proof on scene 25",
+   "agent": "Claude A",
    "note": ""
   }
  ],
