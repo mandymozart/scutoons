@@ -227,14 +227,14 @@ def lane_snapshot(lane):
             with open(path, encoding="utf-8", errors="replace") as messages:  # a cp1252 byte from a PowerShell append must not blind the whole lane
                 events = []
                 for line in messages:
-                    event = re.search(re.escape(marker) + r"\s+(ACK|START|RETURN|BLOCKED|DONE|COMPLETE)\b", line, re.I)
+                    event = re.search(re.escape(marker) + r"\s+(ACK|START|PROGRESS|RETURN|BLOCKED|DONE|COMPLETE)\b", line, re.I)
                     if not event:
-                        event = re.search(r"\b(ACK|START|RETURN|BLOCKED|DONE|COMPLETE)\s+" + re.escape(marker) + r"\b", line, re.I)
+                        event = re.search(r"\b(ACK|START|PROGRESS|RETURN|BLOCKED|DONE|COMPLETE)\s+" + re.escape(marker) + r"\b", line, re.I)
                     if event:
                         events.append((event.group(1).upper(), line))
             if events:
                 event, line = events[-1]
-                state = "working" if event in ("ACK", "START") else "blocked" if event == "BLOCKED" else "returned"
+                state = "working" if event in ("ACK", "START", "PROGRESS") else "blocked" if event == "BLOCKED" else "returned"
                 stamp = re.search(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", line)
                 observed = datetime.datetime.fromisoformat(stamp.group().replace("Z", "+00:00")).timestamp() if stamp else os.path.getmtime(path)
                 source = "Worker mailbox: " + mailbox
