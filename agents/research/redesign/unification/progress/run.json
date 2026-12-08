@@ -925,12 +925,12 @@
    "name": "Mistral A",
    "role": "worker",
    "color": "#fa520f",
-   "state": "dispatched",
-   "current": 1125,
-   "task": "#1125 fix: the chapter editor never loads its docs",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-08T12:04:59+01:00",
-   "dispatch_id": "list-20261208-mistral-a-loadfix",
+   "recorded_at": "2026-12-08T15:48:08+01:00",
+   "dispatch_id": "",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1136,13 +1136,6 @@
    "state": "running",
    "title": "XR prototype, one target",
    "agent": "Claude C",
-   "note": ""
-  },
-  {
-   "n": 1125,
-   "state": "running",
-   "title": "fix: the chapter editor never loads its docs",
-   "agent": "Mistral A",
    "note": ""
   },
   {
