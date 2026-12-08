@@ -964,15 +964,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1206,
-   "task": "#1206 unit 1: the show row as a weave",
+   "task": "#1206 unit 2: the node view drawn from the weave",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-08T13:37:40+01:00",
-   "dispatch_id": "list-20261208-mistral-c-u1",
+   "recorded_at": "2026-12-08T15:10:07+01:00",
+   "dispatch_id": "list-20261208-mistral-c-u2",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1213,
-   "task": "#1213 unit 4: threshold crossing to a dmx event",
+   "task": "#1213 unit 5: source plumbing and the DMX spore",
    "queue": [],
-   "recorded_at": "2026-12-08T14:27:05+01:00",
-   "dispatch_id": "list-20261208-devin-b-u4",
+   "recorded_at": "2026-12-08T15:10:07+01:00",
+   "dispatch_id": "list-20261208-devin-b-u5",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1162,14 +1162,14 @@
   {
    "n": 1206,
    "state": "running",
-   "title": "unit 1: the show row as a weave",
+   "title": "unit 2: the node view drawn from the weave",
    "agent": "Mistral C",
    "note": ""
   },
   {
    "n": 1213,
    "state": "running",
-   "title": "unit 4: threshold crossing to a dmx event",
+   "title": "unit 5: source plumbing and the DMX spore",
    "agent": "Devin B",
    "note": ""
   }
