@@ -52,6 +52,10 @@ test('the core is asked for only after the first screen and at idle', async () =
 				return '{"prepare":[1,2],"keep":[],"release":[0],"away":"chapter:4"}';
 			};
 			free() {}
+		},
+		Lettering: class {
+			set = () => 'null';
+			free() {}
 		}
 	};
 	const pending = chapterSequence(CHAPTER, {
