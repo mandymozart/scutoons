@@ -958,17 +958,17 @@
    "name": "Mistral B",
    "role": "worker",
    "color": "#fa520f",
-   "state": "working",
-   "current": 672,
-   "task": "#672: remove the creator's PWA",
+   "state": "dispatched",
+   "current": 1206,
+   "task": "Prep for #1206: the show row drawn from a weave",
    "queue": [
     {
      "n": 1178,
-     "note": "optional sketch input: the shipped spore and its control"
+     "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "list-20261208-mistral-b-672",
+   "recorded_at": "2026-12-08T09:01:41+01:00",
+   "dispatch_id": "list-20261208-mistral-b-1206prep",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -979,21 +979,17 @@
    "name": "Mistral C",
    "role": "worker",
    "color": "#fa520f",
-   "state": "working",
-   "current": 659,
-   "task": "#659 built; in the shepherd's web gate with #672",
+   "state": "dispatched",
+   "current": 1203,
+   "task": "#1203 one signal table",
    "queue": [
-    {
-     "n": 1203,
-     "note": "one signal table"
-    },
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-08T07:50:00+01:00",
-   "dispatch_id": "list-20261208-mistral-c-659",
+   "recorded_at": "2026-12-08T09:01:41+01:00",
+   "dispatch_id": "list-20261208-mistral-c-1203",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1079,20 +1075,6 @@
  ],
  "running": [
   {
-   "n": 672,
-   "state": "running",
-   "title": "The creator's PWA goes",
-   "agent": "Mistral B",
-   "note": ""
-  },
-  {
-   "n": 659,
-   "state": "running",
-   "title": "Last phone leftover",
-   "agent": "Mistral C",
-   "note": ""
-  },
-  {
    "n": 1125,
    "state": "running",
    "title": "Chapter check in the browser",
@@ -1119,9 +1101,20 @@
    "title": "One add list for every canvas",
    "agent": "Claude B",
    "note": ""
+  },
+  {
+   "n": 1203,
+   "state": "running",
+   "title": "One signal table",
+   "agent": "Mistral C",
+   "note": ""
   }
  ],
  "waiting": [
+  {
+   "title": "With the next push: remove the host's push cron job",
+   "holds": "#672 removed /api/push/cron with the creator's PWA; the host's cron entry that calls it does nothing after the push"
+  },
   {
    "title": "#272 crossfade: parked by the owner (12-02)",
    "holds": "dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop"
