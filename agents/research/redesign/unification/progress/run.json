@@ -868,13 +868,9 @@
    "role": "worker",
    "color": "#d97757",
    "state": "working",
-   "current": 1179,
-   "task": "#1179 u3: the pin of a master on a slot",
+   "current": 1180,
+   "task": "#1180 u4 and u5: tab menu, New master, the review of a newer master",
    "queue": [
-    {
-     "n": 1180,
-     "note": "u4 tab menu and New master, u5 the review"
-    },
     {
      "n": 1179,
      "note": "u4 new slots start from a master, u5 Library by bundle"
@@ -888,8 +884,8 @@
      "note": "Shot picture"
     }
    ],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "list-20261208-claude-a-1179u3",
+   "recorded_at": "2026-12-08T08:44:49+01:00",
+   "dispatch_id": "list-20261208-claude-a-1180u45",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -901,13 +897,9 @@
    "role": "worker",
    "color": "#d97757",
    "state": "working",
-   "current": 1180,
-   "task": "#1180 u3; joining #1176 u2, #1182 and #1179 u3 for one check run",
+   "current": 1202,
+   "task": "#1202 one add list for every canvas",
    "queue": [
-    {
-     "n": 1202,
-     "note": "one add list in the core"
-    },
     {
      "n": 1193,
      "note": "event rules, then #1196 the trail"
@@ -917,8 +909,8 @@
      "note": "startup context, then #1205 and #1208"
     }
    ],
-   "recorded_at": "2026-12-08T08:13:58+01:00",
-   "dispatch_id": "list-20261208-claude-b-1180u3",
+   "recorded_at": "2026-12-08T09:00:12+01:00",
+   "dispatch_id": "list-20261208-claude-b-1202",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -966,17 +958,17 @@
    "name": "Mistral B",
    "role": "worker",
    "color": "#fa520f",
-   "state": "working",
-   "current": 672,
-   "task": "#672: remove the creator's PWA",
+   "state": "dispatched",
+   "current": 1069,
+   "task": "Review of today's merges against the rules",
    "queue": [
     {
      "n": 1178,
-     "note": "optional sketch input: the shipped spore and its control"
+     "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "list-20261208-mistral-b-672",
+   "recorded_at": "2026-12-08T09:39:06+01:00",
+   "dispatch_id": "list-20261208-mistral-b-mergereview",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -987,21 +979,17 @@
    "name": "Mistral C",
    "role": "worker",
    "color": "#fa520f",
-   "state": "working",
-   "current": 659,
-   "task": "#659 built; in the shepherd's web gate with #672",
+   "state": "dispatched",
+   "current": 1203,
+   "task": "#1203 one signal table",
    "queue": [
-    {
-     "n": 1203,
-     "note": "one signal table"
-    },
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-08T07:50:00+01:00",
-   "dispatch_id": "list-20261208-mistral-c-659",
+   "recorded_at": "2026-12-08T09:01:41+01:00",
+   "dispatch_id": "list-20261208-mistral-c-1203",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1087,34 +1075,6 @@
  ],
  "running": [
   {
-   "n": 1179,
-   "state": "running",
-   "title": "The pin on a slot",
-   "agent": "Claude A",
-   "note": ""
-  },
-  {
-   "n": 1180,
-   "state": "running",
-   "title": "A weave change makes a copy",
-   "agent": "Claude B",
-   "note": ""
-  },
-  {
-   "n": 672,
-   "state": "running",
-   "title": "The creator's PWA goes",
-   "agent": "Mistral B",
-   "note": ""
-  },
-  {
-   "n": 659,
-   "state": "running",
-   "title": "Last phone leftover",
-   "agent": "Mistral C",
-   "note": ""
-  },
-  {
    "n": 1125,
    "state": "running",
    "title": "Chapter check in the browser",
@@ -1127,9 +1087,34 @@
    "title": "XR prototype, one target",
    "agent": "Claude C",
    "note": ""
+  },
+  {
+   "n": 1180,
+   "state": "running",
+   "title": "Tab menu, New master, the review",
+   "agent": "Claude A",
+   "note": "u3 in Claude B's check run"
+  },
+  {
+   "n": 1202,
+   "state": "running",
+   "title": "One add list for every canvas",
+   "agent": "Claude B",
+   "note": ""
+  },
+  {
+   "n": 1203,
+   "state": "running",
+   "title": "One signal table",
+   "agent": "Mistral C",
+   "note": ""
   }
  ],
  "waiting": [
+  {
+   "title": "With the next push: remove the host's push cron job",
+   "holds": "#672 removed /api/push/cron with the creator's PWA; the host's cron entry that calls it does nothing after the push"
+  },
   {
    "title": "#272 crossfade: parked by the owner (12-02)",
    "holds": "dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop"

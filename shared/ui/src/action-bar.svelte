@@ -20,7 +20,7 @@
 	 * Closed by default; open/closed is remembered in localStorage (`infoKey`), so it stays open across pages until the
 	 * user closes it.
 	 *
-	 * With `groups` the bar is that snippet – the page's GroupBar (the creator's grouped actions), with the Info toggle left
+	 * With `groups` the bar is that snippet – the page's own grouped actions, with the Info toggle left
 	 * of it; `start` / `secondary` / `end` are then not shown. Without it, More (narrow screens) is the ⋯ icon.
 	 */
 	let {
@@ -38,7 +38,7 @@
 		infoKey = 'sc-info-open',
 		groups
 	}: {
-		/** the whole bar – the page's GroupBar */
+		/** the whole bar – the page's own grouped actions */
 		groups?: Snippet;
 		start?: Snippet;
 		secondary?: Snippet;

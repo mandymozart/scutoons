@@ -8,8 +8,6 @@
 	import { useOverlayLevel } from '@scutoons/ui/editor';
 	import { picturePick } from '$lib/editor/picture-pick.svelte.ts';
 	import { toaster } from '$lib/toasts.ts';
-	import { InstallBar, UpdateBar, pwaLabels } from '@scutoons/pwa';
-	import { APP_NAME, initPwa, install, pwa } from '$lib/pwa.svelte.ts';
 	import { AuthGate, canUseApp, takeMagicToken } from '@scutoons/auth';
 	import { toonLanguages } from '@scutoons/content';
 	import { setCreatorSession } from '$lib/session.svelte.ts';
@@ -50,6 +48,7 @@
 	import { openings } from '$lib/shell/openings.svelte.ts';
 	import { startDesktop } from '$lib/shell/desktop.svelte.ts';
 	import { log } from '$lib/log/log.svelte.ts';
+	import { removeLegacyCreatorPwa } from '$lib/legacy-pwa-cleanup.ts';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -100,8 +99,7 @@
 		void session.init(magic?.token);
 	});
 	onMount(() => installTooltips());
-	onMount(initPwa);
-	afterNavigate(({ from }) => from && install.check());
+	onMount(removeLegacyCreatorPwa);
 
 	const nav = setCreatorNav();
 	const isCreator = $derived(session.isLoggedIn && canUseApp('creator', session.roles));
@@ -347,8 +345,6 @@
 		<DialogHost cancelLabel={m['creator.cancel']()} />
 	</AuthGate>
 	<ToastStack {toaster} dismissLabel={m['creator.close']()} />
-	<UpdateBar {pwa} app={APP_NAME} labels={pwaLabels(getLocale())} />
-	<InstallBar {install} app={APP_NAME} labels={pwaLabels(getLocale())} hidden={pwa.updateReady} />
 </div>
 
 <style>

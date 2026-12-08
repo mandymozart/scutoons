@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The score collage stage (agents/research/COLLAGE.md §4.4, §8 step 6) in headless Chrome (own profile, removed on
 // exit) as the local test user (agent@scutoons.test, `npm run dev:test-user`) on the running LOCAL dev stack:
-//   - the catalog editor: a score item has "Collage" under More → /catalog/items/<id>/collage;
+//   - the catalog editor: a score item has "Collage" in the page actions → /catalog/items/<id>/collage;
 //   - the stage: the readers' score in a phone screen (390 × 844, scaled to the room), the score view live inside; its
 //     header, sheet (= Verovio's page) and footer as high as the reader's own score view on that screen (the viewer's
 //     lab, plain look: a 390 × 844 touch phone, a 1440 × 810 desktop), its Play label shown / hidden as there;
@@ -313,9 +313,8 @@ try {
 
 	// ── the catalog editor: Collage on a score item ──
 	check(await go(`/catalog/items?id=${ITEM}`, `!!document.querySelector('[data-testid="catalog-detail"] input')`), `catalog editor: ${ITEM} opens in its form${before ? '' : ' (no document yet: the table\'s entry)'}`);
-	await click(tid('group-bar-more'));
 	const collageButton = await until(`!!${q('catalog-collage')}`, 5000);
-	check(collageButton, 'a score item has "Collage" under More');
+	check(collageButton, 'a score item has "Collage" in the page actions');
 	if (collageButton) await click(tid('catalog-collage'));
 	else await go(`/catalog/items/${ITEM}/collage`, 'true');
 	check(await until(`location.pathname === '/catalog/items/${ITEM}/collage' && !!${q('score-stage')}`, 20000), '"Collage" opens the stage');
