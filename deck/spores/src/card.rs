@@ -41,6 +41,8 @@ pub struct Card<'a> {
     pub playable: bool,
     pub enterable: bool,
     pub openable: bool,
+    /// the head shows the node's detail instead of its kind's word (a wildcard's "here: …", #1176)
+    pub worded: bool,
     pub problem_rows: usize,
     pub has_footer: bool,
     pub face: &'a [FaceRow<'a>],
@@ -127,10 +129,12 @@ fn head_line(d: &mut DrawList, t: &Tokens, card: &Card<'_>, (o, w, head): ((f32,
         end -= pad * 0.6;
         r
     });
-    let word = if (card.openable || card.playable) && !n.detail.is_empty() { &n.detail } else { n.kind };
+    let word = if (card.openable || card.playable || card.worded) && !n.detail.is_empty() { &n.detail } else { n.kind };
     let word_w = d.sans_width(small, word);
     let room = (end - x).max(0.0);
-    let word_w = if word_w <= room * 0.45 { word_w } else { 0.0 };
+    // a wildcard's "here: …" is what the card says here: it may take more of the head than a kind's word
+    let share = if card.worded { 0.6 } else { 0.45 };
+    let word_w = if word_w <= room * share { word_w } else { 0.0 };
     let name_room = (room - word_w - if word_w > 0.0 { pad } else { 0.0 }).max(0.0);
     d.sans(x, o.1 + (head - font * 1.25) * 0.5, font, &sans_fit(d, &n.title, font, name_room), t.color.text);
     if word_w > 0.0 {
@@ -398,7 +402,7 @@ mod tests {
         if selected {
             v.selected.push(n.id.clone());
         }
-        card(&mut d, &t, Card { node: n, placed: &p, tint: None, playable: false, enterable: false, openable: false, problem_rows: 0, has_footer: false, face: &[] }, &cam, &v);
+        card(&mut d, &t, Card { node: n, placed: &p, tint: None, playable: false, enterable: false, openable: false, worded: false, problem_rows: 0, has_footer: false, face: &[] }, &cam, &v);
         d
     }
 

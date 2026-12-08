@@ -371,7 +371,7 @@ pub fn graph_with_language(w: &Weave, opened: &HashSet<String>, language: Langua
                 id: s.id.clone(),
                 title: s.label.clone(),
                 kind: family(s.family),
-                detail: s.detail.clone().unwrap_or_else(|| s.kind.clone()),
+                detail: crate::wildcard::word(s).or_else(|| s.detail.clone()).unwrap_or_else(|| s.kind.clone()),
                 ins: pins(Direction::In),
                 outs: pins(Direction::Out),
                 far: s.family == sp::Family::Far || crate::menu::is_far_event(s),

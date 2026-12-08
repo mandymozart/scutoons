@@ -1,0 +1,295 @@
+{
+  "toons": [
+    {
+      "id": "catpope",
+      "title": {
+        "en": "Cat Pope"
+      }
+    }
+  ],
+  "details": {
+    "catpope": {
+      "seasons": [
+        {
+          "number": 1,
+          "chapters": [
+            {
+              "number": 3
+            }
+          ]
+        }
+      ],
+      "entry": {
+        "sourceLanguage": "de",
+        "languages": [
+          "de",
+          "en"
+        ]
+      },
+      "toon": {
+        "language": "de"
+      }
+    }
+  },
+  "chapters": {
+    "chapter:catpope:3": {
+      "number": 3,
+      "title": {
+        "en": "Shots fixture"
+      },
+      "scenes": [
+        {
+          "id": "story-fixture",
+          "canon": "blocking",
+          "representations": [
+            {
+              "kind": "scene",
+              "id": "blocking",
+              "ref": "scene:fixture-main"
+            },
+            {
+              "kind": "scene",
+              "id": "alternate",
+              "ref": "scene:fixture-alt"
+            },
+            {
+              "kind": "video",
+              "id": "render",
+              "ref": "generator:render",
+              "based": {
+                "on": "blocking",
+                "seen": 1
+              }
+            }
+          ],
+          "shots": [
+            {
+              "id": "first",
+              "camera": "wide",
+              "action": {
+                "de": "Kommt herein.",
+                "en": "Walks in."
+              },
+              "length": 4,
+              "light": {
+                "azimuth": -80,
+                "elevation": 30,
+                "rim": true,
+                "soft": 0.3
+              },
+              "view": "belief",
+              "prompt": {
+                "en": "a cat in a doorway"
+              },
+              "review": {
+                "status": "change"
+              },
+              "note": "keep",
+              "figures": [
+                {
+                  "cast": "plf",
+                  "x": 0.4,
+                  "y": 0.6,
+                  "h": 0.5
+                }
+              ],
+              "shot": {
+                "size": "wide",
+                "angle": "eye"
+              },
+              "move": "hold",
+              "status": "drawn",
+              "format": "viewport",
+              "aspect": "9:16",
+              "dialog": [],
+              "asset": "image:cat/first.png"
+            },
+            {
+              "id": "second",
+              "camera": "close",
+              "action": {
+                "de": "Schaut auf.",
+                "en": "Looks up."
+              }
+            },
+            {
+              "id": "third",
+              "camera": "wide",
+              "action": "Turns.",
+              "view": "memory"
+            },
+            {
+              "id": "unbound",
+              "action": {
+                "de": "Sitzt."
+              }
+            },
+            {
+              "id": "removed-camera",
+              "camera": "old",
+              "action": {
+                "en": "Waits."
+              },
+              "view": "real"
+            }
+          ],
+          "picks": [
+            {
+              "by": "show:rehearsal",
+              "rep": "blocking",
+              "look": "blocking"
+            },
+            {
+              "by": "show:matinee",
+              "rep": "blocking",
+              "look": "previs"
+            },
+            {
+              "by": "experience:poster",
+              "rep": "blocking",
+              "look": "detail"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "scenes": {
+    "scene:fixture-main": {
+      "id": "fixture-main",
+      "format": 2,
+      "toons": [
+        "catpope"
+      ],
+      "stage": {
+        "name": "Fixture main"
+      },
+      "node": [
+        {
+          "id": "space",
+          "kind": "space",
+          "post": [
+            "curves",
+            "fxaa"
+          ],
+          "gain": 1.4
+        },
+        {
+          "id": "negative",
+          "kind": "shader",
+          "effect": "invert",
+          "a": 1.0
+        },
+        {
+          "id": "screen",
+          "kind": "screen"
+        }
+      ],
+      "camera": {
+        "shot": [
+          {
+            "id": "wide",
+            "target": [
+              0,
+              1.4,
+              0
+            ],
+            "yaw": -45,
+            "pitch": 10,
+            "distance": 4
+          },
+          {
+            "id": "close",
+            "target": [
+              0,
+              1.6,
+              0
+            ],
+            "yaw": 25,
+            "pitch": 0,
+            "distance": 2
+          }
+        ]
+      },
+      "version": 1,
+      "link": [
+        {
+          "from": "space",
+          "to": "negative.in"
+        },
+        {
+          "from": "negative",
+          "to": "screen.in"
+        }
+      ],
+      "curve": {
+        "camera.shot.wide.distance": {
+          "time": "seconds",
+          "next": 2,
+          "key": [
+            {
+              "id": 0,
+              "time": 0,
+              "value": 4,
+              "mode": "linear"
+            },
+            {
+              "id": 1,
+              "time": 2,
+              "value": 5,
+              "mode": "linear"
+            }
+          ]
+        }
+      },
+      "holder": [
+        {
+          "id": "pope",
+          "ref": "character:catpope",
+          "at": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    "scene:fixture-alt": {
+      "id": "fixture-alt",
+      "format": 2,
+      "toons": [
+        "catpope"
+      ],
+      "based": {
+        "on": "fixture-main"
+      },
+      "overwrite": [
+        {
+          "at": [
+            "camera",
+            "shot",
+            "wide",
+            "yaw"
+          ],
+          "value": 20,
+          "seen": -45
+        }
+      ],
+      "camera": {
+        "shot": [
+          {
+            "id": "side",
+            "target": [
+              0,
+              1.4,
+              0
+            ],
+            "yaw": 70,
+            "pitch": 0,
+            "distance": 3
+          }
+        ]
+      }
+    }
+  }
+}

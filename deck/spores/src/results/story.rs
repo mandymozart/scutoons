@@ -25,6 +25,8 @@ use deck_space::variables;
 
 /// the driver's seam over the MCP (#1186)
 pub mod driver;
+/// a master opened from the Library with no slot (#1176)
+pub mod master;
 
 /// The slot's level inside the chapter: `<scene>/<representation>` names the one canvas of that slot – the results
 /// map's key and the projected weave's context alike.

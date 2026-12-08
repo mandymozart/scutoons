@@ -32,6 +32,7 @@ impl super::Story {
             representation: rep.id().to_string(),
         };
         self.canvas_serial += 1;
+        self.canvas_master = None;
         self.canvas_slot = Some(slot);
         self.leave_canvas_selection();
         true
@@ -49,6 +50,7 @@ impl super::Story {
             scene: scene.id.clone(),
             representation: format!("{id}/slices/{index}/image"),
         });
+        self.canvas_master = None;
         self.canvas_serial += 1;
         self.leave_canvas_selection();
         true
@@ -61,16 +63,53 @@ impl super::Story {
             return false;
         }
         self.canvas_slot = Some(CanvasSlot { scene: key.scene.clone(), representation: format!("shots/{}/asset", key.shot) });
+        self.canvas_master = None;
         self.canvas_serial += 1;
         self.leave_canvas_selection();
         true
     }
 
     pub fn close_canvas(&mut self) {
-        if self.canvas_slot.take().is_some() {
+        if self.canvas_slot.take().is_some() | self.canvas_master.take().is_some() {
             self.canvas_serial += 1;
         }
         self.leave_canvas_selection();
+    }
+
+    /// A master opened from the Library with no slot (#1176, MASTERS qualifier 2): the Canvas float shows the
+    /// canvas `generator:<id>` of the open chapter as it is stored; its wildcards stand for nothing there and
+    /// the core offers a slot to try it on instead of Run. `false` without an open chapter.
+    pub fn open_master(&mut self, canvas: &str) -> bool {
+        if self.chapter_key().is_none() || !canvas.starts_with("generator:") {
+            self.status = Some("Open a master from the Library of an open chapter".into());
+            return false;
+        }
+        self.canvas_slot = None;
+        self.canvas_master = Some(canvas.to_string());
+        self.canvas_serial += 1;
+        true
+    }
+
+    /// The master open in the Canvas float with no slot, if one is (`open_master`).
+    pub fn canvas_master(&self) -> Option<&str> {
+        self.canvas_master.as_deref()
+    }
+
+    /// The master's try-on (#1176): the slot `<scene>/<representation>` that uses it opens in its place – the
+    /// same float, now bound to the slot, where its wildcards resolve and it runs.
+    pub fn try_on(&mut self, scene: &str, representation: &str) -> bool {
+        if self.canvas_master.is_none() {
+            return false;
+        }
+        self.canvas_master = None;
+        self.canvas_slot = Some(CanvasSlot { scene: scene.into(), representation: representation.into() });
+        self.canvas_serial += 1;
+        true
+    }
+
+    /// The Canvas float has something to show: a slot's canvas or a master with no slot.
+    pub fn canvas_open(&self) -> bool {
+        self.canvas_slot.is_some() || self.canvas_master.is_some()
     }
 
     /// bumps when the canvas opens, changes slot or closes; the hosts reopen the float on a rise

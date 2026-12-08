@@ -14,6 +14,7 @@ mod canvas;
 mod keys;
 mod looks;
 mod shot;
+pub(super) mod wildcards;
 
 const CHAPTER: &str = "chapter:catpope:3";
 const SCENE: &str = "story-25";
@@ -52,6 +53,8 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("shot", 17) => "native-shot-picture.png",
         ("canvas", 13) => "native-canvas-values.png",
         ("canvas", 19) => "native-canvas-version.png",
+        ("wildcards", wildcards::W_SLOT_SHOT) => "native-wildcards-slot.png",
+        ("wildcards", wildcards::W_MASTER_SHOT) => "native-wildcards-master.png",
         _ => return None,
     };
     Some(args.screenshot.as_ref()?.with_file_name(name))

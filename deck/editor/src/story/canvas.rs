@@ -22,6 +22,7 @@ use deck_spores::menu as spore_menu;
 use deck_spores::results::edit as result_edit;
 use deck_spores::results::projection;
 use deck_spores::results::story as result_story;
+use deck_spores::results::story::master as result_master;
 use deck_spores::weave::{self, Drawn};
 use deck_spores::{view, At, Hit, State};
 use deck_ui::story_editor::Story;
@@ -39,6 +40,8 @@ enum Action {
     Remove(Vec<String>),
     TakeBack(String),
     Clone,
+    /// the master's try-on (#1176): the slot that uses it opens in its place
+    TryOn(result_master::Use),
 }
 
 /// The canvas's right-click offer: the rows and the action each asks.
@@ -106,6 +109,8 @@ struct Usage {
 enum HeadButton {
     Keep(u32),
     RunAgain,
+    /// a master with wildcards opened with no slot: "Pick a slot to try it on" stands where Run would (#1176)
+    TryOn,
 }
 
 /// What the mark in the head says and offers (TRANSFORMS §5, §7a).
@@ -135,6 +140,8 @@ pub(crate) struct StoryCanvas {
     last_at: (f32, f32),
     /// the mark's Keep / Run again pills in the head, laid out by `draw`
     head_buttons: Vec<(Rect, HeadButton)>,
+    /// a master opened from the Library with no slot (#1176): what the core says of it
+    master: Option<result_master::Master>,
 }
 
 impl StoryCanvas {
@@ -218,6 +225,10 @@ impl StoryCanvas {
     /// A canvas event spore's play (`Gesture::Fire`): the run the wired start asks for, written into the draft's
     /// `spore_results` like a result edit – the stub marks it failed, "not wired".
     fn fire(&mut self, story: &mut Story, fire: End) {
+        if let Some(master) = &self.master {
+            story.status = Some(master.refusal());
+            return;
+        }
         let Some(slot) = story.canvas_slot().cloned() else {
             return;
         };
@@ -355,6 +366,31 @@ impl StoryCanvas {
 
     /// Let go of what belonged to a slot no longer shown (a chapter or slot change, a new results document).
     fn sync(&mut self, story: &Story) {
+        if let Some(canvas) = story.canvas_master() {
+            let part = |key: &str| {
+                story
+                    .canvas_doc()
+                    .and_then(|doc| doc.get(key))
+                    .map(Value::to_string)
+                    .unwrap_or_default()
+            };
+            let signature = format!("master|{canvas}|{}|{}", part("canvases"), part("scenes"));
+            if self.source.as_deref() == Some(signature.as_str()) {
+                return;
+            }
+            self.source = Some(signature);
+            self.let_go();
+            self.master = story
+                .canvas_doc()
+                .and_then(|doc| result_master::open(doc, canvas).ok());
+            // the master's own strip says what it is; the head keeps no use label
+            self.usage = Usage::default();
+            self.drawn = self.master.as_ref().map(|master| weave::graph(&master.weave));
+            return;
+        }
+        if self.master.take().is_some() {
+            self.source = None;
+        }
         let signature = story.canvas_slot().map(|slot| {
             let level = result_story::level(&slot.scene, &slot.representation);
             let chapter = Self::chapter(story).unwrap_or_default();
@@ -381,13 +417,7 @@ impl StoryCanvas {
             return;
         }
         self.source = signature;
-        self.hits.clear();
-        self.pointer.cancel();
-        self.moving = false;
-        self.menu = None;
-        self.add = None;
-        self.carry = None;
-        self.hand.cancel();
+        self.let_go();
         self.usage = (|| {
             let slot = story.canvas_slot()?;
             let doc = story.canvas_doc()?;
@@ -416,6 +446,47 @@ impl StoryCanvas {
             .ok()
             .map(|w| weave::graph(&w))
         })();
+    }
+
+    /// Every held gesture and open menu let go: the canvas shown changed.
+    fn let_go(&mut self) {
+        self.hits.clear();
+        self.pointer.cancel();
+        self.moving = false;
+        self.menu = None;
+        self.add = None;
+        self.carry = None;
+        self.hand.cancel();
+    }
+
+    /// A change reaching for a master open with no slot: it is shown as stored, and the status says so. A slot's
+    /// canvas is never read only here – what an instance may do with its master's weave the core decides.
+    fn read_only(&self, story: &mut Story) -> bool {
+        if self.master.is_some() {
+            story.status = Some(result_master::READ_ONLY.into());
+        }
+        self.master.is_some()
+    }
+
+    /// The master's try-on menu (#1176): one row per slot that uses it, else the core's sentence why none.
+    fn offer_try_on(&mut self, story: &mut Story, at: (f32, f32)) -> bool {
+        let Some(master) = &self.master else {
+            return false;
+        };
+        match master.try_on_rows() {
+            Ok(uses) => {
+                let rows = uses
+                    .iter()
+                    .map(|u| {
+                        let row = result_edit::Row { id: "canvas_try_on", label: "", enabled: true };
+                        (row, Action::TryOn(u.clone()))
+                    })
+                    .collect();
+                self.menu = Some(CanvasMenu { at, rows, rects: Vec::new() });
+            }
+            Err(why) => story.status = Some(why.into()),
+        }
+        true
     }
 
     /// `id` is a spore the canvas authors – not a use's own results laid over it (those move, group and
@@ -612,7 +683,9 @@ impl StoryCanvas {
         self.rem = t.size.rem(1.0);
         self.hits.clear();
         let Some(drawn) = &self.drawn else {
-            let why = if story.canvas_slot().is_some() {
+            let why = if story.canvas_master().is_some() {
+                "The master is no canvas of the open chapter."
+            } else if story.canvas_slot().is_some() {
                 "Load the chapter draft to see the slot's canvas."
             } else {
                 "A representation's canvas opens from its Inspector."
@@ -631,9 +704,16 @@ impl StoryCanvas {
             h: t.size.row.min(area.h),
             ..area
         };
+        // a master with no slot (#1176): its own strip under the head – what it is, and the try-on where Run would be
+        let strip = self.master.as_ref().map(|_| Rect {
+            y: head.y + head.h,
+            h: t.size.row.min((area.h - head.h).max(0.0)),
+            ..area
+        });
+        let top = head.h + strip.map_or(0.0, |s| s.h);
         let canvas = Rect {
-            y: area.y + head.h,
-            h: (area.h - head.h).max(0.0),
+            y: area.y + top,
+            h: (area.h - top).max(0.0),
             ..area
         };
         let empty = protocol::spore_network::Canvas::default();
@@ -674,6 +754,19 @@ impl StoryCanvas {
             right -= w + t.size.pad;
         }
         self.head_buttons.clear();
+        if let (Some(master), Some(strip)) = (&self.master, strip) {
+            let mut end = strip.x + strip.w - t.size.pad;
+            if let Some(word) = master.try_on() {
+                // instead of Run: a master's wildcards stand for nothing with no slot
+                let w = d.sans_width(t.size.font, word) + 2.0 * t.size.pad;
+                let x = (end - w).max(strip.x + t.size.pad);
+                let r = controls::pills(d, t, x, strip.y + 2.0, strip.h - 8.0, &[word], usize::MAX)[0];
+                self.head_buttons.push((r, HeadButton::TryOn));
+                end = r.x - t.size.pad;
+            }
+            let label = controls::fit_sans(d, t.size.small, &master.label(), (end - strip.x - 2.0 * t.size.pad).max(0.0));
+            d.sans(strip.x + t.size.pad, strip.y + (strip.h - t.size.small).max(0.0) * 0.5, t.size.small, &label, t.color.muted);
+        }
         if let Some(mark) = self.mark(story) {
             // The mark text sits before the usage label, its Keep and Run again pills before it.
             let text = controls::fit_sans(d, t.size.font, &mark.text, right - head.x - t.size.pad);
@@ -837,7 +930,14 @@ impl StoryCanvas {
             return;
         }
         let Some(menu) = &mut self.menu else { return };
-        let labels: Vec<&str> = menu.rows.iter().map(|(row, _)| row.label).collect();
+        let labels: Vec<&str> = menu
+            .rows
+            .iter()
+            .map(|(row, action)| match action {
+                Action::TryOn(slot) => slot.label.as_str(),
+                _ => row.label,
+            })
+            .collect();
         let w = labels
             .iter()
             .map(|l| d.sans_width(t.size.font, l))
@@ -875,6 +975,32 @@ impl StoryCanvas {
             (1..8).flat_map(|j| (1..8).map(move |i| (r.x + r.w * i as f32 / 8.0, r.y + r.h * j as f32 / 8.0)))
                 .find(|(x, y)| top(*x, *y).is_some_and(wanted))
         })
+    }
+
+    /// The head's "Pick a slot to try it on" as last drawn (#1176): where a master with no slot offers its slots.
+    pub(crate) fn try_on_button(&self) -> Option<Rect> {
+        self.head_buttons.iter().find(|(_, b)| matches!(b, HeadButton::TryOn)).map(|(r, _)| *r)
+    }
+
+    /// The open menu's rows as last drawn: each row's rect and what it reads.
+    pub(crate) fn menu_rows(&self) -> Vec<(Rect, String)> {
+        let Some(menu) = &self.menu else { return Vec::new() };
+        menu.rects
+            .iter()
+            .zip(&menu.rows)
+            .map(|(r, (row, action))| {
+                let label = match action {
+                    Action::TryOn(slot) => slot.label.clone(),
+                    _ => row.label.to_string(),
+                };
+                (*r, label)
+            })
+            .collect()
+    }
+
+    /// What the card `id` reads in its head's detail: a wildcard's "here: …" or "unresolved" (#1176).
+    pub(crate) fn node_detail(&self, id: &str) -> Option<&str> {
+        self.drawn.as_ref()?.graph.nodes.iter().find(|n| n.id == id).map(|n| n.detail.as_str())
     }
 
     /// Whether the point is over a drawn canvas part (the open menu, a result item, the head, the canvas ground).
@@ -932,6 +1058,9 @@ impl StoryCanvas {
                     Action::Clone => {
                         self.clone_first(story);
                     }
+                    Action::TryOn(slot) => {
+                        story.try_on(&slot.scene, &slot.representation);
+                    }
                     Action::SwitchListener(id) => {
                         if let (Some(slot), Some(chapter)) = (story.canvas_slot().cloned(), Self::chapter(story)) {
                             story.edit_chapter("Switch canvas listener", move |doc| {
@@ -954,6 +1083,14 @@ impl StoryCanvas {
             match button {
                 HeadButton::Keep(at) => self.keep(story, at),
                 HeadButton::RunAgain => self.run_again(story),
+                HeadButton::TryOn => {
+                    let at = self
+                        .head_buttons
+                        .iter()
+                        .find(|(_, b)| matches!(b, HeadButton::TryOn))
+                        .map_or((x, y), |(r, _)| (r.x, r.y + r.h));
+                    self.offer_try_on(story, at);
+                }
             }
             return true;
         }
@@ -986,6 +1123,9 @@ impl StoryCanvas {
             .hand
             .press_wire(&drawn.graph, &self.state.wires, Some(hit), shift, (x, y))
         {
+            if self.read_only(story) {
+                self.hand.cancel();
+            }
             return true;
         }
         let (_, gesture) = self
@@ -1012,6 +1152,9 @@ impl StoryCanvas {
                 self.carry = Some(Carry { from, bases });
             }
             Some(Gesture::TakePin(pin)) => {
+                if self.read_only(story) {
+                    return true;
+                }
                 self.hand
                     .start(hand::Hand::take(&drawn.graph, pin), (x, y));
             }
@@ -1030,6 +1173,14 @@ impl StoryCanvas {
         self.last_at = (x, y);
         if self.menu.take().is_some() || self.add.take().is_some() {
             return true;
+        }
+        if self.master.is_some() {
+            // a master with no slot changes nowhere here: its right click offers the slots to try it on
+            if self.master.as_ref().and_then(result_master::Master::try_on).is_some() {
+                return self.offer_try_on(story, (x, y));
+            }
+            story.status = Some(result_master::READ_ONLY.into());
+            return self.drawn.is_some();
         }
         let Some(drawn) = &self.drawn else {
             return false;
@@ -1150,10 +1301,13 @@ impl StoryCanvas {
             let scale = self.rem * self.state.view.zoom;
             return carry
                 .moves(self.last_at, scale)
-                .is_some_and(|at| self.canvas_command(story, canvas_edit::Command::Move { at }));
+                .is_some_and(|at| self.read_only(story) || self.canvas_command(story, canvas_edit::Command::Move { at }));
         }
         if self.hand.hand().is_some() {
             let drop = self.finish_wire();
+            if self.read_only(story) {
+                return true;
+            }
             return match drop {
                 Some(WireDrop::Edit(intent)) => {
                     let command = match intent {
@@ -1234,3 +1388,7 @@ impl StoryCanvas {
         self.menu.take().is_some() || self.add.take().is_some() || self.cancel()
     }
 }
+
+#[cfg(test)]
+#[path = "canvas_tests.rs"]
+mod tests;

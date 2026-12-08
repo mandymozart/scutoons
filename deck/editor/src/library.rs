@@ -264,6 +264,9 @@ struct AssetPick {
     show_all: bool,
 }
 
+/// the story pick's button that opens the one chosen canvas as a master with no slot (#1176)
+pub const OPEN_MASTER: &str = "Open";
+
 /// the library panel's state, one for the editor
 pub struct Library {
     pub browser: Browser,
@@ -392,6 +395,16 @@ impl Library {
                 self.entries.retain(|e| kinds.contains(&e.kind));
             }
         }
+    }
+
+    /// The one canvas tile chosen in a story pick, its address: what "Open" opens as a master (#1176).
+    pub fn chosen_canvas(&self) -> Option<&str> {
+        let pick = self.pick.as_ref()?;
+        if !matches!(pick.target, PickTarget::StoryPiece(_)) {
+            return None;
+        }
+        let [one] = self.browser.chosen.as_slice() else { return None };
+        self.canvases.iter().find(|(e, ..)| e.address == *one).map(|(e, ..)| e.address.as_str())
     }
 
     /// the story pick's canvas tiles, rebuilt from the chapter draft each frame (`follow_library`):
@@ -679,6 +692,11 @@ impl Library {
                         extras.push((r, n));
                         x = r.x + r.w + 6.0;
                     }
+                }
+                // one canvas chosen: "Open" shows it as a master with no slot (#1176, MASTERS qualifier 2)
+                if self.chosen_canvas().is_some() {
+                    let r = deck_kit::editor::controls::button(d, t, (x, a.y, row - 4.0), OPEN_MASTER, "quiet", "rest");
+                    extras.push((r, 5));
                 }
             }
             body.y += row;
@@ -1212,6 +1230,15 @@ impl crate::App {
         self.story_editor.story.status = Some(format!("{id} woven"));
     }
 
+    /// The story pick's "Open" on one chosen canvas (#1176, MASTERS qualifier 2: from the Library a master is
+    /// edited): the pick ends and the Canvas float shows the master with no slot, its wildcards unresolved and
+    /// "Pick a slot to try it on" where Run would be.
+    pub(crate) fn open_master_pick(&mut self) {
+        let Some(canvas) = self.library.chosen_canvas().map(str::to_string) else { return };
+        self.end_pick();
+        self.story_editor.story.open_master(&canvas);
+    }
+
     /// An orphan canvas chosen in the story pick, archived or deleted on demand (TRANSFORMS §6:
     /// "orphans stay, archive or delete on demand"): every chosen tile that is an orphan canvas of
     /// the open chapter takes the op – the core refuses anything a slot still uses.
@@ -1438,6 +1465,7 @@ impl crate::App {
                 }
                 Did::Aux(3) => self.canvas_orphan_pick(false),
                 Did::Aux(4) => self.canvas_orphan_pick(true),
+                Did::Aux(5) => self.open_master_pick(),
                 Did::Aux(_) => {}
                 Did::Place(n) => self.library.choose_place(n),
                 Did::Back => self.end_pick(),
@@ -1808,6 +1836,33 @@ mod tests {
             lib.browser.chosen = vec![format!("{}:{}", wrong.0, wrong.2)];
             assert!(lib.selected_file().unwrap_err().contains(wrong.0), "the wrong kind: refused");
         }
+    }
+
+    /// #1176 unit 2: one canvas tile chosen in a story pick is what "Open" opens as a master; a file, two tiles or
+    /// no pick open nothing.
+    #[test]
+    fn a_story_picks_open_takes_the_one_chosen_canvas_tile() {
+        let story = story_fixture();
+        let mut lib = Library::new(std::env::temp_dir());
+        let tile = |address: &str| Entry { address: address.into(), label: address.into(), detail: "canvas · video".into(), kind: Kind::Generator, preview: Preview::Kind, made_for: Vec::new() };
+        lib.set_canvases(vec![(tile("generator:script-to-video"), "video".into(), false, false), (tile("generator:render"), "video".into(), false, false)]);
+        lib.browser.chosen = vec!["generator:script-to-video".into()];
+        assert_eq!(lib.chosen_canvas(), None, "no pick: no Open");
+        let target = crate::slots::StoryTarget::capture(&story, deck_ui::story_editor::Piece::Video).expect("a piece target");
+        lib.pick = Some(AssetPick {
+            target: PickTarget::StoryPiece(target),
+            browse: Browser::default(),
+            full: None,
+            stage: deck_ui::stage::StageState::default(),
+            place: deck_kit::editor::floats::Place::at(deck_kit::editor::floats::Corner::TopLeft, 0.0, 0.0),
+            clone_canvas: false,
+            show_all: false,
+        });
+        assert_eq!(lib.chosen_canvas(), Some("generator:script-to-video"));
+        lib.browser.chosen.push("generator:render".into());
+        assert_eq!(lib.chosen_canvas(), None, "two tiles: no Open");
+        lib.browser.chosen = vec!["video:cat/clip.mp4".into()];
+        assert_eq!(lib.chosen_canvas(), None, "a file is no master");
     }
 
     /// #1097: the pick's story target is the selected representation of one story scene of one chapter; a scene or
