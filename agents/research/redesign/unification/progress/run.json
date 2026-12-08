@@ -959,16 +959,16 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "dispatched",
-   "current": 1140,
-   "task": "Prep for #1140: how a module brings a look",
+   "current": 1111,
+   "task": "Prep for #1111: slices read the same in the reader",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-08T10:05:43+01:00",
-   "dispatch_id": "list-20261208-mistral-b-1140prep",
+   "recorded_at": "2026-12-08T10:19:01+01:00",
+   "dispatch_id": "list-20261208-mistral-b-1111prep",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
