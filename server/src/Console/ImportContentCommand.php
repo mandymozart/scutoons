@@ -8,6 +8,7 @@ use Scutoons\Domain\Content\EntityKey;
 use Scutoons\Domain\Content\CollectionDocs;
 use Scutoons\Domain\Content\EntityStore;
 use Scutoons\Domain\Library\Library;
+use Scutoons\Domain\Library\PlacementVersions;
 use Scutoons\Infrastructure\Clock\Clock;
 use Scutoons\Infrastructure\Config\Settings;
 use Scutoons\Infrastructure\Database\Database;
@@ -34,6 +35,7 @@ final class ImportContentCommand extends Command
         private readonly Database $db,
         private readonly Clock $clock,
         private readonly Settings $settings,
+        private readonly PlacementVersions $placements,
     ) {
         parent::__construct();
     }
@@ -78,7 +80,7 @@ final class ImportContentCommand extends Command
         $report = fn(string $line) => $sqlMode ? $errors->write($line) : $output->write($line);
 
         $db = $this->db;
-        $store = new EntityStore($db, $this->clock, $this->settings);
+        $store = new EntityStore($db, $this->clock, $this->settings, $this->placements);
 
         if ($sqlMode) {
             $output->writeln('-- Content seed (bin/console import-content --sql, ' . gmdate('Y-m-d H:i') . ' UTC).');

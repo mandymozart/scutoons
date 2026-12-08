@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Scutoons\Domain\Content;
 
 use Scutoons\Domain\ApiError;
+use Scutoons\Domain\Library\PlacementVersions;
 use Scutoons\Domain\Modules\FactoryBundle;
 use Scutoons\Domain\Modules\ModuleSource;
 use Scutoons\Infrastructure\Clock\Clock;
@@ -30,6 +31,7 @@ final class EntityStore
         private readonly Database $db,
         private readonly Clock $clock,
         private readonly Settings $settings,
+        private readonly PlacementVersions $placements,
     ) {
     }
 
@@ -112,11 +114,16 @@ final class EntityStore
     }
 
     /**
-     * Makes one version the only published one of its entity
+     * Makes one version the only published one of its entity. A chapter's master versions are frozen with it: 422
+     * invalid_placement_pin { problems } names a missing one by its path.
      * @param array<string, mixed> $row id, entity_key
      */
     public function setPublished(array $row): void
     {
+        if (str_starts_with((string) $row['entity_key'], 'chapter:')) {
+            $json = (string) $this->db->value('SELECT json FROM entity_versions WHERE id = ?', [$row['id']]);
+            if (str_contains($json, '"pin"')) $this->placements->chapter(json_decode($json), true);
+        }
         $this->db->run("UPDATE entity_versions SET status = 'draft' WHERE entity_key = ? AND status = 'published' AND id <> ?", [$row['entity_key'], $row['id']]);
         $this->db->run("UPDATE entity_versions SET status = 'published' WHERE id = ?", [$row['id']]);
     }
@@ -216,6 +223,7 @@ final class EntityStore
                 }
             }
             if ($latest && $latest['json'] === $json) return [$latest, true];
+            if ($key->kind === 'chapter') $this->placements->chapter($body->content, false);
             $id = $this->insert($key, $json, (string) $user['id'], 'draft', $message);
             return [$this->byId($id), false];
         });
