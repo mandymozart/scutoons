@@ -959,16 +959,16 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "dispatched",
-   "current": 1206,
-   "task": "Prep for #1206: the show row drawn from a weave",
+   "current": 1183,
+   "task": "Prep for #1183: the proof on story scene 25",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-08T09:01:41+01:00",
-   "dispatch_id": "list-20261208-mistral-b-1206prep",
+   "recorded_at": "2026-12-08T09:12:48+01:00",
+   "dispatch_id": "list-20261208-mistral-b-1183prep",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
