@@ -144,10 +144,11 @@ pub enum Edit {
     Toon { to: String },
     /// #708: a toon the show uses beside its home, added at the end – or taken out when it is named (the last one stays)
     ToggleToon { toon: String },
-    /// a wire from one cell's outlet into another's inlet in the row (wiring.rs); `replaces` = the wire it was lifted from
-    Wire { row: String, wire: crate::wiring::CellWire, replaces: Option<crate::wiring::CellWire> },
+    /// a wire from one cell's outlet into another's inlet in the row, as the contract's thread (wiring.rs); `replaces`
+    /// = the wire it was lifted from
+    Wire { row: String, thread: protocol::spore_network::Thread, replaces: Option<Box<protocol::spore_network::Thread>> },
     /// the wire goes
-    Unwire { row: String, wire: crate::wiring::CellWire },
+    Unwire { row: String, thread: protocol::spore_network::Thread },
 }
 
 /// An edit made: the changed document, what it did in words, the row to select after it.
@@ -532,26 +533,26 @@ pub fn edit_with(show: &Show, e: &Edit, knobs: Option<&[Knob]>) -> Result<Edited
             }
             (toons_said(&next), None)
         }
-        Edit::Wire { row, wire, replaces } => {
+        Edit::Wire { row, thread, replaces } => {
             let i = row_at(&next, row)?;
             let wires = &mut next.rows[i].wires;
             if let Some(old) = replaces {
-                wires.retain(|w| w != old);
+                wires.retain(|w| w.id != old.id);
             }
-            if wires.contains(wire) {
-                return Err(format!("not changed: {} is wired already", wire.words()));
+            if wires.iter().any(|w| w.id == thread.id) {
+                return Err(format!("not changed: {} is wired already", crate::wiring::words(thread)));
             }
-            wires.push(wire.clone());
-            (format!("row {} {row}: wired {}", i + 1, wire.words()), Some(row.clone()))
+            wires.push(thread.clone());
+            (format!("row {} {row}: wired {}", i + 1, crate::wiring::words(thread)), Some(row.clone()))
         }
-        Edit::Unwire { row, wire } => {
+        Edit::Unwire { row, thread } => {
             let i = row_at(&next, row)?;
             let n = next.rows[i].wires.len();
-            next.rows[i].wires.retain(|w| w != wire);
+            next.rows[i].wires.retain(|w| w.id != thread.id);
             if next.rows[i].wires.len() == n {
-                return Err(format!("not changed: {} is no wire of row {row}", wire.words()));
+                return Err(format!("not changed: {} is no wire of row {row}", crate::wiring::words(thread)));
             }
-            (format!("row {} {row}: unwired {}", i + 1, wire.words()), Some(row.clone()))
+            (format!("row {} {row}: unwired {}", i + 1, crate::wiring::words(thread)), Some(row.clone()))
         }
     };
     // a wire whose ends a change took away goes with it

@@ -82,7 +82,8 @@ impl Host {
     pub(super) fn pin_press(&mut self, at: At) {
         let show = self.shown().clone();
         let Some(row) = show.rows.get(self.row) else { return };
-        match wire_ops::take_at(&show, row, &self.nodes.graph, at) {
+        let w = deck_show::weave::show_weave(&show, self.row);
+        match wire_ops::take_at(&w, row, &self.nodes.graph, at) {
             Ok(held) => self.nodes.hand = Some(Hand::Wire(held)),
             Err(why) => {
                 self.press(Hit::Nodes(NodeHit::Node(at.0)));
@@ -113,11 +114,12 @@ impl Host {
     fn hand_edits(&self, hand: &Hand) -> Result<Vec<Edit>, String> {
         let (n, show) = (&self.nodes, self.shown());
         let Some(row) = show.rows.get(self.row) else { return Ok(Vec::new()) };
+        let w = deck_show::weave::show_weave(show, self.row);
         match hand {
             Hand::Wire(held) => wire_ops::let_go_at(row, &n.graph, held, n.pin_at(self.cursor)).map(|e| e.into_iter().collect()),
             Hand::Cut(path) => wire_ops::cut_at(row, &n.graph, &n.crossed(path)),
             Hand::Node { .. } => match (n.carried(hand, self.cursor), n.wire_at(self.cursor)) {
-                (Some(node), Some(link)) => wire_ops::insert_at(show, row, &n.graph, node, link),
+                (Some(node), Some(link)) => wire_ops::insert_at(&w, row, &n.graph, node, link),
                 _ => Ok(Vec::new()),
             },
         }
@@ -158,7 +160,7 @@ impl Host {
             if stay.is_none() {
                 self.release();
             }
-            let wires: Vec<String> = self.shown().rows.get(self.row).map(|r| r.wires.iter().map(|w| w.words()).collect()).unwrap_or_default();
+            let wires: Vec<String> = self.shown().rows.get(self.row).map(|r| r.wires.iter().map(deck_show::wiring::words).collect()).unwrap_or_default();
             tracing::info!("node-wire {spec}: wires [{}] · {}", wires.join(", "), self.status);
             return;
         }
@@ -220,12 +222,12 @@ pub fn marks(host: &Host) -> (Option<usize>, Vec<usize>) {
     let links = 0..n.graph.links.len();
     let Some(hand) = &n.hand else { return (None, Vec::new()) };
     let lifted = match hand {
-        Hand::Wire(Held { lifted: Some(w), .. }) => links.clone().find(|&i| wire_ops::link_wire(&n.graph, i).as_ref() == Some(w)),
+        Hand::Wire(Held { lifted: Some(t), .. }) => links.clone().find(|&i| wire_ops::link_thread(&n.graph, i).as_ref() == Some(t.as_ref())),
         _ => None,
     };
     let lit = match (hand, host.hand_edits(hand)) {
         (Hand::Cut(_) | Hand::Node { .. }, Ok(edits)) => {
-            let gone = |i: &usize| edits.iter().any(|e| matches!(e, Edit::Unwire { wire, .. } if wire_ops::link_wire(&n.graph, *i).as_ref() == Some(wire)));
+            let gone = |i: &usize| edits.iter().any(|e| matches!(e, Edit::Unwire { thread, .. } if wire_ops::link_thread(&n.graph, *i).as_ref() == Some(thread)));
             links.filter(gone).collect()
         }
         _ => Vec::new(),
@@ -254,7 +256,8 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &Host, cam: &Cam, canvas: Rect) 
     match hand {
         Hand::Wire(held) => {
             let c = t.color.signals.of(held.signal);
-            for (i, k) in wire_ops::targets(show, row, &n.graph, held) {
+            let w = deck_show::weave::show_weave(show, host.row);
+            for (i, k) in wire_ops::targets(&w, row, &n.graph, held) {
                 if let Some(p) = n.pin_place((i, false, k)) {
                     d.disc(p.0, p.1, r * 2.2, faded(c, 0.25));
                     d.ring(p.0, p.1, r * 1.7, faded(c, 0.9));
@@ -267,7 +270,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &Host, cam: &Cam, canvas: Rect) 
                 d.wire(&w, 1.6 * z * held.signal.weight(), c, &[]);
                 d.disc(cursor.0, cursor.1, r * 0.8, c);
             }
-            if let Some(Err(why)) = n.pin_at(cursor).filter(|at| !at.1).map(|at| wire_ops::lands_at(show, row, &n.graph, held, at)) {
+            if let Some(Err(why)) = n.pin_at(cursor).filter(|at| !at.1).map(|at| wire_ops::lands_at(&w, row, &n.graph, held, at)) {
                 say(d, &why);
             }
         }
@@ -298,7 +301,8 @@ mod tests {
     use super::super::rows::tests::{host_with, H, W};
     use super::*;
     use deck_kit::base::tokens::Theme;
-    use deck_show::wiring::CellWire;
+    use deck_show::wiring;
+    use deck_kit::base::signal::Signal;
 
     const SHOW: &str = r#"{ "id": "wired", "version": 1, "toons": ["catpope"],
         "outlets": [{ "id": "wall" }, { "id": "floor" }, { "id": "sky" }],
@@ -314,7 +318,7 @@ mod tests {
         d
     }
 
-    fn host(wires: &[CellWire]) -> Host {
+    fn host(wires: &[protocol::spore_network::Thread]) -> Host {
         let mut host = host_with(SHOW);
         let mut s = host.shown().clone();
         s.rows[0].wires = wires.to_vec();
@@ -339,13 +343,13 @@ mod tests {
         host.press(hit);
     }
 
-    fn wires(host: &Host) -> Vec<CellWire> {
+    fn wires(host: &Host) -> Vec<protocol::spore_network::Thread> {
         host.shown().rows[0].wires.clone()
     }
 
-    fn link(host: &Host, w: &CellWire) -> Wire {
+    fn link(host: &Host, w: &protocol::spore_network::Thread) -> Wire {
         let g = &host.nodes.graph;
-        let i = (0..g.links.len()).find(|&i| wire_ops::link_wire(g, i).as_ref() == Some(w)).unwrap();
+        let i = (0..g.links.len()).find(|&i| wire_ops::link_thread(g, i).as_ref() == Some(w)).unwrap();
         host.nodes.wires.iter().find(|(k, _)| *k == i).unwrap().1
     }
 
@@ -368,20 +372,20 @@ mod tests {
         host.pointer(fire.0, fire.1);
         assert!(!frame(&mut host).texts().iter().any(|x| x.contains("does not feed")));
         host.release();
-        assert_eq!(wires(&host), [CellWire::new("wall", "ends", "floor", "fire")], "{}", host.status);
+        assert_eq!(wires(&host), [wiring::thread("wall", "ends", "floor", "fire", Signal::Event)], "{}", host.status);
         assert!(host.nodes.hand.is_none());
     }
 
     #[test]
     fn a_wired_inlet_lifts_its_wire_onto_another_inlet_or_into_nothing() {
-        let mut host = host(&[CellWire::new("wall", "ends", "floor", "fire")]);
+        let mut host = host(&[wiring::thread("wall", "ends", "floor", "fire", Signal::Event)]);
         press_pin(&mut host, "floor", false, "fire");
         assert!(matches!(&host.nodes.hand, Some(Hand::Wire(h)) if h.lifted.is_some()));
         assert!(marks(&host).0.is_some(), "the lifted wire hangs from the hand, not from its inlet");
         let sky = host.nodes.pin_place(pin(&host, "sky", false, "fire")).unwrap();
         host.pointer(sky.0, sky.1);
         host.release();
-        assert_eq!(wires(&host), [CellWire::new("wall", "ends", "sky", "fire")], "{}", host.status);
+        assert_eq!(wires(&host), [wiring::thread("wall", "ends", "sky", "fire", Signal::Event)], "{}", host.status);
         frame(&mut host);
         press_pin(&mut host, "sky", false, "fire");
         let c = host.nodes.canvas;
@@ -392,7 +396,7 @@ mod tests {
 
     #[test]
     fn ctrl_and_a_right_drag_cuts_the_wires_it_crosses_in_one_step() {
-        let (a, b) = (CellWire::new("wall", "ends", "floor", "fire"), CellWire::new("wall", "ends", "sky", "fire"));
+        let (a, b) = (wiring::thread("wall", "ends", "floor", "fire", Signal::Event), wiring::thread("wall", "ends", "sky", "fire", Signal::Event));
         let mut host = host(&[a.clone(), b.clone()]);
         let (over_a, over_b) = (across(&link(&host, &a), 6.0), across(&link(&host, &b), 6.0));
         assert!(host.nodes_cut(over_a.0 .0, over_a.0 .1));
@@ -417,7 +421,7 @@ mod tests {
 
     #[test]
     fn a_node_dragged_onto_a_wire_stands_between_its_ends_in_one_step() {
-        let w = CellWire::new("wall", "ends", "floor", "fire");
+        let w = wiring::thread("wall", "ends", "floor", "fire", Signal::Event);
         let mut host = host(std::slice::from_ref(&w));
         let sky = host.nodes.graph.node("sky").unwrap();
         let body = host.nodes.on_screen(host.nodes.drawn[sky].1);
@@ -427,7 +431,7 @@ mod tests {
         host.pointer(on.0, on.1);
         assert_eq!(marks(&host).1.len(), 1, "the wire it would stand on is lit");
         host.release();
-        assert_eq!(wires(&host), [CellWire::new("wall", "ends", "sky", "fire"), CellWire::new("sky", "ends", "floor", "fire")], "{}", host.status);
+        assert_eq!(wires(&host), [wiring::thread("wall", "ends", "sky", "fire", Signal::Event), wiring::thread("sky", "ends", "floor", "fire", Signal::Event)], "{}", host.status);
         assert_eq!(host.status, "row 1 one: unwired wall ends → floor fire; row 1 one: wired wall ends → sky fire; row 1 one: wired sky ends → floor fire", "one change");
         // a click without a drag only selects; a node dropped beside every wire changes nothing
         frame(&mut host);
@@ -443,7 +447,7 @@ mod tests {
 
     #[test]
     fn a_locked_show_takes_no_wire_cut_or_insert() {
-        let w = CellWire::new("wall", "ends", "floor", "fire");
+        let w = wiring::thread("wall", "ends", "floor", "fire", Signal::Event);
         let mut host = host(std::slice::from_ref(&w));
         host.locked = true;
         let (from, to) = across(&link(&host, &w), 6.0);

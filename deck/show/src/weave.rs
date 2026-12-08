@@ -20,7 +20,9 @@ fn port(pin: &Pin, dir: sp::Direction) -> sp::Port {
     sp::Port { id: pin.label.clone(), label: pin.label.clone(), signal: pin.signal, dir, many: None, hidden: None, matter: None }
 }
 
-/// a pin as the contract's interface item: a control's value is its number, an event inlet takes any of its events
+/// a pin as the contract's interface item: a control's value is its number, an event inlet takes any of its events –
+/// and the two looser wires are declared here, on the inlet: an event inlet also takes a job (a run's change of state
+/// makes something happen), a value inlet an answer's vote (#1206)
 fn item(pin: &Pin, dir: sp::Direction) -> sp::InterfaceItem {
     sp::InterfaceItem {
         id: pin.label.clone(),
@@ -35,6 +37,11 @@ fn item(pin: &Pin, dir: sp::Direction) -> sp::InterfaceItem {
         unit: None,
         text: None,
         optional: None,
+        also: match (dir, pin.signal) {
+            (sp::Direction::In, Signal::Event) => Some(vec![Signal::Job]),
+            (sp::Direction::In, Signal::Control) => Some(vec![Signal::Vote]),
+            _ => None,
+        },
         accepts: if dir == sp::Direction::In && pin.signal == Signal::Event { sp::InterfaceAccepts::Many } else { sp::InterfaceAccepts::One },
     }
 }
@@ -173,11 +180,11 @@ pub fn show_weave(show: &Show, row: usize) -> sp::Weave {
             threads.push(thread((&from.id, &out.id), (&o.id, wiring::MIRRORS), Signal::Scene, None));
         }
     }
-    // the wires drawn by hand, each with its home in the document
-    for p in wiring::placed(show, r) {
-        let at = r.wires.iter().position(|w| *w == p.wire).unwrap_or_default();
-        let home = sp::Home { doc: doc.clone(), path: format!("/rows/{row}/wires/{at}") };
-        threads.push(thread((&p.wire.from, &p.wire.out), (&p.wire.to, &p.wire.into), p.signal, Some(home)));
+    // the wires drawn by hand, each with its home in the document; the signal is the outlet's (the one owner of the
+    // number), an end that no longer stands is not projected – the validator names it
+    for (i, t) in r.wires.iter().enumerate() {
+        let Some((_, _, signal)) = wiring::placed_at(show, r, t) else { continue };
+        threads.push(sp::Thread { signal, home: Some(sp::Home { doc: doc.clone(), path: format!("/rows/{row}/wires/{i}") }), ..t.clone() });
     }
     // the sends node: one address outlet per address the row sends to
     if !r.addresses.is_empty() {
@@ -204,7 +211,6 @@ mod tests {
     use crate::document::parse;
     use crate::far::tests::SHOW as FAR_OUTLETS;
     use crate::nodes::row_graph;
-    use crate::wiring::CellWire;
     use deck_kit::base::graph::Graph;
 
     const TOP_TOY: &str = include_str!("../fixtures/top-toy.show.json");
@@ -292,7 +298,7 @@ mod tests {
     #[test]
     fn a_hand_wire_is_a_thread_with_its_home_in_the_document() {
         let mut s = parse(WIRED).unwrap();
-        s.rows[0].wires.push(CellWire::new("wall", "ends", "floor", "fire"));
+        s.rows[0].wires.push(wiring::thread("wall", "ends", "floor", "fire", Signal::Event));
         let w = show_weave(&s, 0);
         let t = w.threads.iter().find(|t| t.home.is_some()).expect("the hand wire as a thread");
         assert_eq!((t.from.spore.as_str(), t.from.port.as_str(), t.to.spore.as_str(), t.to.port.as_str(), t.signal), ("wall", "ends", "floor", "fire", Signal::Event));
@@ -300,6 +306,48 @@ mod tests {
         // the row's own wires are derived: no home
         let own = w.threads.iter().filter(|t| t.home.is_none()).count();
         assert_eq!(own, w.threads.len() - 1);
+    }
+
+    /// the two looser wires are declared on the inlet: an answer's vote feeds a value, a job ends a run (#1206)
+    #[test]
+    fn the_looser_wires_are_declared_on_the_inlet() {
+        let s = parse(
+            r#"{ "id": "a", "version": 1, "toons": ["catpope"],
+        "outlets": [{ "id": "ask" }, { "id": "stage" }],
+    "questions": [
+        {
+            "id": "q1",
+            "typed": { "question": { "en": "Which way?", "de": "Welcher Weg?" }, "options": [{ "en": "Left" }, { "en": "Right", "de": "Rechts" }, { "en": "Stay" }] },
+            "rule": "majority",
+            "seconds": 30,
+            "fallback": 2,
+            "show": true
+        }
+    ],
+        "rows": [{ "id": "one", "cells": {
+            "ask": { "mode": "ask", "question": "q1" },
+            "stage": { "mode": "play", "piece": "character:keys", "values": { "speed": 0.5 } } } }] }"#,
+        )
+        .unwrap();
+        let w = show_weave(&s, 0);
+        let item = |spore: &str, id: &str, dir: sp::Direction| {
+            w.spores
+                .iter()
+                .find(|x| x.id == spore)
+                .and_then(|x| x.interface.as_ref())
+                .and_then(|i| i.items.iter().find(|x| x.id == id && x.dir == dir))
+                .unwrap_or_else(|| panic!("{spore} has no item {id}"))
+        };
+        assert_eq!(item("stage", "fire", sp::Direction::In).also, Some(vec![Signal::Job]), "an event inlet takes a job in its place");
+        assert_eq!(item("stage", "speed", sp::Direction::In).also, Some(vec![Signal::Vote]), "a value inlet takes an answer's vote");
+        assert_eq!(item("ask", "answer", sp::Direction::Out).also, None, "an outlet declares nothing");
+        // the shared check takes the looser wire and still refuses what does not feed
+        assert_eq!(protocol::spore_checks::check_thread(&w, &wiring::thread("ask", "answer", "stage", "speed", Signal::Vote)), Ok(()));
+        assert!(matches!(
+            protocol::spore_checks::check_thread(&w, &wiring::thread("ask", "ends", "stage", "speed", Signal::Event)),
+            Err(protocol::spore_checks::WireRefusal::Mismatch { .. })
+        ));
+        assert_eq!(protocol::spore_checks::check_thread(&w, &wiring::thread("ask", "ends", "stage", "fire", Signal::Event)), Ok(()), "the exact wire still goes");
     }
 
     /// the canvas maps 1:1; an empty canvas is not written

@@ -411,7 +411,7 @@ pub fn validate(show: &Show) -> Vec<Problem> {
     }
 
     reader(show, &mut out);
-    for row in &show.rows {
+    for (i, row) in show.rows.iter().enumerate() {
         // several rows may listen to one event, a row to several; a row's fire names a row of this show, not its own
         let at = Spot::Row(row.id.clone());
         for (i, event) in row.fire.event.iter().enumerate() {
@@ -448,9 +448,13 @@ pub fn validate(show: &Show) -> Vec<Problem> {
             addressed(&Spot::Row(row.id.clone()), a, &mut out);
         }
         asks(show, row, &mut out);
-        for w in &row.wires {
-            if let Some(why) = crate::wiring::check(show, row, w) {
-                out.push(refused(&Spot::Row(row.id.clone()), why));
+        // the hand wires: the shared check on the row's projected weave (#1206 unit 3), a twin named as one of two
+        let weave = crate::weave::show_weave(show, i);
+        for t in &row.wires {
+            if row.wires.iter().filter(|x| x.id == t.id).count() > 1 {
+                out.push(refused(&at, format!("{}: wired twice", crate::wiring::words(t))));
+            } else if let Err(why) = protocol::spore_checks::check_wire(&weave, &t.from, &t.to, |id| id == t.id) {
+                out.push(refused(&at, crate::wiring::says(&weave, t, why)));
             }
         }
     }
