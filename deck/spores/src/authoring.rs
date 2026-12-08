@@ -264,12 +264,18 @@ pub fn added(master: &CanvasDoc, own: &Over) -> Vec<Added> {
 /// `None` for another kind of ref or a canvas the document does not hold (a shipped canvas then, or
 /// none); a broken or foreign document is refused, never read.
 pub fn read(holder: &Value, canvas: &str) -> Result<Option<CanvasDoc>, String> {
+    read_at(holder, canvas, canvas)
+}
+
+/// `read`, the document kept under `key`: a pinned master's version is kept beside the others as
+/// `generator:<id>@<version>` (`results::story::pinned`).
+pub(crate) fn read_at(holder: &Value, key: &str, canvas: &str) -> Result<Option<CanvasDoc>, String> {
     if !canvas.starts_with(GENERATOR) {
         return Ok(None);
     }
     let Some(text) = holder
         .get(CANVASES)
-        .and_then(|map| map.get(canvas))
+        .and_then(|map| map.get(key))
         .and_then(Value::as_str)
     else {
         return Ok(None);
@@ -296,6 +302,11 @@ pub fn read(holder: &Value, canvas: &str) -> Result<Option<CanvasDoc>, String> {
 /// The canvas document back into the home document under `canvases`, key order stable across
 /// equivalent edits (as `results::story::store`).
 pub fn store(holder: &mut Value, doc: &CanvasDoc) -> Result<(), String> {
+    store_at(holder, &doc.id, doc)
+}
+
+/// `store`, the document kept under `key` (`read_at`).
+pub(crate) fn store_at(holder: &mut Value, key: &str, doc: &CanvasDoc) -> Result<(), String> {
     if doc.canvas != FORMAT || !doc.id.starts_with(GENERATOR) || doc.id.len() == GENERATOR.len() {
         return Err("The canvas document has no canvas address.".into());
     }
@@ -308,7 +319,7 @@ pub fn store(holder: &mut Value, doc: &CanvasDoc) -> Result<(), String> {
         .or_insert_with(|| Value::Object(Default::default()));
     map.as_object_mut()
         .ok_or("The home document's canvases is no object.")?
-        .insert(doc.id.clone(), Value::String(document.to_string()));
+        .insert(key.into(), Value::String(document.to_string()));
     Ok(())
 }
 
@@ -525,11 +536,12 @@ pub fn free_id(holder: &Value, name: &str) -> String {
         } else {
             format!("{GENERATOR}{base}-{n}")
         };
+        // a pinned master's address is taken as well
         let taken = id == builtin::RENDER
             || holder
                 .get(CANVASES)
-                .and_then(|map| map.get(&id))
-                .is_some();
+                .and_then(Value::as_object)
+                .is_some_and(|map| map.keys().any(|key| key.split('@').next() == Some(id.as_str())));
         if !taken {
             return id;
         }

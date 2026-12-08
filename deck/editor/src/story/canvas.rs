@@ -375,7 +375,12 @@ impl StoryCanvas {
                 .canvas_doc()
                 .map(|doc| doc.get("canvases").map(Value::to_string).unwrap_or_default())
                 .unwrap_or_default();
-            format!("{chapter}|{level}|{canvas}|{results}|{canvases}")
+            let pin = story
+                .canvas_doc()
+                .and_then(|doc| result_story::pinned::pin(doc, &slot.scene, &slot.representation).ok().flatten())
+                .map(|pin| pin.version)
+                .unwrap_or_default();
+            format!("{chapter}|{level}|{canvas}|{pin}|{results}|{canvases}")
         });
         if self.source.as_deref() == signature.as_deref() {
             return;

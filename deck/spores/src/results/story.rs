@@ -8,6 +8,7 @@
 //! canvas the representation's `ref` names (`generator:<id>`): a stored canvas document in the chapter's
 //! `canvases` map (`crate::authoring`, TRANSFORMS §6a) first, then the shipped canvases authored in code
 //! (`crate::builtin`, TRANSFORMS §6).
+use deck_space::rig::content::Pin;
 use deck_space::story::{Based, Version};
 use std::collections::HashSet;
 
@@ -25,6 +26,10 @@ use deck_space::variables;
 
 /// the driver's seam over the MCP (#1186)
 pub mod driver;
+/// an instance's pin on its master's version (#1179)
+pub mod pinned;
+
+use pinned::{held, master, master_of};
 
 /// The slot's level inside the chapter: `<scene>/<representation>` names the one canvas of that slot – the results
 /// map's key and the projected weave's context alike.
@@ -274,18 +279,14 @@ fn use_over(doc: &Value, level: &str, canvas: &str) -> Result<authoring::Over, S
     Ok(results.over(canvas))
 }
 
-/// The slot's canvas as its use reads it: the master the slot's `ref` names – stored or shipped – with what the use
-/// lays over it. `None` when the `ref` names no canvas.
+/// The slot's canvas as its use reads it: the master the slot's `ref` names – at its pin, stored or shipped – with
+/// what the use lays over it. `None` when the `ref` names no canvas.
 pub fn use_canvas(doc: &Value, scene: &str, representation: &str) -> Result<Option<authoring::CanvasDoc>, String> {
     let Some(canvas) = canvas(doc, scene, representation) else {
         return Ok(None);
     };
-    let master = match authoring::read(doc, canvas)? {
-        Some(stored) => stored,
-        None if builtin::ships(canvas) => {
-            authoring::resolve(doc, canvas, base(doc, scene, representation).as_ref(), representation)?
-        }
-        None => return Ok(None),
+    let Some(master) = master(doc, scene, representation)? else {
+        return Ok(None);
     };
     let own = use_over(doc, &level(scene, representation), canvas)?;
     authoring::overlaid(&master, &own).map(Some)
@@ -317,7 +318,7 @@ fn authored(
     };
     let base = base(doc, scene, representation);
     let own = use_over(doc, &level(scene, representation), canvas)?;
-    match authoring::read(doc, canvas)? {
+    match held(doc, scene, representation)? {
         Some(stored) => authoring::author(&mut weave, &authoring::overlaid(&stored, &own)?, base.as_ref(), label),
         None if own.is_empty() => builtin::author(&mut weave, canvas, base.as_ref(), label),
         None => {
@@ -644,7 +645,7 @@ pub fn part_problem(doc: &Value, chapter: &str, scene: &str, representation: &st
     let Some(canvas) = canvas(doc, scene, representation) else {
         return Err("The slot has no canvas to run.".into());
     };
-    if let Some(problem) = deck_space::masters::part_run_problem(canvas_output(doc, canvas)?.as_deref()) {
+    if let Some(problem) = deck_space::masters::part_run_problem(output_of(&master_of(doc, scene, representation, canvas)?).as_deref()) {
         return Ok(Some(problem));
     }
     if !shots(doc, scene).iter().any(|s| s == shot) {
@@ -722,7 +723,7 @@ fn run_once(
     let resolved = wildcard::unresolved(doc, Some(&here), &weave.spores).is_empty()
         && prompts_in(doc, slot, weave, shot)?.problems.is_empty()
         && inputs::missing(weave, &producer).is_empty();
-    let version = canvas_version(doc, canvas)?;
+    let version = canvas_version(doc, &slot.scene, &slot.representation)?;
     let started = results
         .restart_for(resolved.then(|| RunSpec {
             canvas: canvas.into(),
@@ -1032,13 +1033,7 @@ pub fn canvas_edit(
         return Err("The slot has no canvas.".into());
     };
     let slot = owner(chapter, &level);
-    let master = match authoring::read(doc, &canvas)? {
-        Some(stored) => stored,
-        None if builtin::ships(&canvas) => {
-            authoring::resolve(doc, &canvas, base(doc, scene, representation).as_ref(), representation)?
-        }
-        None => return Err(format!("{canvas} is no canvas.")),
-    };
+    let master = master_of(doc, scene, representation, &canvas)?;
     // the authored weave for the socket checks: the weave as this use reads it, the slot's own source injected
     let check = authored(doc, chapter, scene, representation, &canvas, representation)?;
     if master.use_at(&slot).locked() {
@@ -1076,7 +1071,7 @@ pub fn overwrites(
     if own.overwrites.is_empty() {
         return Ok(Vec::new());
     }
-    let master = authoring::resolve(doc, canvas, base(doc, scene, representation).as_ref(), representation)?;
+    let master = master_of(doc, scene, representation, canvas)?;
     authoring::overwritten(&master, &own)
 }
 
@@ -1093,7 +1088,7 @@ pub fn additions(doc: &Value, chapter: &str, scene: &str, representation: &str) 
     if own.spores.is_empty() && own.threads.is_empty() {
         return Ok(Vec::new());
     }
-    let master = authoring::resolve(doc, canvas, base(doc, scene, representation).as_ref(), representation)?;
+    let master = master_of(doc, scene, representation, canvas)?;
     Ok(authoring::added(&master, &own))
 }
 
@@ -1150,12 +1145,7 @@ pub fn canvas_label(
     let Some(canvas) = canvas(doc, scene, representation) else {
         return Ok(None);
     };
-    let resolved = authoring::resolve(
-        doc,
-        canvas,
-        base(doc, scene, representation).as_ref(),
-        representation,
-    )?;
+    let resolved = master_of(doc, scene, representation, canvas)?;
     let slot = owner(chapter, &level(scene, representation));
     Ok(match (resolved.use_at(&slot), &resolved.clone_of) {
         (Use::Instance, _) => Some(format!("Instance of {}", resolved.name)),
@@ -1180,15 +1170,8 @@ pub fn canvas_use(
     scene: &str,
     representation: &str,
 ) -> Result<Option<Use>, String> {
-    let Some(canvas) = canvas(doc, scene, representation) else {
-        return Ok(None);
-    };
     let slot = owner(chapter, &level(scene, representation));
-    match authoring::read(doc, canvas)? {
-        Some(stored) => Ok(Some(stored.use_at(&slot))),
-        None if builtin::ships(canvas) => Ok(Some(Use::Instance)),
-        None => Ok(None),
-    }
+    Ok(master(doc, scene, representation)?.map(|held| held.use_at(&slot)))
 }
 
 /// Whether an outside listener is live at this use. Instance switches never edit the shared weave.
@@ -1196,7 +1179,7 @@ pub fn listener_on(doc: &Value, chapter: &str, scene: &str, representation: &str
     if !crate::menu::is_outside_event(spore) { return Ok(true); }
     let canvas = canvas(doc, scene, representation).ok_or("The slot has no canvas.")?;
     let key = crate::menu::listener_key(spore);
-    if let Some(stored) = authoring::read(doc, canvas)? {
+    if let Some(stored) = held(doc, scene, representation)? {
         if stored.use_at(&owner(chapter, &level(scene, representation))) == Use::Home {
             return Ok(!stored.listeners_off.contains(&key));
         }
@@ -1214,7 +1197,7 @@ pub fn switch_listener(doc: &mut Value, chapter: &str, scene: &str, representati
     let on = listener_on(doc, chapter, scene, representation, spore)?;
     let key = crate::menu::listener_key(spore);
     let level = level(scene, representation);
-    if let Some(mut stored) = authoring::read(doc, &canvas)? {
+    if let Some(mut stored) = held(doc, scene, representation)? {
         if stored.use_at(&owner(chapter, &level)) == Use::Home {
             if on { stored.listeners_off.insert(key); } else { stored.listeners_off.remove(&key); }
             stored.version = stored.version.checked_add(1).ok_or("The canvas version is exhausted.")?;
@@ -1253,11 +1236,15 @@ pub fn use_file(doc: &mut Value, scene: &str, representation: &str, address: &st
         return Err(format!("{address} is no picture or clip of the Library."));
     }
     let shot = rep_of_mut(doc, scene, representation).ok_or("The slot is no shot of this scene.")?;
-    point_at(shot, representation, address)
+    let changed = point_at(shot, representation, address, None)?;
+    pinned::prune(doc);
+    Ok(changed)
 }
 
 /// Use a canvas as the slot's instance (§6a.1, the default a pick gives): the slot's `ref` names the
-/// same `generator:<id>`, the weave stays shared and locked. `true` = the document changed.
+/// same `generator:<id>`, the weave stays shared and locked. A canvas the chapter holds and a shipped one have no
+/// catalog version, so the slot has no pin; a stored master comes in with its version (`pinned::take_version`).
+/// `true` = the document changed.
 /// Refused when `canvas` names no canvas the chapter holds and none the platform ships.
 pub fn use_as_instance(
     doc: &mut Value,
@@ -1272,7 +1259,7 @@ pub fn use_as_instance(
         return Err(format!("{canvas} is no canvas."));
     }
     let rep = rep_of_mut(doc, scene, representation).ok_or("The slot is no representation of this scene.")?;
-    let changed = point_at(rep, representation, canvas)?;
+    let changed = point_at(rep, representation, canvas, None)?;
     // a canvas back in use is no longer put away (§6)
     if changed {
         reset_use(doc, &level(scene, representation))?;
@@ -1282,6 +1269,7 @@ pub fn use_as_instance(
                 authoring::store(doc, &stored)?;
             }
         }
+        pinned::prune(doc);
     }
     Ok(changed)
 }
@@ -1301,12 +1289,7 @@ pub fn clone_for_slot(
     let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) else {
         return Ok(None);
     };
-    let master = authoring::resolve(
-        doc,
-        &canvas,
-        base(doc, scene, representation).as_ref(),
-        representation,
-    )?;
+    let master = master_of(doc, scene, representation, &canvas)?;
     let level = level(scene, representation);
     // what the use lays over the master becomes the copy's own weave: it leaves the use with it
     let mut results = read(doc, chapter, &level)?;
@@ -1322,7 +1305,8 @@ pub fn clone_for_slot(
         store(doc, &level, results)?;
     }
     let rep = rep_of_mut(doc, scene, representation).ok_or("The slot is no representation of this scene.")?;
-    point_at(rep, representation, &clone.id)?;
+    point_at(rep, representation, &clone.id, None)?;
+    pinned::prune(doc);
     Ok(Some(clone.id))
 }
 
@@ -1375,7 +1359,8 @@ pub fn weave_for_slot(
     };
     authoring::store(doc, &stored)?;
     let rep = rep_of_mut(doc, scene, representation).ok_or("The slot is no representation of this scene.")?;
-    point_at(rep, representation, &id)?;
+    point_at(rep, representation, &id, None)?;
+    pinned::prune(doc);
     Ok(Some(id))
 }
 
@@ -1383,8 +1368,12 @@ pub fn weave_for_slot(
 /// carried kind of the output spore's inlet ("video", "still"), else its signal's ("audio").
 /// `None` when the canvas carries no output spore; an error when `canvas` names no canvas at all.
 pub fn canvas_output(doc: &Value, canvas: &str) -> Result<Option<String>, String> {
-    let doc = authoring::resolve(doc, canvas, None, canvas)?;
-    let output = doc
+    Ok(output_of(&authoring::resolve(doc, canvas, None, canvas)?))
+}
+
+/// `canvas_output` of a canvas document at hand: a master before it is taken, a slot's at its pin.
+pub fn output_of(canvas: &authoring::CanvasDoc) -> Option<String> {
+    let output = canvas
         .spores
         .iter()
         .find(|spore| spore.id == builtin::OUTPUT)
@@ -1395,12 +1384,12 @@ pub fn canvas_output(doc: &Value, canvas: &str) -> Result<Option<String>, String
                 .iter()
                 .find(|item| item.dir == protocol::spore_network::Direction::In)
         });
-    Ok(output.map(|item| {
+    output.map(|item| {
         item.kinds
             .as_ref()
             .and_then(|kinds| kinds.first())
             .map_or_else(|| item.signal.as_str().to_string(), |k| k.as_str().to_string())
-    }))
+    })
 }
 
 fn rep_of_mut<'a>(doc: &'a mut Value, scene: &str, id: &str) -> Option<&'a mut Value> {
@@ -1426,67 +1415,49 @@ fn slice_index(representation: &str) -> Option<(&str, usize)> {
     Some((rep, index))
 }
 
-/// Point the slot at `canvas` (a representation's `ref`, or a webtoon slice's `image` for
-/// `<rep>/slices/<index>/image`, #1114): `true` = the document changed. `rep` is the slot's
-/// representation (the slice's parent), as `rep_of_mut` resolves it.
-fn point_at(rep: &mut Value, representation: &str, canvas: &str) -> Result<bool, String> {
-    if shot_slot(representation).is_some() {
-        // a shot's picture: only its `asset` moves, every other key of the shot stays
-        if rep.get("asset").and_then(Value::as_str) == Some(canvas) {
-            return Ok(false);
-        }
-        rep.as_object_mut().ok_or("The shot is no object.")?.insert("asset".into(), Value::String(canvas.into()));
-        return Ok(true);
-    }
-    if let Some((_, index)) = slice_index(representation) {
+/// Point the slot at `canvas` (a representation's `ref`, a webtoon slice's `image` for
+/// `<rep>/slices/<index>/image`, #1114, or a shot's `asset`) and at the master's version it takes: the `pin`
+/// beside it, gone with `None`. Nothing else of the object moves. `true` = the document changed. `rep` is the slot's
+/// representation (the slice's parent) or shot, as `rep_of_mut` resolves it.
+fn point_at(rep: &mut Value, representation: &str, canvas: &str, pin: Option<&Pin>) -> Result<bool, String> {
+    let (field, place) = if shot_slot(representation).is_some() {
+        ("asset", rep)
+    } else if let Some((_, index)) = slice_index(representation) {
         let slice = rep
             .get_mut("slices")
             .and_then(Value::as_array_mut)
             .and_then(|slices| slices.get_mut(index))
             .ok_or_else(|| format!("The webtoon has no slice {index}."))?;
-        if slice.get("image").and_then(Value::as_str) == Some(canvas) {
-            return Ok(false);
-        }
-        slice["image"] = Value::String(canvas.into());
-        return Ok(true);
-    }
-    if rep.get("ref").and_then(Value::as_str) == Some(canvas) {
+        ("image", slice)
+    } else {
+        ("ref", rep)
+    };
+    let place = place.as_object_mut().ok_or("The slot is no object.")?;
+    let pin = pin.map(serde_json::to_value).transpose().map_err(|why| why.to_string())?;
+    if place.get(field).and_then(Value::as_str) == Some(canvas) && place.get(pinned::PIN) == pin.as_ref() {
         return Ok(false);
     }
-    rep["ref"] = Value::String(canvas.into());
+    place.insert(field.into(), Value::String(canvas.into()));
+    match pin {
+        Some(pin) => place.insert(pinned::PIN.into(), pin),
+        None => place.remove(pinned::PIN),
+    };
     Ok(true)
 }
 
 /// The stored canvases no slot references (TRANSFORMS §6: "orphans stay, archive or delete on
 /// demand"): the chapter's `canvases` keys minus every representation's `ref` and every webtoon
-/// slice's `image`.
+/// slice's `image`. A pinned master's version is no canvas of the chapter's own (`pinned::prune`).
 pub fn orphans(doc: &Value) -> Vec<String> {
-    let mut used = HashSet::new();
-    for scene in doc.get("scenes").and_then(Value::as_array).into_iter().flatten() {
-        for rep in scene.get("representations").and_then(Value::as_array).into_iter().flatten() {
-            if let Some(reference) = rep.get("ref").and_then(Value::as_str) {
-                used.insert(reference.to_string());
-            }
-            for slice in rep.get("slices").and_then(Value::as_array).into_iter().flatten() {
-                if let Some(image) = slice.get("image").and_then(Value::as_str) {
-                    used.insert(image.to_string());
-                }
-            }
-        }
-        for shot in scene.get("shots").and_then(Value::as_array).into_iter().flatten() {
-            if let Some(asset) = shot.get("asset").and_then(Value::as_str) {
-                used.insert(asset.to_string());
-            }
-        }
-    }
+    let used: HashSet<String> = slots(doc)
+        .iter()
+        // a pinned slot stands on its master's version, not on a chapter canvas of the same address
+        .filter(|(scene, representation)| !matches!(pinned::pin(doc, scene, representation), Ok(Some(_))))
+        .filter_map(|(scene, representation)| canvas(doc, scene, representation).map(str::to_string))
+        .collect();
     doc.get("canvases")
         .and_then(Value::as_object)
-        .map(|map| {
-            map.keys()
-                .filter(|id| !used.contains(*id))
-                .cloned()
-                .collect()
-        })
+        .map(|map| map.keys().filter(|id| !id.contains('@') && !used.contains(*id)).cloned().collect())
         .unwrap_or_default()
 }
 
@@ -1653,8 +1624,8 @@ pub fn prompts(doc: &Value, chapter: &str, scene: &str, representation: &str) ->
 
 /// The canvas's own version a run records on its version (`MadeBy.version`): the stored document's, 1 for a shipped
 /// canvas (`authoring::resolve`). The editor's run and the driver's run by hand both record it.
-pub(crate) fn canvas_version(doc: &Value, canvas: &str) -> Result<u32, String> {
-    Ok(authoring::read(doc, canvas)?.map_or(1, |stored| stored.version))
+pub(crate) fn canvas_version(doc: &Value, scene: &str, representation: &str) -> Result<u32, String> {
+    Ok(held(doc, scene, representation)?.map_or(1, |stored| stored.version))
 }
 
 /// `prompts` on an authored weave; `only` = one shot of the slot's story scene evaluates that shot's prompt alone (a

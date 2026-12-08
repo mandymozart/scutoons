@@ -6,6 +6,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 use crate::masters::Uses;
+use crate::pin::Pin;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// The story part of a chapter document: what replaces its `groups`.
@@ -75,6 +76,9 @@ pub enum Representation {
         /// the season script: `season-script:<toon>:<n>`, or `generator:<id>`
         #[serde(rename = "ref")]
         reference: String,
+        /// the master's version the canvas instance took (`generator:<id>` only)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pin: Option<Pin>,
         /// the script scene's number
         scene: u32,
         /// The story scene's edited script text per locale; absent locales read the referenced script.
@@ -91,6 +95,9 @@ pub enum Representation {
         /// a Library address: `audio:<id>`, `generator:<id>`
         #[serde(rename = "ref")]
         reference: String,
+        /// the master's version the canvas instance took (`generator:<id>` only)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pin: Option<Pin>,
         /// its place on the timeline, in seconds
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<f64>,
@@ -104,6 +111,9 @@ pub enum Representation {
         /// a Library address: `image:<id>`, `generator:<id>`
         #[serde(rename = "ref")]
         reference: String,
+        /// the master's version the canvas instance took (`generator:<id>` only)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pin: Option<Pin>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         based: Option<Based>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -114,6 +124,9 @@ pub enum Representation {
         /// a Library address: `image:<id>`, `generator:<id>`
         #[serde(rename = "ref")]
         reference: String,
+        /// the master's version the canvas instance took (`generator:<id>` only)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pin: Option<Pin>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         based: Option<Based>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -125,6 +138,9 @@ pub enum Representation {
         /// a Library address: `video:<id>`, `generator:<id>`
         #[serde(rename = "ref")]
         reference: String,
+        /// the master's version the canvas instance took (`generator:<id>` only)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pin: Option<Pin>,
         /// its place on the timeline, in seconds
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<f64>,
@@ -139,6 +155,9 @@ pub enum Representation {
         /// `scene:<id>`
         #[serde(rename = "ref")]
         reference: String,
+        /// the master's version the canvas instance took (`generator:<id>` only)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pin: Option<Pin>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         timing: Option<Timing>,
     },
@@ -423,6 +442,9 @@ pub struct Shot {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera: Option<String>,
+    /// the master's version the picture slot's canvas instance took (`asset` a `generator:<id>` only)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<Pin>,
     /// the tempo of this shot; its own length is its `length`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timing: Option<Timing>,
