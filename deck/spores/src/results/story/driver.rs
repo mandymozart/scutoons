@@ -609,8 +609,9 @@ pub fn edit_master(master: &mut CanvasDoc, command: &Command) -> Result<bool, St
         stubs: Vec::new(),
         problems: Vec::new(),
         canvas: None,
+        home: None,
     };
-    authoring::author(&mut check, master, None, builtin::OUTPUT);
+    authoring::author(&mut check, master, &crate::startup::master(master));
     let mut next = master.clone();
     if !next.edit(authoring::LIBRARY, &check, command)? {
         return Ok(false);

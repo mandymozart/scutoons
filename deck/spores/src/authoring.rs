@@ -353,17 +353,7 @@ pub fn resolve(
     if !builtin::ships(canvas) {
         return Err(format!("{canvas} is no canvas."));
     }
-    let mut weave = sp::Weave {
-        scope: sp::Scope::Story,
-        context: canvas.into(),
-        levels: Vec::new(),
-        spores: Vec::new(),
-        threads: Vec::new(),
-        stubs: Vec::new(),
-        problems: Vec::new(),
-        canvas: None,
-    };
-    builtin::author(&mut weave, canvas, base, output);
+    let (spores, threads) = builtin::shipped(canvas, &crate::startup::slot(base, output, "video"));
     Ok(CanvasDoc {
         canvas: FORMAT,
         id: canvas.into(),
@@ -374,14 +364,10 @@ pub fn resolve(
         archived: false,
         listeners_off: Default::default(),
         variables: Default::default(),
-        spores: weave
-            .spores
-            .into_iter()
-            .filter(|spore| spore.id != builtin::SOURCE)
-            .collect(),
-        threads: weave.threads,
-        stubs: weave.stubs,
-        layout: weave.canvas,
+        spores,
+        threads,
+        stubs: Vec::new(),
+        layout: None,
     })
 }
 
@@ -447,46 +433,46 @@ pub fn clone(
     })
 }
 
-/// The canvas document's authored weave into `weave` for this slot's use: the stored spores, threads
-/// and stubs, the slot's own source injected where the stored wires expect `source`, the output spore
-/// relabelled to the slot's output, the hand layout laid over. A stored wire whose end has no spore
-/// stays as the broken wire it is (§types) and says so.
-pub fn author(weave: &mut sp::Weave, doc: &CanvasDoc, base: Option<&Base>, output: &str) {
+/// The canvas document's authored weave into `weave` for a use requiring `requires` (`startup::slot`): the stored
+/// spores, threads and stubs, each required spore that feeds the canvas (the slot's source, never stored) injected
+/// where the stored wires expect it, each it ends in (the output) labelled as the use, the hand layout laid over. A
+/// stored wire whose end has no spore stays as the broken wire it is (§types) and says so.
+pub fn author(weave: &mut sp::Weave, doc: &CanvasDoc, requires: &[sp::Required]) {
     let mut ids: HashSet<&str> = doc.spores.iter().map(|spore| spore.id.as_str()).collect();
     let mut spores: Vec<sp::Spore> = doc
         .spores
         .iter()
         .map(|spore| {
             let mut spore = spore.clone();
-            if spore.id == builtin::OUTPUT {
-                spore.label = output.into();
+            if let Some(out) = crate::startup::required(requires, &spore.id).filter(|r| r.item.dir == sp::Direction::In) {
+                spore.label = out.label.clone();
             }
             spore
         })
         .collect();
-    // the slot's own source first: where the stored wire from `source` points at, else before the rest
-    if let Some(base) = base {
-        if !ids.contains(builtin::SOURCE) {
-            let (source, fed) = builtin::source(base);
-            let at = doc
-                .threads
-                .iter()
-                .find(|thread| thread.from.spore == builtin::SOURCE)
-                .and_then(|thread| {
-                    doc.spores.iter().position(|spore| spore.id == thread.to.spore)
-                })
-                .unwrap_or(0);
-            spores.insert(at.min(spores.len()), source);
-            ids.insert(builtin::SOURCE);
-            if !fed {
-                weave.problems.push(sp::Problem {
-                    at: builtin::SOURCE.into(),
-                    severity: sp::Severity::Warning,
-                    text: "the built-in Render takes a scene; this base cannot feed it yet".into(),
-                });
-            }
+    // a required in spore first: where the stored wire from it points at, else before the rest
+    for required in requires.iter().filter(|r| r.item.dir == sp::Direction::Out) {
+        if ids.contains(required.id.as_str()) {
+            continue;
         }
-    } else if doc
+        let (spore, fed) = builtin::required_spore(required);
+        let at = doc
+            .threads
+            .iter()
+            .find(|thread| thread.from.spore == required.id)
+            .and_then(|thread| doc.spores.iter().position(|spore| spore.id == thread.to.spore))
+            .unwrap_or(0);
+        spores.insert(at.min(spores.len()), spore);
+        ids.insert(required.id.as_str());
+        if !fed {
+            weave.problems.push(sp::Problem {
+                at: required.id.clone(),
+                severity: sp::Severity::Warning,
+                text: "the built-in Render takes a scene; this base cannot feed it yet".into(),
+            });
+        }
+    }
+    if crate::startup::required(requires, builtin::SOURCE).is_none() && doc
         .threads
         .iter()
         .any(|thread| thread.from.spore == builtin::SOURCE)

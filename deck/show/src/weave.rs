@@ -110,7 +110,7 @@ pub fn show_weave(show: &Show, row: usize) -> sp::Weave {
     let doc = format!("show:{}", show.id);
     let levels = |context: &str| vec![sp::Level { address: doc.clone(), label: show.id.clone() }, sp::Level { address: context.into(), label: show.rows.get(row).map_or_else(|| show.id.clone(), |r| r.id.clone()) }];
     let Some(r) = show.rows.get(row) else {
-        return sp::Weave { scope: sp::Scope::Show, context: doc.clone(), levels: levels(&doc), spores: Vec::new(), threads: Vec::new(), stubs: Vec::new(), problems: Vec::new(), canvas: None };
+        return sp::Weave { scope: sp::Scope::Show, context: doc.clone(), levels: levels(&doc), spores: Vec::new(), threads: Vec::new(), stubs: Vec::new(), problems: Vec::new(), canvas: None, home: None };
     };
     let context = format!("{doc}/{}", r.id);
     let mut spores: Vec<sp::Spore> = Vec::new();
@@ -194,6 +194,7 @@ pub fn show_weave(show: &Show, row: usize) -> sp::Weave {
         stubs: Vec::new(),
         problems: Vec::new(),
         canvas: (!r.nodes.is_empty()).then(|| canvas_of(&r.nodes)),
+        home: Some(sp::Home { doc, path: format!("/rows/{row}") }),
     }
 }
 

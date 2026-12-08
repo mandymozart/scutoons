@@ -278,6 +278,7 @@ impl Request {
                 stubs: serde_json::from_value(part("stubs"))?,
                 problems: Vec::new(),
                 canvas: None,
+                home: None,
             })
         })();
         match weave {
