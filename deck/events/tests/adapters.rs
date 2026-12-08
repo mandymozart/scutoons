@@ -1,10 +1,11 @@
 //! The adapters (EVENTS.md §12): the story's events (no TypeScript copy any more, #377; shared/live-deck/test/fixtures/
 //! events.json is written from here and a stale file fails), the relay's moments, raw MIDI, the big-payload guard.
+use deck_events::adapters::dmx::Dmx;
 use deck_events::adapters::midi::{hz, Midi, Recorder, NOTE_OFF};
 use deck_events::adapters::relay::{self, RelayClock};
 use deck_events::adapters::story::from_story;
 use deck_events::adapters::{to_json, AdapterError};
-use deck_events::{Names, Time, MAX_DATA};
+use deck_events::{Match, Names, Route, Stats, Table, Time, MAX_DATA};
 use serde_json::{json, Value};
 
 /// the real chapter's slice event: a `showMessage` of catpope, happy, on an intersect trigger
@@ -129,6 +130,51 @@ fn a_cue_carries_its_actions_as_children() {
     // the typed envelope reads the same as its wire JSON
     let env: protocol::Envelope = serde_json::from_value(cue.clone()).unwrap();
     assert_eq!(relay::from_envelope(&mut n, &env, CLOCK).unwrap().unwrap(), e);
+}
+
+/// two packets on one routed universe: below then above the threshold is exactly one `dmx.cross`; staying above is no
+/// crossing. The same channel of another universe has its own state, and the event routes by its one interned name.
+#[test]
+fn dmx_cross_fires_once_only_on_a_crossing_and_routes_by_name() {
+    fn packet(ch: u64, values: &[u8]) -> protocol::DmxMessage {
+        protocol::DmxMessage { ch, values: values.to_vec(), fade: None }
+    }
+
+    let mut n = Names::new();
+    let mut dmx = Dmx::new(&mut n, Some("dmx-artnet:lights"));
+    let watch = dmx.watch(3, 12, 100).unwrap();
+    let cross = n.get("dmx.cross").unwrap();
+    let table = Table::new(&n, &[Route { on: Match::Name(cross), to: 0 }], 1);
+    assert_eq!(table.targets(cross), &[0], "the crossing routes by name");
+
+    let mut out = Vec::new();
+    assert_eq!(dmx.feed(4, &packet(12, &[255]), &mut out).unwrap(), 0, "another universe is not this watch");
+    assert_eq!(dmx.value(4, 12), Some(255), "its universe state still moves");
+    assert_eq!(dmx.feed(3, &packet(12, &[40]), &mut out).unwrap(), 0, "below after black: no crossing");
+    assert_eq!(dmx.feed(3, &packet(12, &[140]), &mut out).unwrap(), 1, "the second packet crosses");
+    assert_eq!(out.len(), 1, "two packets fire exactly once");
+
+    let e = out.remove(0);
+    let p = |key: &str| e.props.get(n.get(key).unwrap()).unwrap();
+    assert_eq!((n.name(e.name), e.start), ("dmx.cross", Time::Now));
+    assert_eq!((p("universe"), p("ch"), p("value"), p("threshold")), (3.0, 12.0, 140.0, 100.0));
+    assert_eq!(e.source.as_deref(), Some("dmx-artnet:lights"));
+    assert_eq!(dmx.value(3, 12), Some(140));
+
+    let mut stats = Stats::default();
+    let mut reached = Vec::new();
+    assert_eq!(table.route(e, &mut stats, |outlet, e| {
+        reached.push((outlet, e.props.get(n.get("ch").unwrap())));
+        true
+    }), 1);
+    assert_eq!(reached, [(0, Some(12.0))]);
+
+    assert_eq!(dmx.feed(3, &packet(12, &[180]), &mut out).unwrap(), 0, "still above: no crossing");
+    assert_eq!(dmx.feed(3, &packet(12, &[20]), &mut out).unwrap(), 1, "crossing back down is a crossing too");
+    assert_eq!(dmx.feed(3, &packet(12, &[30]), &mut out).unwrap(), 0, "still below: no crossing");
+    assert!(dmx.unwatch(watch));
+    assert_eq!(dmx.feed(3, &packet(12, &[180]), &mut out).unwrap(), 0, "no watch, no event");
+    assert_eq!(dmx.value(3, 12), Some(180), "the universe state still tracks input");
 }
 
 #[test]
