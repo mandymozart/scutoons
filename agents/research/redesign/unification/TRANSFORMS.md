@@ -225,7 +225,7 @@ The look's module slot (owner's thought, LOOKS §8, recorded only) stays as it w
 | 18 | a wire the receiving spore has no inlet for | only ends of the same type connect | 7 |
 | 19 | a far start event while the relay is down | lost; the spore shows its far source cannot be reached | 7 |
 | 20 | listening to another toon | rights on both toons (admin); that toon sees its listeners in "Sends" | 7 |
-| 21 | a paid spore started from the network | asks once when a start event is wired; budget control is #1147, later | 5 |
+| 21 | a paid spore started from the network | asks once when a start event is wired; since 2026-12-08 a spore that creates costs needs special clearance; both it and budgets: #1147 | 5 |
 | 22 | a canvas's own events | a refused run fires "refused", not "failed" | 7 |
 
 *(#1175, 2026-12-07: where the answers above say "clone", the screen word is "copy", and a parameter change on an instance is an overwrite, not a clone — MASTERS.md §6; see 6a.)*
