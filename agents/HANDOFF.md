@@ -10,9 +10,9 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T23:16+01:00 — main f79f7379e, not pushed
+STATE 2026-12-08T23:29+01:00 — main 210ec9519, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude A: dispatched #1183 — #1183 scene 25 proof: a real Claude pass, signed-in editor [list-20261208-claude-a-realpass] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: dispatched #1210 — #1210 generated canvas gesture types, one provider [list-20261208-mistral-a-u1]
@@ -42,7 +42,7 @@ Last merges on main:
 - e36d57aef Merge main into feature/1185-shot-picture. Refs #1185
 - 27ec44615 Merge #1111: unit 4, slices with a source. Refs #1111
 - 14885ee63 Merge #1193: unit 6, the live graph uses the shared rules. Refs #1193
-Heavy lock: held by devin-c-1214u2merge since 23:15 · waiting, in order: ·   1. mistral-b-u5b ·   2. mistral-a-1210
+Heavy lock: held by mistral-b-u5b since 23:24 · waiting, in order: ·   1. mistral-a-1210 ·   2. mistral-c-u4 ·   3. mistral-c-u4
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
