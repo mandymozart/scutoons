@@ -927,10 +927,10 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1210,
-   "task": "#1210 generated canvas gesture types, one provider",
+   "task": "#1210 merge main (#1206 u3 changed the same protocol files) and regenerate",
    "queue": [],
-   "recorded_at": "2026-12-08T22:43:01+01:00",
-   "dispatch_id": "list-20261208-mistral-a-u1",
+   "recorded_at": "2026-12-09T00:07:23+01:00",
+   "dispatch_id": "list-20261209-mistral-a-u1merge",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -964,15 +964,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1206,
-   "task": "#1206 unit 4",
+   "task": "#1206 unit 5",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-08T23:16:25+01:00",
-   "dispatch_id": "list-20261208-mistral-c-u4",
+   "recorded_at": "2026-12-09T00:07:23+01:00",
+   "dispatch_id": "list-20261209-mistral-c-u5",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1167,24 +1167,10 @@
    "note": ""
   },
   {
-   "n": 1210,
-   "state": "running",
-   "title": "generated canvas gesture types, one provider",
-   "agent": "Mistral A",
-   "note": ""
-  },
-  {
    "n": 1213,
    "state": "running",
    "title": "unit 6: merge main (#1206 u3 is in) and repeat checks",
    "agent": "Devin B",
-   "note": ""
-  },
-  {
-   "n": 1206,
-   "state": "running",
-   "title": "unit 4",
-   "agent": "Mistral C",
    "note": ""
   },
   {
@@ -1206,6 +1192,20 @@
    "state": "running",
    "title": "unit 6: live cells",
    "agent": "Mistral B",
+   "note": ""
+  },
+  {
+   "n": 1206,
+   "state": "running",
+   "title": "unit 5",
+   "agent": "Mistral C",
+   "note": ""
+  },
+  {
+   "n": 1210,
+   "state": "running",
+   "title": "merge main (#1206 u3 changed the same protocol files) and regenerate",
+   "agent": "Mistral A",
    "note": ""
   }
  ],
