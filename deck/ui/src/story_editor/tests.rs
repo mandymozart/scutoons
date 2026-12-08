@@ -657,6 +657,63 @@ fn the_page_cells_focus_a_slice_and_the_flow_choice_writes_the_renderer() {
     assert!(story.page().is_none(), "a scene rep has no page");
 }
 
+/// #1111 u6: a page cell draws what its slice shows live – the file its `from` resolves to (the
+/// same rule the server serves), or its own picture; a `from` with nothing to serve and no picture
+/// of its own draws none, and so does a cell whose picture the host has not fed yet
+#[test]
+fn the_page_cells_draw_what_the_slice_shows() {
+    let vectors: Value = serde_json::from_str(include_str!("../../../../server/tests/fixtures/story/story.json")).unwrap();
+    let fixture = json!({
+        "toons": [{"id": "catpope", "title": {"en": "Cat Pope"}}],
+        "details": {"catpope": {
+            "entry": {"sourceLanguage": "en", "languages": ["en", "jp", "es"]},
+            "toon": {"language": "es"},
+            "seasons": [{"number": 1, "chapters": [{"number": 4}]}],
+        }},
+        "chapters": {"chapter:catpope:4": vectors["cases"][17]["chapter"]},
+        "scripts": {"season-script:catpope:4": {"locale": "de", "doc": {"text": "# 4. Kapitel\n"}}},
+    });
+    let mut story = Story::default();
+    story.load_fixture(&fixture.to_string()).unwrap();
+    story.pick(Pick::Toon("catpope".into()));
+    story.pick(Pick::Season(1));
+    story.pick(Pick::Chapter(ChapterKey { toon: "catpope".into(), number: 4 }));
+    story.pick(Pick::Scene("story-31".into()));
+    story.pick(Pick::Representation("scene-31".into()));
+    // what the cells ask the host for: the from-scene through its camera resolves to the shot's
+    // still, the from-still to the still's file, the own picture is its own image; a from with
+    // nothing to serve (the script) asks for no file
+    assert_eq!(story.page_picture_refs(), [
+        "catpope/4/31-1-still.webp".to_string(),
+        "winter-still".to_string(),
+        "catpope/4/31-1.webp".to_string(),
+    ]);
+    use deck_kit::base::draw::{DrawList, Prim, Rect};
+    use deck_kit::base::tokens::{Theme, Tokens, BASE};
+    let t = Tokens::new(Theme::Night, BASE);
+    let area = Rect { x: 0.0, y: 0.0, w: 400.0, h: 3000.0 };
+    let mut hits = Vec::new();
+    let drawn = |d: &DrawList| {
+        d.prims().iter().filter_map(|p| if let Prim::Picture { w, h, key, .. } = p { Some((*w, *h, *key)) } else { None }).collect::<Vec<_>>()
+    };
+    let mut d = DrawList::new(0.6);
+    story.draw_page(&mut d, &t, area, (-1.0, -1.0), &mut hits);
+    assert!(drawn(&d).is_empty(), "no host has fed a picture yet: {:?}", drawn(&d));
+    // the still's file arrives: only its cell draws, the picture keeps its own aspect
+    story.receive_page_picture("winter-still", 2, 4, vec![255; 32]).unwrap();
+    assert!(story.take_page_pictures_changed());
+    let mut d = DrawList::new(0.6);
+    story.draw_page(&mut d, &t, area, (-1.0, -1.0), &mut hits);
+    let drawn = drawn(&d);
+    assert_eq!(drawn.len(), 1, "one cell of four draws: {drawn:?}");
+    assert_eq!(drawn[0].2, super::page::page_picture_key("winter-still"));
+    assert!((drawn[0].0 / drawn[0].1 - 0.5).abs() < 0.01, "the picture keeps its aspect: {:?}", drawn[0]);
+    // the label stays: the cell still says what it shows
+    assert!(d.texts().iter().any(|text| text.contains("story-31-still")), "{:?}", d.texts());
+    // an invalid picture is refused and leaves the cell without one
+    assert!(story.receive_page_picture("catpope/4/31-1.webp", 2, 4, vec![255; 8]).is_err());
+}
+
 #[test]
 fn the_page_adds_moves_and_removes_slices_through_the_chapter_draft() {
     let mut story = vector_story();

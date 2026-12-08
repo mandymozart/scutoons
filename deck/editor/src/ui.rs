@@ -156,13 +156,14 @@ impl Ui {
     }
 
     /// the previews' pictures, from the next frame on; `lettering` is the page's rastered text
-    /// boxes (#1112), each its own size
-    pub fn set_thumbs(&mut self, thumbs: &[(u64, image::RgbaImage)], story: Vec<(u64, &[u8])>, lettering: Vec<(u64, [u32; 2], &[u8])>) {
+    /// boxes (#1112), `page` its cells' live pictures (#1111 u6), each their own size
+    pub fn set_thumbs(&mut self, thumbs: &[(u64, image::RgbaImage)], story: Vec<(u64, &[u8])>, lettering: Vec<(u64, [u32; 2], &[u8])>, page: Vec<(u64, [u32; 2], &[u8])>) {
         let pictures = with_thumbs(&self.base, thumbs);
         let pictures = if story.is_empty() { pictures } else {
             pictures.with_thumbs(THUMBS_W, deck_ui::story_editor::STORY_FRAME, story.into_iter())
         };
         let pictures = if lettering.is_empty() { pictures } else { pictures.pack(THUMBS_W, lettering) };
+        let pictures = if page.is_empty() { pictures } else { pictures.pack(THUMBS_W, page) };
         self.screen.set_pictures(pictures);
     }
 

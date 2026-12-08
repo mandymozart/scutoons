@@ -275,6 +275,11 @@ pub struct Story {
     lettering_sets: BTreeMap<u64, (u32, u32, Vec<u8>)>,
     /// the slices' fingerprint the sets were built for
     lettering_doc: Option<u64>,
+    /// the page cells' live pictures (#1111 u6): each slice's decoded RGBA thumbnail by its picture
+    /// file's path – its own `image`, or the file its `from` resolves to – fed by the host
+    page_pictures: BTreeMap<String, (u32, u32, Vec<u8>)>,
+    /// whether the page pictures changed since the host last packed them into the kit atlas
+    page_pictures_dirty: bool,
     pub status: Option<String>,
 }
 
@@ -282,6 +287,14 @@ pub struct Story {
 pub struct ScriptDoc {
     pub text: String,
     pub locale: Option<String>,
+}
+
+/// a page cell's picture as a fixture carries it (`pagePictures`, #1111 u6): decoded RGBA
+#[derive(Deserialize)]
+pub struct PagePicture {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -389,6 +402,14 @@ impl Story {
             let key = ChapterKey::parse(&key).ok_or_else(|| format!("{key}: invalid chapter address"))?;
             fixture.receive_versioned(&Read::Chapter(key), data, Some(0))?;
         }
+        // the page cells' live pictures (#1111 u6): decoded RGBA by the picture file's path
+        if let Some(pictures) = document.get("pagePictures") {
+            let pictures = serde_json::from_value::<BTreeMap<String, PagePicture>>(pictures.clone())
+                .map_err(|why| why.to_string())?;
+            for (path, picture) in pictures {
+                fixture.receive_page_picture(&path, picture.width, picture.height, picture.rgba)?;
+            }
+        }
         fixture.binding.fixture = Some(document);
         *self = fixture;
         Ok(())
@@ -434,6 +455,35 @@ impl Story {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn media_pictures(&self) -> Vec<(u64, &[u8])> { self.media.pictures() }
+
+    /// A page cell's picture, decoded by the host (#1111 u6): the file at `path` (a slice's own
+    /// `image` or the file its `from` resolves to) as RGBA. The fixture carries the same pictures
+    /// under `pagePictures`, so the cell drawing is one rule on every host.
+    pub fn receive_page_picture(&mut self, path: &str, width: u32, height: u32, rgba: Vec<u8>) -> Result<(), String> {
+        if width == 0 || height == 0 || rgba.len() != (width as usize) * height as usize * 4 {
+            return Err(format!("{path}: invalid page picture"));
+        }
+        self.page_pictures.insert(path.to_string(), (width, height, rgba));
+        self.page_pictures_dirty = true;
+        Ok(())
+    }
+
+    /// whether the host already fed the picture at `path`
+    pub fn has_page_picture(&self, path: &str) -> bool { self.page_pictures.contains_key(path) }
+
+    /// the pictures no longer shown go (the host calls this with the page's current refs)
+    pub fn retain_page_pictures(&mut self, paths: &[String]) {
+        let before = self.page_pictures.len();
+        self.page_pictures.retain(|path, _| paths.contains(path));
+        if self.page_pictures.len() != before {
+            self.page_pictures_dirty = true;
+        }
+    }
+
+    /// whether the page pictures changed since the host last looked; the host repacks the atlas
+    pub fn take_page_pictures_changed(&mut self) -> bool {
+        std::mem::take(&mut self.page_pictures_dirty)
+    }
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn receive_stage_curves(&mut self, current: Option<(&str, &BTreeMap<String, deck_core::curve::Curve>)>) {

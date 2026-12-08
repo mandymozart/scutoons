@@ -4805,8 +4805,8 @@ impl App {
         // the pass: logical pixels → the surface's, through the screen uniform
         let view = frame.texture.create_view(&Default::default());
         let lettering_changed = self.story_editor.refresh_lettering();
-        if std::mem::take(&mut self.library.pictures.changed) | self.story_editor.take_media_pictures_changed() | lettering_changed {
-            ui.set_thumbs(&self.library.pictures.images, self.story_editor.media_pictures(), self.story_editor.lettering_pictures());
+        if std::mem::take(&mut self.library.pictures.changed) | self.story_editor.take_media_pictures_changed() | self.story_editor.take_page_pictures_changed() | lettering_changed {
+            ui.set_thumbs(&self.library.pictures.images, self.story_editor.media_pictures(), self.story_editor.lettering_pictures(), self.story_editor.page_cell_pictures());
         }
         ui.flush(&gpu.device, &gpu.queue, &mut enc, &view, (wf, hf), t.color.stage);
         self.ui_ms.push(t0.elapsed().as_secs_f32() * 1000.0);
