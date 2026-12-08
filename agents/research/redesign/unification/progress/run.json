@@ -927,10 +927,10 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1125,
-   "task": "#1125 browser run of the chapter check; pictures for #665 and #668",
+   "task": "#1125 fix: the chapter editor never loads its docs",
    "queue": [],
-   "recorded_at": "2026-12-08T07:06:38+01:00",
-   "dispatch_id": "list-20261208-mistral-a-1125shots",
+   "recorded_at": "2026-12-08T12:04:59+01:00",
+   "dispatch_id": "list-20261208-mistral-a-loadfix",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1132,13 +1132,6 @@
  ],
  "running": [
   {
-   "n": 1125,
-   "state": "running",
-   "title": "Chapter check in the browser",
-   "agent": "Mistral A",
-   "note": ""
-  },
-  {
    "n": 1117,
    "state": "running",
    "title": "XR prototype, one target",
@@ -1164,6 +1157,13 @@
    "state": "running",
    "title": "#1183 with #1179 u4 and u5: the proof on scene 25",
    "agent": "Claude A",
+   "note": ""
+  },
+  {
+   "n": 1125,
+   "state": "running",
+   "title": "fix: the chapter editor never loads its docs",
+   "agent": "Mistral A",
    "note": ""
   }
  ],

@@ -10,12 +10,12 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T12:01+01:00 — main 022d6f46e, not pushed
+STATE 2026-12-08T12:05+01:00 — main 20236e22d, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1183 — #1183 #1183 with #1179 u4 and u5: the proof on scene 25 [list-20261208-claude-a-proof25] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
-- Mistral A: dispatched #1125 — #1125 browser run of the chapter check; pictures for #665 and #668 [list-20261208-mistral-a-1125shots]
+- Mistral A: dispatched #1125 — #1125 fix: the chapter editor never loads its docs [list-20261208-mistral-a-loadfix]
 - Mistral B: dispatched #1111 — #1111 u4: slices with a source, schema and validation [list-20261208-mistral-b-1111u4] → #1178 optional sketch input, after #1202
 - Mistral C: dispatched #1203 — #1203 one signal table [list-20261208-mistral-c-1203] → #1210 generated canvas types
 - Devin A: dispatched #1193 — #1193 merge main into the u1 branch [list-20261208-devin-a-u1merge] → #1193 u2: one loop search
@@ -42,7 +42,7 @@ Last merges on main:
 - a54529d60 Merge #1180 unit 3 with #1179 unit 3, #1176 unit 2 and the rest of #1186: a change of the master's own weave makes a copy, a slot is pinned to its master's version, a master opens with no slot, the MCP reports additions. Refs #1180 #1179 #1176 #1186
 - 16729eac4 Merge main (3d1880c6b) into #1180 unit 3. Refs #1180
 - baed1dd57 Merge #1179 unit 3 (f3ebd81b2, the slot pin) into #1180 unit 3: overwrites and additions lie over the master at its pinned version, a copy made by a weave change copies that version and has no pin; By hand reads the pinned version's output. Refs #1179 #1180 #1182
-Heavy lock: held by mistral-c-1203 since 12:00 · waiting, in order: ·   1. devin-c-1043 ·   2. mistral-b-1111u4 ·   3. devin-b-1213
+Heavy lock: held by devin-c-1043 since 12:01 · waiting, in order: ·   1. mistral-b-1111u4 ·   2. devin-b-1213
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
