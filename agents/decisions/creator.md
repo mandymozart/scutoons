@@ -4,6 +4,7 @@ The owner's words, one line each, newest first, append-only (how: agents/DECISIO
 Keys here: `[creator]` 176 the creator app · `[text-boxes]` 9 text boxes · `[timeline]` 18 the timeline
 
 ## 2026-12
+- 2026-12-08 · creator deck · [generators] **Corrects the line below: the Spores canvas itself is not renamed. What "hatchery" or "incubator" names is open.** Owner: *"no i was not thinking about renmaing the spore canvas itself"* → #1201
 - 2026-12-08 · creator deck · [generators] **A better name for the spore canvases: hatchery or incubator. Which one, and where it shows, is open; nothing is renamed yet.** Owner: *"hatchery  or incubator is more suitable wording for spore canvases"* → #1201
 - 2026-12-08 · creator deck · [generators] **The one canvas also reduces code: one interpretation of the canvas, opened with a startup context; the duplicates are deleted.** Owner: *"my hope is to also reduce the code and duplications with this step. so there isnt multiple interpretations for the canvas."* · *"just startup context so to say"* → #1201
 - 2026-12-08 · creator deck · [generators] **The canvas's add list may be filtered by what is relevant in a place, as guidance in the UI, never as a limit in the logic.** Refines the line below. Owner: *"the add list can be filtered, if certain things have no relevance in a location. but it is more of a guidance ux not a logical limit."* → #1201
