@@ -31,15 +31,15 @@ Owner stops only for: data loss, production moves, public API surface changes, u
 card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T01:06+01:00 — main 0948399ce, not pushed
+STATE 2026-12-08T02:29+01:00 — main ae9612c2b, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1181 — #1181 the Inspector beside a canvas [list-20261207-claude-a-1181]
-- Claude B: dispatched #1180 — #1180 inheritance on the canvas (L), re-posted after the lane was cleared [list-20261207-claude-b-1180b]
-- Mistral A: working #603 — backlog audits #603-#692 (6xx-1, 6xx-3) [list-20261208-mistral-a-backlog6xx-1]
-- Mistral B: working #630 — backlog audits #630-#699 (6xx-2, 6xx-4) [list-20261208-mistral-b-backlog6xx-2]
+- Claude B: dispatched #1180 — #1180 u2 (u1 merged: overwrites over the master, no 'Clone it first') [list-20261208-claude-b-1180u2]
+- Mistral A: working #249 — backlog audits #249-#346 (5xx-7, 5xx-9) [list-20261208-mistral-a-backlog5xx-7]
+- Mistral B: working #294 — backlog audits #294-#374 (5xx-8, 5xx-10) [list-20261208-mistral-b-backlog5xx-8]
 - Devin A: working #1188 — #1188 clippy 1.99 lints + #1125 obsolete check sections [list-20261207-devin-a-1188-1125] → #672 remove the creator's PWA (~25 spots, Mistral list on the issue), #659 remainder: group-bar.svelte + dev checks
-- Devin B: working #1186 — #1186 MCP reads and writes a canvas (critical path to #1183) [list-20261207-devin-b-1186] → #1176 u2 host details, #1182 u3 editor 'this shot / all'
-- Devin C: working #1029 — #1029 ☰ Open opens the Library [list-20261207-devin-c-1029]
+- Devin B: working #1182 — #1182 follow-up: one-shot run needs only that shot's values [list-20261208-devin-b-1182v] → #1182 u3 editor 'this shot / all'
+- Devin C: working #1176 — #1176 u2: wildcard details + try-on in the hosts [list-20261208-devin-c-1176u2] → #1189 Home/empty workspace show no Library
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
 Waiting on the owner:
@@ -52,17 +52,17 @@ Waiting on the owner:
 - #665, #668: only the chat shots missing: Mistral: every clause already in main except the screenshots
 - #669, #666: wait on lap 3 Stage F / Stage H: blocked-by links set; scheduling is the owner's
 - #1060, #1061: where products and editions live: lap 3 Stage H audit: products/editions stay in EDITED_KINDS until the owner names a home for shop-only products and unlinked editions; #666 waits on them
-- Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 — Mistral's verdict comment on each says what decides it
+- Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- ed529821c Merge #1180 unit 1: a parameter or place change on an instance is an overwrite over its master (taken back where it equals the master again); only a weave change makes a copy; 'Clone it first' goes. Refs #1180
+- d43a8a219 Merge #1029: ☰ Open … and Ctrl O open the Library of the workspace in front. Refs #1029
+- 95439f1f8 Merge #1186 unit 1: the MCP reads, writes and runs a slot's canvas through the core (driver.rs, story_canvas wasm); no model is called by the app. Refs #1186
+- e110b9619 Merge main (7afbba91d, #1178 optional inputs) into feature/1180-canvas-inheritance: both test modules kept. Refs #1180
 - a26a2003f Merge #1178: optional inputs on the one interface item; a required inlet with nothing wired refuses the run, an optional one runs empty. Refs #1178
 - e92ff24b5 Merge #1182 unit 1: a run for one shot writes only that shot and takes the rest from the picked version; names stay stable; a file output refuses. Refs #1182
 - d96bf67ab Merge #1179 unit 2's main-merge tip (Claude's own union of own_values and bundles). Refs #1179
 - 33b6a2793 Record the #1179 unit 2 merge (masters and bundles stored). Its content landed in 8830544ac: the merge state was lost (a 'checkout main' in the main checkout) after the story.rs union was staged, and the next state commit took it. No file changes here. Refs #1179
-- 0fdc05068 Merge main into feature/1179-masters-storage: the chapter keeps own_values (#1177) and bundles. Refs #1179
-- 28fa4ca93 Merge #1184 unit 2: the shot's picture slot (shots/<id>/asset), Inspector PICTURE row with drop, Library and Canvas. Refs #1184
-- f6c3a6f86 Merge #1177 unit 2: the prompt spore (text on the one interface item), own values stored per use, masters declare their variables, the run refuses on a missing value or a typo. Refs #1177
-- 6644bcfbc Merge #1187: a shot's stored light becomes a light object in its scene; the stage reads light objects per shot; the shot light field, Picked.lights and StoryPick.lights go; migration written, not run. Refs #1187
-Heavy lock: held by devin-b-1186 since 01:00 · waiting, in order: ·   1. devin-a-1188 ·   2. claude-b-1180 ·   3. devin-c-1029 ·   4. claude-a-1181
+Heavy lock: held by devin-c-1176u2 since 02:27 · waiting, in order: ·   1. devin-b-1182v ·   2. claude-b-1180u2 ·   3. claude-a-1181 ·   4. devin-a-1188
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
