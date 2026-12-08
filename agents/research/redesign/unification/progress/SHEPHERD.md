@@ -1,11 +1,11 @@
 # The shepherd: one page (#1069)
 
 Owner, 2026-12-08: "orchestration is too expensive", "this contant rereading is really the bottle neck", "can we just open new sessions at
-every handover, so the context of the sheppard work doesnt grow?" A new shepherd reads this page and runs `start`. Nothing else: not
+every handover, so the context of the sheppard work doesnt grow?" A new shepherd reads this page, runs `take`, then `start`. Nothing else: not
 `agents/HANDOFF.md`, not the learnings, not the outboxes. `S` below is `python agents/research/redesign/unification/progress/shepherd.py`.
 
 ## The loop
-1. `S start` once. Then `S wait` as ONE background command. It costs nothing while it sleeps and ends when a lane needs a decision:
+1. `S take` once, in the background, then `S start` once. Then `S wait` as ONE background command. It costs nothing while it sleeps and ends when a lane needs a decision:
    returns are batched for 10 minutes, a block, a build held over 55 minutes or a full disk comes at once. No Monitor, no polling, no outbox tails.
 2. For each return, from the digest: `S diff LANE`, read only the risky part of the diff, look at its pictures and send them to the chat.
    "The lane's checks stand" → `S merge LANE "Merge #N: … Refs #N"`. "main moved in …" the areas the branch builds on, or CONFLICTS → the same
@@ -15,11 +15,14 @@ every handover, so the context of the sheppard work doesnt grow?" A new shepherd
 4. `S dispatch LANE N TAG "title" <<'B' … B`: the brief names branch, files, tests and checks. Then `S save "message"`, then `S wait` again.
 5. One short message to the owner per round: what is in, what runs, what waits for them. Use `get_usage` once per round (plan and context).
 
-**Changeover:** when `get_usage` shows this session's context over 200,000 tokens, settle the round, `S save`, and open a fresh session
-(`start_session`, fresh, in this checkout, Sonnet 5.5 at medium as `C:/Development/agents/models.json` says, prompt: "You are the SCUTOONS shepherd now. Read
-agents/research/redesign/unification/progress/SHEPHERD.md and run its loop."). The app refuses that on a turn no person started: then it
-becomes a card the owner clicks, and this session keeps the loop until then. Two shepherds never run: the old one stops its `S wait` first.
-At 2 percent of the weekly Claude allowance left: the same, to Codex or Mistral.
+**Changeover, by the owner's click** (owner, 2026-12-08: "i want to click ... saving money now is a challange"; no scheduled task): when
+`get_usage` shows this session's context over 200,000 tokens, settle the round, `S save`, and put up ONE card: `start_session`,
+"own_initiative", fresh, `use_worktree` false, model `claude-sonnet-5-5`, effort medium, title "SCUTOONS shepherd", prompt: "You are the SCUTOONS
+shepherd now. Read agents/research/redesign/unification/progress/SHEPHERD.md and run its loop. Skip the project's usual start reading." Say in
+one line that the card is there, then go on with the loop. After the click the new one runs `S take`; the old one's `S wait` hands over between
+two rounds and ends with RELIEVED: it then changes nothing more, books its usage (below) and ends. One session holds the run; the script
+refuses any other. A shepherd without `CLAUDE_CODE_SESSION_ID` (Codex, Mistral) sets `SHEPHERD_ID` to a name of its own.
+At 2 percent of the weekly Claude allowance left: hand over to Codex or Mistral.
 
 ## Owner's rules (2026-12-08)
 - Never push: a push to main deploys; it waits until the order with the one canvas #1201 is through. Merges into local main need no asking.

@@ -1,5 +1,6 @@
 """The shepherd's mechanical work without a model (#1069, owner 2026-12-08: "orchestration is too expensive").
 
+  take                                 takes the run over between two rounds of the old shepherd; run it in the background
   start                                what a new shepherd needs to know, one screen
   wait                                 sleeps until a lane needs a decision, then prints it; run it in the background
   diff LANE                            size and files of a returned branch
@@ -9,6 +10,7 @@
   save "message"                       rebuilds the page and the handoff state, commits those files
 
 Nothing here pushes. A lane's return counts as open until merge, free or dispatch settles it, so no session has to remember it.
+One session holds the run (`.git/lines/shepherd-holder`); every command that changes something refuses any other.
 """
 import datetime, json, os, re, shutil, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -18,7 +20,47 @@ LANES = os.path.abspath(os.path.join(ROOT, "..", "scutoons-lanes"))
 RUN = os.path.join(HERE, "run.json")
 CODE = ["deck", "tools", "shared", "server", "viewer", "creator", "scripts", "package.json", "package-lock.json"]
 KEEP_GB, STOP_GB, BATCH_MIN, STUCK_MIN = 80, 25, 10, 55
+HOLDER, NEXT = os.path.join(LINES, "shepherd-holder"), os.path.join(LINES, "shepherd-next")
+ME = os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("SHEPHERD_ID") or ""
+GONE_MIN = 60
 sys.stdout.reconfigure(encoding="utf-8")
+
+
+def word(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def write(path, text):
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(path + ".tmp", path)
+
+
+def hold():
+    """Only the holder goes on; each call is its sign of life."""
+    if not ME or word(HOLDER) != ME:
+        sys.exit("RELIEVED: another shepherd holds the run. Change nothing more, say so in one line and end.")
+    os.utime(HOLDER)
+
+
+def take():
+    if not ME:
+        sys.exit("no session id: set SHEPHERD_ID")
+    if word(HOLDER) != ME:
+        write(NEXT, ME)
+    while word(HOLDER) != ME:
+        if word(NEXT) != ME:
+            sys.exit("a newer shepherd asked for the run: end here")
+        if not word(HOLDER) or time.time() - os.path.getmtime(HOLDER) > GONE_MIN * 60:
+            write(HOLDER, ME)
+            os.remove(NEXT)
+            break
+        time.sleep(5)
+    print("The run is yours.")
 
 
 def git(*args, cwd=ROOT, check=False):
@@ -101,6 +143,11 @@ def lock_status():
 def wait():
     first = None
     while True:
+        hold()
+        if word(NEXT) not in ("", ME):  # the next one finds open returns by itself
+            write(HOLDER, word(NEXT))
+            os.remove(NEXT)
+            hold()
         returns, alarm = open_returns(load()), stuck()
         if free_gb() < STOP_GB:
             alarm = f"DISK {free_gb()} GB free"
@@ -196,8 +243,10 @@ def save(message):
 
 
 if __name__ == "__main__":
-    commands = {"start": start, "wait": wait, "merge": merge, "free": free, "dispatch": dispatch, "save": save,
+    commands = {"take": take, "start": start, "wait": wait, "merge": merge, "free": free, "dispatch": dispatch, "save": save,
                 "diff": lambda name: print(git("diff", "--stat", f"main...{branch_of(lane_of(load(), name))}").stdout)}
     if len(sys.argv) < 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
+    if sys.argv[1] in ("merge", "free", "dispatch", "save"):
+        hold()
     commands[sys.argv[1]](*sys.argv[2:])
