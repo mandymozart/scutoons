@@ -382,6 +382,19 @@ export interface SliceItem {
 }
 
 /**
+ * What a slice shows instead of its own picture (#1111): another representation of the same story scene –
+ * a scene through a camera, a still, a picture rep. When `from` is set, `image` / `width` / `height` are not
+ * required (the core's check, deck-story validate/group.rs; the schema allows them absent). The reader's
+ * form carries it until the server resolves it (u3).
+ */
+export interface SliceFrom {
+	/** the representation's id in this story scene */
+	rep: string;
+	/** the camera shot a scene rep is seen through (required there – the core's story check) */
+	camera?: string;
+}
+
+/**
  * One slice. `sensitive: true` (SensitiveFlag, the same in every language) = while the reader's "Hide sensitive content"
  * is on, the image / video is blurred, the slice's sounds stay silent and a small note sits on it (agents/ITEMS.md
  * "Sensitive slices").
@@ -391,6 +404,8 @@ export interface Slice extends SensitiveFlag {
 	image: string;
 	/** the master's version the picture's canvas instance took (`image` a `generator:<id>` only, deck-story `Pin`). The reader ignores it. */
 	pin?: Pin;
+	/** another representation of the same story scene this slice shows (#1111); then the picture fields below are not required */
+	from?: SliceFrom;
 	/** Size of the image in px (1x): the reader reserves the space before the lazy image loads. */
 	width: number;
 	height: number;

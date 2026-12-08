@@ -2087,6 +2087,19 @@ mod tests {
     use super::*;
     use crate::json::{deep_equal, Json};
 
+    /// #1111 u4: a group without a `renderer` reads vertical – the reader's rule (viewer group.svelte reads
+    /// this through `groupLayout`), the same default as Story's `page` (story.rs)
+    #[test]
+    fn a_group_without_a_renderer_is_vertical() {
+        assert_eq!(group_layout_of(&Json::parse(r#"{ "id": "page", "slices": [] }"#).unwrap()), Json::String("vertical".into()));
+        assert_eq!(group_layout_of(&Json::Null), Json::String("vertical".into()));
+        assert_eq!(group_layout_of(&Json::parse(r#"{ "renderer": { "type": "horizontal" } }"#).unwrap()), Json::String("strip".into()));
+        assert_eq!(
+            group_layout_of(&Json::parse(r#"{ "renderer": { "type": "horizontal", "params": { "endless": true } } }"#).unwrap()),
+            Json::String("endless".into())
+        );
+    }
+
     /// the flow vectors every language runs (server/schema/tables/flow.vectors.json, scripts/gen-flow-vectors.ts)
     #[test]
     fn the_flow_vectors() {
