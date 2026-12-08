@@ -104,7 +104,7 @@ pub fn row_graph(show: &Show, row: usize, far: &[FarLink]) -> Graph {
     }
     // the wires drawn by hand between the cells
     for p in wiring::placed(show, r) {
-        if let (Some(from), Some(to)) = (g.node(&p.wire.from), g.node(&p.wire.to)) {
+        if let (Some(from), Some(to)) = (g.node(&p.thread.from.spore), g.node(&p.thread.to.spore)) {
             wire(&mut g, (from, p.out_at), (to, p.in_at), p.signal);
         }
     }
