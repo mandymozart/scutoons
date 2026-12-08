@@ -943,15 +943,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1111,
-   "task": "#1111 unit 5, now that unit 3 is in",
+   "task": "#1111 unit 6: live cells",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-08T23:00:40+01:00",
-   "dispatch_id": "list-20261208-mistral-b-u5b",
+   "recorded_at": "2026-12-08T23:54:23+01:00",
+   "dispatch_id": "list-20261208-mistral-b-u6",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1174,13 +1174,6 @@
    "note": ""
   },
   {
-   "n": 1111,
-   "state": "running",
-   "title": "unit 5, now that unit 3 is in",
-   "agent": "Mistral B",
-   "note": ""
-  },
-  {
    "n": 1213,
    "state": "running",
    "title": "unit 6: merge main (#1206 u3 is in) and repeat checks",
@@ -1206,6 +1199,13 @@
    "state": "running",
    "title": "unit 3",
    "agent": "Devin C",
+   "note": ""
+  },
+  {
+   "n": 1111,
+   "state": "running",
+   "title": "unit 6: live cells",
+   "agent": "Mistral B",
    "note": ""
   }
  ],
