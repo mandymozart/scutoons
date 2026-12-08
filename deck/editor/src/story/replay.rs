@@ -10,6 +10,7 @@ mod cameras;
 mod compare;
 mod timeline;
 mod animatic;
+mod by_hand;
 mod canvas;
 mod copy;
 mod keys;
@@ -58,6 +59,8 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("copy", copy::K_COPY_SHOT) => "native-copy-made.png",
         ("wildcards", wildcards::W_SLOT_SHOT) => "native-wildcards-slot.png",
         ("wildcards", wildcards::W_MASTER_SHOT) => "native-wildcards-master.png",
+        ("by-hand", 13) => "native-by-hand-shot.png",
+        ("by-hand", 19) => "native-by-hand-all.png",
         _ => return None,
     };
     Some(args.screenshot.as_ref()?.with_file_name(name))

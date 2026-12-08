@@ -17,6 +17,11 @@ use RuntimeException;
  * 2026-10-04-catalog snapshot – go too) and the dump's rows are inserted. The file's SHA-256 is remembered in the
  * setting `dev_prod_seed`: loading the same file again is a no-op unless forced, so `npm run dev:db` can run any
  * time without wiping local edits.
+ *
+ * remigrate() (#1190): the seed is older than the migrations after its day, which `npm run dev:db` ran before it – the
+ * load brings their rows' old shape back (a chapter's `groups` before 2026-12-03-story-scenes). So every migration dated
+ * on or after the seed's day runs again (MigrationRunner::rerunSince; the files are idempotent), and legacy() checks
+ * that no legacy chapter shape is left.
  */
 final class ProdSeed
 {
@@ -77,6 +82,46 @@ final class ProdSeed
             $out .= "-- $table\n" . implode("\n", $list) . "\n\n";
         }
         return $out;
+    }
+
+    /**
+     * The day production's data was taken: the header render() writes ("-- Extracted 2026-11-23 22:46 UTC"), else a
+     * phpMyAdmin dump's "-- Generation Time: Nov 23, 2026 at 10:46 PM"; null when the file names neither
+     */
+    public static function day(string $sql): ?string
+    {
+        $head = substr($sql, 0, 4096);
+        if (preg_match('/^-- Extracted (\d{4}-\d{2}-\d{2})\b/m', $head, $m) === 1) return $m[1];
+        if (preg_match('/^-- Generation Time: (.+)$/m', $head, $m) === 1) {
+            $time = strtotime(str_replace(' at ', ' ', trim($m[1])) . ' UTC');
+            if ($time !== false) return gmdate('Y-m-d', $time);
+        }
+        return null;
+    }
+
+    /**
+     * Runs every migration dated on or after the seed's $day again (local databases only), then the check
+     * @param callable(string): void $log
+     * @return array{files: list<string>, legacy: array{groups: int, storyboards: int, scenes: int}}
+     */
+    public static function remigrate(Database $db, MigrationRunner $runner, string $day, callable $log): array
+    {
+        $files = $runner->rerunSince($day, $log);
+        return ['files' => $files, 'legacy' => self::legacy($db)];
+    }
+
+    /**
+     * The one model's check (#1190, 2026-12-03-story-scenes "Test (after)"): chapter versions that still carry `groups`
+     * and storyboard rows – both 0 after the migration – and chapter versions with story `scenes`
+     * @return array{groups: int, storyboards: int, scenes: int}
+     */
+    public static function legacy(Database $db): array
+    {
+        return [
+            'groups' => (int) $db->value("SELECT COUNT(*) FROM entity_versions WHERE kind = 'chapter' AND JSON_EXTRACT(json, '$.groups') IS NOT NULL"),
+            'storyboards' => (int) $db->value("SELECT COUNT(*) FROM entity_versions WHERE kind = 'storyboard'"),
+            'scenes' => (int) $db->value("SELECT COUNT(*) FROM entity_versions WHERE kind = 'chapter' AND JSON_EXTRACT(json, '$.scenes') IS NOT NULL"),
+        ];
     }
 
     /**

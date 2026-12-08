@@ -24,6 +24,7 @@ use crate::wildcard;
 use deck_space::variables;
 
 /// the driver's seam over the MCP (#1186)
+pub mod by_hand;
 pub mod driver;
 /// a master opened from the Library with no slot (#1176)
 pub mod master;

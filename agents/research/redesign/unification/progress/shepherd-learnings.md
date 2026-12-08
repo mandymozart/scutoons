@@ -312,3 +312,53 @@ fixture had no Render source wire, which #1178 now refuses. The combined gate (a
 lints from code newer than #1188's base. Fixed forward as #1191 on a free lane. Rules: when several lanes work in one
 crate (tonight deck-spores results/), gate every merge on main with the whole crate's tests, not the worker's
 subset; a worker's "all green" is on its base, not on main.
+
+## Takeover by the next vendor, Devin to Claude (2026-12-08 06:20)
+- **A vendor that runs out stops mid-edit, without a RETURN.** Two of three Devin lanes were dirty with uncommitted work, one
+  with a debug line in it, and the outbox showed only their ACKs. A takeover starts with `git status` in every lane workspace: commit
+  what is there on its branch with "not proven", move the ticket to another lane, then clear the workspace.
+- **An allowance nobody can read ends without warning.** Nothing was lost only because HANDOFF was refreshed every cycle.
+  The shepherd needs each vendor's remaining allowance as a number, and a threshold at which lanes stop taking new work.
+- **Returned is not merged.** Four returned branches were waiting. Each was fine alone; together they did not compile: #1180 u2
+  renamed a stored field #1186 u2 read. A text merge without conflicts proves nothing.
+- **Integrate in a workspace, not on main.** The returned branches were merged and gated on one integration branch in a lane with a
+  warm build; main moves only when it is green. Main had been red for three hours by merging first and gating after.
+- **A worker's failed check can be the workspace's fault.** #1190 looked broken because `server/vendor` was a link into the main
+  checkout, so PHP ran main's code. Dependencies that resolve their own path (composer) are copied; only node_modules may be linked.
+
+## Lanes and disk (owner, 2026-12-08)
+- "with the lanes, each vendor can run 2-3 lanes. not 2-3 item per lane": more lanes with one item each, no stacks. This replaces
+  the "3 items per Mistral lane" rule of 2026-12-07.
+- "make sure to run one work tree per lane only. and purge that data after the runs and the merge": purging is part of the merge
+  step. Builds under `.git/deck-target` took 227 GB with 30 GB free; clearing five finished lanes and a stale build gave 85 GB back.
+  About 25 older worktrees still hold over 100 GB. No step of the loop ever owned them: the shepherd tool needs an owner and an
+  end date per worktree.
+- A worker made its own folder beside the lanes (`scutoons-lanes/run-1190`): the brief has to name the one scratch folder.
+- "drive d is slow. use c development preferrably."
+- "run all wokers as sub agents": the shepherd hears a finish at once, with no polling. Two starters for one inbox (the shepherd and
+  a watcher) would start a worker twice, so a vendor has exactly one starter per run.
+
+## Two sessions answered to the owner at once (2026-12-08)
+The shepherd asked about #1187, #1060, #1061 and queued #1195 while another session was getting the owner's answers to the same
+tickets. Rules: read the decisions files' newest lines and the issue state right before asking the owner or starting a queued
+ticket; one list of open owner questions, and whoever gets an answer takes it off.
+
+## Audits without a closer (2026-12-08)
+Nine tickets had two "close" verdicts and stayed open, because read-only lanes may not close and no step of the loop did. The
+shepherd closes in the same cycle it reads a verdict, after checking that the named merge is in main.
+
+## Old worktrees (2026-12-08)
+21 merged and clean worktrees cleared with `.git/lines/clear-merged-worktrees.py`: it checks merged and clean again, unlinks every
+link without following it (one tree held 330), then removes the tree. Merged means HEAD is an ancestor of main; a branch whose
+work came in another way stays and needs a look.
+
+## Builds are the bottleneck, not workers (2026-12-08, 07:50)
+Three Claude lanes had their code written within 12 minutes, then waited up to an hour: a lane starting with a purged build needs
+20 to 30 minutes for its checks, and only one may build at a time. Purging after every merge saves 15 to 25 GB per lane and
+costs that warm build. With disk free again, the trade is the owner's: keep the build of a lane that gets its next ticket at once.
+- A web worker queued the same failing check four times. A brief has to say: one queued job per lane, read the log before a rerun.
+- node_modules linked to a main checkout whose install is behind the lockfile fails every web build. The shepherd checks
+  `npm ls --depth=0` for missing packages before it hands out web tickets.
+- A watch piped through `cut` delivered nothing: every stage of a watch pipe has to flush per line.
+- A detached Mistral worker died after its edits without BLOCKED. No outbox line and no file change for 30 minutes: look at its
+  workspace and finish or re-post the work.

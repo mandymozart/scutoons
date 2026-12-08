@@ -19,7 +19,7 @@ class LaneListTests(unittest.TestCase):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         functions = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in {"lane_snapshot", "pool_ticket", "render_pool", "vdot", "vdots", "vlogo", "lpill", "gate_of"}]
         functions += [node for node in tree.body if isinstance(node, ast.Assign) and any(getattr(t, "id", "") in {"STOPS", "STOP_LABEL", "STOP_OF_STATE", "LOGO"} for t in node.targets)]
-        self.context = {"datetime": datetime, "os": os, "re": re, "esc": html.escape, "GC": self.temp.name, "rendered_at": time.time(), "waiting_set": set(), "vendor_color": {}}
+        self.context = {"datetime": datetime, "os": os, "re": re, "esc": html.escape, "GC": self.temp.name, "rendered_at": time.time(), "waiting_set": set(), "vendor_color": {}, "closed": set(), "holder": [], "run": {"merge_target": {}}}
         exec(compile(ast.Module(body=functions, type_ignores=[]), str(path), "exec"), self.context)
         self.lane = {"id": "test", "name": "Test A", "state": "assigned", "current": 503, "task": "Scoped check", "queue": [{"n": 1103, "label": "Seam plan"}, {"n": 1104, "label": "Camera edits", "state": "held"}], "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(), "mailbox": "from-test.md", "dispatch_id": "pool-test-503"}
         self.mailbox = self.lines / "from-test.md"

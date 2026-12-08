@@ -47,7 +47,7 @@ pub use binding::{SaveCamera, StageAction, StageRequest, Through, SAVE_CAMERA_ME
 #[cfg(not(target_arch = "wasm32"))]
 pub use compare::{Compare, CompareAction, CompareLayout};
 pub use edits::{DraftTarget, ReviewAction, ReviewEdit, ReviewFate, ReviewRow, SceneReview, TimelineSave, TimelineSaveError};
-pub use beside::{Beside, BesideLookup, BesideView, CanvasCore, OwnLine, OwnName, OwnWrite, SporeValues, Typing, VersionView};
+pub use beside::{words, Beside, BesideLookup, BesideView, CanvasCore, OwnLine, OwnName, OwnWrite, SporeValues, Typing, VersionView};
 pub use canvas::CanvasSlot;
 pub use draw::CANVAS_PANEL;
 #[cfg(not(target_arch = "wasm32"))]
