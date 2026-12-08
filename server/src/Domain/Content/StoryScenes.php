@@ -77,7 +77,10 @@ final class StoryScenes
     /**
      * What the reader is served of a chapter (MODEL.md §2.9): each story scene with its id, its title and the webtoon
      * scenes the webtoon picks, in the order of the picks, with those picks; no other representation, no shots, no notes,
-     * no canon. A story scene the webtoon picks nothing of is left out.
+     * no canon. A story scene the webtoon picks nothing of is left out. A slice showing another representation of the
+     * same story scene (`from`, #1111 unit 3) is served resolved: it carries that representation's file as its `image`
+     * and no `from` — the server resolves, the reader reads (RULES A6). The core's rule (deck-story
+     * `StoryScene::from_picture`), held to the same shared vectors (`fromPictures` in story.json).
      */
     public static function forReader(stdClass $chapter): stdClass
     {
@@ -89,11 +92,66 @@ final class StoryScenes
             $reader = new stdClass();
             $reader->id = self::get($scene, 'id');
             if (self::get($scene, 'title') !== null) $reader->title = self::get($scene, 'title');
-            $reader->representations = $picked;
+            $reader->representations = array_map(fn(mixed $rep) => self::served($scene, $rep), $picked);
             $reader->picks = array_map(fn(mixed $rep) => (object) ['by' => self::WEBTOON, 'rep' => self::get($rep, 'id')], $picked);
             $out->scenes[] = $reader;
         }
         return $out;
+    }
+
+    /**
+     * A picked webtoon scene as the reader is served it: its from-slices resolved to their concrete picture
+     * (`fromPicture`), only what changes copied — the stored chapter is never touched.
+     */
+    private static function served(mixed $scene, mixed $rep): mixed
+    {
+        $slices = self::get($rep, 'slices');
+        if (!is_array($slices) || $slices === []) return $rep;
+        $resolved = array_map(function (mixed $slice) use ($scene): mixed {
+            $image = self::fromPicture($scene, $slice);
+            if ($image === null || !$slice instanceof stdClass) return $slice;
+            $out = clone $slice;
+            $out->image = $image;
+            unset($out->from, $out->imageVariants);
+            return $out;
+        }, $slices);
+        if ($resolved === $slices || !$rep instanceof stdClass) return $rep;
+        $out = clone $rep;
+        $out->slices = $resolved;
+        return $out;
+    }
+
+    /**
+     * The concrete file a slice's `from` shows, from the story scene's stored representations (deck-story
+     * `StoryScene::from_picture`, the shared vectors): a still or sketch rep shows its `image:` Library file; a scene
+     * through `from.camera` the still of the story shot that holds that camera (its `asset` slot, #1184 — the first
+     * shot with that camera). null when `from` names nothing with a file to serve (a script, song or video rep, a
+     * `generator:` ref, a camera no shot still answers) — the slice is served as stored.
+     */
+    private static function fromPicture(mixed $scene, mixed $slice): ?string
+    {
+        $from = self::get($slice, 'from');
+        $id = self::get($from, 'rep');
+        if (!is_string($id) || $id === '') return null;
+        $file = function (mixed $reference): ?string {
+            if (!is_string($reference) || !str_starts_with($reference, 'image:')) return null;
+            $path = substr($reference, strlen('image:'));
+            return $path === '' ? null : $path;
+        };
+        foreach (self::list($scene, 'representations') as $rep) {
+            if (self::get($rep, 'id') !== $id) continue;
+            $kind = self::get($rep, 'kind');
+            if ($kind === 'still' || $kind === 'sketch') return $file(self::get($rep, 'ref'));
+            if ($kind === 'scene') {
+                $camera = self::get($from, 'camera');
+                if (!is_string($camera) || $camera === '') return null;
+                foreach (self::list($scene, 'shots') as $shot) {
+                    if (self::get($shot, 'camera') === $camera) return $file(self::get($shot, 'asset'));
+                }
+            }
+            return null;
+        }
+        return null;
     }
 
     /** @return array<int, mixed> */

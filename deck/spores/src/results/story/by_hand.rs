@@ -90,6 +90,7 @@ fn row(id: &str, label: String, on: bool) -> InterfaceItem {
         unit: None,
         text: None,
         optional: None,
+        also: None,
         accepts: InterfaceAccepts::Many,
     }
 }

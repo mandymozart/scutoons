@@ -145,6 +145,7 @@ pub fn spore(id: String, address: String, signal: Signal, kind: WireKind) -> Opt
         unit: None,
         text: None,
         optional: None,
+        also: None,
     };
     let items = vec![
         item(

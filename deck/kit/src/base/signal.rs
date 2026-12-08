@@ -1,7 +1,8 @@
 //! The one typed grammar of connections: what a port carries, its pin's shape and its colour. Every view that shows a
 //! port or a wire – the node views, the rows band, the stage's tubes – draws from this table, so a type looks the same
 //! wherever it shows. The enum itself is the contract's, re-exported here (#1203, RULES A6: one copy); this module
-//! keeps the table around it – a pin's shape, its colour, its word, what it feeds, a wire's weight (RULES H11).
+//! keeps the table around it – a pin's shape, its colour, its word, a wire's weight (RULES H11). Which ends connect is
+//! the shared check's (deck/protocol spore_checks.rs; the two looser wires an inlet names on itself, #1206).
 use serde::{Deserialize, Serialize};
 
 /// what a port carries: the contract's one enum (`protocol::spore_network::Signal`, generated from the spore-network
@@ -31,10 +32,6 @@ pub trait SignalTable {
 
     /// the word a person reads and a file names
     fn word(self) -> &'static str;
-
-    /// whether an outlet of this signal may be wired into an inlet of `into`: the same signal, an answer setting a value,
-    /// or a job's change of state making something happen
-    fn feeds(self, into: Signal) -> bool;
 
     /// a wire's width relative to the others: an event's is heavier, it is what makes things happen
     fn weight(self) -> f32;
@@ -67,10 +64,6 @@ impl SignalTable for Signal {
 
     fn word(self) -> &'static str {
         self.as_str()
-    }
-
-    fn feeds(self, into: Signal) -> bool {
-        self == into || matches!((self, into), (Signal::Vote, Signal::Control) | (Signal::Job, Signal::Event))
     }
 
     fn weight(self) -> f32 {
@@ -154,16 +147,6 @@ mod tests {
                 assert!(contrast(set.of(s), ground) >= 2.5, "{s:?} {}", contrast(set.of(s), ground));
             }
         }
-    }
-
-    #[test]
-    fn a_signal_feeds_its_own_kind_and_an_answer_feeds_a_value() {
-        for s in Signal::ALL {
-            assert!(s.feeds(s));
-        }
-        assert!(Signal::Vote.feeds(Signal::Control) && Signal::Job.feeds(Signal::Event));
-        assert!(!Signal::Control.feeds(Signal::Vote) && !Signal::Event.feeds(Signal::Control) && !Signal::Audio.feeds(Signal::Picture));
-        assert!(!Signal::Event.feeds(Signal::Job) && !Signal::Asset.feeds(Signal::Picture));
     }
 
     #[test]

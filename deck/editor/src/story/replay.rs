@@ -19,6 +19,7 @@ mod keys;
 mod looks;
 mod masters;
 mod shot;
+mod picture;
 pub(super) mod wildcards;
 
 const CHAPTER: &str = "chapter:catpope:3";
@@ -70,6 +71,9 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("wildcards", wildcards::W_MASTER_SHOT) => "native-wildcards-master.png",
         ("by-hand", 13) => "native-by-hand-shot.png",
         ("by-hand", 19) => "native-by-hand-all.png",
+        ("shot-picture", picture::L_SHOT) => "native-shot-picture-instance.png",
+        ("shot-frame", picture::L_SHOT) => "native-shot-picture-frame.png",
+        ("shot-unblocked", picture::L_SHOT) => "native-shot-picture-unblocked.png",
         _ => return None,
     };
     Some(args.screenshot.as_ref()?.with_file_name(name))

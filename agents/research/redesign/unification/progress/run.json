@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1183,
+   "task": "#1183 scene 25 proof: a real Claude pass, signed-in editor",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-08T15:38:53+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-08T23:29:10+01:00",
+   "dispatch_id": "list-20261208-claude-a-realpass",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -897,7 +897,7 @@
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-08T19:05:11+01:00",
+   "recorded_at": "2026-12-08T22:25:59+01:00",
    "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -925,12 +925,12 @@
    "name": "Mistral A",
    "role": "worker",
    "color": "#fa520f",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1210,
+   "task": "#1210 generated canvas gesture types, one provider",
    "queue": [],
-   "recorded_at": "2026-12-08T20:32:23+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-08T22:43:01+01:00",
+   "dispatch_id": "list-20261208-mistral-a-u1",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -943,15 +943,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1111,
-   "task": "#1111 Mistral B: unit 4: merge main and repeat checks",
+   "task": "#1111 unit 5, now that unit 3 is in",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-08T19:58:25+01:00",
-   "dispatch_id": "list-20261208-mistral-b-u4merge",
+   "recorded_at": "2026-12-08T23:00:40+01:00",
+   "dispatch_id": "list-20261208-mistral-b-u5b",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -964,15 +964,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1206,
-   "task": "#1206 Mistral C: unit 3 of the show weave",
+   "task": "#1206 unit 4",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-08T19:22:18+01:00",
-   "dispatch_id": "list-20261208-mistral-c-u3",
+   "recorded_at": "2026-12-08T23:16:25+01:00",
+   "dispatch_id": "list-20261208-mistral-c-u4",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -983,17 +983,17 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
-   "current": 1193,
-   "task": "#1193 Devin A, READ-ONLY: check the done-when of #1193",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-08T22:02:41+01:00",
-   "dispatch_id": "list-20261208-devin-a-verify",
+   "recorded_at": "2026-12-08T23:16:25+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1213,
-   "task": "#1213 Devin B: DMX unit 6, create the worktree",
+   "task": "#1213 unit 6: merge main (#1206 u3 is in) and repeat checks",
    "queue": [],
-   "recorded_at": "2026-12-08T22:02:33+01:00",
-   "dispatch_id": "list-20261208-devin-b-u6b",
+   "recorded_at": "2026-12-08T23:16:25+01:00",
+   "dispatch_id": "list-20261208-devin-b-u6merge",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1022,15 +1022,15 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1214,
-   "task": "#1214 Devin C: unit 2: no TypeScript copy of the fold",
+   "task": "#1214 unit 2: merge main and repeat checks",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-08T21:24:15+01:00",
-   "dispatch_id": "list-20261208-devin-c-u2fix",
+   "recorded_at": "2026-12-08T23:00:40+01:00",
+   "dispatch_id": "list-20261208-devin-c-u2merge",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1073,12 +1073,12 @@
    "name": "DeepSeek C",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "dispatched",
-   "current": 1185,
-   "task": "#1185 DeepSeek C, READ-ONLY: prep for #1185",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-08T19:03:37+01:00",
-   "dispatch_id": "list-20261208-deepseek-c-prep",
+   "recorded_at": "2026-12-08T22:43:01+01:00",
+   "dispatch_id": "",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1160,38 +1160,52 @@
    "note": ""
   },
   {
-   "n": 1206,
+   "n": 1193,
    "state": "running",
-   "title": "Mistral C: unit 3 of the show weave",
-   "agent": "Mistral C",
+   "title": "Devin A, READ-ONLY: check the done-when of #1193",
+   "agent": "Devin A",
    "note": ""
   },
   {
-   "n": 1111,
+   "n": 1210,
    "state": "running",
-   "title": "Mistral B: unit 4: merge main and repeat checks",
-   "agent": "Mistral B",
+   "title": "generated canvas gesture types, one provider",
+   "agent": "Mistral A",
    "note": ""
   },
   {
    "n": 1214,
    "state": "running",
-   "title": "Devin C: unit 2: no TypeScript copy of the fold",
+   "title": "unit 2: merge main and repeat checks",
    "agent": "Devin C",
+   "note": ""
+  },
+  {
+   "n": 1111,
+   "state": "running",
+   "title": "unit 5, now that unit 3 is in",
+   "agent": "Mistral B",
    "note": ""
   },
   {
    "n": 1213,
    "state": "running",
-   "title": "Devin B: DMX unit 6, create the worktree",
+   "title": "unit 6: merge main (#1206 u3 is in) and repeat checks",
    "agent": "Devin B",
    "note": ""
   },
   {
-   "n": 1193,
+   "n": 1206,
    "state": "running",
-   "title": "Devin A, READ-ONLY: check the done-when of #1193",
-   "agent": "Devin A",
+   "title": "unit 4",
+   "agent": "Mistral C",
+   "note": ""
+  },
+  {
+   "n": 1183,
+   "state": "running",
+   "title": "scene 25 proof: a real Claude pass, signed-in editor",
+   "agent": "Claude A",
    "note": ""
   }
  ],
