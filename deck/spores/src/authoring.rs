@@ -29,13 +29,13 @@ pub const CANVASES: &str = "canvases";
 /// the `generator:` prefix a canvas's Library address carries (`generator:render`)
 const GENERATOR: &str = "generator:";
 
-/// A "clone of" note (§6a.4): the name and version the canvas came from – a note, not a link, so
+/// A "copy of" note (§6a.4): the name and version the canvas came from – a note, not a link, so
 /// nothing dangles however deep the chain of clones goes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Provenance {
     /// the canvas's address it was cloned from
     pub canvas: String,
-    /// its name at clone time ("clone of <name> v<version>")
+    /// its name at copy time ("copy of <name> v<version>")
     pub name: String,
     pub version: u32,
 }
@@ -387,13 +387,12 @@ pub fn clone(
         }
     }
     let kept: HashSet<&str> = spores.iter().map(|spore| spore.id.as_str()).collect();
+    // a wire to a result card or the picker is the use's; every other comes along, a broken one as the broken wire it is
+    let of_the_use = |id: &str| id.starts_with(crate::results::canvas::ITEM) || id == crate::results::edit::PICKER;
     let threads = doc
         .threads
         .iter()
-        .filter(|thread| {
-            (kept.contains(thread.from.spore.as_str()) || thread.from.spore == builtin::SOURCE)
-                && (kept.contains(thread.to.spore.as_str()) || thread.to.spore == builtin::SOURCE)
-        })
+        .filter(|thread| !of_the_use(&thread.from.spore) && !of_the_use(&thread.to.spore))
         .cloned()
         .collect();
     let mut layout = doc.layout.clone();

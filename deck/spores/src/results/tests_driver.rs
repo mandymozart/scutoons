@@ -176,7 +176,7 @@ fn a_run_for_one_shot_on_a_file_output_refuses() {
 }
 
 /// #1186 unit 2 (MASTERS.md rule 7, #1180): a weave change on an instance makes it a copy for the slot, the change on
-/// the copy, the master untouched – no "Clone it first"; a command that changes nothing makes no copy; an added spore
+/// the copy, the master untouched; a command that changes nothing makes no copy; an added spore
 /// lies over the master and makes no copy.
 #[test]
 fn a_weave_change_on_an_instance_makes_it_a_copy() {
@@ -194,7 +194,7 @@ fn a_weave_change_on_an_instance_makes_it_a_copy() {
     let view = driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap();
     assert_eq!(view.canvas.as_deref(), Some(copy.as_str()));
     assert_eq!(view.holds, Some("home"));
-    assert!(view.label.as_deref().unwrap_or_default().starts_with("clone of Script to scene"), "{:?}", view.label);
+    assert!(view.label.as_deref().unwrap_or_default().starts_with("copy of Script to scene"), "{:?}", view.label);
     assert!(!view.document.unwrap().spores.iter().any(|s| s.id == "prompt"), "the copy lost its prompt");
     assert!(story::canvas_doc(&doc, MASTER).unwrap().unwrap().spores.iter().any(|s| s.id == "prompt"), "the master keeps its prompt");
 

@@ -1042,7 +1042,7 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
     });
 
     // On an instance a place is an overwrite the use holds (MASTERS.md rule 7): the shipped canvas stays as it ships,
-    // the slot stays an instance; a change of the master's own weave is still refused with "Clone it first".
+    // the slot stays an instance; a change of the master's own weave makes it a copy, the overwrite folded in.
     let hand = |spore: &str| Command::Move {
         at: vec![(spore.into(), Point { x: 3.0, y: 4.0 })],
     };
@@ -1055,10 +1055,13 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
         story::project(doc, chapter, "story-25", "render", "render").unwrap().canvas.and_then(|c| c.placed).and_then(|p| p.get("render").cloned())
     };
     assert_eq!(placed(&doc), Some(Point { x: 3.0, y: 4.0 }));
+    let mut copied = doc.clone();
+    assert!(story::canvas_edit(&mut copied, chapter, "story-25", "render", &Command::Remove { ids: vec!["pick".into()] }).unwrap());
     assert_eq!(
-        story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Remove { ids: vec!["render".into()] }),
-        Err(canvas_edit::CLONE_FIRST.into())
+        story::canvas_label(&copied, chapter, "story-25", "render").unwrap(),
+        Some("copy of Scene to video v1".into())
     );
+    assert_eq!(placed(&copied), Some(Point { x: 3.0, y: 4.0 }));
 
     // The clone's home is this slot and it takes the use's overwrite as its own weave; the same command lands and
     // bumps the version.
@@ -1067,7 +1070,7 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
     assert_eq!(placed(&doc), Some(Point { x: 3.0, y: 4.0 }));
     assert_eq!(
         story::canvas_label(&doc, chapter, "story-25", "render").unwrap(),
-        Some("clone of Scene to video v1".into())
+        Some("copy of Scene to video v1".into())
     );
     assert_eq!(story::canvas_doc(&doc, &id).unwrap().unwrap().version, 1);
     assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &hand("render")).unwrap());
@@ -1127,7 +1130,7 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
     );
 
     // Another slot holding the clone as an instance keeps a place as its overwrite, the clone untouched; its own
-    // weave change is refused.
+    // weave change lands on a copy of its own.
     let mut other = doc.clone();
     other["scenes"][0]["representations"].as_array_mut().unwrap().push(serde_json::json!(
         { "kind": "video", "id": "second", "ref": id }
@@ -1137,10 +1140,13 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
         at: vec![("output".into(), Point { x: 9.0, y: 1.0 })],
     }).unwrap());
     assert_eq!(story::canvas_doc(&other, &id).unwrap().unwrap().version, version);
-    assert_eq!(
-        story::canvas_edit(&mut other, chapter, "story-25", "second", &Command::Cut { thread: "wire".into() }),
-        Err(canvas_edit::CLONE_FIRST.into())
-    );
+    let shared = story::canvas_doc(&other, &id).unwrap().unwrap();
+    let cut = Command::Cut { thread: shared.threads[0].id.clone() };
+    assert!(story::canvas_edit(&mut other, chapter, "story-25", "second", &cut).unwrap());
+    assert_eq!(story::canvas_doc(&other, &id).unwrap().unwrap(), shared);
+    let own = story::canvas(&other, "story-25", "second").unwrap().to_string();
+    assert_ne!(own, id);
+    assert_eq!(story::canvas_doc(&other, &own).unwrap().unwrap().threads.len(), shared.threads.len() - 1);
 }
 
 #[test]

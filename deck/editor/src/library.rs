@@ -658,7 +658,7 @@ impl Library {
         let mut src = Source { entries: &self.entries, shelf: self.assets.shelf.as_ref(), places: &places, inside, note, dim: Some(&|e: &Entry| unfit.contains(&e.address)) };
         let mut action = action;
         // a story pick's own choices on the headline row (TRANSFORMS §6, #1153): "Weave" weaves a new
-        // canvas for the slot, "as an instance / a clone" is what a picked canvas comes as (an instance
+        // canvas for the slot, "as an instance / a copy" is what a picked canvas comes as (an instance
         // is the default), "show all" reveals the canvases that do not fit, each with the sentence why
         let mut extras: Vec<(Rect, u8)> = Vec::new();
         let cancel = self.pick.as_ref().map(|pick| {
@@ -671,7 +671,7 @@ impl Library {
                 let mut x = cancel.x + cancel.w + t.size.pad + d.sans_width(t.size.font, &what) + 2.0 * t.size.pad;
                 for (label, n) in [
                     ("Weave", 0u8),
-                    (if pick.clone_canvas { "as a clone" } else { "as an instance" }, 1),
+                    (if pick.clone_canvas { "as a copy" } else { "as an instance" }, 1),
                     (if pick.show_all { "only what fits" } else { "show all" }, 2),
                 ] {
                     let r = deck_kit::editor::controls::button(d, t, (x, a.y, row - 4.0), label, "quiet", "rest");
@@ -1128,8 +1128,8 @@ impl crate::App {
     }
 
     /// A canvas tile picked for a story slot (TRANSFORMS §6a, #1153): an instance – the slot's `ref`
-    /// names the same canvas, the weave shared and locked – or a clone of it for the slot when the
-    /// header's switch says "as a clone". The core ops write the chapter draft (`use_as_instance`,
+    /// names the same canvas, the weave shared – or a copy of it for the slot when the
+    /// header's switch says "as a copy". The core ops write the chapter draft (`use_as_instance`,
     /// `clone_for_slot`); the file-attach path never sees a `generator:` address.
     fn use_canvas_pick(&mut self, address: &str) {
         let Some(pick) = self.library.pick.as_ref() else { return };
@@ -1165,7 +1165,7 @@ impl crate::App {
                 match result_story::clone_for_slot(doc, &chapter, &scene, &representation) {
                     Ok(Some(_)) => {}
                     Ok(None) => {
-                        *why_too.borrow_mut() = Some("the canvas could not be cloned".into());
+                        *why_too.borrow_mut() = Some("the canvas could not be copied".into());
                         return None;
                     }
                     Err(e) => {
@@ -1183,7 +1183,7 @@ impl crate::App {
             return;
         }
         self.end_pick();
-        let how = if clone { "as a clone" } else { "as an instance" };
+        let how = if clone { "as a copy" } else { "as an instance" };
         self.story_editor.story.status = Some(format!("{address} picked {how}"));
     }
 

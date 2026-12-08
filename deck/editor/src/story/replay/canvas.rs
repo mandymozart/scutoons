@@ -42,9 +42,8 @@ impl App {
                 self.canvas_click(Some("prompt"))?;
             }
             10 => {
-                if self.story_editor.story.status.as_deref().is_some_and(|s| s.contains("Clone it first")) {
-                    return Err("Selecting a spore of an instance was refused as a change".into());
-                }
+                // selecting a spore of an instance is no change: the slot stays one
+                self.expect_canvas_label("Instance of Scene to video")?;
                 let values = self.beside_values()?;
                 let lines: Vec<(Option<&str>, Option<&str>, bool)> = values.names.iter().flat_map(|n| &n.lines)
                     .map(|l| (l.part.as_deref(), l.value.as_deref(), l.missing)).collect();

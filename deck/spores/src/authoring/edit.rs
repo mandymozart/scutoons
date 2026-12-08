@@ -3,7 +3,7 @@
 //! change bumps `version` and reaches every instance sharing the weave. On an instance a command is what its
 //! `Change` says (MASTERS.md rule 7), held by the use over its master (`CanvasDoc::over`), the master untouched: a
 //! parameter or a place is an overwrite, a spore added and the wires to and from it are additions; a change of the
-//! master's own spores or wires is still refused with "Clone it first" (the host offers `clone_for_slot`). `check` is
+//! master's own spores or wires makes the canvas a copy (`CanvasDoc::makes_copy`, done by `story::canvas_edit`). `check` is
 //! the canvas's authored weave for the use the edit comes from (`authoring::author` with the slot's source injected)
 //! – the socket rules of `spore_checks` decide what may be wired; a stored wire whose end is no spore stays as the
 //! broken wire it is (§types), never silently dropped.
@@ -17,8 +17,9 @@ use protocol::spore_text::Language;
 use deck_space::scene_based::Overwrite;
 use std::collections::HashSet;
 
-/// an instance's answer to an added spore or a change of the master's own weave (§6a.1: prompted "Clone it first")
-pub const CLONE_FIRST: &str = "Clone it first.";
+/// what a weave change asked of a canvas away from its home hears (`story::canvas_edit` never asks it: an instance's
+/// change is laid over its master or lands on a copy)
+pub const NOT_AT_HOME: &str = "The canvas's weave changes at its home.";
 
 /// One change of a stored canvas's weave, as `results::edit::Command` is one change of a use's results.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -130,17 +131,28 @@ impl CanvasDoc {
     }
 
     /// Whether the command touches only what the use `own` adds: its added spores taken out, a wire to or from one
-    /// drawn, its own wires cut or moved. Such a weave command is the use's, never a change of the master's weave.
+    /// drawn, its own wires cut or moved (a wire moved so that it joins two of the master's spores is a wire of the
+    /// master's weave). Such a weave command is the use's, never a change of the master's weave.
     fn on_additions(&self, command: &Command, own: &Over) -> bool {
         let added = |id: &str| own.adds_spore(id) && !self.spores.iter().any(|spore| spore.id == id);
+        let own_wire = |id: &str| {
+            own.threads.iter().find(|wire| wire.id == id && !self.threads.iter().any(|known| known.id == id))
+        };
         match command {
             Command::Remove { ids } => !ids.is_empty() && ids.iter().all(|id| added(id)),
             Command::Connect { from, to } => added(&from.spore) || added(&to.spore),
-            Command::Cut { thread } | Command::Reconnect { thread, .. } => {
-                own.adds_thread(thread) && !self.threads.iter().any(|known| known.id == *thread)
+            Command::Cut { thread } => own_wire(thread).is_some(),
+            Command::Reconnect { thread, to } => {
+                own_wire(thread).is_some_and(|wire| own.adds_spore(&wire.from.spore) || own.adds_spore(&to.spore))
             }
             _ => false,
         }
+    }
+
+    /// Whether an instance's command makes its canvas a copy (MASTERS.md rule 7): it takes out or rewires the master's
+    /// own spores or wires, a new class. Every other command is laid over the master (`over`).
+    pub fn makes_copy(&self, command: &Command, own: &Over) -> bool {
+        command.change() == Change::Weave && !self.on_additions(command, own)
     }
 
     /// An instance's command (MASTERS.md rule 7): what the use lays over its master after it, the master untouched.
@@ -148,11 +160,11 @@ impl CanvasDoc {
     /// or a place is an overwrite where it differs from the master – where it is the master's again, taken back. An
     /// added spore, and a wire to or from one, is the use's addition: the spores and wires the master does not hold,
     /// an added spore's place an overwrite; taking out an added spore takes its wires and its place with it. `None` =
-    /// the command changed nothing. A change of the master's own spores or wires is refused with "Clone it first".
+    /// the command changed nothing. A command that makes a copy (`makes_copy`) is not laid over: refused.
     pub fn over(&self, slot: &str, check: &sp::Weave, command: &Command, own: &Over) -> Result<Option<Over>, String> {
         let change = command.change();
-        if change == Change::Weave && !self.on_additions(command, own) {
-            return Err(CLONE_FIRST.into());
+        if self.makes_copy(command, own) {
+            return Err(NOT_AT_HOME.into());
         }
         let mut read = overlaid(self, own)?;
         read.home = slot.into();
@@ -211,7 +223,7 @@ impl CanvasDoc {
     /// as `results::edit::Command` says.
     pub fn edit(&mut self, slot: &str, check: &sp::Weave, command: &Command) -> Result<bool, String> {
         if self.use_at(slot).locked() {
-            return Err(CLONE_FIRST.into());
+            return Err(NOT_AT_HOME.into());
         }
         let refusal = |why: spore_checks::WireRefusal| why.sentence(Language::English);
         let changed = match command {

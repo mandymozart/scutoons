@@ -26,7 +26,8 @@ fn in_its_slot_a_wildcards_card_reads_what_it_stands_for_here_and_no_try_on_is_o
     assert_eq!(canvas.node_detail("canon"), Some("here: blocking"));
     assert_eq!(canvas.node_detail("here"), Some("here: render"));
     assert!(canvas.master.is_none());
-    assert_eq!(canvas.usage.label.as_deref(), Some("Instance of Script to video"));
+    assert_eq!(canvas.label(), Some("Instance of Script to video"));
+    assert!(!canvas.read_only(&mut story), "an instance in its slot takes changes: the core says what each is");
 }
 
 #[test]
@@ -41,7 +42,11 @@ fn a_master_opened_with_no_slot_reads_unresolved_refuses_run_and_offers_the_slot
     let master = canvas.master.as_ref().expect("the core's master");
     assert_eq!(master.try_on(), Some(result_master::TRY_ON));
     assert_eq!(master.label(), "Master Script to video · no slot");
-    assert!(!canvas.usage.editable);
+    let (master_label, offer) = (canvas.said(&story).label, canvas.said(&story).buttons);
+    assert_eq!(master_label.as_deref(), Some("Master Script to video · no slot"));
+    assert!(matches!(offer.as_slice(), [(HeadButton::TryOn, result_master::TRY_ON)]), "the try-on where Run would be");
+    assert!(canvas.read_only(&mut story));
+    assert_eq!(story.status.as_deref(), Some(result_master::READ_ONLY));
     // the by-hand play is refused with the core's sentence: the wildcards stand for nothing here
     let fire = canvas.run_end().expect("the master keeps its by-hand event");
     canvas.fire(&mut story, fire);
@@ -73,4 +78,45 @@ fn a_master_without_wildcards_offers_no_try_on_and_its_right_click_says_it_is_sh
     assert!(canvas.context(&mut story, (0.0, 0.0)));
     assert!(canvas.menu.is_none());
     assert_eq!(story.status.as_deref(), Some(result_master::READ_ONLY));
+}
+
+/// MASTERS.md rule 7: the editor sends its gesture to the core, which lays an added spore over the master and makes a
+/// copy of the slot's canvas for a change of the master's own weave – one undo step each.
+#[test]
+fn taking_out_a_masters_spore_on_an_instance_makes_the_slots_canvas_a_copy() {
+    let mut story = story();
+    assert!(story.open_canvas());
+    let mut canvas = StoryCanvas::default();
+    canvas.sync(&story);
+    let nothing = canvas_edit::Command::Remove { ids: vec!["no-such-spore".into()] };
+    assert!(!canvas.canvas_command(&mut story, nothing));
+    canvas.sync(&story);
+    assert_eq!(canvas.label(), Some("Instance of Script to video"), "a change of nothing makes no copy");
+    assert!(canvas.canvas_command(&mut story, canvas_edit::Command::Remove { ids: vec!["canon".into()] }));
+    canvas.sync(&story);
+    assert_eq!(canvas.label(), Some("copy of Script to video v1"));
+    assert_eq!(canvas.node_detail("canon"), None);
+    assert_eq!(canvas.node_detail("here"), Some("here: render"));
+    let master = result_story::canvas_doc(story.canvas_doc().unwrap(), MASTER).unwrap().unwrap();
+    assert!(master.spores.iter().any(|spore| spore.id == "canon"), "the master keeps its spore");
+}
+
+/// The head never draws the use's words over its controls: in a narrow float they take a row of their own.
+#[test]
+fn the_heads_words_stand_clear_of_its_controls_at_every_width() {
+    let mut story = story();
+    assert!(story.open_canvas());
+    let t = Tokens::new(deck_kit::base::tokens::Theme::Day, 14.0);
+    let mut canvas = StoryCanvas::default();
+    for w in [300.0, 476.0, 1200.0] {
+        let area = Rect { x: 0.0, y: 0.0, w, h: 400.0 };
+        let mut d = DrawList::new(0.6);
+        canvas.draw(&story, &mut d, &t, area, (-1.0, -1.0));
+        assert!(d.texts().contains(&"Instance of Script to video"), "{w}: {:?}", d.texts());
+        let controls = canvas.hits.iter().filter(|(_, hit)| matches!(hit, Hit::Flow(_) | Hit::Fit | Hit::Note));
+        let end = controls.map(|(r, _)| r.x + r.w).fold(0.0, f32::max);
+        let row = canvas.hits.iter().find(|(_, hit)| matches!(hit, Hit::Canvas)).map(|(r, _)| r.y).unwrap();
+        let said = canvas.said(&story).width(&d, &t);
+        assert!(w - said >= end || row >= 2.0 * t.size.row, "{w}: the words ({said}) lie over the controls (to {end})");
+    }
 }

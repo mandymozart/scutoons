@@ -92,7 +92,7 @@ fn a_prompt_spore_holds_its_text_on_the_one_interface_and_the_master_declares_it
     // an instance changes nothing of the master's weave: its prompt and names are overwrites on the use (#1180)
     assert_eq!(
         changed.edit("story:chapter:catpope:3/story-25/render", &check, &Command::Declare { name: "mood".into(), declared: true }),
-        Err(authoring::edit::CLONE_FIRST.into())
+        Err(authoring::edit::NOT_AT_HOME.into())
     );
     let own = changed
         .over("story:chapter:catpope:3/story-25/render", &check, &Command::Declare { name: "mood".into(), declared: true }, &Default::default())

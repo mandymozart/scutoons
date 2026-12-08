@@ -11,6 +11,7 @@ mod compare;
 mod timeline;
 mod animatic;
 mod canvas;
+mod copy;
 mod keys;
 mod looks;
 mod shot;
@@ -53,6 +54,8 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("shot", 17) => "native-shot-picture.png",
         ("canvas", 13) => "native-canvas-values.png",
         ("canvas", 19) => "native-canvas-version.png",
+        ("copy", copy::K_INSTANCE_SHOT) => "native-copy-instance.png",
+        ("copy", copy::K_COPY_SHOT) => "native-copy-made.png",
         ("wildcards", wildcards::W_SLOT_SHOT) => "native-wildcards-slot.png",
         ("wildcards", wildcards::W_MASTER_SHOT) => "native-wildcards-master.png",
         _ => return None,

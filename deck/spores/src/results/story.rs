@@ -1020,8 +1020,9 @@ pub fn edit(
 /// `authoring::edit` says. On an instance – a shipped canvas that is never stored is always one – a parameter or a
 /// place is an overwrite, a spore added and a wire to or from one an addition, both kept with the use in its results
 /// (MASTERS.md rule 7, `CanvasDoc::over`): the master and every other instance stay as they are. A change of the
-/// master's own spores or wires is still refused with "Clone it first" (`edit::CLONE_FIRST`): the caller offers
-/// `clone_for_slot`. `true` = changed.
+/// master's own spores or wires makes the canvas a copy named after its slot and lands on it (`CanvasDoc::makes_copy`,
+/// `edit_on_copy`): the slot's ref then names the copy. The editor and the MCP's driver both change a canvas here.
+/// `true` = changed.
 pub fn canvas_edit(
     doc: &mut Value,
     chapter: &str,
@@ -1045,7 +1046,11 @@ pub fn canvas_edit(
     let check = authored(doc, chapter, scene, representation, &canvas, representation)?;
     if master.use_at(&slot).locked() {
         let mut results = read(doc, chapter, &level)?.unwrap_or_else(|| Results::new(slot.clone()));
-        let Some(own) = master.over(&slot, &check, command, &results.over(&canvas))? else {
+        let own = results.over(&canvas);
+        if master.makes_copy(command, &own) {
+            return edit_on_copy(doc, chapter, scene, representation, &check, command);
+        }
+        let Some(own) = master.over(&slot, &check, command, &own)? else {
             return Ok(false);
         };
         results.set_over(&canvas, own);
@@ -1057,6 +1062,40 @@ pub fn canvas_edit(
         return Ok(false);
     }
     authoring::store(doc, &stored)?;
+    Ok(true)
+}
+
+/// An instance's change of its master's own weave (MASTERS.md rule 7): the canvas as the use reads it – its overwrites
+/// and additions folded in – becomes a copy for the slot (`clone_for_slot`) and the command lands on the copy. The
+/// outside listeners the use had switched on (`check` is its weave) stay on: no pick was made, the slot only went its own
+/// way. A refused command, or one that changes nothing, makes no copy and leaves `doc` as it is.
+fn edit_on_copy(
+    doc: &mut Value,
+    chapter: &str,
+    scene: &str,
+    representation: &str,
+    check: &sp::Weave,
+    command: &authoring::edit::Command,
+) -> Result<bool, String> {
+    let mut live = Vec::new();
+    for spore in check.spores.iter().filter(|spore| crate::menu::is_outside_event(spore)) {
+        if listener_on(doc, chapter, scene, representation, spore)? {
+            live.push(spore.id.as_str());
+        }
+    }
+    let mut next = doc.clone();
+    let copy = clone_for_slot(&mut next, chapter, scene, representation)?.ok_or("The slot has no canvas.")?;
+    if !live.is_empty() {
+        let mut stored = authoring::read(&next, &copy)?.ok_or("The copy was not stored.")?;
+        for spore in stored.spores.iter().filter(|spore| live.contains(&spore.id.as_str())) {
+            stored.listeners_off.remove(&crate::menu::listener_key(spore));
+        }
+        authoring::store(&mut next, &stored)?;
+    }
+    if !canvas_edit(&mut next, chapter, scene, representation, command)? {
+        return Ok(false);
+    }
+    *doc = next;
     Ok(true)
 }
 
@@ -1099,12 +1138,13 @@ pub fn additions(doc: &Value, chapter: &str, scene: &str, representation: &str) 
     Ok(authoring::added(&master, &own))
 }
 
-/// What a take-back gives back to the master: one overwrite by its place, or everything of one spore – its
-/// overwrites, and the spore itself with its wires and place where the use added it.
+/// What a take-back gives back to the master: one overwrite by its place, everything of one spore – its overwrites,
+/// and the spore itself with its wires and place where the use added it – or one wire the use added.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TakeBack {
     At(Vec<String>),
     Spore(String),
+    Thread(String),
 }
 
 /// Take back what the use lays over its master (MASTERS.md rule 7): it reads the master's again there. `true` =
@@ -1128,10 +1168,17 @@ pub fn take_back(
     own.overwrites.retain(|overwrite| match which {
         TakeBack::At(at) => overwrite.at != *at,
         TakeBack::Spore(id) => authoring::spore_of(&overwrite.at) != Some(id.as_str()),
+        TakeBack::Thread(_) => true,
     });
-    if let TakeBack::Spore(id) = which {
-        own.spores.retain(|spore| spore.id != *id);
-        own.threads.retain(|thread| thread.from.spore != *id && thread.to.spore != *id);
+    match which {
+        TakeBack::At(_) => {}
+        // a wire the use drew to a spore of the master's stays: only an added spore takes its wires with it
+        TakeBack::Spore(id) if own.adds_spore(id) => {
+            own.spores.retain(|spore| spore.id != *id);
+            own.threads.retain(|thread| thread.from.spore != *id && thread.to.spore != *id);
+        }
+        TakeBack::Spore(_) => {}
+        TakeBack::Thread(id) => own.threads.retain(|thread| thread.id != *id),
     }
     if own == before {
         return Ok(false);
@@ -1142,7 +1189,7 @@ pub fn take_back(
 }
 
 /// What the canvas float shows over the use (§6a.3): "Instance of <name>" while the slot shares the
-/// weave, "clone of <name> v<version>" on a clone's note; none on a canvas at home without one.
+/// weave, "copy of <name> v<version>" on a copy's note; none on a canvas at home without one.
 pub fn canvas_label(
     doc: &Value,
     chapter: &str,
@@ -1161,7 +1208,7 @@ pub fn canvas_label(
     let slot = owner(chapter, &level(scene, representation));
     Ok(match (resolved.use_at(&slot), &resolved.clone_of) {
         (Use::Instance, _) => Some(format!("Instance of {}", resolved.name)),
-        (_, Some(of)) => Some(format!("clone of {} v{}", of.name, of.version)),
+        (_, Some(of)) => Some(format!("copy of {} v{}", of.name, of.version)),
         _ => None,
     })
 }
@@ -1174,8 +1221,8 @@ pub fn canvas_doc(doc: &Value, canvas: &str) -> Result<Option<authoring::CanvasD
 }
 
 /// How the slot holds the canvas its `ref` names (TRANSFORMS §6a.1): `Use::Home` when the stored
-/// canvas's home is this slot (it may change the weave), `Use::Instance` when it shares it locked –
-/// "Clone it first". `None` when the slot's `ref` names no canvas.
+/// canvas's home is this slot (it may change the weave), `Use::Instance` when it shares its master's
+/// (`canvas_edit` says what a change is there). `None` when the slot's `ref` names no canvas.
 pub fn canvas_use(
     doc: &Value,
     chapter: &str,
@@ -1288,9 +1335,9 @@ pub fn use_as_instance(
     Ok(changed)
 }
 
-/// Clone the slot's canvas for the slot (§6a.1: "Clone it first"; §6a.3: the clone is named after
-/// its slot and carries "clone of" as a note): the authored weave copied – never the source, the
-/// runs, the versions or the pick – stored in the chapter's `canvases` under a collision-safe
+/// Make the slot's canvas a copy for the slot (§6a.1; §6a.3: the copy is named after its slot and
+/// carries "copy of" as a note): the weave copied as the use reads it, its overwrites
+/// and additions folded in – never the source, the runs, the versions or the pick – stored in the chapter's `canvases` under a collision-safe
 /// `generator:<id>`, its home this slot, and the slot's `ref` pointed at it. The slot's results stay
 /// (an in-place clone keeps the runs it made here). Returns the clone's address; `None` when the
 /// slot's `ref` names no canvas.

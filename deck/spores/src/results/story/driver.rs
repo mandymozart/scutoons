@@ -116,7 +116,7 @@ pub struct View {
     /// overwrite, a weave change makes it a copy)
     #[serde(rename = "use")]
     pub holds: Option<&'static str>,
-    /// "Instance of <name>" / "clone of <name> v<n>"
+    /// "Instance of <name>" / "copy of <name> v<n>"
     pub label: Option<String>,
     pub document: Option<CanvasDoc>,
     /// the kind word its required output yields (`scene`, `video`, `still` …): a `scene` is made of parts, the shots
@@ -480,24 +480,13 @@ pub fn take_master(doc: &mut Value, scene: &str, representation: &str, master: &
     Ok(super::use_as_instance(doc, scene, representation, &master.id)? || changed)
 }
 
-/// One change of the slot's canvas, as the editor takes it (MASTERS.md rule 7, #1180): at the canvas's home it changes
-/// the weave; on an instance a parameter or a place is the use's overwrite over its master (`story::canvas_edit`), and a
-/// weave change – a master's spore or wire taken out or rewired – makes the canvas a copy for the slot (overwrites folded
-/// in, `story::clone_for_slot`) on which the change lands. A command that changes nothing leaves the document and makes
-/// no copy. An added spore and its wires are the use's additions: the core says which change needs the copy.
+/// One change of the slot's canvas, as the editor takes it: `story::canvas_edit` decides and does it (MASTERS.md rule 7).
+/// `copy` is the canvas the slot names after a change of its master's own weave.
 pub fn edit(doc: &mut Value, chapter: &str, scene: &str, representation: &str, command: &Command) -> Result<Edited, String> {
-    let instance = super::canvas_use(doc, chapter, scene, representation)? == Some(Use::Instance);
-    match super::canvas_edit(doc, chapter, scene, representation, command) {
-        Err(why) if instance && why == authoring::edit::CLONE_FIRST => {}
-        edited => return Ok(Edited { changed: edited?, copy: None }),
-    }
-    let mut next = doc.clone();
-    let copy = super::clone_for_slot(&mut next, chapter, scene, representation)?.ok_or("The slot has no canvas.")?;
-    if !super::canvas_edit(&mut next, chapter, scene, representation, command)? {
-        return Ok(Edited { changed: false, copy: None });
-    }
-    *doc = next;
-    Ok(Edited { changed: true, copy: Some(copy) })
+    let before = canvas(doc, scene, representation).map(str::to_string);
+    let changed = super::canvas_edit(doc, chapter, scene, representation, command)?;
+    let copy = canvas(doc, scene, representation).filter(|now| before.as_deref() != Some(*now)).map(str::to_string);
+    Ok(Edited { changed, copy })
 }
 
 /// A Library master's weave changed at its home (#1186 unit 2): the same edit as at a slot's home, checked against the

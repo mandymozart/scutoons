@@ -537,6 +537,7 @@ impl App {
                 "inspector" => self.replay_story_inspector(frames),
                 "shot" => self.replay_story_shot(frames),
                 "canvas" => self.replay_story_canvas(frames),
+                "copy" => self.replay_story_copy(frames),
                 "wildcards" => self.replay_story_wildcards(frames),
                 _ => self.replay_story_gesture(frames, &representation),
             };
