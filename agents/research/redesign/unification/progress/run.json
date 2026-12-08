@@ -762,11 +762,11 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "working",
-   "current": 249,
-   "task": "backlog audits #249-#346 (5xx-7, 5xx-9)",
+   "current": 422,
+   "task": "backlog audits #422-#472 (5xx-13, 5xx-15)",
    "queue": [],
-   "recorded_at": "2026-12-08T01:55:28+01:00",
-   "dispatch_id": "list-20261208-mistral-a-backlog5xx-7",
+   "recorded_at": "2026-12-08T03:13:31+01:00",
+   "dispatch_id": "list-20261208-mistral-a-backlog5xx-13",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -777,12 +777,12 @@
    "name": "Mistral B",
    "role": "worker",
    "color": "#fa520f",
-   "state": "working",
-   "current": 294,
-   "task": "backlog audits #294-#374 (5xx-8, 5xx-10)",
+   "state": "idle",
+   "current": 1069,
+   "task": "owner digest merged; free",
    "queue": [],
-   "recorded_at": "2026-12-08T01:55:28+01:00",
-   "dispatch_id": "list-20261208-mistral-b-backlog5xx-8",
+   "recorded_at": "2026-12-08T04:13:10+01:00",
+   "dispatch_id": "list-20261208-mistral-b-ownerdigest",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -794,22 +794,22 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 1188,
-   "task": "#1188 clippy 1.99 lints + #1125 obsolete check sections",
+   "current": 1190,
+   "task": "#1190 dev:db seed + later migrations (local only)",
    "queue": [
     {
      "n": 672,
-     "note": "remove the creator's PWA (~25 spots, Mistral list on the issue)"
+     "note": "remove the creator's PWA"
     },
     {
      "n": 659,
-     "note": "remainder: group-bar.svelte + dev checks"
+     "note": "remainder: group-bar + dev checks"
     }
    ],
-   "recorded_at": "2026-12-07T22:44:38+01:00",
-   "dispatch_id": "list-20261207-devin-a-1188-1125",
+   "recorded_at": "2026-12-08T04:13:10+01:00",
+   "dispatch_id": "list-20261208-devin-a-1190",
    "mailbox": "from-devin.md",
-   "worker": "45e0a70d",
+   "worker": "6ec2800d",
    "note": ""
   },
   {
@@ -819,18 +819,18 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 1182,
-   "task": "#1182 follow-up: one-shot run needs only that shot's values",
+   "current": 1186,
+   "task": "#1186 u2: MCP masters/bundles, one-shot merge, overwrites",
    "queue": [
     {
      "n": 1182,
      "note": "u3 editor 'this shot / all'"
     }
    ],
-   "recorded_at": "2026-12-08T01:17:26+01:00",
-   "dispatch_id": "list-20261208-devin-b-1182v",
+   "recorded_at": "2026-12-08T02:47:14+01:00",
+   "dispatch_id": "list-20261208-devin-b-1186u2",
    "mailbox": "from-devin.md",
-   "worker": "254b474c",
+   "worker": "a19c90fb",
    "note": ""
   },
   {
@@ -840,18 +840,18 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 1176,
-   "task": "#1176 u2: wildcard details + try-on in the hosts",
+   "current": 1191,
+   "task": "#1191 fix main red (3 clippy lints + 1 test)",
    "queue": [
     {
-     "n": 1189,
-     "note": "Home/empty workspace show no Library"
+     "n": 1176,
+     "note": "u2 returned (ea22c0f98): merges after #1191"
     }
    ],
-   "recorded_at": "2026-12-08T01:33:17+01:00",
-   "dispatch_id": "list-20261208-devin-c-1176u2",
+   "recorded_at": "2026-12-08T03:13:31+01:00",
+   "dispatch_id": "list-20261208-devin-c-1191",
    "mailbox": "from-devin.md",
-   "worker": "1dc1c984",
+   "worker": "a98578fc",
    "note": "an older fix/1040-cell-camera-and-column branch exists; compare on return"
   },
   {
@@ -890,20 +890,6 @@
    "note": "u1 merged 2352fe58d; gate running"
   },
   {
-   "n": 1176,
-   "state": "running",
-   "title": "Wildcard spores u2: host details",
-   "agent": "next free lane",
-   "note": "u1 merged 11e2c8c17"
-  },
-  {
-   "n": 1188,
-   "state": "running",
-   "title": "clippy 1.99 lints + #1125",
-   "agent": "Devin A",
-   "note": "blocks the next push"
-  },
-  {
    "n": 1180,
    "state": "running",
    "title": "Inheritance on the canvas",
@@ -918,21 +904,32 @@
    "note": ""
   },
   {
-   "n": 1176,
-   "state": "running",
-   "title": "Wildcards u2: host details",
-   "agent": "Devin C",
-   "note": ""
-  },
-  {
    "n": 1186,
    "state": "running",
-   "title": "MCP canvas tools: u1 merged, u2 left",
-   "agent": "queue",
-   "note": "u2: edit Library masters, bundle add, one-shot merge"
+   "title": "MCP canvas tools u2",
+   "agent": "Devin B",
+   "note": "u1 merged"
+  },
+  {
+   "n": 1191,
+   "state": "running",
+   "title": "main red: clippy + one test",
+   "agent": "Devin C",
+   "note": "fix forward"
+  },
+  {
+   "n": 1190,
+   "state": "running",
+   "title": "dev:db seed + migrations",
+   "agent": "Devin A",
+   "note": "local only"
   }
  ],
  "waiting": [
+  {
+   "title": "main is red since ~03:10 (fix in flight, #1191)",
+   "holds": "3 clippy lints and 1 deck-spores test from tonight's merges meeting; nothing pushed"
+  },
   {
    "title": "#272 crossfade: parked by the owner (12-02)",
    "holds": "dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop"
@@ -971,7 +968,7 @@
   },
   {
    "title": "Backlog audit: tickets that need the owner's call",
-   "holds": "#762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 — Mistral's verdict comment on each says what decides it"
+   "holds": "#762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it"
   }
  ]
 }

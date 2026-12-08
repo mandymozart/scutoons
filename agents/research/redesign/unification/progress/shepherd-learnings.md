@@ -304,3 +304,11 @@ I posted seven backlog markers at once; the watcher reads only the inbox's last 
 check for their ACKs on the next poll; a marker without an ACK after one watcher cycle is re-posted at the tail.
 (A watcher that reads back to its last acted marker instead of a fixed tail would not drop them — a candidate for
 the skill.)
+
+## Parallel units on one crate meet only on main (2026-12-08 03:10)
+#1178 (a required input refuses), #1182's follow-up (a new driver test) and #1186 (the driver) were each green on
+their own base, and each merge was gated, but the follow-up branched off #1186 before #1178 landed: its new test's
+fixture had no Render source wire, which #1178 now refuses. The combined gate (after #1188) caught it plus 3 clippy
+lints from code newer than #1188's base. Fixed forward as #1191 on a free lane. Rules: when several lanes work in one
+crate (tonight deck-spores results/), gate every merge on main with the whole crate's tests, not the worker's
+subset; a worker's "all green" is on its base, not on main.
