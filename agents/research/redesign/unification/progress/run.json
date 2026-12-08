@@ -755,6 +755,14 @@
    "task": "#1180 u3: a weave change makes a copy; #1176 u2 joined",
    "queue": [
     {
+     "n": 1180,
+     "note": "u4 tab menu and New master, u5 the review (need #1179 u3)"
+    },
+    {
+     "n": 1201,
+     "note": "one description, add list and event rules for every canvas; before #1193, #1196, #1198, #1199"
+    },
+    {
      "n": 1193,
      "note": "an event runs its spore and the ones wired after it"
     }
