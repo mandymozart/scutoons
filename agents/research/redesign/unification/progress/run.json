@@ -985,15 +985,15 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1193,
-   "task": "#1193 unit 4 of the list",
+   "task": "#1193 Devin A: unit 5 of the list",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-08T16:05:13+01:00",
-   "dispatch_id": "list-20261208-devin-a-u4",
+   "recorded_at": "2026-12-08T18:26:19+01:00",
+   "dispatch_id": "list-20261208-devin-a-u5",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1139,13 +1139,6 @@
    "note": ""
   },
   {
-   "n": 1193,
-   "state": "running",
-   "title": "unit 4 of the list",
-   "agent": "Devin A",
-   "note": ""
-  },
-  {
    "n": 1206,
    "state": "running",
    "title": "merge main into the node view and repeat the checks",
@@ -1157,6 +1150,13 @@
    "state": "running",
    "title": "unit 5: merge main and repeat checks",
    "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1193,
+   "state": "running",
+   "title": "Devin A: unit 5 of the list",
+   "agent": "Devin A",
    "note": ""
   }
  ],
