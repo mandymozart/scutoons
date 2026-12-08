@@ -17,6 +17,8 @@ pub const MOTION_TURN: &str = "motion:turn";
 pub const MOTION_ACCEL: &str = "motion:accel";
 /// the shake event's source address
 pub const MOTION_SHAKE: &str = "motion:shake";
+/// the folded motion values' addresses in the order the wasm boundary hands them to a browser adapter
+pub const MOTION_VALUE_ORDER: [&str; 4] = [MOTION_TILT_X, MOTION_TILT_Y, MOTION_TURN, MOTION_ACCEL];
 /// the source address of latitude
 pub const PLACE_LAT: &str = "place:lat";
 /// the source address of longitude
@@ -141,10 +143,11 @@ impl MotionValues {
     }
 }
 
-/// Fold one motion sample into the deck's `motion:` source values. Non-finite input components read as zero.
-pub fn fold_motion(sample: &MotionSample) -> MotionValues {
-    let [ax, ay, az] = sample.accel.map(finite);
-    let turn = finite(sample.rotation[2]) / std::f32::consts::TAU;
+/// Fold acceleration x/y/z and rotation around z into the deck's `motion:` source values. Non-finite input
+/// components read as zero.
+pub fn fold_motion_parts(ax: f32, ay: f32, az: f32, rz: f32) -> MotionValues {
+    let [ax, ay, az] = [ax, ay, az].map(finite);
+    let turn = finite(rz) / std::f32::consts::TAU;
     let magnitude = (ax * ax + ay * ay + az * az).sqrt();
     let accel = ((magnitude - GRAVITY).abs() / ACCEL_FULL_SCALE).clamp(0.0, 1.0);
     MotionValues {
@@ -153,6 +156,11 @@ pub fn fold_motion(sample: &MotionSample) -> MotionValues {
         turn: turn.clamp(-1.0, 1.0),
         accel,
     }
+}
+
+/// Fold one motion sample into the deck's `motion:` source values. Non-finite input components read as zero.
+pub fn fold_motion(sample: &MotionSample) -> MotionValues {
+    fold_motion_parts(sample.accel[0], sample.accel[1], sample.accel[2], sample.rotation[2])
 }
 
 /// A rate-capped shake detector over folded acceleration. A burst is one event; another spike inside the cap is none.
@@ -188,15 +196,20 @@ impl ShakeDetector {
 
     /// Fold `sample` and return whether it is a shake event now.
     pub fn push(&mut self, sample: &MotionSample) -> bool {
-        if !sample.at_ms.is_finite() || fold_motion(sample).accel < self.threshold {
+        self.push_accel(fold_motion(sample).accel, sample.at_ms)
+    }
+
+    /// Whether one already folded `motion:accel` value is a shake event at `at_ms`.
+    pub fn push_accel(&mut self, accel: f32, at_ms: f64) -> bool {
+        if !at_ms.is_finite() || accel < self.threshold {
             return false;
         }
         if let Some(last) = self.last_at_ms {
-            if sample.at_ms - last < self.cap_ms {
+            if at_ms - last < self.cap_ms {
                 return false;
             }
         }
-        self.last_at_ms = Some(sample.at_ms);
+        self.last_at_ms = Some(at_ms);
         true
     }
 

@@ -56,6 +56,11 @@ export interface Exports {
 	lc_monitor_take(): number;
 	/** #364: how many words `lc_monitor_take` hands out */
 	lc_monitor_words(): number;
+	/** #1214: deck-core's motion sensor conversion/fold/shake detector (sensors.rs); the two pointers are four f32 */
+	lc_motion_orientation(alpha: number, beta: number, gamma: number, screen: number): number;
+	lc_motion_fold(ax: number, ay: number, az: number, rz: number): number;
+	lc_motion_shake(accel: number, atMs: number): number;
+	lc_motion_shake_reset(): void;
 }
 
 /** #321: the clock's state block, f64 (deck/live-core clock.rs `STATE`) */
@@ -173,6 +178,31 @@ export class WasmCore {
 	/** #364: the audio window since the last call as words (a copy) for the page's monitor; the window starts again */
 	monitorTake(): Float64Array {
 		return new Float64Array(this.x.memory.buffer, this.x.lc_monitor_take(), this.x.lc_monitor_words()).slice();
+	}
+
+	private floats4(ptr: number): [number, number, number, number] {
+		const v = new Float32Array(this.x.memory.buffer, ptr, 4);
+		return [v[0], v[1], v[2], v[3]];
+	}
+
+	/** #1214: DeviceOrientation alpha/beta/gamma and the screen angle (degrees) → deck-core's phone quaternion x/y/z/w */
+	motionOrientation(alpha: number, beta: number, gamma: number, screen: number): [number, number, number, number] {
+		return this.floats4(this.x.lc_motion_orientation(alpha, beta, gamma, screen));
+	}
+
+	/** #1214: acceleration x/y/z and z turn (the core sample's units) → deck-core's tilt.x, tilt.y, turn, accel */
+	motionFold(ax: number, ay: number, az: number, rz: number): [number, number, number, number] {
+		return this.floats4(this.x.lc_motion_fold(ax, ay, az, rz));
+	}
+
+	/** #1214: one folded motion:accel value at the adapter's ms → deck-core's rate-capped shake answer */
+	motionShake(accel: number, atMs: number): boolean {
+		return this.x.lc_motion_shake(accel, atMs) !== 0;
+	}
+
+	/** #1214: a newly connected browser sensor starts deck-core's detector again */
+	motionShakeReset(): void {
+		this.x.lc_motion_shake_reset();
 	}
 
 	/** #356: the warm-up – `scene` rendered silently by a throwaway twin (the loaded core plays on untouched), so its

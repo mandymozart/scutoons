@@ -20,9 +20,11 @@
 //! MIDI clock out `lc_clock_out_on(on)`, `lc_clock_out() -> count`, `lc_clock_out_at() -> ptr`; the adaptive lead (#365,
 //! deck-core `lead`) `lc_lead_class(class) -> frames`, `lc_lead(now_ms, dropouts) -> frames`; the audio side of the
 //! monitor (#364, deck-core `monitor::AudioWindow`) `lc_note_block(us)`, `lc_note_analysis(us)`, `lc_note_gap(ms)`,
-//! `lc_note_warm(ms)`, `lc_monitor_take() -> ptr` (`lc_monitor_words()` f64 for the page's monitor). The control half steps
-//! inside the render (every 128-frame quantum) – there is no step export. A grown memory detaches the views – the host
-//! re-makes them (shared/live-core).
+//! `lc_note_warm(ms)`, `lc_monitor_take() -> ptr` (`lc_monitor_words()` f64 for the page's monitor); the browser motion
+//! adapter's deck-core sensor rules (#1214) `lc_motion_orientation(...) -> ptr` (four f32), `lc_motion_fold(...) -> ptr`
+//! (tilt.x, tilt.y, turn, accel as four f32), `lc_motion_shake(accel, at_ms) -> bool`, `lc_motion_shake_reset()`. The control
+//! half steps inside the render (every 128-frame quantum) – there is no step export. A grown memory detaches the views – the
+//! host re-makes them (shared/live-core).
 pub mod clock;
 pub mod core;
 pub mod layout;
@@ -35,6 +37,7 @@ pub use crate::clock::Clock;
 pub use crate::core::Core;
 use deck_core::lead::{AdaptiveLead, DeviceClass};
 use deck_core::monitor::AudioWindow;
+use deck_core::sensors::{fold_motion_parts, orientation_quat, ShakeDetector};
 use deck_core::tempo::Anchor;
 use deck_engine::control::Context;
 
@@ -63,6 +66,10 @@ pub struct Host {
     fading: Option<Fading>,
     /// the crossfade's mix (the device channels, interleaved)
     mix: Vec<f32>,
+    /// #1214: the motion sensor fold's last answers (the host writes them before the page reads them)
+    motion_values: [f32; 4],
+    motion_orientation: [f32; 4],
+    motion_shake: ShakeDetector,
 }
 
 /// #467: the scene a crossfade leaves – it keeps rendering while it fades out, the new one fades in over the same frames.
@@ -84,7 +91,7 @@ impl Host {
     pub fn new(rate: f32, channels: usize) -> Host {
         let lead = AdaptiveLead::of(DeviceClass::Desktop);
         let audio = AudioWindow::with_lead(lead.current(), rate);
-        Host { rate, channels, inbox: vec![0; INBOX], outbox: Vec::new(), core: None, clock: Clock::new(rate), lead, audio, words: vec![0.0; AudioWindow::WORDS], rendered: 0, context: None, fading: None, mix: Vec::new() }
+        Host { rate, channels, inbox: vec![0; INBOX], outbox: Vec::new(), core: None, clock: Clock::new(rate), lead, audio, words: vec![0.0; AudioWindow::WORDS], rendered: 0, context: None, fading: None, mix: Vec::new(), motion_values: [0.0; 4], motion_orientation: [0.0; 4], motion_shake: ShakeDetector::new() }
     }
 
     /// The inbox, at least `len` bytes.
@@ -263,6 +270,29 @@ impl Host {
         self.audio.take().to_words(&mut self.words);
         &self.words
     }
+
+    /// #1214: DeviceOrientation's angles through deck-core's conversion; the answer is stable until the next call.
+    pub fn motion_orientation(&mut self, alpha: f32, beta: f32, gamma: f32, screen: f32) -> *const f32 {
+        self.motion_orientation = orientation_quat(alpha, beta, gamma, screen);
+        self.motion_orientation.as_ptr()
+    }
+
+    /// #1214: one raw motion sample's acceleration and z turn through deck-core's fold; the answer order is
+    /// `tilt.x`, `tilt.y`, `turn`, `accel` (the generated TypeScript contract names the same order).
+    pub fn motion_fold(&mut self, ax: f32, ay: f32, az: f32, rz: f32) -> *const f32 {
+        let values = fold_motion_parts(ax, ay, az, rz);
+        self.motion_values = [values.tilt_x, values.tilt_y, values.turn, values.accel];
+        self.motion_values.as_ptr()
+    }
+
+    /// #1214: one folded `motion:accel` value into deck-core's rate-capped shake detector.
+    pub fn motion_shake(&mut self, accel: f32, at_ms: f64) -> u32 {
+        u32::from(self.motion_shake.push_accel(accel, at_ms))
+    }
+
+    pub fn motion_shake_reset(&mut self) {
+        self.motion_shake.reset();
+    }
 }
 
 thread_local! {
@@ -366,6 +396,33 @@ pub extern "C" fn lc_signals() -> usize {
 #[no_mangle]
 pub extern "C" fn lc_signals_at() -> *const u8 {
     with(|h| h.core().map_or(std::ptr::null(), |c| c.signals_ptr()))
+}
+
+
+/// #1214: DeviceOrientationEvent alpha/beta/gamma (degrees) and the screen angle through deck-core's quaternion
+/// conversion; the four f32 (x/y/z/w) are at the returned address until the next sensor call.
+#[no_mangle]
+pub extern "C" fn lc_motion_orientation(alpha: f32, beta: f32, gamma: f32, screen: f32) -> *const f32 {
+    with(|h| h.motion_orientation(alpha, beta, gamma, screen))
+}
+
+/// #1214: acceleration x/y/z and rotation around z (already in the core sample's units) through deck-core's fold;
+/// the four f32 (`tilt.x`, `tilt.y`, `turn`, `accel`) are at the returned address until the next sensor call.
+#[no_mangle]
+pub extern "C" fn lc_motion_fold(ax: f32, ay: f32, az: f32, rz: f32) -> *const f32 {
+    with(|h| h.motion_fold(ax, ay, az, rz))
+}
+
+/// #1214: one folded `motion:accel` value at the adapter's milliseconds into deck-core's rate-capped shake detector.
+#[no_mangle]
+pub extern "C" fn lc_motion_shake(accel: f32, at_ms: f64) -> u32 {
+    with(|h| h.motion_shake(accel, at_ms))
+}
+
+/// #1214: a newly connected browser sensor starts the core detector again.
+#[no_mangle]
+pub extern "C" fn lc_motion_shake_reset() {
+    with(|h| h.motion_shake_reset())
 }
 
 /// #365: the adaptive lead for the page's device class (0 phone, 1 desktop – deck-core `DeviceClass`) → its first value

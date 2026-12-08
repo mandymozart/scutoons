@@ -4,7 +4,7 @@
 //!   shared/live-core/src/signals.ts      the device-signal records (signals.rs)
 //!   shared/live-core/src/clock-state.ts  the clock's state block, its flags and sources, the MIDI messages that reach the clock
 //!                                        (clock.rs `Slot`, `FLAGS`, `READS`, `GROUPS`; deck-core's `Source::ALL`, `CLOCK_STATUS`)
-//!   shared/live-deck/src/motion-fold.ts  deck-core's motion sensor fold for the browser bridge (#1214)
+//!   shared/live-deck/src/motion-sensors.ts  deck-core's motion sensor source contract for the browser bridge (#1214)
 //!
 //! `cargo run -p live-core --features codegen --bin codecs-ts` writes them; `-- --check` only compares (exit 1 when a file is
 //! stale – `npm run generate -- --check`, part of `npm run check`). The tables sit next to the code that writes the bytes,
@@ -24,7 +24,7 @@ use std::path::PathBuf;
 const WIRE: &str = include_str!("wire.ts.tpl");
 const SIGNALS: &str = include_str!("signals.ts.tpl");
 const CLOCK_STATE: &str = include_str!("clock-state.ts.tpl");
-const MOTION_FOLD: &str = include_str!("motion-fold.ts.tpl");
+const MOTION_SENSORS: &str = include_str!("motion-sensors.ts.tpl");
 
 fn main() {
     let check = std::env::args().any(|a| a == "--check");
@@ -33,7 +33,7 @@ fn main() {
         ("shared/live-core/src/wire.ts", wire_ts()),
         ("shared/live-core/src/signals.ts", signals_ts()),
         ("shared/live-core/src/clock-state.ts", clock_state_ts()),
-        ("shared/live-deck/src/motion-fold.ts", motion_fold_ts()),
+        ("shared/live-deck/src/motion-sensors.ts", motion_sensors_ts()),
     ];
     let mut stale = Vec::new();
     for (path, text) in &files {
@@ -75,19 +75,23 @@ fn quoted(names: impl IntoIterator<Item = impl AsRef<str>>) -> String {
     names.into_iter().map(|n| format!("'{}'", n.as_ref())).collect::<Vec<_>>().join(", ")
 }
 
-fn motion_fold_ts() -> String {
+fn motion_sensors_ts() -> String {
+    let ident = |address| match address {
+        sensors::MOTION_TILT_X => "MOTION_TILT_X",
+        sensors::MOTION_TILT_Y => "MOTION_TILT_Y",
+        sensors::MOTION_TURN => "MOTION_TURN",
+        sensors::MOTION_ACCEL => "MOTION_ACCEL",
+        other => panic!("motion value order names an unknown address: {other}"),
+    };
     fill(
-        MOTION_FOLD,
+        MOTION_SENSORS,
         &[
             ("MOTION_TILT_X", sensors::MOTION_TILT_X.to_owned()),
             ("MOTION_TILT_Y", sensors::MOTION_TILT_Y.to_owned()),
             ("MOTION_TURN", sensors::MOTION_TURN.to_owned()),
             ("MOTION_ACCEL", sensors::MOTION_ACCEL.to_owned()),
             ("MOTION_SHAKE", sensors::MOTION_SHAKE.to_owned()),
-            ("GRAVITY", sensors::GRAVITY.to_string()),
-            ("ACCEL_FULL_SCALE", sensors::ACCEL_FULL_SCALE.to_string()),
-            ("SHAKE_THRESHOLD", sensors::SHAKE_THRESHOLD.to_string()),
-            ("SHAKE_CAP_MS", sensors::SHAKE_CAP_MS.to_string()),
+            ("VALUE_ORDER", sensors::MOTION_VALUE_ORDER.map(ident).join(", ")),
         ],
     )
 }

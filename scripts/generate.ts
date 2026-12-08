@@ -6,7 +6,8 @@
 // The generators (each one is the owner of its files; this only runs them):
 //   shared/live/src/protocol.ts, deck/protocol/src/generated.rs   deck/protocol/generate.ts, from deck/protocol/schema.json
 //   shared/live-core/src/{wire,signals,clock-state}.ts            deck/live-core/src/bin/codecs-ts, from the layout tables
-//                                                                 in wire.rs, signals.rs, clock.rs and deck-core's tempo
+//                                                                 in wire.rs, signals.rs, clock.rs and deck-core's tempo;
+//   shared/live-deck/src/motion-sensors.ts                           the same generator, deck-core sensors' source contract
 //   deck/protocol/src/{address_book,content_text}.rs, shared/api/src/address-book.ts, shared/content/src/tables.ts,
 //   server/src/Generated/{AddressBookTypes,ContentTables}.php         server/schema/generate.ts, from server/schema/api/*.schema.json
 //                                                                 and server/schema/tables/*.json (#477)
@@ -23,7 +24,7 @@ type Step = { name: string; cmd: string; args: string[]; cwd: string; env?: Reco
 
 export const steps = (check: boolean): Step[] => [
 	{ name: 'protocol (schema.json → protocol.ts, generated.rs)', cmd: npm, args: ['run', 'generate', '-w', 'shared/live', ...(check ? ['--', '--check'] : [])], cwd: root },
-	{ name: 'wire codecs (wire.rs, signals.rs, clock.rs, sensors.rs → wire.ts, signals.ts, clock-state.ts, motion-fold.ts)', cmd: 'cargo', args: ['run', '-q', '-p', 'live-core', '--features', 'codegen', '--bin', 'codecs-ts', ...(check ? ['--', '--check'] : [])], cwd: `${root}/deck` },
+	{ name: 'wire codecs (wire.rs, signals.rs, clock.rs, sensors.rs → wire.ts, signals.ts, clock-state.ts, motion-sensors.ts)', cmd: 'cargo', args: ['run', '-q', '-p', 'live-core', '--features', 'codegen', '--bin', 'codecs-ts', ...(check ? ['--', '--check'] : [])], cwd: `${root}/deck` },
 	{ name: 'server contracts (address book schema, content tables → Rust, TS, PHP)', cmd: 'node', args: ['--experimental-transform-types', '--no-warnings', 'server/schema/generate.ts', ...(check ? ['--check'] : [])], cwd: root }
 ];
 

@@ -1,10 +1,14 @@
 // motion.test.ts (#1214 U2): the browser motion bridge on a fake MotionEnv – a phone held at 30°, a turn and a
-// shake burst produce deck-core U1's values; no browser window or real sensor is touched.
+// shake burst produce deck-core U1's values through the real live_core.wasm; no browser window or real sensor is touched.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { WasmCore } from '../../live-core/src/engine.ts';
+import { wasmPath } from '../../live-core/scripts/wasm.ts';
 import {
 	connectMotion,
 	motionSupported,
+	wasmMotionCore,
 	MOTION_ACCEL,
 	MOTION_TILT_X,
 	MOTION_TILT_Y,
@@ -17,6 +21,9 @@ import {
 
 type Kind = 'devicemotion' | 'deviceorientation';
 type Listener = ((e: DeviceMotionLike) => void) | ((e: DeviceOrientationLike) => void);
+
+const path = wasmPath();
+const skip = existsSync(path) ? false : 'live_core.wasm is not built – npm run build:wasm -w shared/live-core';
 
 function fakeEnv() {
 	const listeners: Partial<Record<Kind, Listener>> = {};
@@ -50,17 +57,19 @@ function fakeEnv() {
 	};
 }
 
-const close = (a: number, b: number, label: string) => assert.ok(Math.abs(a - b) < 1e-9, `${label}: ${a} != ${b}`);
+const close = (a: number, b: number, label: string) => assert.ok(Math.abs(a - b) < 1e-6, `${label}: ${a} != ${b}`);
 
 test('motion support is a capability the caller passes in, never a window lookup in the test', () => {
 	assert.equal(motionSupported({ DeviceMotionEvent: function DeviceMotionEvent() {} }), true);
 	assert.equal(motionSupported({}), false);
 });
 
-test('a fake env at 30° produces U1’s motion values, and a spike burst is one rate-capped shake', () => {
+test('a fake env at 30° produces U1’s motion values from deck-core wasm, and a spike burst is one rate-capped shake', { skip }, async () => {
+	const wasm = await WasmCore.instantiate(readFileSync(path), 48_000, 2);
+	const core = wasmMotionCore(wasm);
 	const fake = fakeEnv();
 	const readings: MotionReading[] = [];
-	const link = connectMotion((r) => readings.push(r), fake.env);
+	const link = connectMotion((r) => readings.push(r), core, fake.env);
 	assert.deepEqual(fake.calls, ['+deviceorientation', '+devicemotion']);
 
 	fake.orientation({ alpha: 0, beta: 0, gamma: 30 });
