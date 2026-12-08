@@ -7,6 +7,7 @@ import { WasmCore } from '../../live-core/src/engine.ts';
 import { MotionSensors } from '../../live-core/src/motion.ts';
 import { wasmPath } from '../../live-core/scripts/wasm.ts';
 import {
+	browserMotionAsk,
 	connectMotion,
 	motionSupported,
 	motionWanted,
@@ -67,6 +68,20 @@ test('motion support is a capability the caller passes in, never a window lookup
 	assert.equal(motionSupported({}), false);
 });
 
+test('U3: the browser permission question asks both motion APIs and one no is denied', async () => {
+	const calls: string[] = [];
+	const api = (name: string, answer: string) => ({
+		async requestPermission() {
+			calls.push(name);
+			return answer;
+		}
+	});
+	const ask = browserMotionAsk({ DeviceMotionEvent: api('motion', 'granted'), DeviceOrientationEvent: api('orientation', 'denied') });
+	assert.equal(await ask?.(), 'denied');
+	assert.deepEqual(calls, ['motion', 'orientation']);
+	assert.equal(browserMotionAsk({}), undefined, 'a browser without the question needs no prompt answer');
+});
+
 const stillCore = (): MotionCore => ({
 	motionOrientation: () => [0, 0, 0, 1],
 	motionFold: () => [0, 0, 0, 0],
@@ -86,25 +101,27 @@ test('U3: the Start tap asks only when a motion source is wanted; denied never l
 		return 'granted';
 	};
 	const unneeded = fakeEnv();
-	const skipped = await startMotionIfWanted(false, () => {}, stillCore(), { env: unneeded.env, askMotion, supported: true });
+	unneeded.env.askMotion = askMotion;
+	const skipped = await startMotionIfWanted(false, () => {}, stillCore(), { env: unneeded.env, supported: true });
 	assert.equal(skipped.state, 'unneeded');
 	assert.equal(asked, 0, 'no source: no prompt');
 	assert.deepEqual(unneeded.calls, []);
 
 	const deniedEnv = fakeEnv();
-	const denied = await startMotionIfWanted(true, () => {}, stillCore(), { env: deniedEnv.env, askMotion: async () => 'denied', supported: true });
+	deniedEnv.env.askMotion = async () => 'denied';
+	const denied = await startMotionIfWanted(true, () => {}, stillCore(), { env: deniedEnv.env, supported: true });
 	assert.equal(denied.state, 'denied');
 	assert.equal(denied.link, null);
 	assert.deepEqual(deniedEnv.calls, [], 'denied: no listener');
 
 	const unavailableEnv = fakeEnv();
 	let unavailableAsked = 0;
+	unavailableEnv.env.askMotion = async () => {
+		unavailableAsked++;
+		return 'granted';
+	};
 	const unavailable = await startMotionIfWanted(true, () => {}, stillCore(), {
 		env: unavailableEnv.env,
-		askMotion: async () => {
-			unavailableAsked++;
-			return 'granted';
-		},
 		supported: false
 	});
 	assert.equal(unavailable.state, 'unavailable');
@@ -112,7 +129,8 @@ test('U3: the Start tap asks only when a motion source is wanted; denied never l
 	assert.deepEqual(unavailableEnv.calls, []);
 
 	const grantedEnv = fakeEnv();
-	const granted = await startMotionIfWanted(true, () => {}, stillCore(), { env: grantedEnv.env, askMotion, supported: true });
+	grantedEnv.env.askMotion = askMotion;
+	const granted = await startMotionIfWanted(true, () => {}, stillCore(), { env: grantedEnv.env, supported: true });
 	assert.equal(granted.state, 'started');
 	assert.equal(asked, 1);
 	assert.deepEqual(grantedEnv.calls, ['+deviceorientation', '+devicemotion']);

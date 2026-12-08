@@ -119,8 +119,10 @@ export class DeckControlsState {
 		try {
 			const wanted = !!this.hands && motionWanted(this.hands.text);
 			const started = await startMotionIfWanted(wanted, (reading) => this.onMotion(reading), core);
-			if (started.state === 'started') this.motion = started.link;
-			else if (started.state === 'denied') this.motionStatus = m['live_deck.motion_denied']();
+			if (started.state === 'started') {
+				this.motion = started.link;
+				this.motionStatus = '';
+			} else if (started.state === 'denied') this.motionStatus = m['live_deck.motion_denied']();
 			else if (started.state === 'unavailable') this.motionStatus = m['live_deck.motion_unavailable']();
 		} finally {
 			this.motionStarting = false;
