@@ -1083,4 +1083,21 @@ mod tests {
         let story = page_story(json!([{ "from": { "rep": "blocking", "camera": "close" } }]));
         assert!(story.problems().is_empty(), "{:?}", story.problems());
     }
+
+    /// the shared vector with a renderer-less webtoon scene and a from-slice (#1111 u4): the page reads
+    /// vertical as the reader does, and the from-slice needs no image of its own
+    #[test]
+    fn a_page_without_a_renderer_reads_vertical_and_a_from_slice_needs_no_image() {
+        let case = vectors()
+            .into_iter()
+            .find(|c| c["name"].as_str().is_some_and(|n| n.contains("without a renderer")))
+            .expect("the vector case");
+        assert_eq!(case["problems"], json!([]), "the vector records no problems");
+        let story = StoryChapter::read(&case["chapter"]).unwrap();
+        let page = story.scenes[0].page("scene-31").unwrap();
+        assert_eq!(page.flow, PageFlow::Vertical, "no renderer reads vertical, as in the reader");
+        assert!(matches!(&page.slices[0].shows, SliceShows::Rep(rep, Some("wide")) if rep.id() == "story-31-blocking"));
+        assert!(page.slices[0].image.is_none(), "a from-slice carries no image");
+        assert!(matches!(page.slices[2].shows, SliceShows::Picture));
+    }
 }
