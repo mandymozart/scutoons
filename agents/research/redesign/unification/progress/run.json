@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1213,
-   "task": "#1213 unit 6: merge main (#1206 u3 is in) and repeat checks",
+   "task": "#1213 unit 7: nothing connected is said",
    "queue": [],
-   "recorded_at": "2026-12-08T23:16:25+01:00",
-   "dispatch_id": "list-20261208-devin-b-u6merge",
+   "recorded_at": "2026-12-09T00:20:48+01:00",
+   "dispatch_id": "list-20261209-devin-b-u7",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1167,13 +1167,6 @@
    "note": ""
   },
   {
-   "n": 1213,
-   "state": "running",
-   "title": "unit 6: merge main (#1206 u3 is in) and repeat checks",
-   "agent": "Devin B",
-   "note": ""
-  },
-  {
    "n": 1214,
    "state": "running",
    "title": "unit 3",
@@ -1199,6 +1192,13 @@
    "state": "running",
    "title": "merge main (#1206 u3 changed the same protocol files) and regenerate",
    "agent": "Mistral A",
+   "note": ""
+  },
+  {
+   "n": 1213,
+   "state": "running",
+   "title": "unit 7: nothing connected is said",
+   "agent": "Devin B",
    "note": ""
   }
  ],
