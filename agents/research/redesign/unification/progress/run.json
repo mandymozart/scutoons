@@ -748,7 +748,12 @@
    "state": "working",
    "current": 1180,
    "task": "#1180 u3: a weave change makes a copy; #1176 u2 joined",
-   "queue": [],
+   "queue": [
+    {
+     "n": 1193,
+     "note": "an event runs its spore and the ones wired after it"
+    }
+   ],
    "recorded_at": "2026-12-08T06:45:26+01:00",
    "dispatch_id": "list-20261208-claude-b-1180u3",
    "mailbox": "from-claude.md",
@@ -764,7 +769,12 @@
    "state": "working",
    "current": 1182,
    "task": "#1182 u3: run this shot or all, in the editor",
-   "queue": [],
+   "queue": [
+    {
+     "n": 1195,
+     "note": "research on a Fable worker: far event loops (owner 2026-12-08)"
+    }
+   ],
    "recorded_at": "2026-12-08T06:45:26+01:00",
    "dispatch_id": "list-20261208-claude-c-1182u3",
    "mailbox": "from-claude.md",
