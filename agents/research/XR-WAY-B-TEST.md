@@ -8,8 +8,8 @@ Everything is installed and built in `C:\Development\scutoons-lanes\claude-c`. I
 
     npm run dev:lan
 
-Leave it open until both phones are done, then stop it with Ctrl+C. It prints the PC's address (`https://192.168.1.…:4100`).
-The page is that address with `/way-b` behind it. Phone and PC are in the same Wi-Fi. If the phone finds nothing, run the
+Leave it open until both phones are done, then stop it with Ctrl+C. It prints the PC's address.
+The page is that address with `/way-b` behind it, today `https://192.168.1.116:4100/way-b`. Phone and PC are in the same Wi-Fi. If the phone finds nothing, run the
 firewall line it prints once, in an elevated PowerShell.
 
 ## 2. On each phone
@@ -22,7 +22,7 @@ S22: Chrome. iPhone: Safari. Charge both above half, unplug them, and turn low p
 4. Point it at the printed poster. A white frame lies on the poster's edge, with a cross in the middle and a yellow corner at the top left.
 5. Keep the poster in view for five minutes. Move the phone as a reader would: closer, to the side, tilted, rolled. A few times, move it quickly and watch whether the frame stays on the edge.
 6. At "done and kept on this phone", scroll down to the numbers.
-7. Let the phone cool for a few minutes, tap `deck`, press Start, and wait five minutes. It needs no poster. Then the same with `tracking` (the poster in view; the camera picture has no frame on it).
+7. Let the phone cool for a few minutes, tap `deck`, press Start, and wait five minutes. It needs no poster, the frame swings by itself. Then the same with `tracking` (the poster in view; the camera picture has no frame on it).
 8. Press **Copy** or **Download** and send yourself the text. Nothing leaves the phone by itself.
 
 Short on time: `combined` on both phones decides. `deck` and `tracking` only say where the time goes when it fails.
@@ -55,7 +55,7 @@ The first three seconds after the first picture are not counted, and neither is 
 Shown here, in desktop Chromium, with a made camera stream of the poster moving (960 × 720, 30 a second):
 - The tracker tells which camera picture each pose belongs to (its texture), so no picture is read back from the GPU. The deck keeps the last five pictures and draws the right one.
 - 8th Wall's own engine finds and follows the moving poster, with its canvas small and hidden. The deck's mark lies 2 pixels from where it belongs on a 720 × 1560 canvas; drawn with the picture before or after, it would be about 15.
-- All three modes run, the report fills in and is kept, and the page asks no other host for anything.
+- All three modes run, on WebGL2; `combined` on WebGPU too. A full five-minute `combined` run through `npm run dev:lan` ended by itself with its report kept: 60 frames a second, no picture missing, no context lost. The page asks no other host for anything. While the PC was busy with other work every mode fell below 30, `tracking` too; that was the PC's load.
 - Position, size, roll, off-centre lens and depth range are converted once in Rust (`deck/space/src/way_b/convert.rs`), tested against what today's reader computes.
 
 Not proven until the phones have run it:
