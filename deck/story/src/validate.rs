@@ -227,7 +227,7 @@ mod tests {
                 case.get("value").cloned()
             }
         }
-        fn input_ref<'a>(case: &'a Json) -> Option<&'a Json> {
+        fn input_ref(case: &Json) -> Option<&Json> {
             if case.get("undefined") == Some(&Json::Bool(true)) {
                 None
             } else {
@@ -454,7 +454,7 @@ mod tests {
             let segment = input(case).unwrap_or(Json::Null);
             let got = segment.as_str().and_then(kanon::parse_kanon_subject).map(|s| kanon::kanon_role(&s));
             let expect = case.get("expect").unwrap();
-            assert_eq!(got.as_deref(), if expect == &Json::Null { None } else { expect.as_str() }, "{case:?}");
+            assert_eq!(got, if expect == &Json::Null { None } else { expect.as_str() }, "{case:?}");
         }
         for case in file.get("kanonProblems").unwrap().as_array().unwrap() {
             let got = kanon::kanon_problems(case.get("text").unwrap().as_str().unwrap(), case.get("role").unwrap().as_str().unwrap());

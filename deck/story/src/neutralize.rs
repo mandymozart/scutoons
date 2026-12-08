@@ -377,7 +377,7 @@ fn js_string(value: &Json) -> String {
     }
 }
 
-fn present<'a>(docs: &'a [(String, Json)]) -> Vec<(&'a str, &'a Json)> {
+fn present(docs: &[(String, Json)]) -> Vec<(&str, &Json)> {
     docs.iter().filter(|(_, d)| !matches!(d, Json::Null)).map(|(l, d)| (l.as_str(), d)).collect()
 }
 
@@ -761,7 +761,7 @@ mod tests {
             match neutralize_toon(case.get("entry").unwrap(), &docs, case.get("source").unwrap().as_str().unwrap()) {
                 Ok(result) => {
                     if !deep_equal(&result, case.get("expect").unwrap()) {
-                        panic!("GOT {}\nWANT {}\nCASE {case:?}", result.to_string(), case.get("expect").unwrap().to_string());
+                        panic!("GOT {}\nWANT {}\nCASE {case:?}", result, case.get("expect").unwrap());
                     }
                 }
                 Err(_) => assert_eq!(case.get("expect").unwrap(), &Json::String("throws".to_string()), "{case:?}"),

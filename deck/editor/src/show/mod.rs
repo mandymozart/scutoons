@@ -178,10 +178,8 @@ pub(super) fn filtered_tree(
     d: &mut DrawList,
     t: &Tokens,
     area: Rect,
-    rows: &[controls::TreeRow],
-    kinds: &[TreeKind],
-    flow: Rect,
-    pointer: (f32, f32),
+    (rows, kinds): (&[controls::TreeRow], &[TreeKind]),
+    (flow, pointer): (Rect, (f32, f32)),
     add: bool,
     state: TreeFilterState,
 ) -> (controls::TreePlaces, Vec<Option<TreeKind>>, Vec<usize>) {

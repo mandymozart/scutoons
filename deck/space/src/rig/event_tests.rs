@@ -365,13 +365,11 @@ fn unfolded_group_outlet_and_move_round_trip_in_the_rig_home() {
 #[test]
 fn a_remote_control_binds_through_an_authored_route() {
     const FAR: &str = "/deck:left/scene:nave/character:bellissimo/cross:lfo.out";
-    let rig = format!(
-        r#"[rig]
+    let rig = r#"[rig]
         subject = "character.remote"
-        track = [{{ id = "cross", instrument = "seq" }}, {{ id = "vox", instrument = "synth" }}]
-        route = [{{ from = "cross:far.value", to = "vox:synth.volume", scale = 0.5, offset = -0.1 }}]
-    "#
-    );
+        track = [{ id = "cross", instrument = "seq" }, { id = "vox", instrument = "synth" }]
+        route = [{ from = "cross:far.value", to = "vox:synth.volume", scale = 0.5, offset = -0.1 }]
+    "#;
     let instruments = r#"
         [[instrument]]
         id = "seq"

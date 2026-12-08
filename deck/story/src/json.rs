@@ -88,13 +88,6 @@ impl Json {
         self.as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default()
     }
 
-    /// the `JSON.stringify` form (compact; an integral number writes without the `.0`, like JS)
-    pub fn to_string(&self) -> String {
-        let mut out = String::new();
-        self.write(&mut out);
-        out
-    }
-
     fn write(&self, out: &mut String) {
         match self {
             Json::Null => out.push_str("null"),
@@ -245,6 +238,15 @@ pub fn deep_equal(a: &Json, b: &Json) -> bool {
                 && x.iter().all(|(key, value)| y.iter().find(|(k, _)| k == key).is_some_and(|(_, other)| deep_equal(value, other)))
         }
         _ => false,
+    }
+}
+
+/// the `JSON.stringify` form (compact; an integral number writes without the `.0`, like JS) – `to_string()`
+impl fmt::Display for Json {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut out = String::new();
+        self.write(&mut out);
+        f.write_str(&out)
     }
 }
 

@@ -171,9 +171,9 @@ fn session(d: &mut DrawList, t: &Tokens, host: &mut Host, m: &Matrix, pointer: (
         rows.push(controls::TreeRow { depth: 1, label: s.id, detail: s.detail.replace("sub · ", ""), icon: "folder", open: None, selected: false });
     }
     let mut kinds = vec![super::TreeKind::Conductor];
-    kinds.extend(std::iter::repeat(super::TreeKind::Seat).take(rows.len() - 1));
+    kinds.extend(std::iter::repeat_n(super::TreeKind::Seat, rows.len() - 1));
     let flow = Rect { x: a.x, y, w: a.w, h: rows.len() as f32 * t.size.tree_row + t.size.edge + t.size.row };
-    let (laid, choices, _) = super::filtered_tree(d, t, Rect { x: a.x, y, w: a.w, h: 0.0 }, &rows, &kinds, flow, pointer, false, host.tree_filters[super::TREE_SESSION]);
+    let (laid, choices, _) = super::filtered_tree(d, t, Rect { x: a.x, y, w: a.w, h: 0.0 }, (&rows, &kinds), (flow, pointer), false, host.tree_filters[super::TREE_SESSION]);
     super::tree_filter_hits(&mut host.hits, &laid, &choices, super::TREE_SESSION);
     y += laid.height + pad;
     rail(d, &mut y, "FROM FAR");

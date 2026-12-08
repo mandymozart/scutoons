@@ -495,72 +495,6 @@ pub fn validate_neutral(
     result
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn shared_validate_vectors() {
-        let cases = Json::parse(include_str!(
-            "../../../../server/schema/tables/validate.vectors.json"
-        ))
-        .unwrap();
-        for case in list(cases.get("neutral")) {
-            let l = case.get("languages").unwrap();
-            let locales = l.get("languages").map(Json::strings).unwrap_or_default();
-            let languages = NeutralLanguages {
-                source: string(l.get("source")),
-                languages: &locales,
-            };
-            let got = validate_neutral(
-                string(case.get("kind")),
-                case.get("doc").unwrap(),
-                &languages,
-                case.get("ctx").unwrap(),
-            );
-            let actual = serde_json::to_value(got).unwrap();
-            let expected = serde_json::from_str::<Value>(&case.get("expect").unwrap().to_string()).unwrap();
-            for (i, (a, b)) in actual["problems"].as_array().unwrap().iter().zip(expected["problems"].as_array().unwrap()).enumerate() {
-                assert_eq!(a, b, "{:?} problem {i}", case.get("name").unwrap());
-            }
-            assert_eq!(
-                actual,
-                expected,
-                "{:?}",
-                case.get("name").unwrap()
-            );
-        }
-        for section in ["file", "locales", "sceneCast"] {
-            for case in list(cases.get(section)) {
-                let got = match section {
-                    "file" => validate_file(
-                        string(case.get("kind")),
-                        case.get("doc").unwrap(),
-                        string(case.get("locale")),
-                        case.get("ctx").unwrap(),
-                    ),
-                    "locales" => validate_locales(
-                        string(case.get("kind")),
-                        string(case.get("file")),
-                        case.get("files").unwrap(),
-                        string(case.get("primary")),
-                    ),
-                    _ => scene_cast_suggestions(
-                        &case.get("scene").unwrap().strings(),
-                        case.get("cast"),
-                        string(case.get("file")),
-                    ),
-                };
-                assert_eq!(
-                    serde_json::to_value(got).unwrap(),
-                    serde_json::from_str::<Value>(&case.get("expect").unwrap().to_string())
-                        .unwrap(),
-                    "{section}: {case:?}"
-                );
-            }
-        }
-    }
-}
-
 pub fn for_each_slice<'a>(kind: &str, data: &'a Json) -> Vec<(&'a Json, Vec<Seg>)> {
     let groups = if kind == "chapter" {
         webtoon::webtoon_spots(Some(data))
@@ -771,4 +705,70 @@ pub fn validate_locales(kind: &str, file: &str, files: &Json, primary: &str) -> 
         out.extend(c.problems);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn shared_validate_vectors() {
+        let cases = Json::parse(include_str!(
+            "../../../../server/schema/tables/validate.vectors.json"
+        ))
+        .unwrap();
+        for case in list(cases.get("neutral")) {
+            let l = case.get("languages").unwrap();
+            let locales = l.get("languages").map(Json::strings).unwrap_or_default();
+            let languages = NeutralLanguages {
+                source: string(l.get("source")),
+                languages: &locales,
+            };
+            let got = validate_neutral(
+                string(case.get("kind")),
+                case.get("doc").unwrap(),
+                &languages,
+                case.get("ctx").unwrap(),
+            );
+            let actual = serde_json::to_value(got).unwrap();
+            let expected = serde_json::from_str::<Value>(&case.get("expect").unwrap().to_string()).unwrap();
+            for (i, (a, b)) in actual["problems"].as_array().unwrap().iter().zip(expected["problems"].as_array().unwrap()).enumerate() {
+                assert_eq!(a, b, "{:?} problem {i}", case.get("name").unwrap());
+            }
+            assert_eq!(
+                actual,
+                expected,
+                "{:?}",
+                case.get("name").unwrap()
+            );
+        }
+        for section in ["file", "locales", "sceneCast"] {
+            for case in list(cases.get(section)) {
+                let got = match section {
+                    "file" => validate_file(
+                        string(case.get("kind")),
+                        case.get("doc").unwrap(),
+                        string(case.get("locale")),
+                        case.get("ctx").unwrap(),
+                    ),
+                    "locales" => validate_locales(
+                        string(case.get("kind")),
+                        string(case.get("file")),
+                        case.get("files").unwrap(),
+                        string(case.get("primary")),
+                    ),
+                    _ => scene_cast_suggestions(
+                        &case.get("scene").unwrap().strings(),
+                        case.get("cast"),
+                        string(case.get("file")),
+                    ),
+                };
+                assert_eq!(
+                    serde_json::to_value(got).unwrap(),
+                    serde_json::from_str::<Value>(&case.get("expect").unwrap().to_string())
+                        .unwrap(),
+                    "{section}: {case:?}"
+                );
+            }
+        }
+    }
 }
