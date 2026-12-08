@@ -1708,7 +1708,7 @@ pub fn spore_values(doc: &Value, chapter: &str, scene: &str, representation: &st
     let names = variables::reads(text).into_iter().filter(|name| declared.contains(name)).collect();
     let shots = shots(doc, scene);
     let parts = if shots.is_empty() { vec![None] } else { shots.into_iter().map(Some).collect() };
-    let problems = prompts_in(doc, &Slot::new(chapter, scene, representation), &weave)?
+    let problems = prompts_in(doc, &Slot::new(chapter, scene, representation), &weave, None)?
         .problems
         .into_iter()
         .filter(|p| p.spore == spore)
