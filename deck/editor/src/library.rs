@@ -13,6 +13,7 @@ use deck_spores::builtin;
 use deck_spores::results::story as result_story;
 
 mod served;
+pub(crate) mod shelf;
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::library::{Browser, Did, Hit, Source};
@@ -267,6 +268,9 @@ struct AssetPick {
 /// the story pick's button that opens the one chosen canvas as a master with no slot (#1176)
 pub const OPEN_MASTER: &str = "Open";
 
+/// the first `Hit::Aux` of the shelf's own hits (below it: the pick's header choices)
+const SHELF: u8 = 10;
+
 /// the library panel's state, one for the editor
 pub struct Library {
     pub browser: Browser,
@@ -281,7 +285,7 @@ pub struct Library {
     toon: Option<String>,
     open: Option<String>,
     /// the entries are to be made again (the server answered, the place or the workspace's own entries changed)
-    dirty: bool,
+    pub(crate) dirty: bool,
     pub purpose: Purpose,
     pub pictures: Pictures,
     assets: Assets,
@@ -311,6 +315,8 @@ pub struct Library {
     pinned_masters: Vec<String>,
     /// the shown tiles that do not fit (drawn dimmed by their sentence, "show all")
     unfit: std::collections::HashSet<String>,
+    /// the story pick's canvases by bundle (U19), shown instead of the cards while open
+    pub(crate) shelf: shelf::ShelfView,
 }
 
 impl Library {
@@ -339,6 +345,7 @@ impl Library {
             canvases: Vec::new(),
             pinned_masters: Vec::new(),
             unfit: std::collections::HashSet::new(),
+            shelf: shelf::ShelfView::default(),
         }
     }
 
@@ -687,6 +694,7 @@ impl Library {
                     ("Weave", 0u8),
                     (if pick.clone_canvas { "as a copy" } else { "as an instance" }, 1),
                     (if pick.show_all { "only what fits" } else { "show all" }, 2),
+                    (if self.shelf.open { "Cards" } else { "Bundles" }, 6),
                 ] {
                     let r = deck_kit::editor::controls::button(d, t, (x, a.y, row - 4.0), label, "quiet", "rest");
                     extras.push((r, n));
@@ -718,7 +726,14 @@ impl Library {
             action = Some("Use");
             cancel
         });
-        self.browser.draw(d, t, (body, pointer), &src, &|p| pictures.get(p), action);
+        let shelf = self.shelf.open && matches!(self.pick.as_ref().map(|p| &p.target), Some(PickTarget::StoryPiece(_)));
+        if shelf {
+            self.browser.hits.clear();
+            self.shelf.draw(d, t, body);
+            self.browser.hits.extend(self.shelf.rects().take(usize::from(u8::MAX - SHELF)).enumerate().map(|(i, r)| (r, Hit::Aux(SHELF + i as u8))));
+        } else {
+            self.browser.draw(d, t, (body, pointer), &src, &|p| pictures.get(p), action);
+        }
         if let Some(cancel) = cancel {
             self.browser.hits.push((cancel, Hit::Back));
         }
@@ -972,10 +987,7 @@ impl crate::App {
     /// The Story Inspector asked for an existing file of `piece`'s kind: the same full Library pick, answered
     /// to `story.attach_piece` (the shared model writes the draft; the usual save and reload follow).
     pub(crate) fn pick_story_piece(&mut self, piece: deck_ui::story_editor::Piece) {
-        if self.story_editor.fixture {
-            self.story_editor.story.status = Some("a fixture holds no Library to choose a piece from".into());
-            return;
-        }
+        // a fixture holds no Library of files: its pick lists the chapter's canvases and the bundles only
         let Some(target) = crate::slots::StoryTarget::capture(&self.story_editor.story, piece) else { return };
         let panels = &mut self.story_editor.panels;
         let Some(place) = panels.floats.places().get(PANEL).copied() else { return };
@@ -1427,6 +1439,8 @@ impl crate::App {
                 let pinned = held.into_iter().flat_map(|map| map.keys()).filter_map(|key| Some(key.split_once('@')?.0.to_string())).collect();
                 self.library.set_pinned_masters(pinned);
                 self.library.set_canvases(canvases);
+                self.library.shelf.shelf = self.story_editor.shelf();
+                self.library.shelf.toon = self.story_editor.story.chapter_toon().map(str::to_string).filter(|_| self.story_editor.toons_known());
                 self.library.set(Purpose::Build, Vec::new());
                 self.library.set_context(Context { toon, open, ..Context::default() });
                 return;
@@ -1527,6 +1541,16 @@ impl crate::App {
                 Did::Aux(3) => self.canvas_orphan_pick(false),
                 Did::Aux(4) => self.canvas_orphan_pick(true),
                 Did::Aux(5) => self.open_master_pick(),
+                Did::Aux(6) => {
+                    self.library.shelf.open = !self.library.shelf.open;
+                    self.story_editor.want_bundles(self.library.shelf.open);
+                    self.library.dirty = true;
+                }
+                Did::Aux(n) if n >= SHELF => {
+                    if let Some(ask) = self.library.shelf.ask(usize::from(n - SHELF)) {
+                        self.shelf_asked(ask);
+                    }
+                }
                 Did::Aux(_) => {}
                 Did::Place(n) => self.library.choose_place(n),
                 Did::Back => self.end_pick(),
