@@ -39,7 +39,7 @@ fn slot_with_sketch_inlet(optional: Option<bool>, wired: bool, shot: bool) -> se
     })).unwrap());
     render.interface.as_mut().unwrap().items.last_mut().unwrap().optional = optional;
     let add = |kind: &str, id: &str| {
-        let candidate = builtin::candidates().into_iter().find(|c| c.id == kind).unwrap();
+        let candidate = crate::registry::shipped().into_iter().find(|c| c.id == kind).unwrap();
         builtin::candidate_spore(&candidate, id, MASTER)
     };
     if wired {
