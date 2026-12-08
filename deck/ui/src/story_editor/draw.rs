@@ -61,7 +61,7 @@ impl Story {
             };
             shown.push(Shown { id: SCRIPT.id, content: (t.size.rem(34.0), height.max(t.size.tree_row * 4.0)) });
         }
-        if self.canvas_slot().is_some() {
+        if self.canvas_open() {
             shown.push(Shown { id: CANVAS.id, content: (t.size.rem(34.0), t.size.rem(20.0)) });
         }
         if self.page().is_some() {
@@ -218,7 +218,7 @@ impl BrowserView {
         }
         if self.canvas_seen != story.canvas_serial() {
             self.canvas_seen = story.canvas_serial();
-            if story.canvas_slot().is_some() {
+            if story.canvas_open() {
                 self.panels.reopen(CANVAS.id);
             }
         }

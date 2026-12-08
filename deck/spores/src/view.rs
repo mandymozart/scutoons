@@ -420,7 +420,8 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         let openable = spore.is_some_and(|spore| spore.can_open_editor == Some(true));
         let has_footer = hidden_counts[i] > 0 && !node.collapsed;
         let playable = spore.and_then(weave::event_outlet).is_some();
-        let card = crate::card::Card { node, placed: p, tint, playable, enterable, openable, problem_rows: if node.collapsed { 0 } else { problems[i].len() }, has_footer, face: &faces[i] };
+        let worded = spore.is_some_and(|spore| crate::wildcard::Wildcard::of(spore).is_some());
+        let card = crate::card::Card { node, placed: p, tint, playable, enterable, openable, worded, problem_rows: if node.collapsed { 0 } else { problems[i].len() }, has_footer, face: &faces[i] };
         let r = crate::card::card(d, t, card, cam, &*s);
         if !node.collapsed {
             let z = cam.view.zoom;

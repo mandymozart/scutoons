@@ -23,6 +23,8 @@ use crate::inputs;
 use crate::wildcard;
 use deck_space::variables;
 
+pub mod master;
+
 /// The slot's level inside the chapter: `<scene>/<representation>` names the one canvas of that slot – the results
 /// map's key and the projected weave's context alike.
 pub fn level(scene: &str, representation: &str) -> String {

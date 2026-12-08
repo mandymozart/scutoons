@@ -801,3 +801,28 @@ fn the_footer_filter_keeps_the_origin_a_storyfront_pick_or_a_kind_with_their_anc
     draw(&story, &mut d, &mut hits);
     assert_eq!(reps(&hits).len(), 7);
 }
+
+/// #1176 unit 2: a master opened from the Library shows in the Canvas float with no slot; its try-on binds the
+/// float to the slot, and opening a slot's canvas lets the master go.
+#[test]
+fn a_master_opens_with_no_slot_and_its_try_on_binds_the_canvas_to_the_slot() {
+    let mut story = vector_story();
+    assert!(!story.open_master("generator:render"), "no chapter open: nothing to open it in");
+    descend(&mut story);
+    assert!(!story.open_master("scene:nave"), "a master is a generator: canvas");
+    let serial = story.canvas_serial();
+    assert!(story.open_master("generator:render"));
+    assert!(story.canvas_serial() > serial);
+    assert_eq!((story.canvas_master(), story.canvas_slot()), (Some("generator:render"), None));
+    assert!(story.canvas_open());
+    assert!(story.try_on("story-25", "story-25-blocking"));
+    assert_eq!(story.canvas_master(), None);
+    assert_eq!(story.canvas_slot().map(|s| s.representation.as_str()), Some("story-25-blocking"));
+    assert!(!story.try_on("story-25", "story-25-blocking"), "no master open: no try-on");
+    assert!(story.open_master("generator:render"));
+    story.pick(Pick::Representation("story-25-blocking".into()));
+    assert!(story.open_canvas());
+    assert_eq!(story.canvas_master(), None, "a slot's canvas lets the master go");
+    story.close_canvas();
+    assert!(!story.canvas_open());
+}
