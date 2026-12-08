@@ -38,6 +38,7 @@ pub fn tone(n: &Node) -> f32 {
 mod tests {
     use super::*;
     use deck_kit::base::graph::Pin;
+    use deck_kit::base::signal::SignalTable;
 
     #[test]
     fn every_signal_has_its_own_pitch_in_a_comfortable_range() {

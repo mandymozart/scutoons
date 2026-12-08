@@ -5,7 +5,7 @@
 //! Ports, signals, colours and the wire are the one grammar of deck-kit (signal.rs, wire.rs) and deck-show (wiring.rs).
 use super::{Hit, Host};
 use deck_kit::base::draw::DrawList;
-use deck_kit::base::signal::Signal;
+use deck_kit::base::signal::{Signal, SignalTable};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
 use deck_kit::editor::controls::Rect;

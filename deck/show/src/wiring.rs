@@ -4,7 +4,7 @@
 //! hang as one bundle with their count, every wire shows on its own only for the cell in focus.
 use crate::document::{Cell, OutletKind, Row, Show};
 use deck_kit::base::graph::Pin;
-use deck_kit::base::signal::Signal;
+use deck_kit::base::signal::{Signal, SignalTable};
 use serde::{Deserialize, Serialize};
 
 /// One wire of a row: from `from`'s outlet `out` into `to`'s inlet `in` (column ids, port names as `ports` gives them).

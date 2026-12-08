@@ -5,6 +5,7 @@ use crate::paint::{faded, main_colour, sans_fit, Cam};
 use crate::Seen;
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::graph::{Direction, Node, Placed};
+use deck_kit::base::signal::SignalTable;
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::colour::{self, Rgb};
 use deck_kit::editor::controls::{self, Rect};
@@ -275,7 +276,7 @@ fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Cam, r
                 d.text(control.x, y, font, &format!("{value:.2}"), t.color.text);
             }
             Some(Control::Level | Control::Wave | Control::Scope | Control::Steps) => {
-                controls::level_bar(d, t, meter, fraction, t.color.signals.of(crate::weave::signal(row.item.signal)));
+                controls::level_bar(d, t, meter, fraction, t.color.signals.of(row.item.signal));
             }
             None => {}
         }

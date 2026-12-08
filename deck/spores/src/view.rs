@@ -12,7 +12,7 @@ use crate::{Hit, State};
 use deck_kit::base::canvas::to_line;
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::graph::{self, Direction, Graph, Metrics, Placed};
-use deck_kit::base::signal::Signal;
+use deck_kit::base::signal::{Signal, SignalTable};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
 use deck_kit::editor::colour;
@@ -84,7 +84,8 @@ pub fn legend(d: &mut DrawList, t: &Tokens, g: &Graph, a: Rect, mut x: f32) {
     let before = d.current_clip();
     d.clip(Some(a));
     let mut used: Vec<Signal> = g.nodes.iter().flat_map(|n| n.ins.iter().chain(&n.outs)).map(|p| p.signal).collect();
-    used.sort();
+    // the table's order (the contract's enum derives no Ord): every signal by its place in ALL
+    used.sort_by_key(|s| Signal::ALL.iter().position(|a| a == s).unwrap_or(usize::MAX));
     used.dedup();
     let r = small * 0.45;
     for sig in used {
