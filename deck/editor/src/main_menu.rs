@@ -38,8 +38,22 @@ pub const LINES: [Option<(Line, &str, &str)>; 11] = [
 fn trail(l: Line) -> &'static str {
     match l {
         Line::Do(Action::Quit) => "F9",
+        Line::Do(Action::Open) => "Ctrl O",
         _ => "",
     }
+}
+
+/// what hovering a line that can be done says (#1029: Open … is the Library, the one place to open anything)
+pub fn help(a: Action) -> &'static str {
+    match a {
+        Action::Open => "Click to open the Library: everything opens from there.",
+        _ => "Click to do it.",
+    }
+}
+
+/// Ctrl O (⌘ O): the menu's Open …
+pub fn is_open_key(key: &winit::keyboard::Key, ctrl: bool) -> bool {
+    ctrl && matches!(key, winit::keyboard::Key::Character(c) if c.eq_ignore_ascii_case("o"))
 }
 
 /// what New … makes: a scene and a show open as dialogs on the overlay level
@@ -157,6 +171,31 @@ impl State {
 }
 
 impl crate::App {
+    /// Open …: the Library panel of the workspace in front, as Search opens it but not typing (#1029; the rig picker it
+    /// was stays the Inspector's)
+    pub(crate) fn open_library(&mut self) {
+        // the switcher over an open item steps aside for it (Home and an empty workspace have no Library yet, as for Search)
+        if self.tabs.front.is_some() {
+            self.switcher = false;
+        }
+        self.panels_mut().floats.reopen(crate::library::PANEL);
+        self.panels_moved = true;
+        if self.args.frames.is_some() {
+            tracing::info!(target: "deck_editor::main_menu", library_open = !self.panels().floats.closed(crate::library::PANEL), rig_picker = self.menu.is_some(), home = self.switcher_shows(), "open");
+        }
+    }
+
+    /// Ctrl O pressed: Open …, unless a field is typing or the menu line is off here
+    pub(crate) fn open_key(&mut self, key: &winit::keyboard::Key) -> bool {
+        let ctrl = self.mods.control_key() || self.mods.super_key();
+        if !is_open_key(key, ctrl) || self.panel.field.focused || self.show.typing.is_some() || self.menu_why_not(Action::Open).is_some() {
+            return false;
+        }
+        self.main_menu = None;
+        self.open_library();
+        true
+    }
+
     pub(crate) fn open_main_menu(&mut self, side: Option<Side>) {
         let mut menu = State::default();
         if let Some(side) = side {
@@ -376,6 +415,17 @@ mod tests {
     }
 
     const ME: Rect = Rect { x: 1550.0, y: 8.0, w: 36.0, h: 36.0 };
+
+    #[test]
+    fn open_is_the_library_with_ctrl_o_and_says_so() {
+        use winit::keyboard::{Key, NamedKey};
+        assert_eq!(trail(Line::Do(Action::Open)), "Ctrl O");
+        assert!(help(Action::Open).contains("Library"));
+        assert_eq!(help(Action::Settings), "Click to do it.");
+        assert!(is_open_key(&Key::Character("o".into()), true) && is_open_key(&Key::Character("O".into()), true));
+        assert!(!is_open_key(&Key::Character("o".into()), false));
+        assert!(!is_open_key(&Key::Character("s".into()), true) && !is_open_key(&Key::Named(NamedKey::Enter), true));
+    }
 
     #[test]
     fn pointer_rest_gap_and_exit_keep_their_deadlines_with_either_motion_setting() {

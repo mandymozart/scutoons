@@ -234,9 +234,10 @@ struct Args {
     /// the History panel open in Build and Show; a check run's ask on its step (`revert:N` | `back:N`, `:confirm` stores it)
     history: bool,
     history_ask: Option<history_panel::ScriptAsk>,
-    /// the ☰ menu open at the start (`--main-menu`), its Views beside it (`--views`); the switcher open (`--switcher`); the
-    /// creator's cards from a file (`--creator-session FILE`: GET /api/me/session's answer)
+    /// the ☰ menu open at the start (`--main-menu`), its Views beside it (`--views`), its Open … pressed (`--main-menu-open`); the
+    /// switcher open (`--switcher`); the creator's cards from a file (`--creator-session FILE`: GET /api/me/session's answer)
     main_menu: bool,
+    main_menu_open: bool,
     views_open: bool,
     switcher: bool,
     creator_session: Option<PathBuf>,
@@ -276,7 +277,7 @@ struct Args {
 }
 
 fn args() -> Result<Args> {
-    let mut a = Args { spores_language: protocol::spore_text::Language::from_tag(LOCALE), rig_given: false, tabs: None, front: None, tab_cap: None, tab_list: false, tabs_file: None, story_fixture: None, inputs: Vec::new(), input_at: None, stop_at: None, monitor: Vec::new(), home_new: None, module: module::Script::default(), rig: "catpope".into(), fullscreen: false, frames: None, screenshot: None, tempo_type: None, click: false, tokens: None, volume: 0.5, size: None, wire: true, draft: None, gesture: None, view: None, enter: None, tree_filter: None, select: None, pull: false, menu: None, tab: Tab::Rig, audio: false, workspace: show::Workspace::Stage, show_file: None, show_id: None, relay: None, api: std::env::var("DECK_API").unwrap_or_else(|_| deck_native::cache::API.into()), script: show::Script::default(), toon: None, book: None, far: None, story: None, rigs: None, catalog: None, publish_fixture: None, add: None, member: None, demo: None, grid: None, theme: None, ui_size: None, settings: false, panic: false, go_live: Vec::new(), lock: false, save_state: None, tools_folded: false, closed: Vec::new(), log: false, history: false, history_ask: None, main_menu: false, views_open: false, switcher: false, creator_session: None, stage_views: Vec::new(), full_view: None, empty_ws: None, colour: None, library_drag: None, library_find: None, library_list: false, library_place: None, library_at: None, library_choose: Vec::new(), library_related: false, pan: None, camera: false, dop: None, scene_file: None, rig_preset: None, nodes: None, node_zoom: None, kit: false, open: None, page: None, pointer: None, handoff: Default::default(), f9_at: None, asset: None, asset_edits: None, units: Vec::new(), link: None };
+    let mut a = Args { spores_language: protocol::spore_text::Language::from_tag(LOCALE), rig_given: false, tabs: None, front: None, tab_cap: None, tab_list: false, tabs_file: None, story_fixture: None, inputs: Vec::new(), input_at: None, stop_at: None, monitor: Vec::new(), home_new: None, module: module::Script::default(), rig: "catpope".into(), fullscreen: false, frames: None, screenshot: None, tempo_type: None, click: false, tokens: None, volume: 0.5, size: None, wire: true, draft: None, gesture: None, view: None, enter: None, tree_filter: None, select: None, pull: false, menu: None, tab: Tab::Rig, audio: false, workspace: show::Workspace::Stage, show_file: None, show_id: None, relay: None, api: std::env::var("DECK_API").unwrap_or_else(|_| deck_native::cache::API.into()), script: show::Script::default(), toon: None, book: None, far: None, story: None, rigs: None, catalog: None, publish_fixture: None, add: None, member: None, demo: None, grid: None, theme: None, ui_size: None, settings: false, panic: false, go_live: Vec::new(), lock: false, save_state: None, tools_folded: false, closed: Vec::new(), log: false, history: false, history_ask: None, main_menu: false, main_menu_open: false, views_open: false, switcher: false, creator_session: None, stage_views: Vec::new(), full_view: None, empty_ws: None, colour: None, library_drag: None, library_find: None, library_list: false, library_place: None, library_at: None, library_choose: Vec::new(), library_related: false, pan: None, camera: false, dop: None, scene_file: None, rig_preset: None, nodes: None, node_zoom: None, kit: false, open: None, page: None, pointer: None, handoff: Default::default(), f9_at: None, asset: None, asset_edits: None, units: Vec::new(), link: None };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         let mut val = || it.next().with_context(|| format!("{k} needs a value"));
@@ -440,6 +441,7 @@ fn args() -> Result<Args> {
             "--close" => a.closed.extend(val()?.split(',').map(str::trim).filter(|n| !n.is_empty()).map(String::from)),
             "--main-menu" => a.main_menu = true,
             "--views" => (a.main_menu, a.views_open) = (true, true),
+            "--main-menu-open" => (a.main_menu, a.main_menu_open) = (true, true),
             "--switcher" | "--dashboard" => a.switcher = true,
             "--creator-session" => a.creator_session = Some(PathBuf::from(val()?)),
             "--stage" => a.stage_views = resume::parse_stage(&val()?),
@@ -531,7 +533,7 @@ fn args() -> Result<Args> {
                 a.size = Some((w.trim().parse()?, h.trim().parse()?));
             }
             "--help" | "-h" => {
-                println!("deck-editor [scutoons-deck://WORKSPACE[/ADDRESS]] [--open ITEM,ITEM|home] [--tab ITEM|N] [--tab-cap N] [--tab-list] [--tabs-file FILE] [--story-fixture FILE] [--input ADDRESS=V|ADDRESS>NAME[:K=V;…]|midi:B,B,B [--input-at N]] [--play [--stop-at N]] [--home-new scene[=NAME]|show|module] [--rig catpope] [--locale en|de (Spores)] [--fullscreen] [--frames N] [--screenshot FILE] [--tempo-type TEXT] [--click] [--tokens FILE] [--size W,H] [--pointer X,Y] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO] [--view 0-5] [--menu PORT,QUERY[,pick]] [--toon TOON] [--book FILE] [--select NODE --far QUERY[,pick]] [--demo NAME] [--panic] [--colour open|pick|drop:X,Y|take:X,Y] [--save-state saving|offline|conflict] [--settings] [--close ID,ID] [--main-menu] [--views] [--switcher] [--creator-session FILE] [--module ID [--module-build] [--module-save] [--module-save-as ID]] [--scene-file FILE [--dop modules]] [--rig-preset save-as:NAME|dirty:NAME|member:NAME] [--handoff FILE] [--f9 N]");
+                println!("deck-editor [scutoons-deck://WORKSPACE[/ADDRESS]] [--open ITEM,ITEM|home] [--tab ITEM|N] [--tab-cap N] [--tab-list] [--tabs-file FILE] [--story-fixture FILE] [--input ADDRESS=V|ADDRESS>NAME[:K=V;…]|midi:B,B,B [--input-at N]] [--play [--stop-at N]] [--home-new scene[=NAME]|show|module] [--rig catpope] [--locale en|de (Spores)] [--fullscreen] [--frames N] [--screenshot FILE] [--tempo-type TEXT] [--click] [--tokens FILE] [--size W,H] [--pointer X,Y] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO] [--view 0-5] [--menu PORT,QUERY[,pick]] [--toon TOON] [--book FILE] [--select NODE --far QUERY[,pick]] [--demo NAME] [--panic] [--colour open|pick|drop:X,Y|take:X,Y] [--save-state saving|offline|conflict] [--settings] [--close ID,ID] [--main-menu] [--views] [--main-menu-open] [--switcher] [--creator-session FILE] [--module ID [--module-build] [--module-save] [--module-save-as ID]] [--scene-file FILE [--dop modules]] [--rig-preset save-as:NAME|dirty:NAME|member:NAME] [--handoff FILE] [--f9 N]");
                 println!("For a Story fixture replay use --empty story --story-fixture FILE --frames 12 --gesture story,scene-25");
                 println!("For Story navigation use --empty story --story-fixture FILE --frames 18 --gesture story,navigation --screenshot FILE");
                 println!("For the Inspector use --empty story --story-fixture FILE --frames 22 --gesture story,inspector --screenshot FILE");
@@ -1438,7 +1440,6 @@ impl App {
     fn menu_why_not(&self, a: bar::Action) -> Option<&'static str> {
         use bar::Action as A;
         match a {
-            A::Open if self.module_tab() => Some(module::draw::PICK),
             A::Audio if self.workspace != show::Workspace::Stage && !self.tabs.list.iter().any(|t| matches!(t.kind, tabs::Kind::Scene | tabs::Kind::Character)) => Some("The Audio panel is a Scene's or a character's: open one."),
             A::Open | A::Audio | A::Settings | A::New => None,
             A::Publish if self.publish_button().is_none() => Some("Open a rig or a module of your own to publish."),
@@ -1545,9 +1546,8 @@ impl App {
         if self.menu_why_not(a).is_some() {
             return;
         }
-        let (x, y) = self.cursor;
         match (a, self.workspace) {
-            (A::Open, _) => self.open_rigs(x, y),
+            (A::Open, _) => self.open_library(),
             // New …: a scene, a module, a show, beside the ☰ menu
             (A::New, _) => self.open_main_menu(Some(main_menu::Side::New)),
             (A::Audio, _) => {
@@ -1639,7 +1639,7 @@ impl App {
         }
         if let Some(p) = self.main_menu.as_ref().and_then(|menu| menu.hit(&self.menu_hits, (x, y))) {
             return Some(match p {
-                main_menu::Press::Line(main_menu::Line::Do(a)) => Help::new(main_menu::LINES.iter().flatten().find(|l| l.0 == main_menu::Line::Do(a)).map_or("", |l| l.1), self.menu_why_not(a).unwrap_or("Click to do it.")),
+                main_menu::Press::Line(main_menu::Line::Do(a)) => Help::new(main_menu::LINES.iter().flatten().find(|l| l.0 == main_menu::Line::Do(a)).map_or("", |l| l.1), self.menu_why_not(a).unwrap_or(main_menu::help(a))),
                 main_menu::Press::View(_, s) => Help::new(s.word(), "The view's state: hidden, a floating panel, on the stage (it takes a cell) or full (a box over the blurred workspace)."),
                 main_menu::Press::Ground => Help::new("Load", bar::meters_words(self.cpu.as_ref().and_then(|c| c.reading()), self.gpu_time.as_ref().map(|_| self.gpu_load.reading().unwrap_or_default()), self.stage.khz().map(|k| k as f32), self.fps())),
                 _ => Help::new("Menu", "Click to do it."),
@@ -5149,6 +5149,7 @@ impl ApplicationHandler for App {
             {
                 self.save_now();
             }
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && self.open_key(&event.logical_key) => {}
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && self.tools.menu_open() => {
                 let mut chosen = None;
                 if self.tools.key(&event.logical_key, &mut chosen) {
