@@ -254,6 +254,8 @@ pub struct Story {
     filter_open: bool,
     /// the slot whose spore canvas is open in the Canvas float (canvas.rs, #1114)
     canvas_slot: Option<CanvasSlot>,
+    /// a master opened from the Library with no slot (`generator:<id>`, #1176): the Canvas float shows it instead
+    canvas_master: Option<String>,
     canvas_serial: u64,
     /// what is selected on the open canvas while the Inspector follows it: `Some(None)` = nothing single
     canvas_pick: Option<Option<String>>,

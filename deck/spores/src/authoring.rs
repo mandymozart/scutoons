@@ -29,13 +29,13 @@ pub const CANVASES: &str = "canvases";
 /// the `generator:` prefix a canvas's Library address carries (`generator:render`)
 const GENERATOR: &str = "generator:";
 
-/// A "clone of" note (§6a.4): the name and version the canvas came from – a note, not a link, so
+/// A "copy of" note (§6a.4): the name and version the canvas came from – a note, not a link, so
 /// nothing dangles however deep the chain of clones goes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Provenance {
     /// the canvas's address it was cloned from
     pub canvas: String,
-    /// its name at clone time ("clone of <name> v<version>")
+    /// its name at copy time ("copy of <name> v<version>")
     pub name: String,
     pub version: u32,
 }
@@ -264,12 +264,18 @@ pub fn added(master: &CanvasDoc, own: &Over) -> Vec<Added> {
 /// `None` for another kind of ref or a canvas the document does not hold (a shipped canvas then, or
 /// none); a broken or foreign document is refused, never read.
 pub fn read(holder: &Value, canvas: &str) -> Result<Option<CanvasDoc>, String> {
+    read_at(holder, canvas, canvas)
+}
+
+/// `read`, the document kept under `key`: a pinned master's version is kept beside the others as
+/// `generator:<id>@<version>` (`results::story::pinned`).
+pub(crate) fn read_at(holder: &Value, key: &str, canvas: &str) -> Result<Option<CanvasDoc>, String> {
     if !canvas.starts_with(GENERATOR) {
         return Ok(None);
     }
     let Some(text) = holder
         .get(CANVASES)
-        .and_then(|map| map.get(canvas))
+        .and_then(|map| map.get(key))
         .and_then(Value::as_str)
     else {
         return Ok(None);
@@ -296,6 +302,11 @@ pub fn read(holder: &Value, canvas: &str) -> Result<Option<CanvasDoc>, String> {
 /// The canvas document back into the home document under `canvases`, key order stable across
 /// equivalent edits (as `results::story::store`).
 pub fn store(holder: &mut Value, doc: &CanvasDoc) -> Result<(), String> {
+    store_at(holder, &doc.id, doc)
+}
+
+/// `store`, the document kept under `key` (`read_at`).
+pub(crate) fn store_at(holder: &mut Value, key: &str, doc: &CanvasDoc) -> Result<(), String> {
     if doc.canvas != FORMAT || !doc.id.starts_with(GENERATOR) || doc.id.len() == GENERATOR.len() {
         return Err("The canvas document has no canvas address.".into());
     }
@@ -308,7 +319,7 @@ pub fn store(holder: &mut Value, doc: &CanvasDoc) -> Result<(), String> {
         .or_insert_with(|| Value::Object(Default::default()));
     map.as_object_mut()
         .ok_or("The home document's canvases is no object.")?
-        .insert(doc.id.clone(), Value::String(document.to_string()));
+        .insert(key.into(), Value::String(document.to_string()));
     Ok(())
 }
 
@@ -387,13 +398,12 @@ pub fn clone(
         }
     }
     let kept: HashSet<&str> = spores.iter().map(|spore| spore.id.as_str()).collect();
+    // a wire to a result card or the picker is the use's; every other comes along, a broken one as the broken wire it is
+    let of_the_use = |id: &str| id.starts_with(crate::results::canvas::ITEM) || id == crate::results::edit::PICKER;
     let threads = doc
         .threads
         .iter()
-        .filter(|thread| {
-            (kept.contains(thread.from.spore.as_str()) || thread.from.spore == builtin::SOURCE)
-                && (kept.contains(thread.to.spore.as_str()) || thread.to.spore == builtin::SOURCE)
-        })
+        .filter(|thread| !of_the_use(&thread.from.spore) && !of_the_use(&thread.to.spore))
         .cloned()
         .collect();
     let mut layout = doc.layout.clone();
@@ -525,11 +535,12 @@ pub fn free_id(holder: &Value, name: &str) -> String {
         } else {
             format!("{GENERATOR}{base}-{n}")
         };
+        // a pinned master's address is taken as well
         let taken = id == builtin::RENDER
             || holder
                 .get(CANVASES)
-                .and_then(|map| map.get(&id))
-                .is_some();
+                .and_then(Value::as_object)
+                .is_some_and(|map| map.keys().any(|key| key.split('@').next() == Some(id.as_str())));
         if !taken {
             return id;
         }

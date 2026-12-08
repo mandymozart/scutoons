@@ -331,6 +331,22 @@ pub fn unresolved(doc: &Value, context: Option<&Context>, spores: &[sp::Spore]) 
         .collect()
 }
 
+/// The word a wildcard spore's card shows in its head (#1176 unit 2): "here: …" where its slot
+/// resolved it (`resolve_weave`), else "unresolved" – the why stands in the card's problem row.
+/// `None` for every other spore.
+pub fn word(spore: &sp::Spore) -> Option<String> {
+    Wildcard::of(spore)?;
+    Some(match spore.detail.as_deref() {
+        Some(here) if here.starts_with(HERE) => here.into(),
+        _ => UNRESOLVED.into(),
+    })
+}
+
+/// the head word's start where the wildcard stands for something in its slot
+pub const HERE: &str = "here: ";
+/// the head word where it stands for nothing
+pub const UNRESOLVED: &str = "unresolved";
+
 /// The wildcards of a projected weave resolved for this use: one thing becomes the spore's address,
 /// and the detail says what it is here ("here: script"); a set keeps the wildcard's address and lists
 /// its members ("here: none"). An unresolved wildcard keeps its address, says why, and is the
@@ -342,16 +358,16 @@ pub fn resolve_weave(weave: &mut sp::Weave, doc: &Value, context: Option<&Contex
             Ok(targets) => {
                 let names: Vec<&str> = targets.iter().map(|t| t.label.as_str()).collect();
                 spore.detail = Some(if names.is_empty() {
-                    "here: none".into()
+                    format!("{HERE}none")
                 } else {
-                    format!("here: {}", names.join(", "))
+                    format!("{HERE}{}", names.join(", "))
                 });
                 if let (false, [target]) = (wildcard.many(), targets.as_slice()) {
                     spore.address = target.address.clone();
                 }
             }
             Err(why) => {
-                spore.detail = Some(format!("unresolved: {why}"));
+                spore.detail = Some(format!("{UNRESOLVED}: {why}"));
                 weave.problems.push(sp::Problem {
                     at: spore.id.clone(),
                     severity: sp::Severity::Error,

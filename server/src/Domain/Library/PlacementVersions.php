@@ -322,6 +322,51 @@ final class PlacementVersions
     }
 
     /**
+     * Keep the master versions a chapter's slots are pinned to (#1179): a representation's `pin` beside `ref`, a slice's
+     * beside `image`, a shot's beside `asset`. On publish (`$freeze`) a missing one is refused by its path. A slot
+     * without a pin stands on what the chapter holds and gets none here; a pin left beside a file says nothing.
+     */
+    public function chapter(mixed $doc, bool $freeze): void
+    {
+        $list = static fn(mixed $of, string $field): array => $of instanceof stdClass && is_array($of->$field ?? null) ? $of->$field : [];
+        $slot = function (mixed $at, string $field, string $path) use ($freeze): void {
+            if (!$at instanceof stdClass || !isset($at->pin)) return;
+            $key = $at->$field ?? null;
+            if (!is_string($key) || !str_starts_with($key, 'generator:')) return;
+            if ($freeze && !isset($at->pin->version)) self::missing("$path/pin", $key, 'invalid version pin');
+            $this->pick($key, $at->pin, "$path/pin", $freeze, true);
+        };
+        foreach ($list($doc, 'scenes') as $s => $scene) {
+            foreach ($list($scene, 'representations') as $r => $rep) {
+                $slot($rep, 'ref', "/scenes/$s/representations/$r");
+                foreach ($list($rep, 'slices') as $i => $slice) $slot($slice, 'image', "/scenes/$s/representations/$r/slices/$i");
+            }
+            foreach ($list($scene, 'shots') as $i => $shot) $slot($shot, 'asset', "/scenes/$s/shots/$i");
+        }
+    }
+
+    /**
+     * One use's version: its pin's, or – on publish – the newest. Null: nothing to pin.
+     * @return ?array<string, mixed>
+     */
+    private function pick(string $key, mixed $pin, string $path, bool $freeze, bool $remember): ?array
+    {
+        $version = $pin instanceof stdClass ? ($pin->version ?? null) : null;
+        if ($version === null && !$freeze) return null;
+        try {
+            $entry = $version !== null ? $this->checkPin($key, $pin, $path) : $this->get($key);
+        } catch (ApiError $e) {
+            if ($remember && !$freeze) return null; // a draft may hold a pin its publish will refuse
+            $why = $e->getMessage();
+            if (str_starts_with($why, "$path:") || str_starts_with($why, "$path/")) throw $e;
+            $problem = $path . (str_starts_with($why, '/') ? '' : ': ') . $why;
+            throw new ApiError(422, 'invalid_placement_pin', $problem, ['problems' => [$problem]]);
+        }
+        if ($entry !== null && $remember) $this->remember($key, $entry);
+        return $entry;
+    }
+
+    /**
      * Resolve the pins on a scene. On publish, capture legacy references with a catalog entry as explicit pins.
      * A built-in rig or a placeholder with no fixed filler has no catalog item to pin.
      * @return array<string, array<string, mixed>>
@@ -330,20 +375,8 @@ final class PlacementVersions
     {
         $entries = [];
         $pick = function (string $key, mixed $pin, string $path) use (&$entries, $freeze, $remember): ?array {
-            $version = $pin instanceof stdClass ? ($pin->version ?? null) : null;
-            if ($version === null && !$freeze) return null;
-            try {
-                $entry = $version !== null ? $this->checkPin($key, $pin, $path) : $this->get($key);
-            } catch (ApiError $e) {
-                if ($remember && !$freeze) return null; // a draft may hold a pin its publish will refuse
-                $why = $e->getMessage();
-                if (str_starts_with($why, "$path:") || str_starts_with($why, "$path/")) throw $e;
-                $problem = $path . (str_starts_with($why, '/') ? '' : ': ') . $why;
-                throw new ApiError(422, 'invalid_placement_pin', $problem, ['problems' => [$problem]]);
-            }
-            if ($entry === null) return null;
-            if ($remember) $this->remember($key, $entry);
-            $entries["$key@{$entry['version']}"] = $entry;
+            $entry = $this->pick($key, $pin, $path, $freeze, $remember);
+            if ($entry !== null) $entries["$key@{$entry['version']}"] = $entry;
             return $entry;
         };
         foreach ($doc->holder ?? [] as $i => $holder) {

@@ -17,9 +17,10 @@ use super::super::canvas::key;
 use super::super::pick::{PickSpore, Rule};
 use super::super::{Artifact, Finish, ItemId, Part, Results, RunSpec, Take};
 use crate::authoring::edit::Command;
-use crate::authoring::{self, CanvasDoc, Use};
+use crate::authoring::{self, CanvasDoc, Over, Use};
 use crate::{builtin, wildcard};
 use deck_space::masters::{self, Bundle};
+use deck_space::rig::content::Pin;
 use deck_space::scene_document::SceneDocument;
 use deck_space::story::MadeBy;
 use deck_space::variables::OwnValues;
@@ -95,6 +96,17 @@ pub struct OverwriteView {
     pub now: Option<Value>,
 }
 
+/// One spore or wire the slot's use adds over its master (MASTERS.md rule 7, #1180): its id (`spore` or `thread`), the
+/// thing itself (`value`), and its mark – `clash` (the master took its id since: kept by the use, not laid over) or
+/// `broken` (a wire with an end that left the master).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AdditionView {
+    pub spore: Option<String>,
+    pub thread: Option<String>,
+    pub value: Value,
+    pub mark: Option<&'static str>,
+}
+
 /// The slot's review mark (`story::review`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ReviewView {
@@ -116,9 +128,11 @@ pub struct View {
     /// overwrite, a weave change makes it a copy)
     #[serde(rename = "use")]
     pub holds: Option<&'static str>,
-    /// "Instance of <name>" / "clone of <name> v<n>"
+    /// "Instance of <name>" / "copy of <name> v<n>"
     pub label: Option<String>,
     pub document: Option<CanvasDoc>,
+    /// the master's version the instance took; `document` is the master at that version
+    pub pin: Option<Pin>,
     /// the kind word its required output yields (`scene`, `video`, `still` …): a `scene` is made of parts, the shots
     pub output: Option<String>,
     pub base: Option<BaseView>,
@@ -129,6 +143,9 @@ pub struct View {
     pub own: OwnValues,
     /// an instance's overwrites over its master, with their marks (empty at home)
     pub overwrites: Vec<OverwriteView>,
+    /// the spores and wires an instance adds over its master, spores first, with their marks (empty at home);
+    /// `document` is the master's and does not hold them
+    pub additions: Vec<AdditionView>,
     pub prompts: Vec<PromptView>,
     pub problems: Vec<ProblemView>,
     pub wildcards: Vec<WildcardView>,
@@ -193,11 +210,15 @@ pub enum Request {
     ClearOwn { scene: String, representation: String, name: String, part: Option<String> },
     Drive { scene: String, representation: String, fire: Option<End>, shot: Option<String>, takes: Vec<Take> },
     Pick { scene: String, representation: String, run: u32, take: Option<u32> },
+    /// a master's unpublished draft as the slot's instance: it has no catalog version, so no pin
     TakeMaster { scene: String, representation: String, master: Box<CanvasDoc> },
+    /// a master's published version (scene-content's `placements` entry) as the slot's instance, pinned to it
+    TakeVersion { scene: String, representation: String, placement: Value },
     Clone { scene: String, representation: String },
     Edit { scene: String, representation: String, command: Command },
-    /// an instance's overwrites given back to the master: the one at `at`, or every one on `spore`
-    TakeBack { scene: String, representation: String, at: Option<Vec<String>>, spore: Option<String> },
+    /// what an instance lays over its master given back: the overwrite at `at`, everything of `spore` (its overwrites; an
+    /// added spore with its wires), or the added wire `thread`
+    TakeBack { scene: String, representation: String, at: Option<Vec<String>>, spore: Option<String>, thread: Option<String> },
     /// a Library master's weave changed at its home (the chapter is not read)
     EditMaster { master: Box<CanvasDoc>, command: Command },
     /// a master added to (`add`) or taken out of a bundle, against the universe's `others` and the `masters` there are
@@ -269,21 +290,32 @@ fn versions(results: &Results) -> Vec<VersionView> {
         .collect()
 }
 
-fn overwrite_views(doc: &Value, chapter: &str, scene: &str, representation: &str, canvas: &str, results: Option<&Results>) -> Result<Vec<OverwriteView>, String> {
-    let own = results.map(|r| r.over(canvas).overwrites).unwrap_or_default();
-    let marked = super::overwrites(doc, chapter, scene, representation)?;
-    Ok(own
-        .iter()
-        .zip(marked)
-        .map(|(o, m)| {
+fn overwrite_views(doc: &Value, chapter: &str, scene: &str, representation: &str, over: &Over) -> Result<Vec<OverwriteView>, String> {
+    Ok(super::overwrites(doc, chapter, scene, representation)?
+        .into_iter()
+        // the marked list leaves out the places of added spores, so each is found by its place
+        .filter_map(|m| {
+            let o = over.overwrites.iter().find(|o| o.at == m.at)?;
             let (mark, now) = match m.mark {
                 None => (None, None),
                 Some(deck_space::scene_based::Marked::Gone) => (Some("gone"), None),
                 Some(deck_space::scene_based::Marked::Changed { now }) => (Some("changed"), now),
             };
-            OverwriteView { at: o.at.clone(), spore: m.spore, value: o.value.clone(), seen: o.seen.clone(), mark, now }
+            Some(OverwriteView { at: m.at, spore: m.spore, value: o.value.clone(), seen: o.seen.clone(), mark, now })
         })
         .collect())
+}
+
+fn addition_views(doc: &Value, chapter: &str, scene: &str, representation: &str, over: &Over) -> Result<Vec<AdditionView>, String> {
+    super::additions(doc, chapter, scene, representation)?
+        .into_iter()
+        .map(|added| {
+            let spore = over.spores.iter().find(|spore| added.spore.as_ref() == Some(&spore.id)).map(json).transpose()?;
+            let thread = over.threads.iter().find(|thread| added.thread.as_ref() == Some(&thread.id)).map(json).transpose()?;
+            let mark = if added.clash { Some("clash") } else { added.broken.then_some("broken") };
+            Ok(AdditionView { spore: added.spore, thread: added.thread, value: spore.or(thread).unwrap_or_default(), mark })
+        })
+        .collect()
 }
 
 /// What the slot's canvas is (`View`). A slot without a canvas answers with an empty view; a slot that is none is
@@ -302,12 +334,14 @@ pub fn view(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Re
         holds: None,
         label: None,
         document: None,
+        pin: None,
         output: None,
         base: based,
         shots: shots(doc, scene),
         declared: Vec::new(),
         own: super::own_values(doc, scene, representation)?,
         overwrites: Vec::new(),
+        additions: Vec::new(),
         prompts: Vec::new(),
         problems: Vec::new(),
         wildcards: Vec::new(),
@@ -328,9 +362,12 @@ pub fn view(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Re
         Use::Instance => "instance",
     });
     view.label = super::canvas_label(doc, chapter, scene, representation)?;
-    view.overwrites = overwrite_views(doc, chapter, scene, representation, &canvas, results.as_ref())?;
-    view.document = Some(authoring::resolve(doc, &canvas, base(doc, scene, representation).as_ref(), representation)?);
-    view.output = super::canvas_output(doc, &canvas)?;
+    let over = results.as_ref().map(|r| r.over(&canvas)).unwrap_or_default();
+    view.overwrites = overwrite_views(doc, chapter, scene, representation, &over)?;
+    view.additions = addition_views(doc, chapter, scene, representation, &over)?;
+    view.document = Some(super::master_of(doc, scene, representation, &canvas)?);
+    view.output = view.document.as_ref().and_then(super::output_of);
+    view.pin = super::pinned::pin(doc, scene, representation)?;
     view.declared = super::declared(doc, scene, representation)?.into_iter().collect();
     let (prompts, problems) = prompt_views(&super::prompts(doc, chapter, scene, representation)?);
     view.prompts = prompts;
@@ -380,7 +417,7 @@ pub fn inputs(doc: &Value, chapter: &str, scene: &str, representation: &str, fir
     }));
     let results = read(doc, chapter, &slot.level())?;
     let rest = shot.and(results.as_ref().and_then(Results::rest));
-    let version = super::canvas_version(doc, &canvas)?;
+    let version = super::canvas_version(doc, scene, representation)?;
     Ok(Inputs {
         canvas,
         fire,
@@ -455,7 +492,7 @@ pub fn pick(doc: &mut Value, chapter: &str, scene: &str, representation: &str, r
     super::edit(doc, chapter, scene, representation, super::Command::Pick { id: key(id) })
 }
 
-/// A Library master taken as the slot's instance (MASTERS.md rule 3): the master's document lands in the chapter's
+/// A Library master's draft taken as the slot's instance, without a pin (a published version is `pinned::take_version`): the master's document lands in the chapter's
 /// `canvases` as it is – its home stays the Library, so the slot shares it locked – and the slot's ref names it. Refused
 /// on a canvas that is no master and while the chapter holds another version of it. `true` = the document changed.
 pub fn take_master(doc: &mut Value, scene: &str, representation: &str, master: &CanvasDoc) -> Result<bool, String> {
@@ -480,24 +517,13 @@ pub fn take_master(doc: &mut Value, scene: &str, representation: &str, master: &
     Ok(super::use_as_instance(doc, scene, representation, &master.id)? || changed)
 }
 
-/// One change of the slot's canvas, as the editor takes it (MASTERS.md rule 7, #1180): at the canvas's home it changes
-/// the weave; on an instance a parameter or a place is the use's overwrite over its master (`story::canvas_edit`), and a
-/// weave change – a master's spore or wire taken out or rewired – makes the canvas a copy for the slot (overwrites folded
-/// in, `story::clone_for_slot`) on which the change lands. A command that changes nothing leaves the document and makes
-/// no copy. An added spore and its wires are the use's additions: the core says which change needs the copy.
+/// One change of the slot's canvas, as the editor takes it: `story::canvas_edit` decides and does it (MASTERS.md rule 7).
+/// `copy` is the canvas the slot names after a change of its master's own weave.
 pub fn edit(doc: &mut Value, chapter: &str, scene: &str, representation: &str, command: &Command) -> Result<Edited, String> {
-    let instance = super::canvas_use(doc, chapter, scene, representation)? == Some(Use::Instance);
-    match super::canvas_edit(doc, chapter, scene, representation, command) {
-        Err(why) if instance && why == authoring::edit::CLONE_FIRST => {}
-        edited => return Ok(Edited { changed: edited?, copy: None }),
-    }
-    let mut next = doc.clone();
-    let copy = super::clone_for_slot(&mut next, chapter, scene, representation)?.ok_or("The slot has no canvas.")?;
-    if !super::canvas_edit(&mut next, chapter, scene, representation, command)? {
-        return Ok(Edited { changed: false, copy: None });
-    }
-    *doc = next;
-    Ok(Edited { changed: true, copy: Some(copy) })
+    let before = canvas(doc, scene, representation).map(str::to_string);
+    let changed = super::canvas_edit(doc, chapter, scene, representation, command)?;
+    let copy = canvas(doc, scene, representation).filter(|now| before.as_deref() != Some(*now)).map(str::to_string);
+    Ok(Edited { changed, copy })
 }
 
 /// A Library master's weave changed at its home (#1186 unit 2): the same edit as at a slot's home, checked against the
@@ -593,6 +619,12 @@ pub fn request(doc: &mut Value, chapter: &str, request: Request) -> Result<Value
             let changed = take_master(doc, &scene, &representation, &master)?;
             written(doc, changed, serde_json::json!({ "canvas": master.id }))
         }
+        Request::TakeVersion { scene, representation, placement } => {
+            let changed = super::pinned::take_version(doc, &scene, &representation, &placement)?;
+            let canvas = canvas(doc, &scene, &representation).map(str::to_string);
+            let pin = super::pinned::pin(doc, &scene, &representation)?;
+            written(doc, changed, serde_json::json!({ "canvas": canvas, "pin": pin }))
+        }
         Request::Clone { scene, representation } => {
             let clone = super::clone_for_slot(doc, chapter, &scene, &representation)?.ok_or("The slot has no canvas to clone.")?;
             written(doc, true, serde_json::json!({ "canvas": clone }))
@@ -605,11 +637,12 @@ pub fn request(doc: &mut Value, chapter: &str, request: Request) -> Result<Value
             };
             written(doc, edited.changed, extra)
         }
-        Request::TakeBack { scene, representation, at, spore } => {
-            let which = match (at, spore) {
-                (Some(at), None) => super::TakeBack::At(at),
-                (None, Some(spore)) => super::TakeBack::Spore(spore),
-                _ => return Err("Take back one overwrite (at) or every one on a spore (spore).".into()),
+        Request::TakeBack { scene, representation, at, spore, thread } => {
+            let which = match (at, spore, thread) {
+                (Some(at), None, None) => super::TakeBack::At(at),
+                (None, Some(spore), None) => super::TakeBack::Spore(spore),
+                (None, None, Some(thread)) => super::TakeBack::Thread(thread),
+                _ => return Err("Take back one overwrite (at), everything of a spore (spore) or an added wire (thread).".into()),
             };
             let changed = super::take_back(doc, chapter, &scene, &representation, &which)?;
             written(doc, changed, Value::Null)

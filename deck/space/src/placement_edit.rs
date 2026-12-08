@@ -97,26 +97,46 @@ impl Update {
     }
 }
 
+/// The exact version an entry of scene-content's `placements` is.
+pub fn pin_of(entry: &Value) -> Option<Pin> {
+    Some(Pin {
+        id: entry.get("id")?.as_str()?.into(),
+        version: entry.get("version")?.as_str()?.into(),
+        bundle_version: entry.get("bundle_version").and_then(Value::as_str).map(str::to_owned),
+    })
+}
+
+/// The newest published version of one placed thing, against the version its use is pinned to.
+#[derive(Debug, Clone)]
+pub struct Candidate {
+    pub pin: Pin,
+    pub differences: Vec<(String, String)>,
+    pub entry: Value,
+}
+
+/// The update `entries` offer a use of `<kind>:<id>` pinned to `before`; `None` = it is on the newest, or an entry the
+/// comparison needs was not given.
+pub fn candidate(kind: &str, id: &str, before: Option<&Pin>, entries: &Entries) -> Option<Candidate> {
+    let entry = entries.get(&format!("{kind}:{id}"))?;
+    let pin = pin_of(entry)?;
+    if pin.id != id || before == Some(&pin) { return None }
+    let mut differences = Vec::new();
+    if let Some(before) = before {
+        let from = entries.get(&before.selector(kind))?;
+        diff("", Some(from), Some(entry), &mut differences);
+    } else {
+        differences.push(("Version".into(), format!("Follows catalog → {}", pin.version)));
+        // Review the dependencies that will become exact even on the first pin.
+        diff("", None, Some(entry), &mut differences);
+    }
+    Some(Candidate { pin, differences, entry: entry.clone() })
+}
+
 pub fn updates(doc: &SceneDocument, entries: &Entries) -> Vec<Update> {
     targets(doc).filter_map(|t| {
+        let Candidate { pin: after, differences, entry } = candidate(t.kind, &t.id, t.before.as_ref(), entries)?;
         let key = t.key();
-        let entry = entries.get(&key)?;
-        let after = Pin {
-            id: entry.get("id")?.as_str()?.into(),
-            version: entry.get("version")?.as_str()?.into(),
-            bundle_version: entry.get("bundle_version").and_then(Value::as_str).map(str::to_owned),
-        };
-        if after.id != t.id || t.before.as_ref() == Some(&after) { return None }
-        let mut differences = Vec::new();
-        if let Some(before) = &t.before {
-            let from = entries.get(&before.selector(t.kind))?;
-            diff("", Some(from), Some(entry), &mut differences);
-        } else {
-            differences.push(("Version".into(), format!("Follows catalog → {}", after.version)));
-            // Review the dependencies that will become exact even on the first pin.
-            diff("", None, Some(entry), &mut differences);
-        }
-        Some(Update { at: t.at, label: t.label, key, before: t.before, after, differences, entry: entry.clone() })
+        Some(Update { at: t.at, label: t.label, key, before: t.before, after, differences, entry })
     }).collect()
 }
 

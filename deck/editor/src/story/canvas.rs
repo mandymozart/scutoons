@@ -8,8 +8,9 @@
 //! bumping the canvas's `version` for every instance sharing the weave. On an instance what the use does lies over
 //! its master (MASTERS.md rule 7): a spore carried is a place it overwrites, an overwritten spore's menu takes it
 //! back; a spore added and the wires to and from it are its additions, its own to take out. A change of the master's
-//! own spores or wires is refused by the core with "Clone it first", the menu's row of the same name clones it for the
-//! slot (`clone_for_slot`), and the float's head says what it is – "Instance of <name>", "clone of <name> v<version>".
+//! own spores or wires makes the canvas a copy named after its slot, on which it lands. The core decides which
+//! (`results::story::canvas_edit`), and the float's head says what it is – "Instance of <name>", "copy of <name>
+//! v<version>".
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
@@ -22,6 +23,7 @@ use deck_spores::menu as spore_menu;
 use deck_spores::results::edit as result_edit;
 use deck_spores::results::projection;
 use deck_spores::results::story as result_story;
+use deck_spores::results::story::master as result_master;
 use deck_spores::weave::{self, Drawn};
 use deck_spores::{view, At, Hit, State};
 use deck_ui::story_editor::Story;
@@ -31,14 +33,15 @@ use protocol::spore_text::Language;
 use serde_json::Value;
 
 /// What a row of the canvas's right-click menu asks: a result command (the pick card's, a version's), the
-/// authored spore's removal, an instance's take-back of a spore's overwrites, or its "Clone it first".
+/// authored spore's removal, or an instance's take-back of a spore's overwrites.
 #[derive(Clone)]
 enum Action {
     Results(result_edit::Command),
     SwitchListener(String),
     Remove(Vec<String>),
     TakeBack(String),
-    Clone,
+    /// the master's try-on (#1176): the slot that uses it opens in its place
+    TryOn(result_master::Use),
 }
 
 /// The canvas's right-click offer: the rows and the action each asks.
@@ -91,14 +94,6 @@ struct Add {
     rects: Vec<Rect>,
 }
 
-/// How the slot holds the canvas (§6a.1): at home the weave may change; an instance lays its overwrites and
-/// additions over its master, a change of the master's own weave hears "Clone it first", and the head says what it is.
-#[derive(Default)]
-struct Usage {
-    editable: bool,
-    label: Option<String>,
-}
-
 /// A head button of the mark (#1154, TRANSFORMS §7a): Keep moves the review's `seen` up to the
 /// base's current version (carried, as the mark computed it); Run again presses the play of the
 /// canvas's "by hand" event spore.
@@ -106,6 +101,8 @@ struct Usage {
 enum HeadButton {
     Keep(u32),
     RunAgain,
+    /// a master with wildcards opened with no slot: "Pick a slot to try it on" stands where Run would (#1176)
+    TryOn,
 }
 
 /// What the mark in the head says and offers (TRANSFORMS §5, §7a).
@@ -113,6 +110,48 @@ struct Mark {
     text: String,
     keep: Option<u32>,
     run: bool,
+}
+
+/// What the head says of the canvas shown (§6a.3): "Instance of …", "copy of …" or the master with no slot (#1176),
+/// the base's mark, and their buttons.
+struct Said {
+    label: Option<String>,
+    mark: Option<String>,
+    buttons: Vec<(HeadButton, &'static str)>,
+}
+
+impl Said {
+    fn buttons_width(&self, d: &DrawList, t: &Tokens) -> f32 {
+        self.buttons.iter().map(|(_, word)| d.sans_width(t.size.small, word) + 2.5 * t.size.pad).sum()
+    }
+
+    /// the room all of it takes, its right margin included; nothing said takes none
+    fn width(&self, d: &DrawList, t: &Tokens) -> f32 {
+        let label = self.label.as_ref().map_or(0.0, |label| d.sans_width(t.size.small, label) + t.size.pad);
+        let mark = self.mark.as_ref().map_or(0.0, |mark| d.sans_width(t.size.small, mark) + t.size.pad);
+        label + mark + self.buttons_width(d, t)
+    }
+
+    /// Drawn against the right end of `row`: the buttons, the mark, the label last. Words too long for the row are
+    /// cut, the label's first; the buttons stay. Where each button lies.
+    fn draw(&self, d: &mut DrawList, t: &Tokens, row: Rect) -> Vec<(Rect, HeadButton)> {
+        let (pad, small) = (t.size.pad, t.size.small);
+        let y = row.y + (t.size.row - small * 1.25) * 0.5 - 2.0;
+        let mut x = (row.x + row.w - self.width(d, t)).max(row.x + if self.buttons.is_empty() { pad } else { 0.0 });
+        let mut placed = Vec::new();
+        for (button, word) in &self.buttons {
+            let r = controls::pills(d, t, x, row.y + 2.0, t.size.row - 8.0, &[word], usize::MAX)[0];
+            placed.push((r, *button));
+            x = r.x + r.w + pad * 0.5;
+        }
+        for (words, colour) in [(&self.mark, t.color.warn), (&self.label, t.color.muted)] {
+            let Some(words) = words else { continue };
+            // half a pixel of slack: the sums of widths round
+            let shown = controls::fit_sans(d, small, words, (row.x + row.w - pad - x).max(0.0) + 0.5);
+            x += d.sans(x, y, small, &shown, colour) + pad;
+        }
+        placed
+    }
 }
 
 /// The Canvas float's state: the widget's view state, the projected level and its hits, the result pointer's drag
@@ -129,12 +168,15 @@ pub(crate) struct StoryCanvas {
     rem: f32,
     menu: Option<CanvasMenu>,
     add: Option<Add>,
-    usage: Usage,
+    /// how the slot holds the canvas (§6a.3): "Instance of <name>", "copy of <name> v<version>"
+    label: Option<String>,
     carry: Option<Carry>,
     hand: hand::WireDrag,
     last_at: (f32, f32),
     /// the mark's Keep / Run again pills in the head, laid out by `draw`
     head_buttons: Vec<(Rect, HeadButton)>,
+    /// a master opened from the Library with no slot (#1176): what the core says of it
+    master: Option<result_master::Master>,
     /// what "By hand" runs where the output is made of parts: the picked shot, or all
     pub(super) by_hand: super::by_hand::Choice,
 }
@@ -166,8 +208,8 @@ impl StoryCanvas {
     }
 
     /// One canvas command on the slot's stored canvas – spores moved, added, removed, wires – through the
-    /// same chapter draft save; the stored canvas's `version` bumps for every instance sharing the weave.
-    /// An instance is refused with "Clone it first" and the status says so.
+    /// same chapter draft save. What it is here – a change at home, an overwrite, an addition or a copy – the core
+    /// decides; a refusal is the status.
     fn canvas_command(&self, story: &mut Story, command: canvas_edit::Command) -> bool {
         let Some(slot) = story.canvas_slot().cloned() else {
             return false;
@@ -196,31 +238,14 @@ impl StoryCanvas {
         true
     }
 
-    /// The instance's "Clone it first" (§6a.1): the canvas cloned for the slot, the slot pointed at it, the
-    /// runs the instance made here kept – the same chapter draft save.
-    fn clone_first(&self, story: &mut Story) -> bool {
-        let Some(slot) = story.canvas_slot().cloned() else {
-            return false;
-        };
-        let Some(chapter) = Self::chapter(story) else {
-            return false;
-        };
-        if !story.edit_chapter("Clone the canvas", move |doc| {
-            result_story::clone_for_slot(doc, &chapter, &slot.scene, &slot.representation)
-                .ok()
-                .flatten()
-                .map(|_| ())
-        }) {
-            story.status = Some("the chapter draft cannot take it now".into());
-            return false;
-        }
-        true
-    }
-
     /// A canvas event spore's play (`Gesture::Fire`): the run the wired start asks for, written into the draft's
     /// `spore_results` like a result edit – the stub marks it failed, "not wired". "By hand" runs the picked shot or all
     /// (`by_hand`); a refused run says why in the core's words.
     fn fire(&mut self, story: &mut Story, fire: End) {
+        if let Some(master) = &self.master {
+            story.status = Some(master.refusal());
+            return;
+        }
         let Some(slot) = story.canvas_slot().cloned() else {
             return;
         };
@@ -325,6 +350,23 @@ impl StoryCanvas {
         })
     }
 
+    /// What the head says of the canvas shown: the use's label, the base's mark with Run again and Keep; for a master
+    /// with no slot its name and, instead of Run, "Pick a slot to try it on".
+    fn said(&self, story: &Story) -> Said {
+        if let Some(master) = &self.master {
+            let buttons = master.try_on().map(|word| (HeadButton::TryOn, word)).into_iter().collect();
+            return Said { label: Some(master.label()), mark: None, buttons };
+        }
+        let mark = self.mark(story);
+        let run = mark.as_ref().filter(|mark| mark.run).map(|_| (HeadButton::RunAgain, "Run again"));
+        let keep = mark.as_ref().and_then(|mark| mark.keep).map(|at| (HeadButton::Keep(at), "Keep"));
+        Said {
+            label: self.label.clone(),
+            mark: mark.map(|mark| mark.text),
+            buttons: run.into_iter().chain(keep).collect(),
+        }
+    }
+
     /// Keep (#1154, TRANSFORMS §7a): the review's `seen` moves up to the base's current version through
     /// the same chapter draft save as every canvas edit.
     fn keep(&mut self, story: &mut Story, current: u32) {
@@ -362,6 +404,30 @@ impl StoryCanvas {
 
     /// Let go of what belonged to a slot no longer shown (a chapter or slot change, a new results document).
     fn sync(&mut self, story: &Story) {
+        if let Some(canvas) = story.canvas_master() {
+            let part = |key: &str| {
+                story
+                    .canvas_doc()
+                    .and_then(|doc| doc.get(key))
+                    .map(Value::to_string)
+                    .unwrap_or_default()
+            };
+            let signature = format!("master|{canvas}|{}|{}", part("canvases"), part("scenes"));
+            if self.source.as_deref() == Some(signature.as_str()) {
+                return;
+            }
+            self.source = Some(signature);
+            self.let_go();
+            self.master = story
+                .canvas_doc()
+                .and_then(|doc| result_master::open(doc, canvas).ok());
+            self.label = None;
+            self.drawn = self.master.as_ref().map(|master| weave::graph(&master.weave));
+            return;
+        }
+        if self.master.take().is_some() {
+            self.source = None;
+        }
         let signature = story.canvas_slot().map(|slot| {
             let level = result_story::level(&slot.scene, &slot.representation);
             let chapter = Self::chapter(story).unwrap_or_default();
@@ -382,33 +448,23 @@ impl StoryCanvas {
                 .canvas_doc()
                 .map(|doc| doc.get("canvases").map(Value::to_string).unwrap_or_default())
                 .unwrap_or_default();
-            format!("{chapter}|{level}|{canvas}|{results}|{canvases}|{}", self.by_hand.signature(story))
+            let pin = story
+                .canvas_doc()
+                .and_then(|doc| result_story::pinned::pin(doc, &slot.scene, &slot.representation).ok().flatten())
+                .map(|pin| pin.version)
+                .unwrap_or_default();
+            format!("{chapter}|{level}|{canvas}|{pin}|{results}|{canvases}|{}", self.by_hand.signature(story))
         });
         if self.source.as_deref() == signature.as_deref() {
             return;
         }
         self.source = signature;
-        self.hits.clear();
-        self.pointer.cancel();
-        self.moving = false;
-        self.menu = None;
-        self.add = None;
-        self.carry = None;
-        self.hand.cancel();
-        self.usage = (|| {
+        self.let_go();
+        self.label = (|| {
             let slot = story.canvas_slot()?;
-            let doc = story.canvas_doc()?;
             let chapter = Self::chapter(story)?;
-            let held =
-                result_story::canvas_use(doc, &chapter, &slot.scene, &slot.representation).ok()??;
-            let label =
-                result_story::canvas_label(doc, &chapter, &slot.scene, &slot.representation).ok()?;
-            Some(Usage {
-                editable: !held.locked(),
-                label,
-            })
-        })()
-        .unwrap_or_default();
+            result_story::canvas_label(story.canvas_doc()?, &chapter, &slot.scene, &slot.representation).ok()?
+        })();
         self.drawn = (|| {
             let slot = story.canvas_slot()?;
             let doc = story.canvas_doc()?;
@@ -426,6 +482,47 @@ impl StoryCanvas {
                 weave::graph(&w)
             })
         })();
+    }
+
+    /// Every held gesture and open menu let go: the canvas shown changed.
+    fn let_go(&mut self) {
+        self.hits.clear();
+        self.pointer.cancel();
+        self.moving = false;
+        self.menu = None;
+        self.add = None;
+        self.carry = None;
+        self.hand.cancel();
+    }
+
+    /// A change reaching for a master open with no slot: it is shown as stored, and the status says so. A slot's
+    /// canvas is never read only here – what an instance may do with its master's weave the core decides.
+    fn read_only(&self, story: &mut Story) -> bool {
+        if self.master.is_some() {
+            story.status = Some(result_master::READ_ONLY.into());
+        }
+        self.master.is_some()
+    }
+
+    /// The master's try-on menu (#1176): one row per slot that uses it, else the core's sentence why none.
+    fn offer_try_on(&mut self, story: &mut Story, at: (f32, f32)) -> bool {
+        let Some(master) = &self.master else {
+            return false;
+        };
+        match master.try_on_rows() {
+            Ok(uses) => {
+                let rows = uses
+                    .iter()
+                    .map(|u| {
+                        let row = result_edit::Row { id: "canvas_try_on", label: "", enabled: true };
+                        (row, Action::TryOn(u.clone()))
+                    })
+                    .collect();
+                self.menu = Some(CanvasMenu { at, rows, rects: Vec::new() });
+            }
+            Err(why) => story.status = Some(why.into()),
+        }
+        true
     }
 
     /// `id` is a spore the canvas authors – not a use's own results laid over it (those move, group and
@@ -622,7 +719,9 @@ impl StoryCanvas {
         self.rem = t.size.rem(1.0);
         self.hits.clear();
         let Some(drawn) = &self.drawn else {
-            let why = if story.canvas_slot().is_some() {
+            let why = if story.canvas_master().is_some() {
+                "The master is no canvas of the open chapter."
+            } else if story.canvas_slot().is_some() {
                 "Load the chapter draft to see the slot's canvas."
             } else {
                 "A representation's canvas opens from its Inspector."
@@ -641,11 +740,6 @@ impl StoryCanvas {
             h: t.size.row.min(area.h),
             ..area
         };
-        let canvas = Rect {
-            y: area.y + head.h,
-            h: (area.h - head.h).max(0.0),
-            ..area
-        };
         let empty = protocol::spore_network::Canvas::default();
         let carry_preview = self
             .carry
@@ -662,61 +756,23 @@ impl StoryCanvas {
             .or(drawn.weave.canvas.as_ref())
             .unwrap_or(&empty);
         d.clip(Some(area));
-        self.hits = view::head(
-            d,
-            t,
-            &self.state,
-            (&drawn.graph, &drawn.weave.levels),
-            head,
-            cursor,
-        );
-        // the use's mark over the canvas (§6a.3): "Instance of …" while it shares the weave, "clone of …" on a clone
-        let mut right = head.x + head.w - t.size.pad;
-        if let Some(label) = &self.usage.label {
-            let w = d.sans_width(t.size.small, label);
-            d.sans(
-                (right - w).max(head.x),
-                head.y + (head.h - t.size.small).max(0.0) * 0.5,
-                t.size.small,
-                label,
-                t.color.muted,
-            );
-            right -= w + t.size.pad;
-        }
-        self.head_buttons.clear();
-        if let Some(mark) = self.mark(story) {
-            // The mark text sits before the usage label, its Keep and Run again pills before it.
-            let text = controls::fit_sans(d, t.size.font, &mark.text, right - head.x - t.size.pad);
-            let w = d.sans_width(t.size.font, &text);
-            let tx = (right - w).max(head.x + t.size.pad);
-            d.sans(
-                tx,
-                head.y + (head.h - t.size.font).max(0.0) / 2.0,
-                t.size.font,
-                &text,
-                t.color.warn,
-            );
-            let buttons: Vec<(HeadButton, &str)> = [
-                mark.run.then_some((HeadButton::RunAgain, "Run again")),
-                mark.keep.map(|at| (HeadButton::Keep(at), "Keep")),
-            ]
-            .into_iter()
-            .flatten()
-            .collect();
-            let width = buttons
-                .iter()
-                .map(|(_, word)| d.sans_width(t.size.small, word) + 2.0 * t.size.pad)
-                .sum::<f32>()
-                + t.size.pad * 0.5 * buttons.len().saturating_sub(1) as f32;
-            let mut x = tx - t.size.pad - width;
-            if x >= head.x + t.size.pad {
-                for (button, word) in buttons {
-                    let r = controls::pills(d, t, x, head.y + 2.0, head.h - 8.0, &[word], usize::MAX)[0];
-                    self.head_buttons.push((r, button));
-                    x = r.x + r.w + t.size.pad * 0.5;
-                }
-            }
-        }
+        let (hits, end) = view::head_controls(d, t, &self.state, &drawn.weave.levels, head, cursor);
+        self.hits = hits;
+        // what the head says of the use stands behind the controls and the legend takes what is left; where it has no
+        // room there it takes a row of its own under the head
+        let said = self.said(story);
+        let width = said.width(d, t);
+        let below = width > head.x + head.w - end;
+        let row = if below {
+            Rect { y: head.y + head.h, h: t.size.row.min((area.h - head.h).max(0.0)), ..head }
+        } else {
+            Rect { x: end, w: head.x + head.w - end, ..head }
+        };
+        let legend = Rect { w: if below { head.w } else { head.w - width }, ..head };
+        view::legend(d, t, &drawn.graph, legend, end);
+        self.head_buttons = said.draw(d, t, row);
+        let top = head.h + if below { row.h } else { 0.0 };
+        let canvas = Rect { y: area.y + top, h: (area.h - top).max(0.0), ..area };
         let laid = view::lay(
             t,
             &mut self.state,
@@ -747,7 +803,7 @@ impl StoryCanvas {
     }
 
     /// The wire the hand holds: from its outlet to the pointer, the inlets it may land in lit. On an instance the
-    /// core takes the let-go where it touches the use's additions and refuses it on the master's own weave.
+    /// core lays the let-go over the master where it touches the use's additions and else makes the copy.
     fn draw_hand(&self, d: &mut DrawList, t: &Tokens, drawn: &Drawn, area: Rect, cursor: (f32, f32)) {
         let Some(hand) = self.hand.hand() else {
             return;
@@ -848,7 +904,14 @@ impl StoryCanvas {
             return;
         }
         let Some(menu) = &mut self.menu else { return };
-        let labels: Vec<&str> = menu.rows.iter().map(|(row, _)| row.label).collect();
+        let labels: Vec<&str> = menu
+            .rows
+            .iter()
+            .map(|(row, action)| match action {
+                Action::TryOn(slot) => slot.label.as_str(),
+                _ => row.label,
+            })
+            .collect();
         let w = labels
             .iter()
             .map(|l| d.sans_width(t.size.font, l))
@@ -863,6 +926,11 @@ impl StoryCanvas {
             ),
         );
         menu.rects = controls::menu(d, t, at, w, &labels, &[], cursor);
+    }
+
+    /// what the head says of the use: "Instance of …", "copy of …"
+    pub(crate) fn label(&self) -> Option<&str> {
+        self.label.as_deref()
     }
 
     /// what is selected on the canvas: spore ids and result cards' keys (`result.<run>[.<take>]`)
@@ -888,6 +956,32 @@ impl StoryCanvas {
         })
     }
 
+    /// The head's "Pick a slot to try it on" as last drawn (#1176): where a master with no slot offers its slots.
+    pub(crate) fn try_on_button(&self) -> Option<Rect> {
+        self.head_buttons.iter().find(|(_, b)| matches!(b, HeadButton::TryOn)).map(|(r, _)| *r)
+    }
+
+    /// The open menu's rows as last drawn: each row's rect and what it reads.
+    pub(crate) fn menu_rows(&self) -> Vec<(Rect, String)> {
+        let Some(menu) = &self.menu else { return Vec::new() };
+        menu.rects
+            .iter()
+            .zip(&menu.rows)
+            .map(|(r, (row, action))| {
+                let label = match action {
+                    Action::TryOn(slot) => slot.label.clone(),
+                    _ => row.label.to_string(),
+                };
+                (*r, label)
+            })
+            .collect()
+    }
+
+    /// What the card `id` reads in its head's detail: a wildcard's "here: …" or "unresolved" (#1176).
+    pub(crate) fn node_detail(&self, id: &str) -> Option<&str> {
+        self.drawn.as_ref()?.graph.nodes.iter().find(|n| n.id == id).map(|n| n.detail.as_str())
+    }
+
     /// Whether the point is over a drawn canvas part (the open menu, a result item, the head, the canvas ground).
     pub(crate) fn at(&self, (x, y): (f32, f32)) -> bool {
         self.menu.is_some()
@@ -897,7 +991,7 @@ impl StoryCanvas {
     }
 
     /// A press in the canvas: an open menu's row first, then a result item's drag or fold, a wire or an authored
-    /// spore taken (what an instance may do with it the core says on the let-go), then the
+    /// spore taken (what that is on an instance the core says on the let-go), then the
     /// widget's own selection and pan. Returns true when the canvas took it.
     pub(crate) fn press(&mut self, story: &mut Story, (x, y): (f32, f32), shift: bool) -> bool {
         self.last_at = (x, y);
@@ -943,8 +1037,8 @@ impl StoryCanvas {
                             });
                         }
                     }
-                    Action::Clone => {
-                        self.clone_first(story);
+                    Action::TryOn(slot) => {
+                        story.try_on(&slot.scene, &slot.representation);
                     }
                     Action::SwitchListener(id) => {
                         if let (Some(slot), Some(chapter)) = (story.canvas_slot().cloned(), Self::chapter(story)) {
@@ -968,6 +1062,14 @@ impl StoryCanvas {
             match button {
                 HeadButton::Keep(at) => self.keep(story, at),
                 HeadButton::RunAgain => self.run_again(story),
+                HeadButton::TryOn => {
+                    let at = self
+                        .head_buttons
+                        .iter()
+                        .find(|(_, b)| matches!(b, HeadButton::TryOn))
+                        .map_or((x, y), |(r, _)| (r.x, r.y + r.h));
+                    self.offer_try_on(story, at);
+                }
             }
             return true;
         }
@@ -994,12 +1096,14 @@ impl StoryCanvas {
             self.command(story, command);
             return true;
         }
-        // a shift+press on a wire lifts it (to move or cut it); on an instance the core takes the use's own wires
-        // and refuses the master's
+        // a shift+press on a wire lifts it (to move or cut it)
         if self
             .hand
             .press_wire(&drawn.graph, &self.state.wires, Some(hit), shift, (x, y))
         {
+            if self.read_only(story) {
+                self.hand.cancel();
+            }
             return true;
         }
         let (_, gesture) = self
@@ -1027,6 +1131,9 @@ impl StoryCanvas {
                 self.carry = Some(Carry { from, bases });
             }
             Some(Gesture::TakePin(pin)) => {
+                if self.read_only(story) {
+                    return true;
+                }
                 self.hand
                     .start(hand::Hand::take(&drawn.graph, pin), (x, y));
             }
@@ -1038,13 +1145,20 @@ impl StoryCanvas {
     }
 
     /// The right click in the canvas: the result item's menu (pick, group, delete, fold, the pick spore's
-    /// policy), an authored spore's "Remove" – and on an instance "Take back" where it is overwritten and "Clone it
-    /// first" – or the add menu on
-    /// the empty canvas.
+    /// policy), an authored spore's "Remove" – and on an instance "Take back" where it is overwritten – or the add
+    /// menu on the empty canvas.
     pub(crate) fn context(&mut self, story: &mut Story, (x, y): (f32, f32)) -> bool {
         self.last_at = (x, y);
         if self.menu.take().is_some() || self.add.take().is_some() {
             return true;
+        }
+        if self.master.is_some() {
+            // a master with no slot changes nowhere here: its right click offers the slots to try it on
+            if self.master.as_ref().and_then(result_master::Master::try_on).is_some() {
+                return self.offer_try_on(story, (x, y));
+            }
+            story.status = Some(result_master::READ_ONLY.into());
+            return self.drawn.is_some();
         }
         let Some(drawn) = &self.drawn else {
             return false;
@@ -1083,44 +1197,24 @@ impl StoryCanvas {
                     let on = result_story::listener_on(story.canvas_doc()?, &Self::chapter(story)?, &slot.scene, &slot.representation, spore).ok()?;
                     Some(row("listener_switch", spore_menu::listener_label(on), Action::SwitchListener(id.clone())))
                 });
-            let mut rows = if self.usage.editable {
-                let ids: Vec<String> = if self.state.selected.contains(&id) {
-                    self.state
-                        .selected
-                        .iter()
-                        .filter(|id| self.authored(drawn, id))
-                        .cloned()
-                        .collect()
-                } else {
-                    vec![id]
-                };
-                vec![row("canvas_remove", "Remove", Action::Remove(ids))]
+            let overwritten = story.canvas_slot().zip(story.canvas_doc()).zip(Self::chapter(story)).is_some_and(|((slot, doc), chapter)| {
+                result_story::overwrites(doc, &chapter, &slot.scene, &slot.representation)
+                    .is_ok_and(|own| own.iter().any(|o| o.spore.as_deref() == Some(id.as_str())))
+            });
+            let ids: Vec<String> = if self.state.selected.contains(&id) {
+                self.state
+                    .selected
+                    .iter()
+                    .filter(|id| self.authored(drawn, id))
+                    .cloned()
+                    .collect()
             } else {
-                let here = story.canvas_slot().zip(story.canvas_doc()).zip(Self::chapter(story));
-                let added: Vec<String> = here
-                    .as_ref()
-                    .and_then(|((slot, doc), chapter)| result_story::additions(doc, chapter, &slot.scene, &slot.representation).ok())
-                    .map(|added| added.into_iter().filter(|a| !a.clash).filter_map(|a| a.spore).collect())
-                    .unwrap_or_default();
-                if added.contains(&id) {
-                    // a spore the use added is the use's own to take out, with the selected ones it added too
-                    let mut ids: Vec<String> = self.state.selected.iter().filter(|known| added.contains(known)).cloned().collect();
-                    if !ids.contains(&id) {
-                        ids = vec![id.clone()];
-                    }
-                    vec![row("canvas_remove", "Remove", Action::Remove(ids))]
-                } else {
-                    let overwritten = here.is_some_and(|((slot, doc), chapter)| {
-                        result_story::overwrites(doc, &chapter, &slot.scene, &slot.representation)
-                            .is_ok_and(|own| own.iter().any(|o| o.spore.as_deref() == Some(id.as_str())))
-                    });
-                    let mut rows = vec![row("canvas_clone", "Clone it first", Action::Clone)];
-                    if overwritten {
-                        rows.insert(0, row("canvas_take_back", "Take back", Action::TakeBack(id.clone())));
-                    }
-                    rows
-                }
+                vec![id.clone()]
             };
+            let mut rows = vec![row("canvas_remove", "Remove", Action::Remove(ids))];
+            if overwritten {
+                rows.insert(0, row("canvas_take_back", "Take back", Action::TakeBack(id)));
+            }
             if let Some(listener) = listener { rows.insert(0, listener); }
             self.menu = Some(CanvasMenu {
                 at: (x, y),
@@ -1129,20 +1223,8 @@ impl StoryCanvas {
             });
             return true;
         }
-        // the empty canvas: the add menu – on an instance what it adds lies over the master – else the clone offer
-        if self.offer_add(story, None, (x, y), spore_menu::AddPage::Palette) {
-            return true;
-        }
-        if !self.usage.editable && self.drawn.is_some() {
-            self.menu = Some(CanvasMenu {
-                at: (x, y),
-                rows: vec![row("canvas_clone", "Clone it first", Action::Clone)],
-                rects: Vec::new(),
-            });
-            return true;
-        }
-        let _ = story;
-        false
+        // the empty canvas: the add menu – on an instance what it adds lies over the master
+        self.offer_add(story, None, (x, y), spore_menu::AddPage::Palette)
     }
 
     /// A drag of a held item, spore or wire (its preview shows in `draw`). Returns true while a drag is held.
@@ -1153,8 +1235,7 @@ impl StoryCanvas {
 
     /// The button let go: a held result item's move is the results command the draft takes; a carried spore
     /// lands with a canvas `Move` (on an instance the use's overwrite); the hand's wire ends as the connect, cut
-    /// or reconnect it asks – or the add menu a let-go on the empty canvas offers. An instance hears "Clone it
-    /// first" for a wire of the master's own.
+    /// or reconnect it asks – or the add menu a let-go on the empty canvas offers.
     pub(crate) fn release(&mut self, story: &mut Story) -> bool {
         self.moving = false;
         let command = self.pointer.release(self.last_at);
@@ -1165,10 +1246,13 @@ impl StoryCanvas {
             let scale = self.rem * self.state.view.zoom;
             return carry
                 .moves(self.last_at, scale)
-                .is_some_and(|at| self.canvas_command(story, canvas_edit::Command::Move { at }));
+                .is_some_and(|at| self.read_only(story) || self.canvas_command(story, canvas_edit::Command::Move { at }));
         }
         if self.hand.hand().is_some() {
             let drop = self.finish_wire();
+            if self.read_only(story) {
+                return true;
+            }
             return match drop {
                 Some(WireDrop::Edit(intent)) => {
                     let command = match intent {
@@ -1249,3 +1333,7 @@ impl StoryCanvas {
         self.menu.take().is_some() || self.add.take().is_some() || self.cancel()
     }
 }
+
+#[cfg(test)]
+#[path = "canvas_tests.rs"]
+mod tests;

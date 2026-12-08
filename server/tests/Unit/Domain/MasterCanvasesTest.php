@@ -10,6 +10,7 @@ use Scutoons\Domain\Catalog\CatalogStore;
 use Scutoons\Domain\Catalog\CatalogValidator;
 use Scutoons\Domain\Catalog\PublishOrder;
 use Scutoons\Domain\Content\EntityKey;
+use Scutoons\Domain\Content\EntityStore;
 use Scutoons\Domain\Library\PlacementVersions;
 use Scutoons\Domain\Roles\Roles;
 use Scutoons\Http\EditorTokenScope;
@@ -20,6 +21,7 @@ use Scutoons\Kernel;
 use Scutoons\Tests\FakeCore;
 use Scutoons\Tests\TestCase;
 use Slim\Psr7\Factory\ServerRequestFactory;
+use stdClass;
 
 /**
  * #1179: master canvases (`generator:<id>`, catalog kind `canvases`) and their bundles (`canvas-bundle:<id>`, kind
@@ -77,6 +79,68 @@ final class MasterCanvasesTest extends TestCase
         $byAddress = array_column($index['entries'], 'name', 'address');
         self::assertSame('Shot picture', $byAddress['generator:shot-picture'] ?? null);
         self::assertSame('Scene to video', $byAddress['generator:render'] ?? null, 'the shipped canvas stays');
+    }
+
+    public function testAChapterFreezesTheMasterVersionsItsSlotsArePinnedTo(): void
+    {
+        $writer = $this->creator('writer@example.com');
+        $store = $this->get(CatalogStore::class);
+        $placements = $this->get(PlacementVersions::class);
+        $store->save('canvases', 'shot-picture', (object) self::master('shot-picture', 'Shot picture'), 'seed');
+        $first = (string) ($placements->get('generator:shot-picture')['version'] ?? '');
+        $kept = fn(): array => array_column($this->db->all("SELECT version FROM placement_versions WHERE entity_key = 'generator:shot-picture'"), 'version');
+        self::assertSame([], $kept(), 'a master the catalog holds, its version kept by nobody yet');
+
+        $chapter = fn(?array $rep, ?array $slice = null, ?array $shot = null): stdClass => json_decode((string) json_encode(['scenes' => [[
+            'id' => 'one', 'canon' => 'picture',
+            'representations' => [
+                ['kind' => 'still', 'id' => 'picture', 'ref' => 'generator:shot-picture'] + ($rep === null ? [] : ['pin' => $rep]),
+                ['kind' => 'webtoon', 'id' => 'pages', 'slices' => [['image' => 'generator:shot-picture', 'width' => 390, 'height' => 624] + ($slice === null ? [] : ['pin' => $slice])]],
+            ],
+            'shots' => [['id' => 'a', 'asset' => 'generator:shot-picture'] + ($shot === null ? [] : ['pin' => $shot])],
+        ]]]));
+        $entities = $this->get(EntityStore::class);
+        $key = EntityKey::parse('chapter:catpope:7');
+        $user = ['id' => (string) $this->db->value("SELECT id FROM users WHERE email = 'writer@example.com'"), 'email' => 'writer@example.com'];
+        $save = fn(stdClass $doc): int => (int) $entities->save($user, $key, (object) ['content' => $doc])['version']['id'];
+        $pin = ['id' => 'shot-picture', 'version' => $first];
+
+        $entities->publish((string) $key, $save($chapter(null)));
+        self::assertSame([], $kept(), 'a chapter without pins publishes as before');
+
+        // the publish alone keeps the version (a draft stored before the pin was remembered)
+        $id = $entities->insert($key, (string) json_encode($chapter($pin)), null, 'draft', null);
+        self::assertSame(200, $this->request('POST', '/api/entities/chapter:catpope:7/publish', $writer, (object) ['version' => $id])->getStatusCode());
+        self::assertSame([$first], $kept());
+
+        $store->save('canvases', 'shot-picture', (object) self::master('shot-picture', 'Shot picture', 2), 'seed');
+        $this->db->run("DELETE FROM catalog_history WHERE kind = 'canvases'");
+        $newest = (string) ($placements->get('generator:shot-picture')['version'] ?? '');
+        self::assertNotSame($first, $newest);
+        self::assertSame(1, $placements->get('generator:shot-picture', $first)['data']->version ?? null, 'the pinned version reads as it was');
+        $live = json_decode((string) ($entities->published((string) $key)['json'] ?? ''), true);
+        self::assertSame($pin, $live['scenes'][0]['representations'][0]['pin'], 'the chapter stays on it');
+        $save($chapter($pin, ['id' => 'shot-picture', 'version' => $newest]));
+        self::assertEqualsCanonicalizing([$first, $newest], $kept(), 'a draft save keeps what it pins');
+
+        // a missing version: the draft is stored, its publish refused by the pin's path, what was live stays
+        $gone = ['id' => 'shot-picture', 'version' => '00000000000000aa'];
+        foreach ([
+            '/scenes/0/representations/0/pin' => $chapter($gone),
+            '/scenes/0/representations/1/slices/0/pin' => $chapter($pin, $gone),
+            '/scenes/0/shots/0/pin' => $chapter($pin, $pin, $gone),
+        ] as $path => $doc) {
+            $refused = $this->request('POST', '/api/entities/chapter:catpope:7/publish', $writer, (object) ['version' => $save($doc)]);
+            self::assertSame([422, 'invalid_placement_pin'], [$refused->getStatusCode(), self::json($refused)['error'] ?? null]);
+            self::assertSame(["$path: generator:shot-picture@00000000000000aa (version is missing)"], self::json($refused)['problems'] ?? null);
+            self::assertSame($id, (int) ($entities->published((string) $key)['id'] ?? 0));
+        }
+        // a pin of another master, and one left beside a file
+        $refused = $this->request('POST', '/api/entities/chapter:catpope:7/publish', $writer, (object) ['version' => $save($chapter(['id' => 'other', 'version' => $first]))]);
+        self::assertStringContainsString('invalid version pin', (string) $refused->getBody());
+        $file = $chapter($gone);
+        $file->scenes[0]->representations[0]->ref = 'image:a.webp';
+        self::assertSame(200, $this->request('POST', '/api/entities/chapter:catpope:7/publish', $writer, (object) ['version' => $save($file)])->getStatusCode());
     }
 
     public function testAMasterIsRefusedTheIdOfAShippedCanvasAndADifferentAddress(): void

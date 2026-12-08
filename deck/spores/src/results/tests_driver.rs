@@ -176,7 +176,7 @@ fn a_run_for_one_shot_on_a_file_output_refuses() {
 }
 
 /// #1186 unit 2 (MASTERS.md rule 7, #1180): a weave change on an instance makes it a copy for the slot, the change on
-/// the copy, the master untouched – no "Clone it first"; a command that changes nothing makes no copy; an added spore
+/// the copy, the master untouched; a command that changes nothing makes no copy; an added spore
 /// lies over the master and makes no copy.
 #[test]
 fn a_weave_change_on_an_instance_makes_it_a_copy() {
@@ -194,7 +194,7 @@ fn a_weave_change_on_an_instance_makes_it_a_copy() {
     let view = driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap();
     assert_eq!(view.canvas.as_deref(), Some(copy.as_str()));
     assert_eq!(view.holds, Some("home"));
-    assert!(view.label.as_deref().unwrap_or_default().starts_with("clone of Script to scene"), "{:?}", view.label);
+    assert!(view.label.as_deref().unwrap_or_default().starts_with("copy of Script to scene"), "{:?}", view.label);
     assert!(!view.document.unwrap().spores.iter().any(|s| s.id == "prompt"), "the copy lost its prompt");
     assert!(story::canvas_doc(&doc, MASTER).unwrap().unwrap().spores.iter().any(|s| s.id == "prompt"), "the master keeps its prompt");
 
@@ -238,6 +238,52 @@ fn an_overwrite_reads_back_and_is_taken_back() {
     let back = ask(&mut doc, json!({ "op": "take_back", "scene": "story-25", "representation": "blocking", "spore": "prompt" })).unwrap();
     assert_eq!(back["changed"], true);
     assert!(driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap().overwrites.is_empty());
+}
+
+/// #1186: an instance's added spores and wires are read back with `view.additions`, each with its mark, beside the
+/// overwrites (the place of an added spore is none of them), and taken back by wire or by spore.
+#[test]
+fn additions_read_back_with_their_marks_and_are_taken_back() {
+    let mut doc = ready();
+    let slot = |op: &str, more: Value| {
+        let mut request = json!({ "op": op, "scene": "story-25", "representation": "blocking" });
+        request.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        request
+    };
+    let candidate = builtin::candidates().into_iter().find(|c| c.id == "event:hand").unwrap();
+    for command in [
+        json!({ "op": "add", "spore": builtin::candidate_spore(&candidate, "cue", MASTER), "at": { "x": 1.0, "y": 1.0 }, "join": null }),
+        json!({ "op": "connect", "from": { "spore": "cue", "port": "events" }, "to": { "spore": "render", "port": "start" } }),
+        json!({ "op": "set_text", "spore": "prompt", "text": "{action}, slowly. {extra}" }),
+    ] {
+        assert_eq!(ask(&mut doc, slot("edit", json!({ "command": command }))).unwrap()["changed"], true);
+    }
+    let view = driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap();
+    // the added spore's place comes first in the stored list: the overwrite still carries its own value
+    assert_eq!(view.overwrites.len(), 1, "{:?}", view.overwrites);
+    assert_eq!(view.overwrites[0].value, json!("{action}, slowly. {extra}"));
+    let [spore, wire] = view.additions.as_slice() else { panic!("{:?}", view.additions) };
+    assert_eq!((spore.spore.as_deref(), &spore.thread, spore.mark), (Some("cue"), &None, None));
+    assert_eq!(spore.value["kind"], json!(builtin::candidate_spore(&candidate, "cue", MASTER).kind));
+    assert_eq!((&wire.spore, &wire.value["to"]["spore"], wire.mark), (&None, &json!("render"), None));
+    let thread = wire.thread.clone().unwrap();
+
+    // the master takes the id `cue` and loses `render`
+    let mut moved = doc.clone();
+    let mut master = story::canvas_doc(&moved, MASTER).unwrap().unwrap();
+    master.spores.push(builtin::candidate_spore(&candidate, "cue", MASTER));
+    master.spores.retain(|s| s.id != "render");
+    authoring::store(&mut moved, &master).unwrap();
+    let marks: Vec<_> = driver::view(&moved, CHAPTER, "story-25", "blocking").unwrap().additions.iter().map(|a| a.mark).collect();
+    assert_eq!(marks, [Some("clash"), Some("broken")]);
+
+    assert!(ask(&mut doc, slot("take_back", json!({ "spore": "cue", "thread": thread }))).is_err(), "one of them");
+    assert_eq!(ask(&mut doc, slot("take_back", json!({ "thread": thread }))).unwrap()["changed"], true);
+    assert_eq!(driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap().additions.len(), 1);
+    assert_eq!(ask(&mut doc, slot("take_back", json!({ "spore": "cue" }))).unwrap()["changed"], true);
+    let view = driver::view(&doc, CHAPTER, "story-25", "blocking").unwrap();
+    assert!(view.additions.is_empty());
+    assert_eq!(view.overwrites.len(), 1, "the overwrite stays");
 }
 
 /// #1186 unit 2: a Library master's weave changes at its home, its version bumped; a canvas at a slot's home and a

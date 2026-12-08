@@ -614,6 +614,15 @@ pub fn field(d: &mut DrawList, t: &Tokens, r: Rect, text: &str, (kind, state): (
     r
 }
 
+/// a field's outline alone, its ground the panel's: a line of values in a floating panel, where a row of control grounds
+/// reads grey by day (H11); the states are the kit's `field`
+pub fn field_frame(d: &mut DrawList, t: &Tokens, r: Rect, state: &str) {
+    let s = t.kit("field", state);
+    if let Some(b) = s.border {
+        d.outline(r.x, r.y, r.w, r.h, (t.size.radius, t.size.edge), s.faded(b));
+    }
+}
+
 /// a small labelled meter of how much of something is in use (0..1), its held peak a tick; the width it took
 pub fn meter(d: &mut DrawList, t: &Tokens, x: f32, y: f32, name: &str, value: f32, peak: f32) -> f32 {
     let (bar, thick) = (t.size.rem(2.9), t.size.rem(0.43));

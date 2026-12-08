@@ -22,6 +22,14 @@ use protocol::spore_network::{Canvas, Direction as Side, Level, Point, Weave};
 /// The head in `a` (its height is the row's): the direction, Fit, Group (with a selection) and Note, the zoom and the
 /// signals the graph shows. What can be pressed.
 pub fn head(d: &mut DrawList, t: &Tokens, s: &State, (g, levels): (&Graph, &[Level]), a: Rect, pointer: (f32, f32)) -> Vec<(Rect, Hit)> {
+    let (hits, x) = head_controls(d, t, s, levels, a, pointer);
+    legend(d, t, g, a, x);
+    hits
+}
+
+/// The head's controls and the zoom, without the legend: what can be pressed and where they end, for a host that puts
+/// words of its own into the head and gives the `legend` what is left.
+pub fn head_controls(d: &mut DrawList, t: &Tokens, s: &State, levels: &[Level], a: Rect, pointer: (f32, f32)) -> (Vec<(Rect, Hit)>, f32) {
     let (pad, small) = (t.size.pad, t.size.small);
     let head = t.size.row;
     let mut hits = Vec::new();
@@ -66,6 +74,15 @@ pub fn head(d: &mut DrawList, t: &Tokens, s: &State, (g, levels): (&Graph, &[Lev
     }
     x += pad * 0.5;
     x += d.text(x, a.y + (head - small * 1.25) * 0.5 - 2.0, small, &format!("{:.0} %", s.view.zoom * 100.0), t.color.muted) + 2.0 * pad;
+    d.clip(before);
+    (hits, x)
+}
+
+/// The signals the graph shows, from `x` on in the head `a`: as many as have room.
+pub fn legend(d: &mut DrawList, t: &Tokens, g: &Graph, a: Rect, mut x: f32) {
+    let (pad, small, head) = (t.size.pad, t.size.small, t.size.row);
+    let before = d.current_clip();
+    d.clip(Some(a));
     let mut used: Vec<Signal> = g.nodes.iter().flat_map(|n| n.ins.iter().chain(&n.outs)).map(|p| p.signal).collect();
     used.sort();
     used.dedup();
@@ -80,7 +97,6 @@ pub fn head(d: &mut DrawList, t: &Tokens, s: &State, (g, levels): (&Graph, &[Lev
         x += d.text(x, a.y + (head - small * 1.25) * 0.5 - 2.0, small, sig.word(), t.color.muted) + pad * 1.5;
     }
     d.clip(before);
-    hits
 }
 
 /// where the ports of the open spores are pressed on screen (`reach` round each), those on the canvas only
@@ -420,7 +436,8 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         let openable = spore.is_some_and(|spore| spore.can_open_editor == Some(true));
         let has_footer = hidden_counts[i] > 0 && !node.collapsed;
         let playable = spore.and_then(weave::event_outlet).is_some();
-        let card = crate::card::Card { node, placed: p, tint, playable, enterable, openable, problem_rows: if node.collapsed { 0 } else { problems[i].len() }, has_footer, face: &faces[i] };
+        let worded = spore.is_some_and(|spore| crate::wildcard::Wildcard::of(spore).is_some());
+        let card = crate::card::Card { node, placed: p, tint, playable, enterable, openable, worded, problem_rows: if node.collapsed { 0 } else { problems[i].len() }, has_footer, face: &faces[i] };
         let r = crate::card::card(d, t, card, cam, &*s);
         if !node.collapsed {
             let z = cam.view.zoom;

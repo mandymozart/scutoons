@@ -318,7 +318,7 @@ impl BesideView {
                 let typing = self.typing.as_ref().filter(|typing| typing.name == name.name && typing.part == own.part);
                 let field = Rect { x, y: *y + 1.0, w: (area.x + area.w - x - clear_w - gap).max(0.0), h: r.h - 2.0 };
                 let state = if typing.is_some() { "on" } else if own.missing { "error" } else { "rest" };
-                controls::field(d, t, field, "", ("field", state), false);
+                controls::field_frame(d, t, field, state);
                 let text = typing.map_or(own.value.as_deref().unwrap_or(""), |typing| typing.text.as_str());
                 let room = field.w - 2.0 * t.size.pad;
                 let shown = controls::fit_sans(d, t.size.font, text, room);

@@ -41,13 +41,16 @@ pub struct Card<'a> {
     pub playable: bool,
     pub enterable: bool,
     pub openable: bool,
+    /// the head shows the node's detail instead of its kind's word (a wildcard's "here: …", #1176)
+    pub worded: bool,
     pub problem_rows: usize,
     pub has_footer: bool,
     pub face: &'a [FaceRow<'a>],
 }
 
 /// One node (`tint`: a folded group's colour instead of its kind's): its outline in its kind's colour, whole under the
-/// pointer; selected the text colour round the whole card on the selected ground; focused a flash and a skeleton shimmer.
+/// pointer; selected the text colour round the whole card, its ground the panel's as at rest (H11: by day a selected
+/// ground reads grey); focused a flash and a skeleton shimmer.
 pub fn card(d: &mut DrawList, t: &Tokens, spec: Card<'_>, cam: &Cam, v: &dyn Seen) -> Boxed {
     let Card { node: n, placed: p, tint, playable, problem_rows, has_footer, face, .. } = spec;
     let z = cam.view.zoom;
@@ -58,9 +61,6 @@ pub fn card(d: &mut DrawList, t: &Tokens, spec: Card<'_>, cam: &Cam, v: &dyn See
     let head = if n.collapsed { h } else { t.size.rem(2.0) * z };
     let (selected, hovered) = (v.selected(&n.id), v.hovered(&n.id));
     d.round_rect(o.0, o.1, w, h, radius, t.color.panel());
-    if selected {
-        d.round_rect(o.0, o.1, w, h, radius, t.color.selected);
-    }
     // the head's tint, its top corners the card's: drawn whole and clipped at the head's foot
     let before = d.current_clip();
     let head_box = Rect { x: o.0, y: o.1, w, h: head };
@@ -127,10 +127,12 @@ fn head_line(d: &mut DrawList, t: &Tokens, card: &Card<'_>, (o, w, head): ((f32,
         end -= pad * 0.6;
         r
     });
-    let word = if (card.openable || card.playable) && !n.detail.is_empty() { &n.detail } else { n.kind };
+    let word = if (card.openable || card.playable || card.worded) && !n.detail.is_empty() { &n.detail } else { n.kind };
     let word_w = d.sans_width(small, word);
     let room = (end - x).max(0.0);
-    let word_w = if word_w <= room * 0.45 { word_w } else { 0.0 };
+    // a wildcard's "here: …" is what the card says here: it may take more of the head than a kind's word
+    let share = if card.worded { 0.6 } else { 0.45 };
+    let word_w = if word_w <= room * share { word_w } else { 0.0 };
     let name_room = (room - word_w - if word_w > 0.0 { pad } else { 0.0 }).max(0.0);
     d.sans(x, o.1 + (head - font * 1.25) * 0.5, font, &sans_fit(d, &n.title, font, name_room), t.color.text);
     if word_w > 0.0 {
@@ -403,7 +405,7 @@ mod tests {
         if selected {
             v.selected.push(n.id.clone());
         }
-        card(&mut d, &t, Card { node: n, placed: &p, tint: None, playable: false, enterable: false, openable: false, problem_rows: 0, has_footer: false, face: &[] }, &cam, &v);
+        card(&mut d, &t, Card { node: n, placed: &p, tint: None, playable: false, enterable: false, openable: false, worded: false, problem_rows: 0, has_footer: false, face: &[] }, &cam, &v);
         d
     }
 
