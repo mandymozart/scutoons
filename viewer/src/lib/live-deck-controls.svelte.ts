@@ -21,6 +21,7 @@ export class DeckControlsState {
 	private midi: MidiLink | null = null;
 	private motion: MotionLink | null = null;
 	private motionStarting = false;
+	private closed = false;
 	/** #228: a Gamepad API pad on the two sticks and the selection (A / Y cycle it – the core's rules) */
 	private readonly pad: PadSink = {
 		stickDown: (side) => this.hands?.stickDown(side),
@@ -114,14 +115,17 @@ export class DeckControlsState {
 
 	/** #1214 U3: the deck's Start tap is the motion sensor's one prompt; only loaded text naming motion asks. */
 	async startMotion(core: MotionCoreSource) {
-		if (this.motion || this.motionStarting) return;
+		if (this.motion || this.motionStarting || this.closed) return;
 		this.motionStarting = true;
 		try {
 			const wanted = !!this.hands && motionWanted(this.hands.text);
 			const started = await startMotionIfWanted(wanted, (reading) => this.onMotion(reading), core);
 			if (started.state === 'started') {
-				this.motion = started.link;
-				this.motionStatus = '';
+				if (this.closed) started.link?.close();
+				else {
+					this.motion = started.link;
+					this.motionStatus = '';
+				}
 			} else if (started.state === 'denied') this.motionStatus = m['live_deck.motion_denied']();
 			else if (started.state === 'unavailable') this.motionStatus = m['live_deck.motion_unavailable']();
 		} finally {
@@ -145,6 +149,7 @@ export class DeckControlsState {
 	}
 
 	close() {
+		this.closed = true;
 		// no pad: the sticks that were down go up
 		if (this.hands) pollPad(this.hands.c, [], this.pad);
 		this.midi?.close();
