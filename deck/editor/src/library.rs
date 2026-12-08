@@ -20,7 +20,7 @@ use image::RgbaImage;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 
 pub const PANEL: &str = "library";
 /// the Library's + in the Scene workspace
@@ -175,6 +175,8 @@ struct Assets {
     /// where their paths are served from (the answer's `cdn`)
     cdn: String,
     rx: Option<Receiver<Result<Answer, String>>>,
+    /// a paging failure to show once on the status line
+    notice: Option<String>,
     asked: bool,
 }
 
@@ -507,7 +509,12 @@ impl Library {
         let (tx, rx) = channel();
         let api = Api::new(base.to_string());
         std::thread::spawn(move || {
-            let _ = tx.send(api.assets().and_then(|t| answer(&t)));
+            crate::show::api::assets_paged(
+                move |page| api.assets_page(page),
+                |r| {
+                    let _ = tx.send(r.and_then(|t| answer(&t)));
+                },
+            );
         });
         self.assets.rx = Some(rx);
     }
@@ -534,42 +541,58 @@ impl Library {
         &self.assets.cdn
     }
 
-    /// what the threads brought; a word for the status line when an upload ended
+    /// what the threads brought; a word for the status line when an upload or the assets' paging ended badly
     pub fn poll(&mut self) -> Option<String> {
         self.pictures.poll();
-        if let Some(Ok(r)) = self.assets.rx.as_ref().map(Receiver::try_recv) {
-            match r {
-                Ok(a) => {
-                    self.assets.take(a, &self.context);
-                    self.stamp += 1;
-                    self.choose_fresh();
-                }
-                Err(e) => {
-                    tracing::info!("the library's assets: {e}");
-                    if let Some(path) = self.fresh.take() {
-                        self.failed = Some(format!("{path} uploaded, but the Library did not answer: {e}"));
+        if let Some(rx) = self.assets.rx.take() {
+            let mut keep = true;
+            loop {
+                match rx.try_recv() {
+                    Ok(Ok(a)) => {
+                        self.assets.take(a, &self.context);
+                        self.stamp += 1;
+                        self.choose_fresh();
+                    }
+                    Ok(Err(e)) => {
+                        tracing::info!("the library's assets: {e}");
+                        let word = if self.assets.shelf.is_some() { format!("the Library's files are incomplete: {e}") } else { format!("the Library's files did not answer: {e}") };
+                        self.assets.notice = Some(word);
+                        if let Some(path) = self.fresh.take() {
+                            self.failed = Some(format!("{path} uploaded, but the Library did not answer: {e}"));
+                        }
+                    }
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => {
+                        self.finish_fresh();
+                        keep = false;
+                        break;
                     }
                 }
             }
-            self.assets.rx = None;
+            if keep {
+                self.assets.rx = Some(rx);
+            }
         }
-        let done = self.uploading.as_ref().and_then(|rx| rx.try_recv().ok())?;
-        self.uploading = None;
-        Some(match done {
-            Ok(path) => {
-                tracing::debug!("upload returned {path}");
-                self.fresh = Some(path.clone());
-                self.assets.asked = false;
-                let base = self.base.clone();
-                self.ask_assets(&base);
-                format!("{path} uploaded")
-            }
-            Err(e) => {
-                let word = format!("the upload: {e}");
-                self.failed = Some(word.clone());
-                word
-            }
-        })
+        let done = self.uploading.as_ref().and_then(|rx| rx.try_recv().ok());
+        if let Some(done) = done {
+            self.uploading = None;
+            return Some(match done {
+                Ok(path) => {
+                    tracing::debug!("upload returned {path}");
+                    self.fresh = Some(path.clone());
+                    self.assets.asked = false;
+                    let base = self.base.clone();
+                    self.ask_assets(&base);
+                    format!("{path} uploaded")
+                }
+                Err(e) => {
+                    let word = format!("the upload: {e}");
+                    self.failed = Some(word.clone());
+                    word
+                }
+            });
+        }
+        self.assets.notice.take()
     }
 
     /// an upload or the Library's answer after it is still on its way
@@ -632,10 +655,17 @@ impl Library {
 
     /// the file just uploaded, chosen once its family is on the shelf
     fn choose_fresh(&mut self) {
-        let Some(path) = self.fresh.take() else { return };
-        self.landed = Some(path.clone());
-        if let Some(f) = self.assets.shelf.as_ref().and_then(|s| s.family_in(&path, false)) {
-            self.browser.chosen = vec![format!("{}:{}", f.kind.id(), f.main)];
+        let Some(path) = self.fresh.as_ref().cloned() else { return };
+        let Some(f) = self.assets.shelf.as_ref().and_then(|s| s.family_in(&path, false)) else { return };
+        self.fresh.take();
+        self.landed = Some(path);
+        self.browser.chosen = vec![format!("{}:{}", f.kind.id(), f.main)];
+    }
+
+    /// the assets' pages are done: an upload they still do not name is handed back anyway, so its drop can say why
+    fn finish_fresh(&mut self) {
+        if let Some(path) = self.fresh.take() {
+            self.landed = Some(path);
         }
     }
 
@@ -1795,6 +1825,65 @@ mod tests {
 
     fn card(kind: Kind, path: &str) -> Entry {
         Entry { address: format!("{}:{path}", kind.id()), kind, label: "Card".into(), detail: String::new(), preview: Preview::Kind, made_for: Vec::new() }
+    }
+
+    fn assets_page(page: usize, total: usize, paths: &[&str]) -> String {
+        serde_json::json!({
+            "cdn": "https://cdn.example",
+            "items": paths.iter().enumerate().map(|(i, path)| serde_json::json!({ "id": format!("a{page}-{i}"), "kind": "image", "path": path })).collect::<Vec<_>>(),
+            "pagination": { "total": total, "page": page, "pageSize": 1 }
+        })
+        .to_string()
+    }
+
+    /// #1043: a three-page answer is paged into the shelf; the first page is usable before the rest arrives.
+    #[test]
+    fn the_librarys_assets_are_paged_in_with_the_first_page_shown_at_once() {
+        let pages = [assets_page(1, 3, &["cat/one.png"]), assets_page(2, 3, &["cat/two.png"]), assets_page(3, 3, &["cat/three.png"])];
+        let mut out = Vec::new();
+        crate::show::api::assets_paged(|page| Ok(pages[page - 1].clone()), |r| out.push(r));
+        assert_eq!(out.len(), 3);
+        assert_eq!(out.iter().map(|r| serde_json::from_str::<serde_json::Value>(r.as_ref().unwrap()).unwrap()["items"].as_array().unwrap().len()).collect::<Vec<_>>(), [1, 2, 3]);
+
+        let mut lib = Library::new(std::env::temp_dir());
+        let (tx, rx) = channel();
+        lib.assets.rx = Some(rx);
+        lib.fresh = Some("cat/three.png".into());
+        for (r, path) in out.into_iter().zip(["cat/one.png", "cat/two.png", "cat/three.png"]) {
+            tx.send(r.and_then(|t| answer(&t))).unwrap();
+            assert_eq!(lib.poll(), None);
+            assert_eq!(lib.registered_picture(path).as_deref(), Ok(path), "the page just read is on the shelf");
+            if path == "cat/three.png" {
+                assert!(!lib.upload_pending(), "the page that names an upload ends its wait");
+            } else {
+                assert!(lib.upload_pending(), "an upload waits for the page that names it");
+            }
+        }
+        assert_eq!(lib.take_landed(), Some(Ok("cat/three.png".to_string())));
+    }
+
+    /// #1043: when page two fails, page one's shelf stays and the status line says why it is incomplete.
+    #[test]
+    fn a_failed_assets_page_keeps_what_is_there_and_says_so() {
+        let first = assets_page(1, 2, &["cat/one.png"]);
+        let mut out = Vec::new();
+        crate::show::api::assets_paged(
+            |page| if page == 1 { Ok(first.clone()) } else { Err("offline".into()) },
+            |r| out.push(r),
+        );
+        assert_eq!(out.len(), 2);
+        assert!(out[1].as_ref().unwrap_err().contains("assets page 2"));
+
+        let mut lib = Library::new(std::env::temp_dir());
+        let (tx, rx) = channel();
+        lib.assets.rx = Some(rx);
+        tx.send(out.remove(0).and_then(|t| answer(&t))).unwrap();
+        assert_eq!(lib.poll(), None);
+        assert_eq!(lib.registered_picture("cat/one.png").as_deref(), Ok("cat/one.png"));
+        tx.send(out.remove(0).and_then(|t| answer(&t))).unwrap();
+        let status = lib.poll().unwrap_or_default();
+        assert!(status.contains("incomplete") && status.contains("assets page 2"), "status: {status}");
+        assert_eq!(lib.registered_picture("cat/one.png").as_deref(), Ok("cat/one.png"), "what was there stays");
     }
 
     #[test]
