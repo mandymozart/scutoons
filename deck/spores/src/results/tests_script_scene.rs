@@ -137,4 +137,7 @@ fn one_run_blocks_all_seven_shots_then_one_shot_runs_alone_and_an_upload_lands_b
     let view = driver::view(&doc, CHAPTER, SLOT.0, SLOT.1).unwrap();
     assert_eq!(view.versions.len(), 3);
     assert_eq!(view.picked.as_deref(), Some("result.2"));
+    // the stage shows the picked version's scene
+    assert_eq!(story::shown(&doc, CHAPTER, SLOT.0, SLOT.1).unwrap().as_deref(), Some("scene:catpope-3-25-blocking@3"));
+    assert_eq!(story::shown(&chapter(), CHAPTER, SLOT.0, SLOT.1).unwrap().as_deref(), Some("scene:catpope-3-25-blocking"));
 }
