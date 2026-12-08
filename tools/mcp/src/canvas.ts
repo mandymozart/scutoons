@@ -1,12 +1,15 @@
 // A story slot's canvas in the MCP (#1186, MASTERS.md §7 decision 2): the owner's own AI is the driver – no model is
 // called by the app. It reads a slot's canvas (spores, wires, prompts per shot, own values, versions, the pick, what it
 // is an instance of) and what a run would get, and writes what a driver writes: own values, a run by hand with its
-// result as a new version, the pick, a master taken as an instance, a clone, a weave change. Every rule is deck-spores'
-// (`results::story::driver`, through space-web's `story_canvas`); this file only reads the chapter draft, asks the core
-// and saves its answer as a NEW draft (append-only, base / 409). The member checks it in the creator (RULES G2).
+// result as a new version, the pick, a master taken as an instance, a copy, a weave change, an instance's overwrites
+// and their take-back. Unit 2: a Library master's weave (catalog `generator:<id>`), a master added to or taken out of a
+// bundle (`canvas-bundle:<id>`), and a run for one shot of a blocked scene merged into the picked scene version. Every
+// rule is deck-spores' (`results::story::driver`, through space-web's `story_canvas`); this file only reads the drafts,
+// asks the core and saves its answer as a NEW draft (append-only, base / 409). The member checks and publishes in the
+// creator (RULES G2) – never here.
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
-import { createApiClient, createContentApi } from '@scutoons/api';
+import { createApiClient, createContentApi, createScenesApi } from '@scutoons/api';
 import { parseEntityKey, type CanvasRequest, type CanvasTake, type CanvasView, type CanvasWritten } from '@scutoons/content';
 import type { Config } from './config.ts';
 import { apiMessage } from './server.ts';
@@ -21,6 +24,15 @@ export function chapterKey(given: string): string | null {
 	const ref = parseEntityKey(given);
 	return ref?.kind === 'chapter' && !ref.locale ? given : null;
 }
+
+/** `scene:blocking-25@2` → { id: blocking-25, stamp: 2 }; `scene:blocking-25` → the newest draft; null: no scene */
+export function sceneWork(work: string): { id: string; stamp: number | null } | null {
+	const m = /^scene:([a-z0-9][a-z0-9_-]{0,63})(?:@(\d+))?$/.exec(work);
+	return m ? { id: m[1], stamp: m[2] ? Number(m[2]) : null } : null;
+}
+
+const MASTER = /^generator:[a-z0-9][a-z0-9_.-]{0,63}$/;
+const BUNDLE = /^canvas-bundle:[a-z0-9][a-z0-9_.-]{0,63}$/;
 
 /** the driver's results as the core takes them: a work it made (a rejected one marked), or why it failed */
 export function takesOf(results: { work?: string; preview?: string; rejected?: boolean; failed?: string }[]): CanvasTake[] {
@@ -40,7 +52,9 @@ const base = z.number().int().optional().describe('the chapter version the chang
 const fire = z.object({ spore: z.string(), port: z.string() }).optional().describe('the event spore outlet it fires (default the "by hand" one: by-hand/events)');
 
 export function registerCanvasTools(server: McpServer, config: Config, options: { write: boolean; links: AppLinks; core: () => Promise<CanvasView>; fetch?: typeof fetch }): void {
-	const content = createContentApi(createApiClient({ baseUrl: config.api, getToken: () => config.token, fetch: options.fetch }));
+	const client = createApiClient({ baseUrl: config.api, getToken: () => config.token, fetch: options.fetch });
+	const content = createContentApi(client);
+	const scenes = createScenesApi(client);
 	const read = { readOnlyHint: true, openWorldHint: false };
 	const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 	const guard =
@@ -71,9 +85,38 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 		const { changed, doc, ...extra } = (await options.core()).ask(draft.content, key, request) as CanvasWritten;
 		const open = creatorHref(options.links, key);
 		if (!changed) return text({ saved: false, unchanged: true, version: draft.version.id, ...extra, open });
-		const note = config.token.startsWith('sct_') ? message : `${message} (agent)`;
-		const r = await content.putDraft(key, doc, draft.version.id, note);
+		const r = await content.putDraft(key, doc, draft.version.id, signed(message));
 		return text({ saved: !r.unchanged, version: r.version.id, status: r.version.status, ...extra, open, publish: 'the member checks the draft in the creator (open) and publishes there' });
+	};
+	/** a personal token: the API signs the save "(AI: <connection name>)"; a copied session gets "(agent)" */
+	const signed = (message: string) => (config.token.startsWith('sct_') ? message : `${message} (agent)`);
+	/** a catalog document's write (a master, a bundle): the core changes its newest draft, saved as a NEW draft */
+	const saveDoc = async (key: string, at: number | undefined, change: (doc: unknown) => Promise<CanvasWritten>, message: string) => {
+		const draft = await content.getDraft(key);
+		if (at !== undefined && draft.version.id !== at) return fail(`409 conflict: the newest draft of ${key} is version ${draft.version.id}, not ${at} – read it again and redo the change on it.`);
+		const { changed, doc } = await change(draft.content);
+		const open = creatorHref(options.links, key);
+		if (!changed) return text({ key, saved: false, unchanged: true, version: draft.version.id, open });
+		const r = await content.putDraft(key, doc, draft.version.id, signed(message));
+		return text({ key, saved: !r.unchanged, version: r.version.id, status: r.version.status, content: doc, open, publish: 'the member checks the draft in the creator and publishes there' });
+	};
+	/**
+	 * A run for one shot of a blocked scene (#1182, MASTERS.md rule 11): the driver's scene for `shot` merged by the core
+	 * into the picked version the rest comes from (read_run `rest_result`), saved as a NEW draft of that scene – its work
+	 * is the take's. Refused before anything is saved for every reason read_run names.
+	 */
+	const mergedWork = async (key: string, scene: string, representation: string, shot: string, run: unknown, at?: { spore: string; port: string }) => {
+		const draft = await content.getDraft(key);
+		const inputs = (await options.core()).ask(draft.content, key, { op: 'inputs', scene, representation, shot, fire: at }) as { refusals: string[]; rest_result?: { work: string } | null };
+		if (inputs.refusals.length) throw new Error(inputs.refusals.join(' '));
+		const rest = sceneWork(inputs.rest_result?.work ?? '');
+		if (!rest) throw new Error(`The picked version's result ${inputs.rest_result?.work ?? '(none)'} is no scene: a scene result merges only into a picked scene.`);
+		const picked = rest.stamp !== null ? (await scenes.atStamp(rest.id, rest.stamp)).scene : (await scenes.draft(rest.id)).content;
+		const { doc } = (await options.core()).ask(null, key, { op: 'merge_shot', picked, shot, run }) as CanvasWritten;
+		const newest = await scenes.draft(rest.id);
+		await scenes.save(rest.id, doc, newest.version.id, signed(`run by hand for ${shot} (merged into ${inputs.rest_result?.work})`));
+		const stamp = (await scenes.draft(rest.id)).content?.version;
+		return typeof stamp === 'number' ? `scene:${rest.id}@${stamp}` : `scene:${rest.id}`;
 	};
 
 	server.registerTool(
@@ -93,7 +136,7 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 		'read_canvas',
 		{
 			description:
-				"Reads a slot's canvas on the chapter's newest draft: the canvas it names and how it holds it (`use` home = it may change the weave, instance = shared and locked, `label` 'Instance of …' / 'clone of … v<n>'), the document (spores, threads, declared variables, version, clone_of), the output kind (`scene` is made of parts, the shots; a video / still / song is a file), the base, the shots, the use's own values, every prompt's text per shot and why one does not evaluate (`problems`), unresolved wildcards, the versions (each run and take with its result and provenance), the pick and the review mark.",
+				"Reads a slot's canvas on the chapter's newest draft: the canvas it names and how it holds it (`use` home = it changes the weave itself, instance = it shares its master's: `overwrites` lists what it changed of it – `at`, the spore, its `value`, the master's value it saw (`seen`) and its `mark`: changed (the master moved under it since, `now`) or gone (its spore left the master); take_back gives one back; `label` 'Instance of …' / 'clone of … v<n>'), the document (the master's) (spores, threads, declared variables, version, clone_of), the output kind (`scene` is made of parts, the shots; a video / still / song is a file), the base, the shots, the use's own values, every prompt's text per shot and why one does not evaluate (`problems`), unresolved wildcards, the versions (each run and take with its result and provenance), the pick and the review mark.",
 			inputSchema: z.object({ chapter: slot.chapter, scene: slot.scene, representation: slot.representation }),
 			annotations: read
 		},
@@ -114,6 +157,19 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 		guard(async ({ chapter, scene, representation, shot, fire: at }) => {
 			const { key, draft, answer } = await ask(chapter, { op: 'inputs', scene, representation, shot, fire: at });
 			return text({ chapter: key, version: draft.version.id, ...(answer as object) });
+		})
+	);
+
+	server.registerTool(
+		'read_bundle',
+		{
+			description: 'Reads a bundle of masters from the Library (`canvas-bundle:<id>`, a catalog document): its name, its masters (`generator:<id>`) and which master a new slot of each kind starts with. `source` draft (default) or published. Change it with bundle_master.',
+			inputSchema: z.object({ bundle: z.string().regex(BUNDLE).describe("the bundle's address"), source: z.enum(['draft', 'published']).optional() }),
+			annotations: read
+		},
+		guard(async ({ bundle, source }) => {
+			const w = source === 'published' ? await content.getPublished(bundle) : await content.getDraft(bundle);
+			return text({ key: bundle, version: w.version.id, status: w.version.status, content: w.content });
 		})
 	);
 
@@ -156,17 +212,27 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 		'run_by_hand',
 		{
 			description:
-				"Writes a run by hand: you ran the slot's canvas outside the app (read_run gave its inputs) and hand its `results` – each a work you made (`work`: its address, e.g. the scene draft `scene:<id>@<n>` or a file, `preview` optional, `rejected` true for one you would not pick) or `failed` with why. They land as ONE new version (for `shot`: that shot only, the rest from the picked version), the canvas's pick spore picks by its rule and the canvas's events fire. Refused with the core's sentences, nothing saved, for every reason read_run names. Saved as a new chapter draft.",
+				"Writes a run by hand: you ran the slot's canvas outside the app (read_run gave its inputs) and hand its `results` – each a work you made (`work`: its address, e.g. the scene draft `scene:<id>@<n>` or a file, `preview` optional, `rejected` true for one you would not pick) or `failed` with why. For `shot` of a blocked scene you may hand the whole scene document you made as `scene` instead of `work`: the core merges that shot (its camera and the moves onto it) into the picked version the rest comes from, every other shot byte for byte, and saves it as a new draft of that scene, which is the take's work. They land as ONE new version (for `shot`: that shot only, the rest from the picked version), the canvas's pick spore picks by its rule and the canvas's events fire. Refused with the core's sentences, nothing saved, for every reason read_run names. Saved as a new chapter draft.",
 			inputSchema: z.object({
 				...slot,
 				shot: z.string().optional().describe('one shot of the story scene (default: all shots)'),
 				fire,
-				results: z.array(z.object({ work: z.string().optional(), preview: z.string().optional(), rejected: z.boolean().optional(), failed: z.string().optional() })).min(1),
+				results: z
+					.array(z.object({ work: z.string().optional(), scene: z.record(z.string(), z.unknown()).optional().describe('for `shot`: the scene document of this run (format 2), merged into the picked version'), preview: z.string().optional(), rejected: z.boolean().optional(), failed: z.string().optional() }))
+					.min(1),
 				base
 			}),
 			annotations: write
 		},
-		guard(async ({ chapter, scene, representation, shot, fire: at, results, base: b }) => save(chapter, b, { op: 'drive', scene, representation, shot, fire: at, takes: takesOf(results) }, `run by hand${shot ? ` for ${shot}` : ''}`))
+		guard(async ({ chapter, scene, representation, shot, fire: at, results, base: b }) => {
+			const key = keyOf(chapter);
+			if (results.some((r) => r.scene !== undefined)) {
+				if (!shot) return fail('A scene document is merged for one shot: give `shot`, or hand the scene as `work` for a run of all shots.');
+				if (b !== undefined && (await content.getDraft(key)).version.id !== b) return fail(`409 conflict: the newest draft of ${key} is not version ${b} – read it again and redo the change on it.`);
+				for (const r of results) if (r.scene !== undefined) r.work = await mergedWork(key, scene, representation, shot, r.scene, at);
+			}
+			return save(chapter, b, { op: 'drive', scene, representation, shot, fire: at, takes: takesOf(results) }, `run by hand${shot ? ` for ${shot}` : ''}`);
+		})
 	);
 
 	server.registerTool(
@@ -195,7 +261,7 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 	server.registerTool(
 		'clone_canvas',
 		{
-			description: "Clones the slot's canvas for the slot (\"Clone it first\"): the weave copied – never the runs, versions or pick – under a new `generator:<id>` named after the slot, its home this slot, with a 'clone of' note; the slot's ref points at it. Then edit_canvas may change it. Saved as a new chapter draft.",
+			description: "Makes the slot's canvas a copy of its own: the weave copied with the instance's overwrites folded in – never the runs, versions or pick – under a new `generator:<id>` named after the slot, its home this slot, with a 'clone of' note; the slot's ref points at it. edit_canvas makes the copy itself on a weave change; this is for a copy without one. Saved as a new chapter draft.",
 			inputSchema: z.object({ ...slot, base }),
 			annotations: write
 		},
@@ -206,10 +272,52 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 		'edit_canvas',
 		{
 			description:
-				"One change of the slot's canvas weave, checked by the core (sockets, ids; its version bumps): `command` = { op: move | add | remove | connect | cut | reconnect | set_text | declare, … } (deck-spores authoring edit). Only at the canvas's home: an instance is refused with \"Clone it first.\" (clone_canvas). Saved as a new chapter draft.",
+				"One change of the slot's canvas, checked by the core (sockets, ids), as the editor takes it: `command` = { op: move | add | remove | connect | cut | reconnect | set_text | declare, … } (deck-spores authoring edit). At the canvas's home it changes the weave (its version bumps). On an instance (MASTERS.md rule 7) a place, a prompt's text or a declared name is the instance's overwrite over its master (read back in read_canvas `overwrites`, given back with take_back; the master never moves), and an added spore with its wires is the instance's own addition, and a change of the master's own spores or wires makes the canvas a copy for the slot (`copy` names it) on which it lands. Saved as a new chapter draft.",
 			inputSchema: z.object({ ...slot, command: z.object({ op: z.enum(['move', 'add', 'remove', 'connect', 'cut', 'reconnect', 'set_text', 'declare']) }).passthrough(), base }),
 			annotations: write
 		},
 		guard(async ({ chapter, scene, representation, command, base: at }) => save(chapter, at, { op: 'edit', scene, representation, command }, `canvas ${command.op}`))
+	);
+
+	server.registerTool(
+		'take_back',
+		{
+			description: "Gives an instance's overwrites back to its master (MASTERS.md rule 7): the one at `at` (read_canvas `overwrites[].at`) or every one on `spore`. The slot reads the master's value there again. Saved as a new chapter draft.",
+			inputSchema: z.object({ ...slot, at: z.array(z.string()).optional().describe("one overwrite's place (`overwrites[].at`)"), spore: z.string().optional().describe('every overwrite on this spore'), base }),
+			annotations: write
+		},
+		guard(async ({ chapter, scene, representation, at, spore, base: b }) => {
+			if ((at === undefined) === (spore === undefined)) return fail('give either `at` or `spore`');
+			return save(chapter, b, { op: 'take_back', scene, representation, at, spore }, `take back${spore ? ` ${spore}` : ''}`);
+		})
+	);
+
+	server.registerTool(
+		'edit_master',
+		{
+			description:
+				"One change of a Library master's weave at its home (`generator:<id>`, a catalog document; read_master), checked by the core like edit_canvas at a slot's home: `command` = { op: move | add | remove | connect | cut | reconnect | set_text | declare, … }; its version bumps. A shipped canvas is read only (change a copy). Instances in chapters keep the version they took. Saved as a new draft of the master – the member publishes it in the creator.",
+			inputSchema: z.object({ master: z.string().regex(MASTER).describe("the master's address"), command: z.object({ op: z.enum(['move', 'add', 'remove', 'connect', 'cut', 'reconnect', 'set_text', 'declare']) }).passthrough(), base: z.number().int().optional().describe("the master's draft version the change starts from (a newer save in between → 409)") }),
+			annotations: write
+		},
+		guard(async ({ master, command, base: at }) =>
+			saveDoc(master, at, async (doc) => (await options.core()).ask(null, master, { op: 'edit_master', master: doc, command }) as CanvasWritten, `master ${command.op}`)
+		)
+	);
+
+	server.registerTool(
+		'bundle_master',
+		{
+			description:
+				"Adds a master to a bundle of masters (`canvas-bundle:<id>`, a catalog document) or takes it out (`remove`, and out of the starts it was). The core checks the bundle as the catalog stores it: a bundle holds a master once and a master is in one bundle of the universe – a bundle that would hold a master twice is refused – the master must exist, a shipped bundle is read only. Saved as a new draft of the bundle – the member publishes it in the creator.",
+			inputSchema: z.object({ bundle: z.string().regex(BUNDLE).describe("the bundle's address"), master: z.string().regex(MASTER), remove: z.boolean().optional().describe('take it out (default: add it)'), base: z.number().int().optional() }),
+			annotations: write
+		},
+		guard(async ({ bundle, master, remove, base: at }) => {
+			const { entities } = await content.contentIndex('');
+			const others = await Promise.all(entities.filter((e) => e.key.startsWith('canvas-bundle:') && e.key !== bundle).map(async (e) => (await content.getDraft(e.key)).content));
+			const masters = entities.filter((e) => MASTER.test(e.key)).map((e) => e.key);
+			return saveDoc(bundle, at, async (doc) => (await options.core()).ask(null, bundle, { op: 'bundle_master', bundle: doc, master, add: !remove, others, masters }) as CanvasWritten, `${remove ? 'take' : 'add'} ${master} ${remove ? 'out of' : 'to'} the bundle`);
+		})
 	);
 }

@@ -4,6 +4,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+mod beside;
 mod binding;
 mod canvas;
 #[cfg(test)]
@@ -33,6 +34,8 @@ mod timeline;
 mod tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod shot_tests;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod beside_tests;
 
 pub use draw::{hit, script_hit, BrowserView, Hits, INSPECTOR_PANEL, STORY_PANEL};
 pub use page::{page_hit, PagePress};
@@ -44,6 +47,7 @@ pub use binding::{SaveCamera, StageAction, StageRequest, Through, SAVE_CAMERA_ME
 #[cfg(not(target_arch = "wasm32"))]
 pub use compare::{Compare, CompareAction, CompareLayout};
 pub use edits::{DraftTarget, ReviewAction, ReviewEdit, ReviewFate, ReviewRow, SceneReview, TimelineSave, TimelineSaveError};
+pub use beside::{Beside, BesideLookup, BesideView, CanvasCore, OwnLine, OwnName, OwnWrite, SporeValues, Typing, VersionView};
 pub use canvas::CanvasSlot;
 pub use draw::CANVAS_PANEL;
 #[cfg(not(target_arch = "wasm32"))]
@@ -251,6 +255,11 @@ pub struct Story {
     /// the slot whose spore canvas is open in the Canvas float (canvas.rs, #1114)
     canvas_slot: Option<CanvasSlot>,
     canvas_serial: u64,
+    /// what is selected on the open canvas while the Inspector follows it: `Some(None)` = nothing single
+    canvas_pick: Option<Option<String>>,
+    canvas_core: Option<beside::CanvasCore>,
+    /// the own value being typed beside the canvas
+    own_edit: Option<beside::OwnEdit>,
     inspector_review: Option<inspector::ReviewLookup>,
     /// the slice text boxes' cached Parley layouts (#1112): set in Story, read the same in the reader
     lettering: deck_story::lettering::Lettering,
@@ -360,7 +369,7 @@ impl Story {
     pub fn load_fixture(&mut self, text: &str) -> Result<(), String> {
         let document: Value = serde_json::from_str(text).map_err(|why| why.to_string())?;
         let Fixture { toons, details, chapters, scripts } = serde_json::from_value(document.clone()).map_err(|why| why.to_string())?;
-        let mut fixture = Self { inspector_review: self.inspector_review, ..Self::default() };
+        let mut fixture = Self { inspector_review: self.inspector_review, canvas_core: self.canvas_core, ..Self::default() };
         fixture.receive(&Read::Toons, toons)?;
         for (toon, data) in details {
             fixture.receive(&Read::Toon(toon), data)?;
@@ -380,7 +389,7 @@ impl Story {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn load_native_fixture(&mut self, text: &str) -> Result<(), String> {
-        let mut fixture = Self { inspector_review: self.inspector_review, ..Self::default() };
+        let mut fixture = Self { inspector_review: self.inspector_review, canvas_core: self.canvas_core, ..Self::default() };
         fixture.load_fixture(text)?;
         let document = fixture.binding.fixture.take().expect("loaded Story fixture");
         if let Some(scenes) = document["scenes"].as_object() {

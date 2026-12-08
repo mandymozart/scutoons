@@ -156,12 +156,13 @@ impl Story {
 
     /// The Inspector text being typed – a script's or the picked shot's action – for the host's keys.
     pub fn text_field(&self) -> Option<&Field> {
-        self.script_field().or(self.action_edit.as_ref().map(|edit| &edit.field))
+        self.script_field().or(self.action_edit.as_ref().map(|edit| &edit.field)).or(self.own_field())
     }
 
     pub fn blur_text_field(&mut self) {
         self.blur_script_text();
         self.action_edit = None;
+        self.own_edit = None;
     }
 
     /// The host's key on the Inspector text being typed; only a changed text makes a chapter-draft save.
@@ -169,7 +170,7 @@ impl Story {
         if self.script_field().is_some() {
             return self.edit_script_field(edit);
         }
-        let Some(mut typing) = self.action_edit.take() else { return InspectorAnswer::Ignored };
+        let Some(mut typing) = self.action_edit.take() else { return self.edit_own_field(edit) };
         let before = typing.field.text.clone();
         let stored = self
             .shot_inspector()

@@ -102,7 +102,7 @@ mod tests {
         let end = sp::End { spore: "sketches".into(), port: "out".into() };
         for optional in [Some(true), None] {
             let w = weave(optional, true);
-            assert_eq!(inputs(&w, "draw")[0].from, [end.clone()]);
+            assert_eq!(inputs(&w, "draw")[0].from, std::slice::from_ref(&end));
             assert!(missing(&w, "draw").is_empty());
         }
         // event and control inlets are no inputs; an unknown producer reads none

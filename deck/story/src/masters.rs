@@ -151,6 +151,35 @@ impl Bundle {
     }
 }
 
+impl Bundle {
+    /// Add `master` at the end of the bundle (#1186): refused on a shipped bundle, for an address that is no master and
+    /// when the bundle holds it already – a bundle holds a master once. Whether another bundle holds it is the universe's
+    /// rule (`save_problems`).
+    pub fn add_master(&mut self, master: &str) -> Result<(), String> {
+        self.may_change()?;
+        if master_id(master).is_none() {
+            return Err(format!("'{master}' is no master ({KIND}:<id>)"));
+        }
+        if self.masters.iter().any(|m| m == master) {
+            return Err(format!("{master} is in {} already: a bundle holds a master once", self.name));
+        }
+        self.masters.push(master.into());
+        Ok(())
+    }
+
+    /// Take `master` out of the bundle (#1186), and out of the starts it was: refused on a shipped bundle and for one it
+    /// does not hold.
+    pub fn remove_master(&mut self, master: &str) -> Result<(), String> {
+        self.may_change()?;
+        if !self.masters.iter().any(|m| m == master) {
+            return Err(format!("{master} is no master of {}", self.name));
+        }
+        self.masters.retain(|m| m != master);
+        self.starts.retain(|_, m| m != master);
+        Ok(())
+    }
+}
+
 /// The universe's bundles together: each valid, ids and names once, a master in one bundle only.
 pub fn set_problems(all: &[Bundle]) -> Vec<String> {
     let mut p: Vec<String> = all.iter().flat_map(|b| b.problems().into_iter().map(move |x| format!("{}: {x}", b.id))).collect();
@@ -569,6 +598,22 @@ mod tests {
         assert!(move_master(&mut all, "generator:shot-sketch", "shipped").unwrap_err().contains("read only"));
         assert!(rename(&mut all, "shipped", "Mine").unwrap_err().contains("read only"));
         assert!(set_problems(&all).is_empty(), "{:?}", set_problems(&all));
+    }
+
+    #[test]
+    fn a_master_is_added_to_a_bundle_once_and_taken_out_with_its_start() {
+        let mut b = bundle("noir", &["a"], &[("still", "a")]);
+        b.add_master("generator:b").unwrap();
+        assert_eq!(b.masters, ["generator:a", "generator:b"]);
+        assert!(b.add_master("generator:b").unwrap_err().contains("a bundle holds a master once"));
+        assert!(b.add_master("render").unwrap_err().contains("no master"));
+        b.remove_master("generator:a").unwrap();
+        assert_eq!(b.masters, ["generator:b"]);
+        assert!(b.starts.is_empty(), "the start it was goes with it");
+        assert!(b.remove_master("generator:a").unwrap_err().contains("no master of"));
+        b.factory = true;
+        assert!(b.add_master("generator:c").unwrap_err().contains("read only"));
+        assert!(b.remove_master("generator:b").unwrap_err().contains("read only"));
     }
 
     #[test]

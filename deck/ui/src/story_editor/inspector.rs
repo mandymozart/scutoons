@@ -54,6 +54,12 @@ pub enum InspectorPress {
     PictureLibrary,
     /// the slot's spore canvas in the Canvas float
     PictureCanvas,
+    /// beside a canvas: a line of an own value, the cursor placed at this byte (focusing the line)
+    OwnCursor { name: String, part: Option<String>, at: usize },
+    /// beside a canvas: the line's value taken back, the master's again
+    OwnClear { name: String, part: Option<String> },
+    /// beside a canvas: a version's scene opened in the Scene workspace
+    OpenResult(String),
 }
 
 /// One change of a picked slice (`InspectorPress::Slice`), as the creator's slice editor maps it:
@@ -495,6 +501,9 @@ impl Story {
 
     /// how many tree rows the Inspector wants for its panel
     pub fn inspector_rows(&self) -> usize {
+        if let Some(view) = self.canvas_inspector() {
+            return view.rows();
+        }
         if let Some(view) = self.shot_inspector() {
             return self.shot_rows(&view);
         }
@@ -589,6 +598,7 @@ impl Story {
             | InspectorPress::PictureRow | InspectorPress::PictureLibrary | InspectorPress::PictureCanvas => {
                 self.shot_press(press)
             }
+            InspectorPress::OwnCursor { .. } | InspectorPress::OwnClear { .. } | InspectorPress::OpenResult(_) => self.beside_press(press),
         }
     }
 
