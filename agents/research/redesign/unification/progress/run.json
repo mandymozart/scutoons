@@ -872,16 +872,8 @@
    "task": "#1180 u4 and u5: tab menu, New master, the review of a newer master",
    "queue": [
     {
-     "n": 1179,
-     "note": "u4 new slots start from a master, u5 Library by bundle"
-    },
-    {
      "n": 1183,
-     "note": "the proof on story scene 25"
-    },
-    {
-     "n": 1185,
-     "note": "Shot picture"
+     "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
    "recorded_at": "2026-12-08T08:44:49+01:00",
@@ -901,12 +893,8 @@
    "task": "#1202 one add list for every canvas",
    "queue": [
     {
-     "n": 1193,
-     "note": "event rules, then #1196 the trail"
-    },
-    {
      "n": 1204,
-     "note": "startup context, then #1205 and #1208"
+     "note": "startup context, when the Claude slot is free"
     }
    ],
    "recorded_at": "2026-12-08T09:00:12+01:00",
@@ -924,12 +912,7 @@
    "state": "working",
    "current": 1117,
    "task": "#1117 XR prototype: the deck draws, 8th Wall tracks",
-   "queue": [
-    {
-     "n": 1206,
-     "note": "show row from a weave, then #1207 and #1211"
-    }
-   ],
+   "queue": [],
    "recorded_at": "2026-12-08T08:13:58+01:00",
    "dispatch_id": "list-20261208-claude-c-1117",
    "mailbox": "from-claude.md",
@@ -998,49 +981,59 @@
    "id": "devin-a",
    "vendor": "Devin",
    "name": "Devin A",
-   "role": "Unused lane",
+   "role": "worker",
    "color": "#2f6feb",
-   "state": "parked",
-   "current": null,
-   "task": "Weekly allowance used up",
-   "queue": [],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "",
+   "state": "dispatched",
+   "current": 1193,
+   "task": "#1193 u1: shared event rules, pure module",
+   "queue": [
+    {
+     "n": 1193,
+     "note": "u2: one loop search"
+    }
+   ],
+   "recorded_at": "2026-12-08T10:30:57+01:00",
+   "dispatch_id": "list-20261208-devin-a-1193u1",
    "mailbox": "from-devin.md",
-   "worker": "",
-   "note": "Open work moved to the Claude and Mistral lanes, 2026-12-08"
+   "worker": "SWE 2.1",
+   "note": "SWE 2.1 only (free)"
   },
   {
    "id": "devin-b",
    "vendor": "Devin",
    "name": "Devin B",
-   "role": "Unused lane",
+   "role": "worker",
    "color": "#2f6feb",
-   "state": "parked",
-   "current": null,
-   "task": "Weekly allowance used up",
+   "state": "dispatched",
+   "current": 1213,
+   "task": "#1213 u1: reading an Art-Net packet",
    "queue": [],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-08T10:30:57+01:00",
+   "dispatch_id": "list-20261208-devin-b-1213u1",
    "mailbox": "from-devin.md",
-   "worker": "",
-   "note": "Open work moved to the Claude and Mistral lanes, 2026-12-08"
+   "worker": "SWE 2.1",
+   "note": "SWE 2.1 only (free)"
   },
   {
    "id": "devin-c",
    "vendor": "Devin",
    "name": "Devin C",
-   "role": "Unused lane",
+   "role": "worker",
    "color": "#2f6feb",
-   "state": "parked",
-   "current": null,
-   "task": "Weekly allowance used up",
-   "queue": [],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "",
+   "state": "dispatched",
+   "current": 1043,
+   "task": "#1043: the Library reads all assets",
+   "queue": [
+    {
+     "n": 1206,
+     "note": "u1: the show row as a weave, after #1203"
+    }
+   ],
+   "recorded_at": "2026-12-08T10:30:57+01:00",
+   "dispatch_id": "list-20261208-devin-c-1043",
    "mailbox": "from-devin.md",
-   "worker": "",
-   "note": "Open work moved to the Claude and Mistral lanes, 2026-12-08"
+   "worker": "SWE 2.1",
+   "note": "SWE 2.1 only (free)"
   },
   {
    "id": "codex-a",
