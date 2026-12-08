@@ -1376,6 +1376,7 @@ dependencies = [
  "deck-core",
  "egui",
  "font8x8",
+ "protocol",
  "resvg",
  "serde",
  "toml 0.8.23",

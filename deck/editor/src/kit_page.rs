@@ -3,7 +3,7 @@
 //! component, one column per state: rest · hover · on · focus · disabled · dragged · more. The spores' parts below
 //! (kit_spores.rs). Nothing here is pressed.
 use deck_kit::base::draw::DrawList;
-use deck_kit::base::signal::Signal;
+use deck_kit::base::signal::{Signal, SignalTable};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::{self, Rect, TreeRow};
 use deck_kit::editor::floats::{self, Place, Spec, View};

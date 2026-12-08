@@ -412,6 +412,7 @@ pub fn tag_spot(wire: &Wire, size: (f32, f32), avoid: &[Rect], dir: Direction, m
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::base::signal::SignalTable;
 
     fn node(id: &str, ins: &[Signal], outs: &[Signal]) -> Node {
         let pins = |s: &[Signal]| s.iter().map(|s| Pin::new(s.word(), *s)).collect();

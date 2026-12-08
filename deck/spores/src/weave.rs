@@ -8,40 +8,6 @@ use protocol::spore_checks;
 use protocol::spore_network::{self as sp, Direction, Weave};
 use protocol::spore_text::Language;
 
-/// the contract's signal as the one table's
-pub fn signal(s: sp::Signal) -> Signal {
-    match s {
-        sp::Signal::Event => Signal::Event,
-        sp::Signal::Control => Signal::Control,
-        sp::Signal::Clock => Signal::Clock,
-        sp::Signal::Audio => Signal::Audio,
-        sp::Signal::Picture => Signal::Picture,
-        sp::Signal::Address => Signal::Address,
-        sp::Signal::Vote => Signal::Vote,
-        sp::Signal::Scene => Signal::Scene,
-        sp::Signal::Far => Signal::Far,
-        sp::Signal::Job => Signal::Job,
-        sp::Signal::Asset => Signal::Asset,
-    }
-}
-
-pub(crate) fn protocol_signal(signal: Signal) -> sp::Signal {
-    // Both sides are exhaustive, so adding a signal requires updating the bridge.
-    match signal {
-        Signal::Event => sp::Signal::Event,
-        Signal::Control => sp::Signal::Control,
-        Signal::Clock => sp::Signal::Clock,
-        Signal::Audio => sp::Signal::Audio,
-        Signal::Picture => sp::Signal::Picture,
-        Signal::Address => sp::Signal::Address,
-        Signal::Vote => sp::Signal::Vote,
-        Signal::Scene => sp::Signal::Scene,
-        Signal::Far => sp::Signal::Far,
-        Signal::Job => sp::Signal::Job,
-        Signal::Asset => sp::Signal::Asset,
-    }
-}
-
 /// a family's word: the card's small word and its icon
 pub fn family(f: sp::Family) -> &'static str {
     match f {
@@ -153,7 +119,7 @@ pub fn border_rows(w: &Weave) -> Vec<BorderRow> {
                 far: stub.crosses.or_else(|| thread.and_then(|t| t.crosses)).is_some_and(|crosses| crosses != sp::Transport::Same),
             }
         };
-        BorderRow { stub: i, side: stub.side, label: label.clone(), signal: signal(stub.signal), local: local.cloned(), target }
+        BorderRow { stub: i, side: stub.side, label: label.clone(), signal: stub.signal, local: local.cloned(), target }
     }).collect()
 }
 
@@ -366,7 +332,7 @@ pub fn graph_with_language(w: &Weave, opened: &HashSet<String>, language: Langua
         .iter()
         .filter(|s| s.family != sp::Family::Far || !outside.contains(s.id.as_str()) || used.contains(s.id.as_str()))
         .map(|s| {
-            let pins = |dir: Direction| visible_ports(w, s, opened.contains(&s.id)).filter(|p| p.dir == dir).map(|p| Pin::new(p.label.clone(), signal(p.signal)).optional(optional_port(s, p))).collect();
+            let pins = |dir: Direction| visible_ports(w, s, opened.contains(&s.id)).filter(|p| p.dir == dir).map(|p| Pin::new(p.label.clone(), p.signal).optional(optional_port(s, p))).collect();
             Node {
                 id: s.id.clone(),
                 title: s.label.clone(),
@@ -392,7 +358,7 @@ pub fn graph_with_language(w: &Weave, opened: &HashSet<String>, language: Langua
         .iter()
         .filter(|t| !stub_threads.contains(t.id.as_str()))
         .filter_map(|t| {
-            let mut l = Link::new(end(&t.from, Direction::Out)?, end(&t.to, Direction::In)?, signal(t.signal));
+            let mut l = Link::new(end(&t.from, Direction::Out)?, end(&t.to, Direction::In)?, t.signal);
             l.value = t.label.clone().filter(|v| !v.is_empty());
             Some((l, t.id.clone()))
         })
