@@ -13,7 +13,7 @@ fn interface_item(name: &str, socket: Socket<'_>) -> sp::InterfaceItem {
     sp::InterfaceItem {
         id: name.into(), label: name.into(), signal: socket.signal, dir: socket.direction,
         kinds: (!socket.kinds.is_empty()).then(|| socket.kinds.to_vec()),
-        min: None, max: None, default: None, value: None, unit: None, text: None, accepts: socket.accepts,
+        min: None, max: None, default: None, value: None, unit: None, text: None, optional: None, accepts: socket.accepts,
     }
 }
 

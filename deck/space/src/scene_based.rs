@@ -410,8 +410,9 @@ fn in_curve(at: &[String], i: usize) -> bool {
 
 /// The value at `at` in `doc`, read without changing it: none = an entity on the way is gone (or the value there is no
 /// longer a field holder); `Some(None)` = no value there. A field missing on the way reads as an empty one, as `slot`
-/// makes it; a key missing from its curve is no value there (the base dropped it).
-pub(crate) fn lookup(doc: &Value, at: &[String]) -> Option<Option<Value>> {
+/// makes it; a key missing from its curve is no value there (the base dropped it). Every overwrite over a base reads
+/// through it – a canvas instance's over its master too (deck-spores).
+pub fn lookup(doc: &Value, at: &[String]) -> Option<Option<Value>> {
     let (last, path) = at.split_last()?;
     let mut here = Some(doc);
     for (i, seg) in path.iter().enumerate() {
@@ -435,6 +436,17 @@ pub(crate) fn lookup(doc: &Value, at: &[String]) -> Option<Option<Value>> {
             None => None,
         },
         Some(_) => None,
+    }
+}
+
+/// Puts `value` at the place `at` names in `doc`, as an overwrite lands; false = an entity on the way is gone.
+pub fn put(doc: &mut Value, at: &[String], value: Value) -> bool {
+    match slot(doc, at) {
+        Some(put) => {
+            put(value);
+            true
+        }
+        None => false,
     }
 }
 

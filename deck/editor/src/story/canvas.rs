@@ -5,9 +5,10 @@
 //! story's one draft mechanism (`story.edit_chapter`), so the usual save and reload follow. The authored spores and
 //! wires come from the canvas the slot's `ref` names; a stored canvas whose home is this slot takes the canvas
 //! commands too (`authoring::edit`, #1153): spores carried, added and removed, wires drawn, cut and moved, each
-//! bumping the canvas's `version` for every instance sharing the weave. An instance's weave is locked: the change
-//! is refused with "Clone it first", the menu's row of the same name clones it for the slot (`clone_for_slot`),
-//! and the float's head says what it is – "Instance of <name>", "clone of <name> v<version>".
+//! bumping the canvas's `version` for every instance sharing the weave. On an instance a spore carried is a place
+//! the use overwrites over its master (MASTERS.md rule 7), an overwritten spore's menu takes it back; an added spore
+//! or a change of the master's own weave is refused with "Clone it first", the menu's row of the same name clones it
+//! for the slot (`clone_for_slot`), and the float's head says what it is – "Instance of <name>", "clone of <name> v<version>".
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
@@ -29,12 +30,13 @@ use protocol::spore_text::Language;
 use serde_json::Value;
 
 /// What a row of the canvas's right-click menu asks: a result command (the pick card's, a version's), the
-/// authored spore's removal, or the locked instance's "Clone it first".
+/// authored spore's removal, an instance's take-back of a spore's overwrites, or its "Clone it first".
 #[derive(Clone)]
 enum Action {
     Results(result_edit::Command),
     SwitchListener(String),
     Remove(Vec<String>),
+    TakeBack(String),
     Clone,
 }
 
@@ -88,8 +90,8 @@ struct Add {
     rects: Vec<Rect>,
 }
 
-/// How the slot holds the canvas (§6a.1): at home the weave may change; as an instance it is locked
-/// ("Clone it first") and the head says what it is.
+/// How the slot holds the canvas (§6a.1): at home the weave may change; an instance overwrites places over its
+/// master, its weave changes hear "Clone it first", and the head says what it is.
 #[derive(Default)]
 struct Usage {
     editable: bool,
@@ -886,8 +888,8 @@ impl StoryCanvas {
             || self.hits.iter().any(|(r, _)| r.has(x, y))
     }
 
-    /// A press in the canvas: an open menu's row first, then a result item's drag or fold, a wire or an
-    /// authored spore taken when the weave is editable (an instance hears "Clone it first"), then the
+    /// A press in the canvas: an open menu's row first, then a result item's drag or fold, a wire taken when the
+    /// weave is editable (an instance hears "Clone it first") or an authored spore carried, then the
     /// widget's own selection and pan. Returns true when the canvas took it.
     pub(crate) fn press(&mut self, story: &mut Story, (x, y): (f32, f32), shift: bool) -> bool {
         self.last_at = (x, y);
@@ -920,6 +922,15 @@ impl StoryCanvas {
                     }
                     Action::Remove(ids) => {
                         self.canvas_command(story, canvas_edit::Command::Remove { ids });
+                    }
+                    Action::TakeBack(id) => {
+                        if let (Some(slot), Some(chapter)) = (story.canvas_slot().cloned(), Self::chapter(story)) {
+                            story.edit_chapter("Take back the overwrite", move |doc| {
+                                let which = result_story::TakeBack::Spore(id);
+                                result_story::take_back(doc, &chapter, &slot.scene, &slot.representation, &which)
+                                    .ok().filter(|changed| *changed).map(|_| ())
+                            });
+                        }
                     }
                     Action::Clone => {
                         self.clone_first(story);
@@ -988,6 +999,7 @@ impl StoryCanvas {
             .handle_weave(Event::Press { hit, at: (x, y) }, Some(&drawn.weave));
         match gesture {
             Some(Gesture::Fire { spore, item }) => self.fire(story, End { spore, port: item }),
+            // a carry lands at home as a weave change, on an instance as the use's place overwrite
             Some(Gesture::TakeSpore { id, from }) if self.authored(drawn, &id) => {
                 let ids: Vec<String> = if self.state.selected.contains(&id) {
                     self.state
@@ -1021,7 +1033,8 @@ impl StoryCanvas {
     }
 
     /// The right click in the canvas: the result item's menu (pick, group, delete, fold, the pick spore's
-    /// policy), an authored spore's "Remove" – and on an instance "Clone it first" – or the add menu on
+    /// policy), an authored spore's "Remove" – and on an instance "Take back" where it is overwritten and "Clone it
+    /// first" – or the add menu on
     /// the empty canvas.
     pub(crate) fn context(&mut self, story: &mut Story, (x, y): (f32, f32)) -> bool {
         self.last_at = (x, y);
@@ -1078,7 +1091,15 @@ impl StoryCanvas {
                 };
                 vec![row("canvas_remove", "Remove", Action::Remove(ids))]
             } else {
-                vec![row("canvas_clone", "Clone it first", Action::Clone)]
+                let overwritten = story.canvas_slot().zip(story.canvas_doc()).zip(Self::chapter(story)).is_some_and(|((slot, doc), chapter)| {
+                    result_story::overwrites(doc, &chapter, &slot.scene, &slot.representation)
+                        .is_ok_and(|own| own.iter().any(|o| o.spore.as_deref() == Some(id.as_str())))
+                });
+                let mut rows = vec![row("canvas_clone", "Clone it first", Action::Clone)];
+                if overwritten {
+                    rows.insert(0, row("canvas_take_back", "Take back", Action::TakeBack(id.clone())));
+                }
+                rows
             };
             if let Some(listener) = listener { rows.insert(0, listener); }
             self.menu = Some(CanvasMenu {
@@ -1112,8 +1133,9 @@ impl StoryCanvas {
     }
 
     /// The button let go: a held result item's move is the results command the draft takes; a carried spore
-    /// lands with a canvas `Move`; the hand's wire ends as the connect, cut or reconnect it asks – or the add
-    /// menu a let-go on the empty canvas offers. An instance hears "Clone it first".
+    /// lands with a canvas `Move` (on an instance the use's overwrite); the hand's wire ends as the connect, cut
+    /// or reconnect it asks – or the add menu a let-go on the empty canvas offers. An instance hears "Clone it
+    /// first" for a wire.
     pub(crate) fn release(&mut self, story: &mut Story) -> bool {
         self.moving = false;
         let command = self.pointer.release(self.last_at);

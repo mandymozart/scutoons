@@ -295,6 +295,10 @@ fn pins(d: &mut DrawList, t: &Tokens, n: &Node, p: &Placed, cam: &Cam, w: f32, f
             let q = cam.s(*q);
             if !drawn.contains(&q) {
                 d.pin(q, r, (pin.signal.shape(), flow), t.color.signals.of(pin.signal), t.color.control);
+                if pin.optional {
+                    // an optional inlet is drawn open: its pin hollow, the card's ground in its middle (#1178)
+                    d.disc(q.0, q.1, r * 0.45, t.color.control);
+                }
                 drawn.push(q);
             }
             let side = if inlet { Side::In } else { Side::Out };
@@ -403,6 +407,15 @@ mod tests {
         let n = Node { id: "left".into(), title: "left".into(), kind: "character", ins: vec![Pin::new("mood", Signal::Control).valued("shy")], ..Node::default() };
         let d = paint(&n, false);
         assert_eq!(d.texts(), ["left", "character", "mood", "shy"]);
+    }
+
+    #[test]
+    fn an_optional_inlet_is_drawn_open_apart_from_a_required_one() {
+        let node = |optional| Node { id: "draw".into(), title: "draw".into(), kind: "action",
+            ins: vec![Pin::new("sketch", Signal::Picture).optional(optional)], ..Node::default() };
+        let (required, optional) = (paint(&node(false), false), paint(&node(true), false));
+        assert_eq!(optional.prims().len(), required.prims().len() + 1, "the open pin's hollow is one more shape");
+        assert_eq!(optional.texts(), required.texts(), "the label stays the same");
     }
 
     #[test]

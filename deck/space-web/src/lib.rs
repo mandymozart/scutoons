@@ -522,6 +522,17 @@ pub fn history_back_to(versions: &str, point: f64, me: &str) -> Result<String, J
     Ok(json(&deck_core::history::back_to(&v, point as i64, me)))
 }
 
+/// #1186: the driver's seam on a story slot's canvas (deck-spores `results::story::driver`): `chapter` = the chapter
+/// document, `address` its key (`chapter:<toon>:<n>`), `request` one driver request (`{ "op": "view", … }`). A read
+/// answers with its view, a write with `{ changed, doc, … }` – the caller saves `doc` as a new draft. JSON in and out.
+#[wasm_bindgen]
+pub fn story_canvas(chapter: &str, address: &str, request: &str) -> Result<String, JsValue> {
+    let mut doc: serde_json::Value = serde_json::from_str(chapter).map_err(err)?;
+    let request = serde_json::from_str(request).map_err(err)?;
+    let answer = deck_spores::results::story::driver::request(&mut doc, address, request).map_err(|why| JsValue::from_str(&why))?;
+    Ok(json(&answer))
+}
+
 /// #412: a bundle's face (deck-space `Rig::describe`): its tracks and what a code rig's policy owns of them, as JSON – the
 /// Assignment tab marks the rows from it.
 #[wasm_bindgen]

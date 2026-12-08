@@ -19,8 +19,13 @@ use super::pick::{PickSpore, Rule};
 use super::{edit::Command, Finish, Results, RunSpec, Take};
 use crate::authoring::{self, Use};
 use crate::builtin;
+use crate::inputs;
 use crate::wildcard;
+use deck_space::scene_based::Overwrite;
 use deck_space::variables;
+
+/// the driver's seam over the MCP (#1186)
+pub mod driver;
 
 /// The slot's level inside the chapter: `<scene>/<representation>` names the one canvas of that slot – the results
 /// map's key and the projected weave's context alike.
@@ -256,6 +261,36 @@ fn seen(doc: &Value, scene: &str, representation: &str) -> u32 {
         .unwrap_or(0)
 }
 
+/// The overwrites the slot's use holds over `canvas` (MASTERS.md rule 7): none when it holds none, or holds them over
+/// another canvas. Read by the level alone, as the own values are; a results document filed under another use is refused.
+fn use_overwrites(doc: &Value, level: &str, canvas: &str) -> Result<Vec<Overwrite>, String> {
+    let Some(text) = doc.get("spore_results").and_then(|map| map.get(level)).and_then(Value::as_str) else {
+        return Ok(Vec::new());
+    };
+    let results: Results = serde_json::from_str(text).map_err(|why| why.to_string())?;
+    if !results.owner().ends_with(&format!("/{level}")) {
+        return Err("The results belong to a different canvas use.".into());
+    }
+    Ok(results.overwrites(canvas).to_vec())
+}
+
+/// The slot's canvas as its use reads it: the master the slot's `ref` names – stored or shipped – with the use's
+/// overwrites laid over. `None` when the `ref` names no canvas.
+fn use_canvas(doc: &Value, scene: &str, representation: &str) -> Result<Option<authoring::CanvasDoc>, String> {
+    let Some(canvas) = canvas(doc, scene, representation) else {
+        return Ok(None);
+    };
+    let master = match authoring::read(doc, canvas)? {
+        Some(stored) => stored,
+        None if builtin::ships(canvas) => {
+            authoring::resolve(doc, canvas, base(doc, scene, representation).as_ref(), representation)?
+        }
+        None => return Ok(None),
+    };
+    let own = use_overwrites(doc, &level(scene, representation), canvas)?;
+    authoring::overlaid(&master, &own).map(Some)
+}
+
 /// The slot's authored canvas only: the spores and threads of the canvas its `ref` names, no results laid over.
 /// A stored canvas document (`canvases`) authors from itself; anything else asks the shipped canvases.
 /// Its wildcards (#1176) are resolved from this slot (`wildcard::resolve_weave`): the stored canvas keeps them.
@@ -281,9 +316,14 @@ fn authored(
         canvas: None,
     };
     let base = base(doc, scene, representation);
+    let own = use_overwrites(doc, &level(scene, representation), canvas)?;
     match authoring::read(doc, canvas)? {
-        Some(stored) => authoring::author(&mut weave, &stored, base.as_ref(), label),
-        None => builtin::author(&mut weave, canvas, base.as_ref(), label),
+        Some(stored) => authoring::author(&mut weave, &authoring::overlaid(&stored, &own)?, base.as_ref(), label),
+        None if own.is_empty() => builtin::author(&mut weave, canvas, base.as_ref(), label),
+        None => {
+            let shipped = authoring::resolve(doc, canvas, base.as_ref(), label)?;
+            authoring::author(&mut weave, &authoring::overlaid(&shipped, &own)?, base.as_ref(), label)
+        }
     }
     let here = wildcard::Context::slot(chapter, scene, representation);
     wildcard::resolve_weave(&mut weave, doc, Some(&here));
@@ -657,7 +697,8 @@ fn fire_at(
 /// still a stub – the failed, honestly marked version, the same chapter-draft save as every edit.
 /// Returns the canvas's own events the run produced (TRANSFORMS §7): `canvas.started`, or
 /// `canvas.refused` when the run is refused before it starts (a broken wire, an empty source –
-/// refused, not failed; a prompt with a missing or unknown variable, #1177), `canvas.failed` on the stub's finish; `canvas.succeeded` and
+/// refused, not failed; a prompt with a missing or unknown variable, #1177; a required input with nothing wired in –
+/// an optional one runs empty, #1178), `canvas.failed` on the stub's finish; `canvas.succeeded` and
 /// `canvas.picked` once real takes land and the pick moves. The run is made from the slot's `from`
 /// when a change delivery knows the base's version, else from `based.seen`. A run for one `shot` records the shot and
 /// the picked version it takes the rest from on its version (`Results::restart_for`).
@@ -676,8 +717,10 @@ fn run_once(
     // a wildcard that stands for nothing in this slot refuses the run before it starts (#1176)
     let here = wildcard::Context::slot(&slot.chapter, &slot.scene, &slot.representation);
     // so does a prompt that reads a name this use has no value for, or one nobody declares (#1177)
+    // and so does a required input of the producer with nothing wired in; an optional one runs empty (#1178)
     let resolved = wildcard::unresolved(doc, Some(&here), &weave.spores).is_empty()
-        && prompts_in(doc, slot, weave)?.problems.is_empty();
+        && prompts_in(doc, slot, weave)?.problems.is_empty()
+        && inputs::missing(weave, &producer).is_empty();
     let started = results
         .restart_for(resolved.then(|| RunSpec {
             canvas: canvas.into(),
@@ -968,10 +1011,12 @@ pub fn edit(
     Ok(true)
 }
 
-/// One canvas command on the slot's stored canvas (move, add, remove spores, wires): written back into
-/// the chapter's `canvases` map, `version` bumped, as `authoring::edit` says. The stored canvas's home
-/// must be this slot (§6a.2); an instance – or a shipped canvas that is never stored – is refused with
-/// "Clone it first" (`edit::CLONE_FIRST`): the caller offers `clone_for_slot`. `true` = changed.
+/// One canvas command on the slot's canvas (move, add, remove spores, wires, a prompt's text, a declared name). At
+/// the canvas's home (§6a.2) it is written back into the chapter's `canvases` map, `version` bumped, as
+/// `authoring::edit` says. On an instance – a shipped canvas that is never stored is always one – a parameter or a
+/// place is an overwrite the use keeps in its results (MASTERS.md rule 7): the master and every other instance stay
+/// as they are. An added spore or a change of the master's own weave is still refused with "Clone it first"
+/// (`edit::CLONE_FIRST`): the caller offers `clone_for_slot`. `true` = changed.
 pub fn canvas_edit(
     doc: &mut Value,
     chapter: &str,
@@ -983,16 +1028,88 @@ pub fn canvas_edit(
     let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) else {
         return Err("The slot has no canvas.".into());
     };
-    let Some(mut stored) = authoring::read(doc, &canvas)? else {
-        // a canvas that is never stored – the shipped ones – is always an instance
-        return Err(authoring::edit::CLONE_FIRST.into());
+    let slot = owner(chapter, &level);
+    let master = match authoring::read(doc, &canvas)? {
+        Some(stored) => stored,
+        None if builtin::ships(&canvas) => {
+            authoring::resolve(doc, &canvas, base(doc, scene, representation).as_ref(), representation)?
+        }
+        None => return Err(format!("{canvas} is no canvas.")),
     };
-    // the authored weave for the socket checks: the stored weave, the slot's own source injected
+    // the authored weave for the socket checks: the weave as this use reads it, the slot's own source injected
     let check = authored(doc, chapter, scene, representation, &canvas, representation)?;
-    if !stored.edit(&owner(chapter, &level), &check, command)? {
+    if master.use_at(&slot).locked() {
+        let mut results = read(doc, chapter, &level)?.unwrap_or_else(|| Results::new(slot.clone()));
+        let Some(own) = master.overwrite(&slot, &check, command, results.overwrites(&canvas))? else {
+            return Ok(false);
+        };
+        results.set_overwrites(&canvas, own);
+        store(doc, &level, &results)?;
+        return Ok(true);
+    }
+    let mut stored = master;
+    if !stored.edit(&slot, &check, command)? {
         return Ok(false);
     }
     authoring::store(doc, &stored)?;
+    Ok(true)
+}
+
+/// The overwrites the slot's use holds over its master (MASTERS.md rule 7), each with the spore it is on and its mark:
+/// the master's value moved since it was overwritten (the overwrite holds), or the spore left the master.
+pub fn overwrites(
+    doc: &Value,
+    chapter: &str,
+    scene: &str,
+    representation: &str,
+) -> Result<Vec<authoring::Overwritten>, String> {
+    let Some(canvas) = canvas(doc, scene, representation) else {
+        return Ok(Vec::new());
+    };
+    let Some(results) = read(doc, chapter, &level(scene, representation))? else {
+        return Ok(Vec::new());
+    };
+    let own = results.overwrites(canvas);
+    if own.is_empty() {
+        return Ok(Vec::new());
+    }
+    let master = authoring::resolve(doc, canvas, base(doc, scene, representation).as_ref(), representation)?;
+    authoring::overwritten(&master, own)
+}
+
+/// What a take-back gives back to the master: one overwrite by its place, or every overwrite on one spore.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TakeBack {
+    At(Vec<String>),
+    Spore(String),
+}
+
+/// Take overwrites back (MASTERS.md rule 7): the use reads the master's value there again. `true` = changed.
+pub fn take_back(
+    doc: &mut Value,
+    chapter: &str,
+    scene: &str,
+    representation: &str,
+    which: &TakeBack,
+) -> Result<bool, String> {
+    let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) else {
+        return Err("The slot has no canvas.".into());
+    };
+    let level = level(scene, representation);
+    let Some(mut results) = read(doc, chapter, &level)? else {
+        return Ok(false);
+    };
+    let mut own = results.overwrites(&canvas).to_vec();
+    let before = own.len();
+    own.retain(|overwrite| match which {
+        TakeBack::At(at) => overwrite.at != *at,
+        TakeBack::Spore(id) => authoring::spore_of(&overwrite.at) != Some(id.as_str()),
+    });
+    if own.len() == before {
+        return Ok(false);
+    }
+    results.set_overwrites(&canvas, own);
+    store(doc, &level, &results)?;
     Ok(true)
 }
 
@@ -1086,10 +1203,12 @@ pub fn switch_listener(doc: &mut Value, chapter: &str, scene: &str, representati
     Ok(true)
 }
 
-fn reset_listeners(doc: &mut Value, level: &str) -> Result<(), String> {
+/// A slot pointed at a canvas anew is a fresh use of it: its listener switches and its overwrites go.
+fn reset_use(doc: &mut Value, level: &str) -> Result<(), String> {
     if let Some(text) = doc.get_mut("spore_results").and_then(|map| map.get_mut(level)) {
         let mut results: Results = serde_json::from_str(text.as_str().ok_or("The results are not text.")?).map_err(|why| why.to_string())?;
         results.switched.clear();
+        results.overwrites = None;
         *text = Value::String(serde_json::to_string(&results).map_err(|why| why.to_string())?);
     }
     Ok(())
@@ -1130,7 +1249,7 @@ pub fn use_as_instance(
     let changed = point_at(rep, representation, canvas)?;
     // a canvas back in use is no longer put away (§6)
     if changed {
-        reset_listeners(doc, &level(scene, representation))?;
+        reset_use(doc, &level(scene, representation))?;
         if let Some(mut stored) = authoring::read(doc, canvas)? {
             if stored.archived {
                 stored.archived = false;
@@ -1156,17 +1275,26 @@ pub fn clone_for_slot(
     let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) else {
         return Ok(None);
     };
-    let source = authoring::resolve(
+    let master = authoring::resolve(
         doc,
         &canvas,
         base(doc, scene, representation).as_ref(),
         representation,
     )?;
+    let level = level(scene, representation);
+    // the use's overwrites become the copy's own weave: they leave the use with it
+    let mut results = read(doc, chapter, &level)?;
+    let own = results.as_ref().map(|results| results.overwrites(&canvas).to_vec()).unwrap_or_default();
+    let source = authoring::overlaid(&master, &own)?;
     let name = authoring::free_name(doc, representation);
     let id = authoring::free_id(doc, representation);
-    let home = owner(chapter, &level(scene, representation));
+    let home = owner(chapter, &level);
     let clone = authoring::clone(&source, &name, &id, &home)?;
     authoring::store(doc, &clone)?;
+    if let Some(results) = results.as_mut().filter(|_| !own.is_empty()) {
+        results.set_overwrites(&canvas, Vec::new());
+        store(doc, &level, results)?;
+    }
     let rep = rep_of_mut(doc, scene, representation).ok_or("The slot is no representation of this scene.")?;
     point_at(rep, representation, &clone.id)?;
     Ok(Some(clone.id))
@@ -1399,12 +1527,13 @@ fn store_own(doc: &mut Value, level: &str, own: &variables::OwnValues) -> Result
     Ok(())
 }
 
-/// The names the slot's canvas declares as the master's own (`CanvasDoc.variables`); a shipped canvas declares none.
+/// The names the slot's canvas declares as the master's own (`CanvasDoc.variables`), as its use reads them – an
+/// instance's overwrite of them included; a shipped canvas declares none of its own.
 pub fn declared(doc: &Value, scene: &str, representation: &str) -> Result<variables::Declared, String> {
-    let Some(canvas) = canvas(doc, scene, representation) else {
+    if canvas(doc, scene, representation).is_none() {
         return Err("The slot has no canvas.".into());
-    };
-    Ok(authoring::read(doc, canvas)?.map(|stored| stored.variables).unwrap_or_default())
+    }
+    Ok(use_canvas(doc, scene, representation)?.map(|read| read.variables).unwrap_or_default())
 }
 
 /// the shots of the slot's story scene, by id: the parts a prompt is evaluated for

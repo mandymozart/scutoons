@@ -1041,21 +1041,30 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
         }]
     });
 
-    // An instance's weave is locked: the shipped canvas refuses with "Clone it first" (§6a.1).
+    // On an instance a place is an overwrite the use holds (MASTERS.md rule 7): the shipped canvas stays as it ships,
+    // the slot stays an instance; a change of the master's own weave is still refused with "Clone it first".
     let hand = |spore: &str| Command::Move {
         at: vec![(spore.into(), Point { x: 3.0, y: 4.0 })],
     };
-    assert_eq!(
-        story::canvas_edit(&mut doc, chapter, "story-25", "render", &hand("render")),
-        Err(canvas_edit::CLONE_FIRST.into())
-    );
+    assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &hand("render")).unwrap());
     assert_eq!(
         story::canvas_label(&doc, chapter, "story-25", "render").unwrap(),
         Some("Instance of Scene to video".into())
     );
+    let placed = |doc: &serde_json::Value| {
+        story::project(doc, chapter, "story-25", "render", "render").unwrap().canvas.and_then(|c| c.placed).and_then(|p| p.get("render").cloned())
+    };
+    assert_eq!(placed(&doc), Some(Point { x: 3.0, y: 4.0 }));
+    assert_eq!(
+        story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Remove { ids: vec!["render".into()] }),
+        Err(canvas_edit::CLONE_FIRST.into())
+    );
 
-    // The clone's home is this slot: the same command lands and bumps the version.
+    // The clone's home is this slot and it takes the use's overwrite as its own weave; the same command lands and
+    // bumps the version.
     let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert!(story::overwrites(&doc, chapter, "story-25", "render").unwrap().is_empty());
+    assert_eq!(placed(&doc), Some(Point { x: 3.0, y: 4.0 }));
     assert_eq!(
         story::canvas_label(&doc, chapter, "story-25", "render").unwrap(),
         Some("clone of Scene to video v1".into())
@@ -1119,13 +1128,19 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
         false
     );
 
-    // Another slot holding the clone as an instance is refused the same edits.
+    // Another slot holding the clone as an instance keeps a place as its overwrite, the clone untouched; its own
+    // weave change is refused.
     let mut other = doc.clone();
     other["scenes"][0]["representations"].as_array_mut().unwrap().push(serde_json::json!(
         { "kind": "video", "id": "second", "ref": id }
     ));
+    let version = story::canvas_doc(&other, &id).unwrap().unwrap().version;
+    assert!(story::canvas_edit(&mut other, chapter, "story-25", "second", &Command::Move {
+        at: vec![("output".into(), Point { x: 9.0, y: 1.0 })],
+    }).unwrap());
+    assert_eq!(story::canvas_doc(&other, &id).unwrap().unwrap().version, version);
     assert_eq!(
-        story::canvas_edit(&mut other, chapter, "story-25", "second", &hand("render")),
+        story::canvas_edit(&mut other, chapter, "story-25", "second", &Command::Cut { thread: "wire".into() }),
         Err(canvas_edit::CLONE_FIRST.into())
     );
 }
@@ -1542,6 +1557,11 @@ fn a_canvas_own_event_fires_the_here_start_spore_listening_to_it() {
         join: None,
     }).unwrap());
     assert!(wire(&mut doc, &refused, &second, "start"));
+    // the second Render's scene inlet is required (#1178): the slot's source feeds it, as it feeds the first
+    assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Connect {
+        from: End { spore: crate::builtin::SOURCE.into(), port: "out".into() },
+        to: End { spore: second.clone(), port: "scene".into() },
+    }).unwrap());
     // an invalid anchor refuses the start; the delivered "refused" runs the second producer
     let bad = Point { x: f64::NAN, y: 0.0 };
     assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, bad).unwrap());
@@ -2028,7 +2048,9 @@ fn a_master_with_wildcards_resolves_them_from_each_slot_and_refuses_to_run_witho
 
     // The master: the shipped canvas's weave kept in the Library with "this scene's canon" and
     // "this slot" on it, unresolved – one definition for every slot.
-    let mut master = authoring::resolve(&doc, crate::builtin::RENDER, None, "output").unwrap();
+    // the master keeps the shipped Render's source wire: its scene inlet is a required input (#1178)
+    let base = crate::builtin::Base { label: "blocking".into(), address: "scene:blocking".into(), kind: "scene".into() };
+    let mut master = authoring::resolve(&doc, crate::builtin::RENDER, Some(&base), "output").unwrap();
     master.id = "generator:script-to-video".into();
     master.name = "Script to video".into();
     master.home = LIBRARY.into();
