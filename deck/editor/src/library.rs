@@ -13,6 +13,7 @@ use deck_spores::builtin;
 use deck_spores::results::story as result_story;
 
 mod served;
+pub(crate) mod shelf;
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::library::{Browser, Did, Hit, Source};
@@ -20,7 +21,7 @@ use image::RgbaImage;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 
 pub const PANEL: &str = "library";
 /// the Library's + in the Scene workspace
@@ -175,6 +176,8 @@ struct Assets {
     /// where their paths are served from (the answer's `cdn`)
     cdn: String,
     rx: Option<Receiver<Result<Answer, String>>>,
+    /// a paging failure to show once on the status line
+    notice: Option<String>,
     asked: bool,
 }
 
@@ -267,6 +270,9 @@ struct AssetPick {
 /// the story pick's button that opens the one chosen canvas as a master with no slot (#1176)
 pub const OPEN_MASTER: &str = "Open";
 
+/// the first `Hit::Aux` of the shelf's own hits (below it: the pick's header choices)
+const SHELF: u8 = 10;
+
 /// the library panel's state, one for the editor
 pub struct Library {
     pub browser: Browser,
@@ -281,7 +287,7 @@ pub struct Library {
     toon: Option<String>,
     open: Option<String>,
     /// the entries are to be made again (the server answered, the place or the workspace's own entries changed)
-    dirty: bool,
+    pub(crate) dirty: bool,
     pub purpose: Purpose,
     pub pictures: Pictures,
     assets: Assets,
@@ -307,8 +313,12 @@ pub struct Library {
     /// with the kind word its required output yields plus whether it is an orphan and archived –
     /// what fits is listed, "show all" the rest; orphans offer archive / delete on demand (§6)
     canvases: Vec<(Entry, String, bool, bool)>,
+    /// masters the open chapter holds at a pinned version
+    pinned_masters: Vec<String>,
     /// the shown tiles that do not fit (drawn dimmed by their sentence, "show all")
     unfit: std::collections::HashSet<String>,
+    /// the story pick's canvases by bundle (U19), shown instead of the cards while open
+    pub(crate) shelf: shelf::ShelfView,
 }
 
 impl Library {
@@ -335,7 +345,9 @@ impl Library {
             landed: None,
             failed: None,
             canvases: Vec::new(),
+            pinned_masters: Vec::new(),
             unfit: std::collections::HashSet::new(),
+            shelf: shelf::ShelfView::default(),
         }
     }
 
@@ -404,13 +416,18 @@ impl Library {
             return None;
         }
         let [one] = self.browser.chosen.as_slice() else { return None };
-        self.canvases.iter().find(|(e, ..)| e.address == *one).map(|(e, ..)| e.address.as_str())
+        (self.pinned_masters.contains(one) || self.canvases.iter().any(|(e, ..)| e.address == *one)).then_some(one.as_str())
     }
 
     /// whether the tile is a stored master's: the server lists it, or the open chapter holds no canvas of that address
     fn lists_master(&self, address: &str) -> bool {
         let served = self.served.entries.as_ref().is_some_and(|(list, _)| list.iter().any(|e| e.address == address));
         !builtin::ships(address) && (served || !self.canvases.iter().any(|(e, _, _, _)| e.address == address))
+    }
+
+    /// the masters the open chapter holds at a version its slots are pinned to: "Open" shows that version
+    pub fn set_pinned_masters(&mut self, masters: Vec<String>) {
+        self.pinned_masters = masters;
     }
 
     /// the story pick's canvas tiles, rebuilt from the chapter draft each frame (`follow_library`):
@@ -499,7 +516,12 @@ impl Library {
         let (tx, rx) = channel();
         let api = Api::new(base.to_string());
         std::thread::spawn(move || {
-            let _ = tx.send(api.assets().and_then(|t| answer(&t)));
+            crate::show::api::assets_paged(
+                move |page| api.assets_page(page),
+                |r| {
+                    let _ = tx.send(r.and_then(|t| answer(&t)));
+                },
+            );
         });
         self.assets.rx = Some(rx);
     }
@@ -526,42 +548,58 @@ impl Library {
         &self.assets.cdn
     }
 
-    /// what the threads brought; a word for the status line when an upload ended
+    /// what the threads brought; a word for the status line when an upload or the assets' paging ended badly
     pub fn poll(&mut self) -> Option<String> {
         self.pictures.poll();
-        if let Some(Ok(r)) = self.assets.rx.as_ref().map(Receiver::try_recv) {
-            match r {
-                Ok(a) => {
-                    self.assets.take(a, &self.context);
-                    self.stamp += 1;
-                    self.choose_fresh();
-                }
-                Err(e) => {
-                    tracing::info!("the library's assets: {e}");
-                    if let Some(path) = self.fresh.take() {
-                        self.failed = Some(format!("{path} uploaded, but the Library did not answer: {e}"));
+        if let Some(rx) = self.assets.rx.take() {
+            let mut keep = true;
+            loop {
+                match rx.try_recv() {
+                    Ok(Ok(a)) => {
+                        self.assets.take(a, &self.context);
+                        self.stamp += 1;
+                        self.choose_fresh();
+                    }
+                    Ok(Err(e)) => {
+                        tracing::info!("the library's assets: {e}");
+                        let word = if self.assets.shelf.is_some() { format!("the Library's files are incomplete: {e}") } else { format!("the Library's files did not answer: {e}") };
+                        self.assets.notice = Some(word);
+                        if let Some(path) = self.fresh.take() {
+                            self.failed = Some(format!("{path} uploaded, but the Library did not answer: {e}"));
+                        }
+                    }
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => {
+                        self.finish_fresh();
+                        keep = false;
+                        break;
                     }
                 }
             }
-            self.assets.rx = None;
+            if keep {
+                self.assets.rx = Some(rx);
+            }
         }
-        let done = self.uploading.as_ref().and_then(|rx| rx.try_recv().ok())?;
-        self.uploading = None;
-        Some(match done {
-            Ok(path) => {
-                tracing::debug!("upload returned {path}");
-                self.fresh = Some(path.clone());
-                self.assets.asked = false;
-                let base = self.base.clone();
-                self.ask_assets(&base);
-                format!("{path} uploaded")
-            }
-            Err(e) => {
-                let word = format!("the upload: {e}");
-                self.failed = Some(word.clone());
-                word
-            }
-        })
+        let done = self.uploading.as_ref().and_then(|rx| rx.try_recv().ok());
+        if let Some(done) = done {
+            self.uploading = None;
+            return Some(match done {
+                Ok(path) => {
+                    tracing::debug!("upload returned {path}");
+                    self.fresh = Some(path.clone());
+                    self.assets.asked = false;
+                    let base = self.base.clone();
+                    self.ask_assets(&base);
+                    format!("{path} uploaded")
+                }
+                Err(e) => {
+                    let word = format!("the upload: {e}");
+                    self.failed = Some(word.clone());
+                    word
+                }
+            });
+        }
+        self.assets.notice.take()
     }
 
     /// an upload or the Library's answer after it is still on its way
@@ -624,10 +662,17 @@ impl Library {
 
     /// the file just uploaded, chosen once its family is on the shelf
     fn choose_fresh(&mut self) {
-        let Some(path) = self.fresh.take() else { return };
-        self.landed = Some(path.clone());
-        if let Some(f) = self.assets.shelf.as_ref().and_then(|s| s.family_in(&path, false)) {
-            self.browser.chosen = vec![format!("{}:{}", f.kind.id(), f.main)];
+        let Some(path) = self.fresh.as_ref().cloned() else { return };
+        let Some(f) = self.assets.shelf.as_ref().and_then(|s| s.family_in(&path, false)) else { return };
+        self.fresh.take();
+        self.landed = Some(path);
+        self.browser.chosen = vec![format!("{}:{}", f.kind.id(), f.main)];
+    }
+
+    /// the assets' pages are done: an upload they still do not name is handed back anyway, so its drop can say why
+    fn finish_fresh(&mut self) {
+        if let Some(path) = self.fresh.take() {
+            self.landed = Some(path);
         }
     }
 
@@ -679,6 +724,7 @@ impl Library {
                     ("Weave", 0u8),
                     (if pick.clone_canvas { "as a copy" } else { "as an instance" }, 1),
                     (if pick.show_all { "only what fits" } else { "show all" }, 2),
+                    (if self.shelf.open { "Cards" } else { "Bundles" }, 6),
                 ] {
                     let r = deck_kit::editor::controls::button(d, t, (x, a.y, row - 4.0), label, "quiet", "rest");
                     extras.push((r, n));
@@ -710,7 +756,14 @@ impl Library {
             action = Some("Use");
             cancel
         });
-        self.browser.draw(d, t, (body, pointer), &src, &|p| pictures.get(p), action);
+        let shelf = self.shelf.open && matches!(self.pick.as_ref().map(|p| &p.target), Some(PickTarget::StoryPiece(_)));
+        if shelf {
+            self.browser.hits.clear();
+            self.shelf.draw(d, t, body);
+            self.browser.hits.extend(self.shelf.rects().take(usize::from(u8::MAX - SHELF)).enumerate().map(|(i, r)| (r, Hit::Aux(SHELF + i as u8))));
+        } else {
+            self.browser.draw(d, t, (body, pointer), &src, &|p| pictures.get(p), action);
+        }
         if let Some(cancel) = cancel {
             self.browser.hits.push((cancel, Hit::Back));
         }
@@ -964,10 +1017,7 @@ impl crate::App {
     /// The Story Inspector asked for an existing file of `piece`'s kind: the same full Library pick, answered
     /// to `story.attach_piece` (the shared model writes the draft; the usual save and reload follow).
     pub(crate) fn pick_story_piece(&mut self, piece: deck_ui::story_editor::Piece) {
-        if self.story_editor.fixture {
-            self.story_editor.story.status = Some("a fixture holds no Library to choose a piece from".into());
-            return;
-        }
+        // a fixture holds no Library of files: its pick lists the chapter's canvases and the bundles only
         let Some(target) = crate::slots::StoryTarget::capture(&self.story_editor.story, piece) else { return };
         let panels = &mut self.story_editor.panels;
         let Some(place) = panels.floats.places().get(PANEL).copied() else { return };
@@ -1136,7 +1186,8 @@ impl crate::App {
     /// A canvas tile picked for a story slot (TRANSFORMS §6a, #1153): an instance – the slot's `ref`
     /// names the same canvas, the weave shared – or a copy of it for the slot when the header's switch says
     /// "as a copy". A stored master comes with its newest published version and the slot is pinned to it
-    /// (`pinned::take_version`, #1179). The core ops write the chapter draft (`use_as_instance`, `clone_for_slot`);
+    /// (`pinned::take_version`, #1179); on a slot that follows this master already its changes are reviewed first, beside
+    /// the slot's canvas, and "as a copy" copies what the slot stands on. The core ops write the chapter draft (`use_as_instance`, `clone_for_slot`);
     /// the file-attach path never sees a `generator:` address.
     fn use_canvas_pick(&mut self, address: &str) {
         let Some(pick) = self.library.pick.as_ref() else { return };
@@ -1163,12 +1214,32 @@ impl crate::App {
             }
             _ => {}
         }
+        let follows = placement.as_ref().zip(self.story_editor.story.canvas_doc()).map(|((entry, _), doc)| {
+            result_story::pinned::review(doc, &scene, &representation, entry, &Default::default())
+        });
+        let follows = match follows.transpose() {
+            Ok(review) => review.flatten(),
+            Err(why) => return self.refuse(why, self.cursor.0, self.cursor.1),
+        };
+        if let (Some(review), Some((entry, _)), false) = (&follows, &placement, clone) {
+            if !review.changes.is_empty() {
+                let (entry, shot) = (entry.clone(), target.shot());
+                self.end_pick();
+                match shot {
+                    Some(key) => self.story_editor.story.open_shot_canvas(&key),
+                    None => self.story_editor.story.open_canvas(),
+                };
+                return self.story_editor.review_master(entry, &self.args.api);
+            }
+        }
+        let copy_held = clone && follows.is_some();
         let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
         let why_too = why.clone();
         let address_in = address.to_string();
         let ok = self.story_editor.story.edit_chapter("Pick a canvas", move |doc| {
             let taken = match &placement {
-                Some((entry, _)) => result_story::pinned::take_version(doc, &scene, &representation, entry),
+                _ if copy_held => Ok(false),
+                Some((entry, _)) => result_story::pinned::take_version(doc, &chapter, &scene, &representation, entry),
                 None => result_story::use_as_instance(doc, &scene, &representation, &address_in),
             };
             if let Err(e) = taken {
@@ -1258,7 +1329,12 @@ impl crate::App {
     /// edited): the pick ends and the Canvas float shows the master with no slot, its wildcards unresolved and
     /// "Pick a slot to try it on" where Run would be.
     pub(crate) fn open_master_pick(&mut self) {
-        let Some(canvas) = self.library.chosen_canvas().map(str::to_string) else { return };
+        let Some(address) = self.library.chosen_canvas() else { return };
+        let Some(PickTarget::StoryPiece(target)) = self.library.pick.as_ref().map(|pick| &pick.target) else { return };
+        let slot = Some((target.scene(), target.representation()));
+        // the version meant: the one this slot stands on, else the one the chapter holds
+        let held = self.story_editor.story.canvas_doc().and_then(|doc| result_story::master::held_as(doc, address, slot));
+        let canvas = held.unwrap_or_else(|| address.to_string());
         self.end_pick();
         self.story_editor.story.open_master(&canvas);
     }
@@ -1389,7 +1465,12 @@ impl crate::App {
                         false,
                     ));
                 }
+                let held = self.story_editor.story.canvas_doc().and_then(|doc| doc.get("canvases")?.as_object());
+                let pinned = held.into_iter().flat_map(|map| map.keys()).filter_map(|key| Some(key.split_once('@')?.0.to_string())).collect();
+                self.library.set_pinned_masters(pinned);
                 self.library.set_canvases(canvases);
+                self.library.shelf.shelf = self.story_editor.shelf();
+                self.library.shelf.toon = self.story_editor.story.chapter_toon().map(str::to_string).filter(|_| self.story_editor.toons_known());
                 self.library.set(Purpose::Build, Vec::new());
                 self.library.set_context(Context { toon, open, ..Context::default() });
                 return;
@@ -1490,6 +1571,16 @@ impl crate::App {
                 Did::Aux(3) => self.canvas_orphan_pick(false),
                 Did::Aux(4) => self.canvas_orphan_pick(true),
                 Did::Aux(5) => self.open_master_pick(),
+                Did::Aux(6) => {
+                    self.library.shelf.open = !self.library.shelf.open;
+                    self.story_editor.want_bundles(self.library.shelf.open);
+                    self.library.dirty = true;
+                }
+                Did::Aux(n) if n >= SHELF => {
+                    if let Some(ask) = self.library.shelf.ask(usize::from(n - SHELF)) {
+                        self.shelf_asked(ask);
+                    }
+                }
                 Did::Aux(_) => {}
                 Did::Place(n) => self.library.choose_place(n),
                 Did::Back => self.end_pick(),
@@ -1760,6 +1851,65 @@ mod tests {
         Entry { address: format!("{}:{path}", kind.id()), kind, label: "Card".into(), detail: String::new(), preview: Preview::Kind, made_for: Vec::new() }
     }
 
+    fn assets_page(page: usize, total: usize, paths: &[&str]) -> String {
+        serde_json::json!({
+            "cdn": "https://cdn.example",
+            "items": paths.iter().enumerate().map(|(i, path)| serde_json::json!({ "id": format!("a{page}-{i}"), "kind": "image", "path": path })).collect::<Vec<_>>(),
+            "pagination": { "total": total, "page": page, "pageSize": 1 }
+        })
+        .to_string()
+    }
+
+    /// #1043: a three-page answer is paged into the shelf; the first page is usable before the rest arrives.
+    #[test]
+    fn the_librarys_assets_are_paged_in_with_the_first_page_shown_at_once() {
+        let pages = [assets_page(1, 3, &["cat/one.png"]), assets_page(2, 3, &["cat/two.png"]), assets_page(3, 3, &["cat/three.png"])];
+        let mut out = Vec::new();
+        crate::show::api::assets_paged(|page| Ok(pages[page - 1].clone()), |r| out.push(r));
+        assert_eq!(out.len(), 3);
+        assert_eq!(out.iter().map(|r| serde_json::from_str::<serde_json::Value>(r.as_ref().unwrap()).unwrap()["items"].as_array().unwrap().len()).collect::<Vec<_>>(), [1, 2, 3]);
+
+        let mut lib = Library::new(std::env::temp_dir());
+        let (tx, rx) = channel();
+        lib.assets.rx = Some(rx);
+        lib.fresh = Some("cat/three.png".into());
+        for (r, path) in out.into_iter().zip(["cat/one.png", "cat/two.png", "cat/three.png"]) {
+            tx.send(r.and_then(|t| answer(&t))).unwrap();
+            assert_eq!(lib.poll(), None);
+            assert_eq!(lib.registered_picture(path).as_deref(), Ok(path), "the page just read is on the shelf");
+            if path == "cat/three.png" {
+                assert!(!lib.upload_pending(), "the page that names an upload ends its wait");
+            } else {
+                assert!(lib.upload_pending(), "an upload waits for the page that names it");
+            }
+        }
+        assert_eq!(lib.take_landed(), Some(Ok("cat/three.png".to_string())));
+    }
+
+    /// #1043: when page two fails, page one's shelf stays and the status line says why it is incomplete.
+    #[test]
+    fn a_failed_assets_page_keeps_what_is_there_and_says_so() {
+        let first = assets_page(1, 2, &["cat/one.png"]);
+        let mut out = Vec::new();
+        crate::show::api::assets_paged(
+            |page| if page == 1 { Ok(first.clone()) } else { Err("offline".into()) },
+            |r| out.push(r),
+        );
+        assert_eq!(out.len(), 2);
+        assert!(out[1].as_ref().unwrap_err().contains("assets page 2"));
+
+        let mut lib = Library::new(std::env::temp_dir());
+        let (tx, rx) = channel();
+        lib.assets.rx = Some(rx);
+        tx.send(out.remove(0).and_then(|t| answer(&t))).unwrap();
+        assert_eq!(lib.poll(), None);
+        assert_eq!(lib.registered_picture("cat/one.png").as_deref(), Ok("cat/one.png"));
+        tx.send(out.remove(0).and_then(|t| answer(&t))).unwrap();
+        let status = lib.poll().unwrap_or_default();
+        assert!(status.contains("incomplete") && status.contains("assets page 2"), "status: {status}");
+        assert_eq!(lib.registered_picture("cat/one.png").as_deref(), Ok("cat/one.png"), "what was there stays");
+    }
+
     #[test]
     fn a_layer_pick_checks_the_selected_file_even_when_the_card_calls_it_a_picture() {
         let mut lib = Library::new(std::env::temp_dir());
@@ -1887,6 +2037,10 @@ mod tests {
         assert_eq!(lib.chosen_canvas(), None, "two tiles: no Open");
         lib.browser.chosen = vec!["video:cat/clip.mp4".into()];
         assert_eq!(lib.chosen_canvas(), None, "a file is no master");
+        lib.browser.chosen = vec!["generator:shot-picture".into()];
+        assert_eq!(lib.chosen_canvas(), None, "the chapter does not hold it");
+        lib.set_pinned_masters(vec!["generator:shot-picture".into()]);
+        assert_eq!(lib.chosen_canvas(), Some("generator:shot-picture"), "held only at a pinned version");
     }
 
     /// #1097: the pick's story target is the selected representation of one story scene of one chapter; a scene or

@@ -200,16 +200,20 @@ impl super::Bundle {
             let weave = super::weave::rig_weave_with_language(&view, language);
             Ok::<_, anyhow::Error>((view, weave))
         };
+        let home = |path: String| Some(sp::Home { doc: format!("rig:{}", self.rig.subject), path });
         if let Some(id) = context.strip_prefix("group:") {
-            let group = self.rig.spore_groups.iter().find(|group| group.id == id)
+            let (at, group) = self.rig.spore_groups.iter().enumerate().find(|(_, group)| group.id == id)
                 .ok_or_else(|| anyhow::anyhow!("Unknown Spores group '{id}'."))?;
             let (view, base) = project(&group.context)?;
-            return Ok(group.inside(base, &view));
+            let mut inside = group.inside(base, &view);
+            inside.home = home(format!("/spore_groups/{at}"));
+            return Ok(inside);
         }
         let (_, mut weave) = project(context)?;
         for group in self.rig.spore_groups.iter().filter(|group| group.context == context) {
             group.fold(&mut weave);
         }
+        weave.home = home(String::new());
         Ok(weave)
     }
 

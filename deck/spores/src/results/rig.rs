@@ -1,11 +1,15 @@
 use deck_space::rig::Bundle;
-use protocol::spore_network::{Scope, Weave};
+use protocol::spore_network::Weave;
 use protocol::spore_text::Language;
 
 use super::{edit::Command, Results};
 
+fn doc(bundle: &Bundle) -> String {
+    format!("rig:{}", bundle.rig.subject)
+}
+
 fn owner(bundle: &Bundle, weave: &Weave) -> String {
-    format!("rig:{}/{}", bundle.rig.subject, weave.context)
+    format!("{}/{}", doc(bundle), weave.context)
 }
 
 fn read(bundle: &Bundle, weave: &Weave) -> Result<Option<Results>, String> {
@@ -13,7 +17,8 @@ fn read(bundle: &Bundle, weave: &Weave) -> Result<Option<Results>, String> {
         return Ok(None);
     };
     let results: Results = serde_json::from_str(text).map_err(|why| why.to_string())?;
-    if weave.scope != Scope::Rig || results.owner() != owner(bundle, weave) {
+    let stored_here = weave.home.as_ref().is_some_and(|home| home.doc == doc(bundle));
+    if !stored_here || results.owner() != owner(bundle, weave) {
         return Err("The results belong to a different canvas use.".into());
     }
     Ok(Some(results))

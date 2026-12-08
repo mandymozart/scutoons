@@ -8,6 +8,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 mod beside;
 mod by_hand;
 mod make;
+mod masters;
 pub(crate) mod canvas;
 mod replay;
 mod stage;
@@ -44,6 +45,8 @@ pub struct Native {
     /// the slot canvas's widget state (canvas.rs, #1114) and the serial it last reopened the float for
     canvas: canvas::StoryCanvas,
     canvas_seen: u64,
+    /// the masters and bundles of the catalog, the review of a newer version (masters.rs)
+    masters: masters::Masters,
     linked_scene: Option<(ChapterKey, String)>,
     awaiting_login: Option<ChapterKey>,
     pub(crate) fixture: bool,
@@ -67,15 +70,17 @@ impl Native {
         })
         .with_canvas_core(beside::CORE);
         let mut stage = stage::NativeStage::default();
+        let mut masters = masters::Masters::default();
         if let Some(file) = fixture {
             if let Err(why) = std::fs::read_to_string(file).map_err(|why| why.to_string()).and_then(|text| {
                 stage.scene.load_fixture(&text)?;
+                masters.load_fixture(&text)?;
                 story.load_native_fixture(&text)
             }) {
                 story.status = Some(format!("Story fixture: {why}"));
             }
         }
-        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, canvas: canvas::StoryCanvas::default(), canvas_seen: 0, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
+        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, canvas: canvas::StoryCanvas::default(), canvas_seen: 0, masters, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
     }
 
     pub(crate) fn cancel_scene_link(&mut self) {
@@ -220,6 +225,7 @@ impl Native {
         self.poll_scripts();
         self.poll_make(paint.api);
         self.poll_timeline(paint.api);
+        self.poll_masters(paint.api);
         if !self.fixture {
             for read in self.story.timeline_history_reads() {
                 self.request(read, &show::api::Api::new(paint.api.into()));
@@ -399,6 +405,9 @@ impl App {
         if story.canvas.press(&mut story.story, (x, y), self.mods.shift_key()) {
             // beside a canvas the Inspector follows its selection; a press elsewhere gives it back
             story.story.canvas_selected(story.canvas.selected());
+            if let Some(ask) = story.canvas.asked.take() {
+                self.canvas_asked(ask);
+            }
             return true;
         }
         if !matches!(float, Some(id) if id == view::INSPECTOR_PANEL.id || id == view::CANVAS_PANEL.id) {
@@ -538,6 +547,9 @@ impl App {
                 "inspector" => self.replay_story_inspector(frames),
                 "shot" => self.replay_story_shot(frames),
                 "canvas" => self.replay_story_canvas(frames),
+                "masters" => self.replay_story_masters(frames),
+                "bundles" => self.replay_story_bundles(frames),
+                "proof" => self.replay_story_proof(frames),
                 "copy" => self.replay_story_copy(frames),
                 "wildcards" => self.replay_story_wildcards(frames),
                 "by-hand" => self.replay_story_by_hand(frames),

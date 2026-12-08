@@ -10,6 +10,7 @@ use super::{Hit, Host};
 use deck_kit::base::canvas;
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::graph::Direction;
+use deck_kit::base::signal::SignalTable;
 use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
 use deck_kit::editor::controls::{self, Rect};

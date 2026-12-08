@@ -388,3 +388,6 @@ lines only. A trap seen twice goes into the common brief the same cycle, for eve
 - A new outside vendor gets a data line in its brief: public code only, no database, seed, keys or logs.
 - The shepherd's own context costs too: every wake reads it again. Returns come batched every 15 minutes; blocks at once.
 - A worker posted a comment as `@file` text; results posted elsewhere are read back once.
+
+- 2026-12-08, cost: an empty session is about 76k tokens, a shepherd after a compaction 133k, and it compacts by itself only at 970k; every wake rereads all of it. Watches that expire every 30 minutes, interim subagent notices and outbox tails were wakes without a decision. Answer: `shepherd.py wait` sleeps without a model and returns a digest, a lane's return stays open in the files and not in a session's memory, one start page, a fresh session above 200k.
+- 2026-12-08, builds: one at a time is the bottleneck; a lane keeps its build between tickets while C: has over 80 GB free (owner's yes).

@@ -1,17 +1,21 @@
 //! An instance's pin on its master's version (#1179, MASTERS.md rule 3): a slot that takes a stored master keeps the
 //! `Pin` of the version it took beside its address, as a scene's placements do (#1143). The version's document is kept
 //! in the chapter's `canvases` under the pin's selector (`generator:<id>@<version>`), so the slot reads it without the
-//! catalog and another slot may stand on another version. A master saved again changes nothing here: `standing` says
-//! that a newer version exists and `move_pin` takes it, on a deliberate pick only. The entries are scene-content's
+//! catalog and another slot may stand on another version. A master saved again changes nothing here: `standing` and
+//! `update` say that a newer version exists, `review` lists what the master changed (#1180, the review a variant has for
+//! its base) and `close_review` moves the pin. A master's unpublished draft has no version, so its instance has no pin
+//! until the master is published: `update` then offers that version. The entries are scene-content's
 //! `placements`; the server keeps every version a chapter pins and refuses to publish one that is missing.
 use std::collections::BTreeSet;
 
 use deck_space::masters::{self, Pinned, KIND};
-use deck_space::placement_edit::{self, Candidate, Entries};
+use deck_space::placement_edit::{self, Entries};
 use deck_space::rig::content::Pin;
 use serde_json::Value;
 
-use super::{base, canvas, level, point_at, rep_of, rep_of_mut, reset_use, shot_slot, slice_index, slots};
+use super::{base, canvas, level, own_values, owner, point_at, read, rep_of, rep_of_mut, reset_use, shot_slot, slice_index, slots, store};
+use super::super::Results;
+use crate::authoring::review::{self, Answers, Change, Fate};
 use crate::authoring::{self, CanvasDoc, CANVASES, LIBRARY};
 use crate::builtin;
 
@@ -72,10 +76,21 @@ pub(super) fn master_of(doc: &Value, scene: &str, representation: &str, canvas: 
     master(doc, scene, representation)?.ok_or_else(|| format!("{canvas} is no canvas."))
 }
 
-/// What to ask scene-content for before `standing` or `update`: each pinned master's newest version and the pinned one.
+/// The key the slot's canvas is kept under in the chapter: the pinned version's selector, else its address.
+pub(super) fn stands_on(doc: &Value, scene: &str, representation: &str) -> Result<Option<String>, String> {
+    let address = canvas(doc, scene, representation);
+    Ok(pin(doc, scene, representation)?.map(|pin| pin.selector(KIND)).or(address.map(str::to_string)))
+}
+
+/// The Library master the slot is an instance of, pinned or on its draft: its address.
+fn followed(doc: &Value, scene: &str, representation: &str) -> Option<String> {
+    let address = canvas(doc, scene, representation)?;
+    follows(doc, scene, representation, address).then(|| address.to_string())
+}
+
+/// What to ask scene-content for before `standing` or `update`: the newest version of each master a slot follows.
 pub fn selectors(doc: &Value) -> Vec<String> {
-    let pins = slots(doc).into_iter().filter_map(|(scene, representation)| pin(doc, &scene, &representation).ok().flatten());
-    pins.flat_map(|pin| [format!("{KIND}:{}", pin.id), pin.selector(KIND)]).collect::<BTreeSet<_>>().into_iter().collect()
+    slots(doc).into_iter().filter_map(|(scene, representation)| followed(doc, &scene, &representation)).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
 /// How the slot's instance stands to its master in `entries` (asked with `selectors`): on the newest version, on an
@@ -87,9 +102,30 @@ pub fn standing(doc: &Value, scene: &str, representation: &str, entries: &Entrie
     }))
 }
 
-/// The newer version the slot may take and what differs (#1143's "Update to newest"); its `entry` goes to `move_pin`.
-pub fn update(doc: &Value, scene: &str, representation: &str, entries: &Entries) -> Result<Option<Candidate>, String> {
-    Ok(pin(doc, scene, representation)?.and_then(|pin| placement_edit::candidate(KIND, &pin.id, Some(&pin), entries)))
+/// The version of its master the slot may take: its scene-content entry, for `review` and `close_review`. `first`: the
+/// slot stands on the master's draft and gets its first pin.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Update {
+    pub placement: Value,
+    pub first: bool,
+}
+
+/// The newer version the slot may take; on a master's draft the published one, unless that is older than the draft.
+pub fn update(doc: &Value, scene: &str, representation: &str, entries: &Entries) -> Result<Option<Update>, String> {
+    let Some(address) = followed(doc, scene, representation) else { return Ok(None) };
+    let Some(placement) = entries.get(&address) else { return Ok(None) };
+    let first = match standing(doc, scene, representation, entries)? {
+        Some(Pinned::Older { .. }) => false,
+        Some(_) => return Ok(None),
+        None => {
+            let (_, published) = version(placement)?;
+            if held(doc, scene, representation)?.is_some_and(|draft| draft.version > published.version) {
+                return Ok(None);
+            }
+            true
+        }
+    };
+    Ok(Some(Update { placement: placement.clone(), first }))
 }
 
 /// A published master out of its scene-content entry: the pin an instance takes and the document at that version.
@@ -108,6 +144,7 @@ pub fn version(placement: &Value) -> Result<(Pin, CanvasDoc), String> {
 /// whether the slot is an instance of the Library master `address` already, pinned or not
 fn follows(doc: &Value, scene: &str, representation: &str, address: &str) -> bool {
     canvas(doc, scene, representation) == Some(address)
+        && !builtin::ships(address)
         && (matches!(pin(doc, scene, representation), Ok(Some(_)))
             || matches!(held(doc, scene, representation), Ok(Some(held)) if held.home == LIBRARY))
 }
@@ -127,29 +164,97 @@ fn set(doc: &mut Value, scene: &str, representation: &str, pin: &Pin, master: &C
     Ok(changed)
 }
 
+/// What an instance is asked before it takes another version of its master: the master's name, its version's change
+/// count there, the changes with their answers so far, and the own values set here whose names it then no longer reads
+/// (they are kept). `problem`: why it cannot close as answered so far.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Review {
+    pub name: String,
+    pub version: u32,
+    pub changes: Vec<Change>,
+    pub dropped: Vec<String>,
+    pub problem: Option<String>,
+}
+
+impl Review {
+    pub fn waits(&self) -> bool {
+        self.changes.iter().any(|change| change.fate == Fate::Waiting)
+    }
+}
+
+/// The review and what the use lays over the version once it closes as answered.
+fn reviewed(doc: &Value, scene: &str, representation: &str, master: &CanvasDoc, answers: &Answers) -> Result<(Review, authoring::Over), String> {
+    let own = super::use_over(doc, &level(scene, representation), &master.id)?;
+    let mut review = Review { name: master.name.clone(), version: master.version, changes: Vec::new(), dropped: Vec::new(), problem: None };
+    // a pinned version the chapter lost has nothing to compare: the slot takes the one at hand
+    let Ok(Some(stands_on)) = held(doc, scene, representation) else { return Ok((review, own)) };
+    review.changes = review::changes(&stands_on, master, &own, answers)?;
+    let next = match review::settle(&stands_on, master, &own, &review.changes) {
+        Ok(next) => next,
+        Err(why) => {
+            review.problem = Some(why);
+            return Ok((review, own));
+        }
+    };
+    let declared = authoring::overlaid(master, &next)?.variables;
+    review.dropped = own_values(doc, scene, representation)?.0.keys().filter(|name| !declared.contains(*name)).cloned().collect();
+    Ok((review, next))
+}
+
+/// The review in front of the version `placement` is (MASTERS.md rule 3, U8); `None` on a slot that is no instance of
+/// this master, or is pinned to this version with nothing left out.
+pub fn review(doc: &Value, scene: &str, representation: &str, placement: &Value, answers: &Answers) -> Result<Option<Review>, String> {
+    let (to, master) = version(placement)?;
+    if !follows(doc, scene, representation, &master.id) {
+        return Ok(None);
+    }
+    let (review, _) = reviewed(doc, scene, representation, &master, answers)?;
+    let there = pin(doc, scene, representation)?.is_some_and(|pin| pin.version == to.version);
+    Ok((!there || !review.changes.is_empty()).then_some(review))
+}
+
+/// The review closed: each change taken or left as answered, what is left laid over the new version by the use, and the
+/// pin moved. Own values, additions, versions and pick stay. Refused while a change waits and on a slot that is no
+/// instance of this master. `true` = the document changed.
+pub fn close_review(doc: &mut Value, chapter: &str, scene: &str, representation: &str, placement: &Value, answers: &Answers) -> Result<bool, String> {
+    let (pin, master) = version(placement)?;
+    if !follows(doc, scene, representation, &master.id) {
+        return Err(format!("The slot is no instance of {}.", master.id));
+    }
+    let (review, own) = reviewed(doc, scene, representation, &master, answers)?;
+    if let Some(why) = review.problem {
+        return Err(why);
+    }
+    if review.waits() {
+        let waiting: Vec<&str> = review.changes.iter().filter(|c| c.fate == Fate::Waiting).map(|c| c.label.as_str()).collect();
+        return Err(format!("{} v{} changed what this instance follows: take or leave {}.", master.name, master.version, waiting.join("; ")));
+    }
+    let mut next = doc.clone();
+    set(&mut next, scene, representation, &pin, &master)?;
+    let level = level(scene, representation);
+    if super::use_over(doc, &level, &master.id)? != own {
+        let mut results = read(doc, chapter, &level)?.unwrap_or_else(|| Results::new(owner(chapter, &level)));
+        results.set_over(&master.id, own);
+        store(&mut next, &level, &results)?;
+    }
+    let changed = next != *doc;
+    *doc = next;
+    Ok(changed)
+}
+
 /// A published master picked as the slot's instance: the slot names it and is pinned to the version taken. Picked again
-/// on a slot that follows it already, the pin moves (`move_pin`). `true` = the document changed.
-pub fn take_version(doc: &mut Value, scene: &str, representation: &str, placement: &Value) -> Result<bool, String> {
+/// on a slot that follows it already, the pin moves where the master changed nothing that waits for an answer; else the
+/// pick is refused and `review` comes first. `true` = the document changed.
+pub fn take_version(doc: &mut Value, chapter: &str, scene: &str, representation: &str, placement: &Value) -> Result<bool, String> {
     let (pin, master) = version(placement)?;
     if follows(doc, scene, representation, &master.id) {
-        return set(doc, scene, representation, &pin, &master);
+        return close_review(doc, chapter, scene, representation, placement, &Answers::default());
     }
     let mut next = doc.clone();
     let changed = set(&mut next, scene, representation, &pin, &master)?;
     reset_use(&mut next, &level(scene, representation))?;
     *doc = next;
     Ok(changed)
-}
-
-/// Move the slot's pin to the version `placement` is, on a deliberate pick (rule 3): its overwrites, additions, own
-/// values, versions and pick stay. An instance without a pin is pinned by it. Refused on a slot that is no instance of
-/// this master. `true` = the document changed.
-pub fn move_pin(doc: &mut Value, scene: &str, representation: &str, placement: &Value) -> Result<bool, String> {
-    let (pin, master) = version(placement)?;
-    if !follows(doc, scene, representation, &master.id) {
-        return Err(format!("The slot is no instance of {}.", master.id));
-    }
-    set(doc, scene, representation, &pin, &master)
 }
 
 /// Drop the master versions no slot is pinned to: the catalog keeps them.

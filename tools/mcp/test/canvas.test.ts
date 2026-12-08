@@ -62,6 +62,12 @@ function harness(write = true) {
 			return json({ status: 'success', placements: found ? { [asked]: found } : {} });
 		}
 		const key = decodeURIComponent(u.pathname.replace(/^\/api\/entities\//, ''));
+		if (!store[key] && init.method === 'PUT' && JSON.parse(String(init.body)).base === null) {
+			const body = JSON.parse(String(init.body));
+			puts.push({ key, body });
+			store[key] = [{ id: 100 + puts.length, content: body.content }];
+			return json({ status: 'success', unchanged: false, version: meta(100 + puts.length) });
+		}
 		const versions = store[key];
 		if (!versions) return json({ status: 'error', error: 'not_found', message: 'nothing stored' }, 404);
 		const newest = versions[versions.length - 1];
@@ -84,7 +90,7 @@ function harness(write = true) {
 		return { error: !!r.isError, text: body, json: (() => { try { return JSON.parse(body); } catch { return null; } })() };
 	};
 	const newest = (key = CHAPTER) => store[key][store[key].length - 1];
-	return { tools, run, puts, newest, scenes, published };
+	return { tools, run, puts, newest, scenes, published, store };
 }
 
 /** whether the core on this machine carries the driver's seam (an older build has no `story_canvas`) */
@@ -108,6 +114,8 @@ test('the tools by role: a reader reads, a writer also writes – never a publis
 		'edit_canvas',
 		'edit_master',
 		'list_canvas_slots',
+		'new_bundle',
+		'new_master',
 		'pick_version',
 		'read_bundle',
 		'read_canvas',
@@ -116,7 +124,8 @@ test('the tools by role: a reader reads, a writer also writes – never a publis
 		'run_by_hand',
 		'set_own_value',
 		'take_back',
-		'use_master'
+		'use_master',
+		'weave_canvas'
 	]);
 });
 
@@ -171,6 +180,21 @@ test('the instance is pinned to the published version; a newer one is taken by a
 	const draft = await h.run('use_master', { ...SLOT, master: 'generator:other', source: 'draft' });
 	assert.equal(draft.error, false, draft.text);
 	assert.equal((await h.run('read_canvas', SLOT)).json.pin, null);
+});
+
+test('a newer version that changed something is reviewed first: nothing saved until each change is answered', { skip }, async () => {
+	const h = harness();
+	await h.run('use_master', { ...SLOT, master: MASTER });
+	const data: any = { ...structuredClone(fixture.master), version: fixture.master.version + 1, variables: ['extra', 'mood'] };
+	h.published[MASTER] = { ...h.published[MASTER], version: V2, data };
+	const asked = await h.run('use_master', { ...SLOT, master: MASTER });
+	assert.equal(asked.json.saved, false, asked.text);
+	assert.deepEqual(asked.json.review.changes.map((c: any) => [c.label, c.now, c.fate]), [['Names', ['extra', 'mood'], 'waiting']]);
+	assert.equal(h.puts.length, 1);
+	const left = await h.run('use_master', { ...SLOT, master: MASTER, answers: [{ at: asked.json.review.changes[0].at, take: false }] });
+	assert.equal(left.json.pin?.version, V2, left.text);
+	assert.deepEqual((await h.run('read_canvas', SLOT)).json.declared, ['extra']);
+	assert.equal((await h.run('use_master', { ...SLOT, master: MASTER, rest: 'take' })).json.unchanged, true);
 });
 
 test('a missing own value refuses the run: the core\'s sentence, nothing saved', { skip }, async () => {
@@ -352,4 +376,28 @@ test('a run for one shot of a blocked scene merges into the picked version: the 
 	const missing = await h.run('run_by_hand', { ...SLOT, shot: '25-9', results: [{ scene: fixture.scenes.run }] });
 	assert.equal(missing.error, true, missing.text);
 	assert.equal(h.scenes.length, 2);
+});
+
+test('a slot is woven, kept as a new master in a new bundle: the master, the bundle and the chapter saved as drafts', { skip }, async () => {
+	const h = harness();
+	const made = await h.run('new_bundle', { name: 'Cat Pope day' });
+	assert.equal(made.error, false, made.text);
+	assert.equal(made.json.key, 'canvas-bundle:cat-pope-day');
+	assert.deepEqual(h.newest('canvas-bundle:cat-pope-day').content, { id: 'cat-pope-day', name: 'Cat Pope day' });
+	const taken = await h.run('new_bundle', { name: 'noir' });
+	assert.equal(taken.error, true, 'names are unique regardless of case');
+	const woven = await h.run('weave_canvas', SLOT);
+	assert.equal(woven.error, false, woven.text);
+	const slot = SLOT;
+	const view = await h.run('read_canvas', slot);
+	assert.equal(view.json.output, 'scene', 'a scene slot weaves a canvas that makes a scene');
+	const kept = await h.run('new_master', { ...slot, id: 'staging-scene', name: 'Staging', bundle: 'canvas-bundle:cat-pope-day' });
+	assert.equal(kept.error, false, kept.text);
+	assert.equal((h.newest('generator:staging-scene').content as any).home, 'library');
+	assert.deepEqual((h.newest('canvas-bundle:cat-pope-day').content as any).masters, ['generator:staging-scene']);
+	const instance = await h.run('read_canvas', slot);
+	assert.equal(instance.json.canvas, 'generator:staging-scene');
+	assert.equal(instance.json.use, 'instance', 'the slot is its first instance');
+	const again = await h.run('new_master', { ...slot, id: 'staging-scene', name: 'Staging', bundle: 'canvas-bundle:cat-pope-day' });
+	assert.equal(again.error, true, 'a taken id');
 });

@@ -6,6 +6,7 @@ use protocol::spore_network as sp;
 use protocol::spore_network::{Level, Scope, Weave};
 use serde_json::Value;
 
+use super::pinned;
 use crate::authoring;
 use crate::builtin;
 use crate::wildcard::{self, Unresolved};
@@ -28,7 +29,8 @@ pub struct Use {
     pub label: String,
 }
 
-/// The master as the Library opens it: its name, the weave with every wildcard unresolved, the
+/// The master as the Library opens it: the key it is kept under (its address, or `generator:<id>@<version>` for a
+/// version slots are pinned to), its name, the weave with every wildcard unresolved, the
 /// wildcards that stand for nothing here, and the slots that use it.
 #[derive(Debug, Clone)]
 pub struct Master {
@@ -71,10 +73,32 @@ impl Master {
     }
 }
 
-/// Open the master `canvas` (`generator:<id>`, stored in the chapter `doc` or shipped) with no slot.
-/// A broken document or a ref that names no canvas is refused with its sentence.
-pub fn open(doc: &Value, canvas: &str) -> Result<Master, String> {
-    let stored = authoring::resolve(doc, canvas, None, canvas)?;
+/// The key `open` takes for the master the Library names by its `address`: what `slot` (the one the Library is open for)
+/// stands on when it follows this master; else the chapter's own copy or a shipped canvas; else, held only at versions
+/// slots are pinned to, the furthest of them. `None` = the chapter does not hold it.
+pub fn held_as(doc: &Value, address: &str, slot: Option<(&str, &str)>) -> Option<String> {
+    let here = slot.filter(|(scene, representation)| super::canvas(doc, scene, representation) == Some(address));
+    if let Some(key) = here.and_then(|(scene, representation)| pinned::stands_on(doc, scene, representation).ok().flatten()) {
+        return Some(key);
+    }
+    if crate::builtin::ships(address) || matches!(authoring::read(doc, address), Ok(Some(_))) {
+        return Some(address.into());
+    }
+    let keys = doc.get(authoring::CANVASES)?.as_object()?.keys();
+    let versions = keys.filter(|key| key.split_once('@').is_some_and(|(of, _)| of == address));
+    versions.filter_map(|key| Some((authoring::read_at(doc, key, address).ok()??.version, key))).max().map(|(_, key)| key.clone())
+}
+
+/// Open the master kept under `key` (`generator:<id>`, stored in the chapter `doc` or shipped, or the version
+/// `generator:<id>@<version>` a slot is pinned to) with no slot. A broken document or a key that names no canvas is
+/// refused with its sentence.
+pub fn open(doc: &Value, key: &str) -> Result<Master, String> {
+    let canvas = key.split('@').next().unwrap_or(key);
+    let stored = if key == canvas {
+        authoring::resolve(doc, canvas, None, canvas)?
+    } else {
+        authoring::read_at(doc, key, canvas)?.ok_or_else(|| format!("The chapter does not hold {key}."))?
+    };
     let mut weave = Weave {
         scope: Scope::Story,
         context: canvas.into(),
@@ -84,26 +108,27 @@ pub fn open(doc: &Value, canvas: &str) -> Result<Master, String> {
         stubs: Vec::new(),
         problems: Vec::new(),
         canvas: None,
+        home: None,
     };
-    authoring::author(&mut weave, &stored, None, builtin::OUTPUT);
+    authoring::author(&mut weave, &stored, &crate::startup::master(&stored));
     // no slot, no source: the "not based on another one" warning is a slot's, not the master's
     weave.problems.retain(|p| !(p.at == builtin::SOURCE && p.severity == sp::Severity::Warning));
     wildcard::resolve_weave(&mut weave, doc, None);
     Ok(Master {
-        canvas: canvas.into(),
+        canvas: key.into(),
         name: stored.name.clone(),
         unresolved: stored.unresolved_without_slot(),
-        uses: uses(doc, canvas),
+        uses: uses(doc, key),
         weave,
     })
 }
 
-/// Every slot of the chapter whose canvas is `canvas` – a representation's `ref`, a webtoon slice's `image`, a shot's
+/// Every slot of the chapter that stands on the canvas kept under `key` – a representation's `ref`, a webtoon slice's `image`, a shot's
 /// `asset` – in the chapter's order (`slots`).
-pub fn uses(doc: &Value, canvas: &str) -> Vec<Use> {
+pub fn uses(doc: &Value, key: &str) -> Vec<Use> {
     super::slots(doc)
         .into_iter()
-        .filter(|(scene, representation)| super::canvas(doc, scene, representation) == Some(canvas))
+        .filter(|(scene, representation)| matches!(pinned::stands_on(doc, scene, representation), Ok(Some(on)) if on == key))
         .map(|(scene, representation)| Use { label: format!("{scene} · {representation}"), scene, representation })
         .collect()
 }

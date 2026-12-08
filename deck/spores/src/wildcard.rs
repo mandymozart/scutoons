@@ -102,14 +102,9 @@ impl Wildcard {
         }
     }
 
-    /// the add menu's row for it (`builtin::candidates`)
+    /// its entry in the add list (`registry`)
     pub fn candidate(self) -> Candidate {
-        Candidate {
-            id: self.kind(),
-            label: self.label().into(),
-            family: sp::Family::Entity,
-            items: vec![self.outlet()],
-        }
+        Candidate::new(self.kind(), self.label(), sp::Family::Entity, vec![self.outlet()])
     }
 
     /// the stored spore under `id`: the wildcard unresolved, as a master holds it

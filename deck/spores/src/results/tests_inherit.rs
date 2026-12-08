@@ -123,7 +123,7 @@ fn a_copy_takes_the_instance_s_overwrites_as_its_own_weave() {
 // #1180 unit 2: a spore added on an instance, and the wires to and from it, lie over the master as additions of the use.
 
 fn by_hand_spore(id: &str) -> protocol::spore_network::Spore {
-    let candidate = crate::builtin::candidates().into_iter().find(|c| c.id == "event:hand").unwrap();
+    let candidate = crate::registry::shipped().into_iter().find(|c| c.id == "event:hand").unwrap();
     crate::builtin::candidate_spore(&candidate, id, MASTER)
 }
 
@@ -315,7 +315,7 @@ fn a_weave_change_that_changes_nothing_or_is_refused_makes_no_copy() {
 fn an_added_wire_moved_between_two_of_the_master_s_spores_makes_the_copy() {
     let mut doc = master_in_two_slots();
     // an added Render started by the master's own "by hand"
-    let candidate = crate::builtin::candidates().into_iter().find(|c| c.id == "render").unwrap();
+    let candidate = crate::registry::shipped().into_iter().find(|c| c.id == "render").unwrap();
     let second = crate::builtin::candidate_spore(&candidate, "second", MASTER);
     let (from, to) = ends(("by-hand", "events"), ("second", "start"));
     for command in [Command::Add { spore: Box::new(second), at: Point { x: 1.0, y: 2.0 }, join: None }, Command::Connect { from, to }] {

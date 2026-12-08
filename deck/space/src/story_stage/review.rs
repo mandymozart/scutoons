@@ -77,6 +77,7 @@ fn shown_review(row: &SceneDocument, shown: &Resolved) -> SceneReview {
                 },
                 was: c.was.clone(),
                 now: c.now.clone(),
+                said: None,
             })
             .collect(),
     }

@@ -136,7 +136,7 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 		'read_canvas',
 		{
 			description:
-				"Reads a slot's canvas on the chapter's newest draft: the canvas it names and how it holds it (`use` home = it changes the weave itself, instance = it shares its master's: `overwrites` lists what it changed of it – `at`, the spore, its `value`, the master's value it saw (`seen`) and its `mark`: changed (the master moved under it since, `now`) or gone (its spore left the master); `additions` lists the spores and wires it adds over it – the id (`spore` or `thread`), the thing itself (`value`) and its `mark`: clash (the master took that id since, so it is kept but not laid over) or broken (a wire with an end that left the master); take_back gives one back; `label` 'Instance of …' / 'copy of … v<n>'), the document (the master's, without overwrites and additions: spores, threads, declared variables, version, clone_of), the output kind (`scene` is made of parts, the shots; a video / still / song is a file), the base, the shots, the use's own values, every prompt's text per shot and why one does not evaluate (`problems`), unresolved wildcards, the versions (each run and take with its result and provenance), the pick and the review mark.",
+				"Reads a slot's canvas on the chapter's newest draft: the canvas it names and how it holds it (`use` home = it changes the weave itself, instance = it shares its master's: `overwrites` lists what it changed of it – `at`, the spore, its `value`, the master's value it saw (`seen`) and its `mark`: changed (the master moved under it since, `now`) or gone (its spore left the master); `additions` lists the spores and wires it adds over it – the id (`spore` or `thread`), the thing itself (`value`) and its `mark`: clash (the master took that id since, so it is kept but not laid over) or broken (a wire with an end that left the master); `left_out` names the master's spores and wires it did not take with a newer version; take_back gives one back; `label` 'Instance of …' / 'copy of … v<n>'), the document (the master's, without overwrites and additions: spores, threads, declared variables, version, clone_of), the output kind (`scene` is made of parts, the shots; a video / still / song is a file), the base, the shots, the use's own values, every prompt's text per shot and why one does not evaluate (`problems`), unresolved wildcards, the versions (each run and take with its result and provenance), the pick and the review mark.",
 			inputSchema: z.object({ chapter: slot.chapter, scene: slot.scene, representation: slot.representation }),
 			annotations: read
 		},
@@ -248,16 +248,16 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 	server.registerTool(
 		'use_master',
 		{
-			description: "The slot takes a Library master as its instance: its ref names the master, shared and locked, its own values per use. `source` published (default): the slot is pinned to the master's newest published version (read_canvas `pin`) and stays on it when the master moves on; on a slot that is this master's instance already, it moves the pin to the newest version and keeps the slot's overwrites, own values and versions – only when the member asked for the newer one. `source` draft: the master's unpublished draft, which has no version to pin; refused while the chapter holds another draft of it. Saved as a new chapter draft.",
-			inputSchema: z.object({ ...slot, master: z.string().regex(/^generator:[a-z0-9][a-z0-9_.-]*$/), source: z.enum(['draft', 'published']).optional(), base }),
+			description: "The slot takes a Library master as its instance: its ref names the master, shared and locked, its own values per use. `source` published (default): the slot is pinned to the master's newest published version (read_canvas `pin`) and stays on it when the master moves on; on a slot that is this master's instance already, a newer version is reviewed first: without an answer for every change nothing is saved and `review` lists them (`changes`: `at`, `what` added / removed / changed, `label`, the master's value `was` and `now`, `yours` where the slot overwrote it, `fate`; `dropped`: own values the master would no longer read, kept). Show them to the member, then call again with `answers` (one change taken or left) and / or `rest` (take or leave the others): what is left stays as the slot reads it, additions, own values and versions are kept, and the pin moves. `source` draft: the master's unpublished draft, which has no version to pin; refused while the chapter holds another draft of it. Saved as a new chapter draft.",
+			inputSchema: z.object({ ...slot, master: z.string().regex(/^generator:[a-z0-9][a-z0-9_.-]*$/), source: z.enum(['draft', 'published']).optional(), answers: z.array(z.object({ at: z.array(z.string()).describe('`review.changes[].at`'), take: z.boolean() })).optional(), rest: z.enum(['take', 'leave']).optional().describe('every change without an answer of its own'), base }),
 			annotations: write
 		},
-		guard(async ({ chapter, scene, representation, master, source, base: at }) => {
+		guard(async ({ chapter, scene, representation, master, source, answers, rest, base: at }) => {
 			if (source === 'draft') return save(chapter, at, { op: 'take_master', scene, representation, master: (await content.getDraft(master)).content }, `instance of ${master} (draft)`);
 			const { placements } = await client.get<{ placements?: Record<string, unknown> }>(`/library/scene-content?placements=${encodeURIComponent(master)}`);
 			const placement = placements?.[master];
 			if (!placement) return fail(`${master} has no published version to pin: the member publishes it in the creator, or take its draft with source "draft".`);
-			return save(chapter, at, { op: 'take_version', scene, representation, placement }, `instance of ${master}`);
+			return save(chapter, at, { op: 'take_version', scene, representation, placement, answers: { changes: answers ?? [], rest: rest && rest === 'take' } }, `instance of ${master}`);
 		})
 	);
 
@@ -269,6 +269,60 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 			annotations: write
 		},
 		guard(async ({ chapter, scene, representation, base: at }) => save(chapter, at, { op: 'clone', scene, representation }, 'canvas copied for the slot'))
+	);
+
+	server.registerTool(
+		'weave_canvas',
+		{
+			description: "Weaves a new canvas for a slot, as the Library pick's Weave does: the by-hand event, the pick and the output locked to what the slot takes (a blocking slot: a scene), under a new `generator:<id>` named after the slot, its home this slot; the slot's ref points at it (what it held before stays as it was, a canvas as an orphan). Build it with edit_canvas, keep it as a master with new_master. Saved as a new chapter draft.",
+			inputSchema: z.object({ ...slot, base }),
+			annotations: write
+		},
+		guard(async ({ chapter, scene, representation, base: at }) => save(chapter, at, { op: 'weave', scene, representation }, 'canvas woven for the slot'))
+	);
+
+	/** the universe's bundles (their drafts) and the masters there are */
+	const universe = async (without?: string) => {
+		const { entities } = await content.contentIndex('');
+		const others = await Promise.all(entities.filter((e) => BUNDLE.test(e.key) && e.key !== without).map(async (e) => (await content.getDraft(e.key)).content));
+		return { others, masters: entities.filter((e) => MASTER.test(e.key)).map((e) => e.key) };
+	};
+
+	server.registerTool(
+		'new_bundle',
+		{
+			description: 'Makes a new bundle of masters (`canvas-bundle:<id>`, the id made from its name) for the universe, empty; fill it with new_master or bundle_master. Names are unique regardless of case. Saved as a new draft – the member publishes it in the creator.',
+			inputSchema: z.object({ name: z.string().min(1).describe('what the Library shows ("Cat Pope noir")') }),
+			annotations: write
+		},
+		guard(async ({ name }) => {
+			const { others } = await universe();
+			const { doc } = (await options.core()).ask(null, 'canvas-bundle', { op: 'new_bundle', name, others }) as CanvasWritten;
+			const key = `canvas-bundle:${(doc as { id: string }).id}`;
+			const r = await content.putDraft(key, doc, null, signed(`New bundle ${name}`));
+			return text({ key, saved: !r.unchanged, version: r.version.id, status: r.version.status, content: doc, open: creatorHref(options.links, key), publish: 'the member checks the draft in the creator and publishes there' });
+		})
+	);
+
+	server.registerTool(
+		'new_master',
+		{
+			description: "Keeps a slot's canvas as a new master `generator:<id>` named `name` in a bundle (`canvas-bundle:<id>`, not a shipped one), as the canvas tab's New master does: the weave as the slot reads it, overwrites and additions folded in, its home the Library; the slot becomes its first instance (on the master's draft, no pin until the member publishes it – then use_master pins it). Saves three drafts: the master, the bundle, the chapter.",
+			inputSchema: z.object({ ...slot, id: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,63}$/).describe("the master's id (`script-to-scene`)"), name: z.string().min(1), bundle: z.string().regex(BUNDLE), base }),
+			annotations: write
+		},
+		guard(async ({ chapter, scene, representation, id, name, bundle, base: at }) => {
+			const key = keyOf(chapter);
+			const draft = await content.getDraft(key);
+			if (at !== undefined && draft.version.id !== at) return fail(`409 conflict: the newest draft of ${key} is version ${draft.version.id}, not ${at} – read it again and redo the change on it.`);
+			const held = await content.getDraft(bundle);
+			const { others, masters } = await universe(bundle);
+			const made = (await options.core()).ask(draft.content, key, { op: 'new_master', scene, representation, id, name, bundle: held.content, others, masters }) as CanvasWritten & { master: { id: string }; bundle: unknown };
+			const master = await content.putDraft(made.master.id, made.master, null, signed('New master'));
+			await content.putDraft(bundle, made.bundle, held.version.id, signed(`${made.master.id} added`));
+			const r = await content.putDraft(key, made.doc, draft.version.id, signed(`New master ${made.master.id}`));
+			return text({ master: made.master.id, master_version: master.version.id, bundle, version: r.version.id, open: creatorHref(options.links, key), publish: 'the member publishes the master and the bundle in the creator; then use_master pins the slot to it' });
+		})
 	);
 
 	server.registerTool(
@@ -285,7 +339,7 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 	server.registerTool(
 		'take_back',
 		{
-			description: "Gives back what an instance lays over its master (MASTERS.md rule 7): the overwrite at `at` (read_canvas `overwrites[].at`), everything of `spore` (its overwrites; an added spore goes with its wires) or the added wire `thread` (read_canvas `additions[]`). The slot reads the master's there again. Saved as a new chapter draft.",
+			description: "Gives back what an instance lays over its master (MASTERS.md rule 7): the overwrite at `at` (read_canvas `overwrites[].at`), everything of `spore` (its overwrites; an added spore goes with its wires) or the added wire `thread` (read_canvas `additions[]`); a spore or wire of `left_out` comes back. The slot reads the master's there again. Saved as a new chapter draft.",
 			inputSchema: z.object({ ...slot, at: z.array(z.string()).optional().describe("one overwrite's place (`overwrites[].at`)"), spore: z.string().optional().describe('every overwrite on this spore, or this added spore with its wires'), thread: z.string().optional().describe('this added wire'), base }),
 			annotations: write
 		},
@@ -317,9 +371,7 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 			annotations: write
 		},
 		guard(async ({ bundle, master, remove, base: at }) => {
-			const { entities } = await content.contentIndex('');
-			const others = await Promise.all(entities.filter((e) => e.key.startsWith('canvas-bundle:') && e.key !== bundle).map(async (e) => (await content.getDraft(e.key)).content));
-			const masters = entities.filter((e) => MASTER.test(e.key)).map((e) => e.key);
+			const { others, masters } = await universe(bundle);
 			return saveDoc(bundle, at, async (doc) => (await options.core()).ask(null, bundle, { op: 'bundle_master', bundle: doc, master, add: !remove, others, masters }) as CanvasWritten, `${remove ? 'take' : 'add'} ${master} ${remove ? 'out of' : 'to'} the bundle`);
 		})
 	);

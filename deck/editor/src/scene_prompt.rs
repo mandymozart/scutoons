@@ -1,6 +1,7 @@
-//! The small prompt a new scene or a new experience starts with: its name and its id, the id suggested from the name until
-//! it is typed by hand. The id's rule and the suggestion are the core's (scene_document.rs, experience.rs `id_problem`,
-//! `suggest_id`); a taken id is the editor's list. Enter creates, Esc and Cancel open nothing.
+//! The small prompt a new scene, a new experience, a new master canvas or a new bundle starts with: its name and its id, the id suggested from
+//! the name until it is typed by hand. The id's rule and the suggestion are the core's (scene_document.rs, experience.rs `id_problem`,
+//! `suggest_id`; a master's: masters.rs, deck-spores' slug; a bundle's: masters.rs `bundle_id`); a taken id is the editor's list. Renaming
+//! keeps the id. Enter creates, Esc and Cancel open nothing.
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::text::Field;
 use deck_kit::base::tokens::Tokens;
@@ -12,6 +13,8 @@ use winit::keyboard::{Key, NamedKey};
 pub enum Made {
     Scene,
     Experience,
+    Master,
+    Bundle,
 }
 
 impl Made {
@@ -19,6 +22,8 @@ impl Made {
         match self {
             Made::Scene => "scene",
             Made::Experience => "experience",
+            Made::Master => "master",
+            Made::Bundle => "bundle",
         }
     }
 
@@ -26,6 +31,8 @@ impl Made {
         match self {
             Made::Scene => deck_space::scene_document::id_problem(id),
             Made::Experience => deck_space::experience::id_problem(id),
+            Made::Master => (!deck_space::masters::valid_id(id)).then(|| format!("'{id}' is no master id (a-z, 0-9, _ . -, at most 64)")),
+            Made::Bundle => (!deck_space::masters::valid_id(id)).then(|| format!("'{id}' is no bundle id (a-z, 0-9, _ . -, at most 64)")),
         }
     }
 
@@ -33,6 +40,8 @@ impl Made {
         match self {
             Made::Scene => deck_space::scene_document::suggest_id(name),
             Made::Experience => deck_space::experience::suggest_id(name),
+            Made::Master => deck_spores::authoring::slug(name).chars().take(64).collect(),
+            Made::Bundle => deck_space::masters::bundle_id(&[], name),
         }
     }
 }
@@ -69,6 +78,8 @@ pub struct ScenePrompt {
     own_id: bool,
     /// the ids already there, bare (`nave`)
     taken: Vec<String>,
+    /// a name given again: the id stays as it is
+    pub renaming: bool,
     hits: Vec<(Rect, Part)>,
 }
 
@@ -80,7 +91,24 @@ impl ScenePrompt {
     pub fn of(made: Made, taken: Vec<String>) -> ScenePrompt {
         let mut name = Field::with("");
         name.focused = true;
-        ScenePrompt { made, name, id: Field::with(""), focus: Focus::Name, own_id: false, taken, hits: Vec::new() }
+        ScenePrompt { made, name, id: Field::with(""), focus: Focus::Name, own_id: false, taken, renaming: false, hits: Vec::new() }
+    }
+
+    /// a name offered, the id suggested from it
+    pub fn named(mut self, name: &str) -> ScenePrompt {
+        self.name = Field::with(name);
+        self.name.focused = true;
+        self.follow();
+        self
+    }
+
+    /// a new name for what `id` names: only the name is typed
+    pub fn renaming(made: Made, id: &str, name: &str) -> ScenePrompt {
+        let mut prompt = ScenePrompt::of(made, Vec::new()).named(name);
+        prompt.id = Field::with(id);
+        prompt.own_id = true;
+        prompt.renaming = true;
+        prompt
     }
 
     /// why the scene cannot be made yet (none = it can)
@@ -95,6 +123,9 @@ impl ScenePrompt {
         if let Some(why) = self.made.id_problem(id) {
             return Some(why);
         }
+        if self.renaming {
+            return None;
+        }
         self.taken.iter().any(|t| t == id).then(|| format!("{}:{id} is taken: pick another id", self.made.word()))
     }
 
@@ -106,6 +137,7 @@ impl ScenePrompt {
     }
 
     fn focus_on(&mut self, to: Focus) {
+        let to = if self.renaming { Focus::Name } else { to };
         self.focus = to;
         self.name.focused = to == Focus::Name;
         self.id.focused = to == Focus::Id;
@@ -182,7 +214,8 @@ impl ScenePrompt {
         d.outline(x, y, w, h, (t.size.radius, 1.0), t.color.line);
         let (x, w) = (x + pad, w - 2.0 * pad);
         let mut y = y + pad;
-        d.text(x, y, small, &format!("NEW {}", self.made.word().to_uppercase()), t.color.muted);
+        let what = if self.renaming { "RENAME" } else { "NEW" };
+        d.text(x, y, small, &format!("{what} {}", self.made.word().to_uppercase()), t.color.muted);
         y += small * 1.8;
         for (label, f, part, on) in [("name", &self.name, Part::Name, self.focus == Focus::Name), ("id", &self.id, Part::Id, self.focus == Focus::Id)] {
             d.text(x, y + (row - font * 1.25) * 0.5, font, label, t.color.muted);
@@ -211,7 +244,7 @@ impl ScenePrompt {
         let create = Rect { x: x + w - bw, y, w: bw, h: bh };
         let cancel = Rect { x: create.x - bw - pad * 0.5, y, w: bw, h: bh };
         crate::show::live::button(d, t, cancel, "Cancel", t.color.control, t.color.text);
-        crate::show::live::button(d, t, create, "Create", if ok { t.color.pressed } else { t.color.control }, if ok { t.color.pressed_text } else { t.color.muted });
+        crate::show::live::button(d, t, create, if self.renaming { "Rename" } else { "Create" }, if ok { t.color.pressed } else { t.color.control }, if ok { t.color.pressed_text } else { t.color.muted });
         self.hits.push((cancel, Part::Cancel));
         self.hits.push((create, Part::Create));
     }
@@ -294,6 +327,18 @@ mod tests {
         assert_eq!(p.problem().as_deref(), Some("the experience needs a name"));
         type_in(&mut p, "x_y");
         assert_eq!(p.id(), "x-y", "no '_' in an experience's id");
+    }
+
+    #[test]
+    fn a_bundle_takes_its_id_from_its_name_and_a_rename_keeps_it() {
+        let mut p = ScenePrompt::of(Made::Bundle, vec!["cat-pope-noir".into()]);
+        type_in(&mut p, "Cat Pope, noir");
+        assert_eq!(p.problem().as_deref(), Some("bundle:cat-pope-noir is taken: pick another id"));
+        let mut p = ScenePrompt::renaming(Made::Bundle, "cat-pope-noir", "Cat Pope noir");
+        p.key(Key::Named(NamedKey::Tab), None, false, false);
+        type_in(&mut p, " II");
+        assert_eq!((p.name(), p.id()), ("Cat Pope noir II", "cat-pope-noir"), "only the name is typed");
+        assert_eq!(p.key(Key::Named(NamedKey::Enter), None, false, false), Outcome::Create("cat-pope-noir".into(), "Cat Pope noir II".into()));
     }
 
     #[test]

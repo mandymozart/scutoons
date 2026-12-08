@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "working",
-   "current": 1180,
-   "task": "#1180 u4 and u5: tab menu, New master, the review of a newer master",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-08T08:44:49+01:00",
-   "dispatch_id": "list-20261208-claude-a-1180u45",
+   "recorded_at": "2026-12-08T15:38:53+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "working",
-   "current": 1202,
-   "task": "#1202 one add list for every canvas",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-08T09:00:12+01:00",
-   "dispatch_id": "list-20261208-claude-b-1202",
+   "recorded_at": "2026-12-08T19:05:11+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -909,11 +909,11 @@
    "name": "Claude C",
    "role": "worker",
    "color": "#d97757",
-   "state": "working",
+   "state": "returned",
    "current": 1117,
-   "task": "#1117 XR prototype: the deck draws, 8th Wall tracks",
+   "task": "#1117 waits for the owner's phone test; do not merge or clean the workspace",
    "queue": [],
-   "recorded_at": "2026-12-08T08:13:58+01:00",
+   "recorded_at": "2026-12-08T12:01:33+01:00",
    "dispatch_id": "list-20261208-claude-c-1117",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -926,11 +926,11 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "dispatched",
-   "current": 1125,
-   "task": "#1125 browser run of the chapter check; pictures for #665 and #668",
+   "current": 1196,
+   "task": "#1196 Mistral A: picture of the stopped loop sentence",
    "queue": [],
-   "recorded_at": "2026-12-08T07:06:38+01:00",
-   "dispatch_id": "list-20261208-mistral-a-1125shots",
+   "recorded_at": "2026-12-08T18:44:23+01:00",
+   "dispatch_id": "list-20261208-mistral-a-shot",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -943,15 +943,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1111,
-   "task": "#1111 u4: slices with a source, schema and validation",
+   "task": "#1111 Mistral B: unit 4: merge main and repeat checks",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-08T10:35:49+01:00",
-   "dispatch_id": "list-20261208-mistral-b-1111u4",
+   "recorded_at": "2026-12-08T19:58:25+01:00",
+   "dispatch_id": "list-20261208-mistral-b-u4merge",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -963,16 +963,16 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "dispatched",
-   "current": 1203,
-   "task": "#1203 one signal table",
+   "current": 1206,
+   "task": "#1206 Mistral C: unit 3 of the show weave",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-08T09:01:41+01:00",
-   "dispatch_id": "list-20261208-mistral-c-1203",
+   "recorded_at": "2026-12-08T19:22:18+01:00",
+   "dispatch_id": "list-20261208-mistral-c-u3",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -985,15 +985,15 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1193,
-   "task": "#1193 u1: shared event rules, pure module",
+   "task": "#1193 Devin A: unit 5 of the list",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-08T10:30:57+01:00",
-   "dispatch_id": "list-20261208-devin-a-1193u1",
+   "recorded_at": "2026-12-08T18:26:19+01:00",
+   "dispatch_id": "list-20261208-devin-a-u5",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1213,
-   "task": "#1213 u1: reading an Art-Net packet",
+   "task": "#1213 Devin B: unit 5: merge main once more",
    "queue": [],
-   "recorded_at": "2026-12-08T10:30:57+01:00",
-   "dispatch_id": "list-20261208-devin-b-1213u1",
+   "recorded_at": "2026-12-08T19:22:17+01:00",
+   "dispatch_id": "list-20261208-devin-b-u5merge2",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1021,16 +1021,16 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "dispatched",
-   "current": 1043,
-   "task": "#1043: the Library reads all assets",
+   "current": 1214,
+   "task": "#1214 Devin C: sensors unit 2",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-08T10:30:57+01:00",
-   "dispatch_id": "list-20261208-devin-c-1043",
+   "recorded_at": "2026-12-08T19:58:21+01:00",
+   "dispatch_id": "list-20261208-devin-c-u2",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1042,11 +1042,11 @@
    "role": "worker",
    "color": "#4d6bfe",
    "state": "dispatched",
-   "current": 1204,
-   "task": "Prep for #1204: the startup context",
+   "current": 1208,
+   "task": "#1208 DeepSeek A, READ-ONLY: prep for #1208",
    "queue": [],
-   "recorded_at": "2026-12-08T10:35:49+01:00",
-   "dispatch_id": "list-20261208-deepseek-a-1204prep",
+   "recorded_at": "2026-12-08T19:03:37+01:00",
+   "dispatch_id": "list-20261208-deepseek-a-prep",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1058,11 +1058,11 @@
    "role": "worker",
    "color": "#4d6bfe",
    "state": "dispatched",
-   "current": 1214,
-   "task": "Prep for #1214: motion and position",
+   "current": 1209,
+   "task": "#1209 DeepSeek B, READ-ONLY: prep for #1209",
    "queue": [],
-   "recorded_at": "2026-12-08T10:35:49+01:00",
-   "dispatch_id": "list-20261208-deepseek-b-1214prep",
+   "recorded_at": "2026-12-08T19:03:37+01:00",
+   "dispatch_id": "list-20261208-deepseek-b-prep",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1074,11 +1074,11 @@
    "role": "worker",
    "color": "#4d6bfe",
    "state": "dispatched",
-   "current": 1039,
-   "task": "#1039: the thumbnail size in one place",
+   "current": 1185,
+   "task": "#1185 DeepSeek C, READ-ONLY: prep for #1185",
    "queue": [],
-   "recorded_at": "2026-12-08T10:35:49+01:00",
-   "dispatch_id": "list-20261208-deepseek-c-1039",
+   "recorded_at": "2026-12-08T19:03:37+01:00",
+   "dispatch_id": "list-20261208-deepseek-c-prep",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1112,16 +1112,25 @@
    "note": "Second Codex lane explicitly unused. Historical exhausted allowance is not a current balance reading; no automatic paid restart.",
    "dispatch_id": "",
    "worker": ""
+  },
+  {
+   "id": "qwen-a",
+   "vendor": "Qwen",
+   "name": "Qwen A",
+   "role": "Local model: tiny read-only tasks",
+   "color": "#7a5cd6",
+   "state": "parked",
+   "current": null,
+   "task": "Parked by the owner: slow and wrong on a one-file test",
+   "queue": [],
+   "recorded_at": "2026-12-08T11:27:05+01:00",
+   "dispatch_id": "",
+   "mailbox": "from-qwen.md",
+   "worker": "",
+   "note": "qwen3.5:9b on Ollama, this PC. Started by .git/lines/qwen-lane.py; no watcher."
   }
  ],
  "running": [
-  {
-   "n": 1125,
-   "state": "running",
-   "title": "Chapter check in the browser",
-   "agent": "Mistral A",
-   "note": ""
-  },
   {
    "n": 1117,
    "state": "running",
@@ -1130,44 +1139,70 @@
    "note": ""
   },
   {
-   "n": 1180,
+   "n": 1193,
    "state": "running",
-   "title": "Tab menu, New master, the review",
-   "agent": "Claude A",
-   "note": "u3 in Claude B's check run"
-  },
-  {
-   "n": 1202,
-   "state": "running",
-   "title": "One add list for every canvas",
-   "agent": "Claude B",
+   "title": "Devin A: unit 5 of the list",
+   "agent": "Devin A",
    "note": ""
   },
   {
-   "n": 1203,
+   "n": 1196,
    "state": "running",
-   "title": "One signal table",
+   "title": "Mistral A: picture of the stopped loop sentence",
+   "agent": "Mistral A",
+   "note": ""
+  },
+  {
+   "n": 1208,
+   "state": "running",
+   "title": "DeepSeek A, READ-ONLY: prep for #1208",
+   "agent": "DeepSeek A",
+   "note": ""
+  },
+  {
+   "n": 1209,
+   "state": "running",
+   "title": "DeepSeek B, READ-ONLY: prep for #1209",
+   "agent": "DeepSeek B",
+   "note": ""
+  },
+  {
+   "n": 1185,
+   "state": "running",
+   "title": "DeepSeek C, READ-ONLY: prep for #1185",
+   "agent": "DeepSeek C",
+   "note": ""
+  },
+  {
+   "n": 1213,
+   "state": "running",
+   "title": "Devin B: unit 5: merge main once more",
+   "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1206,
+   "state": "running",
+   "title": "Mistral C: unit 3 of the show weave",
    "agent": "Mistral C",
+   "note": ""
+  },
+  {
+   "n": 1214,
+   "state": "running",
+   "title": "Devin C: sensors unit 2",
+   "agent": "Devin C",
+   "note": ""
+  },
+  {
+   "n": 1111,
+   "state": "running",
+   "title": "Mistral B: unit 4: merge main and repeat checks",
+   "agent": "Mistral B",
    "note": ""
   }
  ],
  "waiting": [
-  {
-   "title": "#1140 poster look: may a module add shading code to the core's drawing pass?",
-   "holds": "RULES L7 says ask first; the shepherd recommends yes, with a limit on loops"
-  },
-  {
-   "title": "#1183 scene 25: the blocking is itself the canon",
-   "holds": "suggestion: the script stands in as the input; Claude A checks the plan first"
-  },
-  {
-   "title": "Push before the one canvas is finished?",
-   "holds": "about 980 commits and the December posters wait behind 17 more units"
-  },
-  {
-   "title": "#1213 DMX: is the universe number part of the address?",
-   "holds": "naming question, on the ticket"
-  },
   {
    "title": "With the next push: remove the host's push cron job",
    "holds": "#672 removed /api/push/cron with the creator's PWA; the host's cron entry that calls it does nothing after the push"

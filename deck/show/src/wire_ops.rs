@@ -7,7 +7,7 @@ use crate::document::{Row, Show};
 use crate::rows::Edit;
 use crate::wiring::{self, CellWire};
 use deck_kit::base::graph::Graph;
-use deck_kit::base::signal::Signal;
+use deck_kit::base::signal::{Signal, SignalTable};
 
 /// a wire in the hand: from `from`'s outlet `out` (its signal), new or lifted off the inlet of `lifted`
 #[derive(Debug, Clone, PartialEq)]

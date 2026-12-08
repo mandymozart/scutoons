@@ -615,7 +615,7 @@ impl RigSpores {
     fn add_page(&mut self, at: (f32, f32), from: Option<&End>, bundle: &Bundle, page: menu::AddPage) -> Result<(), String> {
         if self.basis.as_ref() != Some(bundle) { return Err("The rig changed.".into()); }
         let Some(drawn) = &self.drawn else { return Ok(()) };
-        let candidates = bundle.spore_wire_checks(&self.context)?.candidates_from(from);
+        let candidates = deck_spores::registry::on_rig(&bundle.spore_wire_checks(&self.context)?, from);
         let rows = menu::add_rows(&drawn.weave, from, &candidates, self.language, page).map_err(|why| why.sentence(self.language))?;
         if rows.is_empty() {
             if from.is_some() {

@@ -1,7 +1,7 @@
 //! Read-only projection of the core's rig wiring as one level of the Spores contract.
 use super::{address::Address, bundle::{Knob, Played}, wiring::{Level, View, Wiring}};
 use crate::graph::{Kind, PortType};
-use protocol::spore_checks::{self, Candidate, Socket, SporeAddition, WireRefusal};
+use protocol::spore_checks::{self, Socket, SporeAddition, WireRefusal};
 use protocol::spore_network as sp;
 use protocol::spore_text::Language;
 
@@ -28,6 +28,19 @@ fn control_item(kind: Kind, port: &str, id: &str, exposed: Option<&Knob>) -> sp:
     item.default = default.is_finite().then_some(f64::from(default));
     item.value = exposed.map(|knob| knob.value).filter(|value| value.is_finite()).map(f64::from);
     item
+}
+
+/// A sound node kind's Interface before it is placed in a rig: what its spore declares.
+pub fn kind_items(kind: Kind) -> Vec<sp::InterfaceItem> {
+    [(sp::Direction::In, kind.inputs()), (sp::Direction::Out, kind.outputs())]
+        .into_iter().flat_map(|(dir, ports)| ports.iter().map(move |port| {
+            if port.ty == PortType::Control && dir == sp::Direction::In {
+                control_item(kind, port.name, port.name, None)
+            } else {
+                interface_item(port.name, port.ty.socket(dir))
+            }
+        }))
+        .collect()
 }
 
 pub(super) fn add_interfaces(played: &Played, wiring: &Wiring, level: &Level, view: &mut View) {
@@ -184,7 +197,7 @@ pub(super) fn rig_weave_with_language(view: &View, language: Language) -> sp::We
         }
         Some(sp::Stub { thread, side, far, label: stub.port.clone(), signal, bus: stub.bus.clone(), local: Some(local), crosses })
     }).collect();
-    sp::Weave { scope: sp::Scope::Rig, context, levels, spores, threads, stubs, problems, canvas: None }
+    sp::Weave { scope: sp::Scope::Rig, context, levels, spores, threads, stubs, problems, canvas: None, home: None }
 }
 
 fn wire_endpoint(view: &View, end: &sp::End, input: bool) -> Result<String, String> {
@@ -233,51 +246,23 @@ impl SporeWireChecks<'_> {
         Ok(())
     }
 
-    fn add_track(&self) -> Option<&str> {
+    pub fn bundle(&self) -> &super::Bundle {
+        self.bundle
+    }
+
+    /// the track a sound node added here goes into
+    pub fn add_track(&self) -> Option<&str> {
         let level = self.view.levels.last()?.strip_prefix("track:")?;
         (!self.context.starts_with("group:")).then_some(level)
     }
 
-    pub fn candidates_from(&self, from: Option<&sp::End>) -> Vec<Candidate> {
-        let mut candidates = self.candidates();
-        if let Some(from) = from {
-            let from = self.bundle.member_end(self.context, from);
-            let local_note = self.view.nodes.iter().any(|n| n.id == from.spore && n.world.as_ref().is_some_and(|w| w.local_note_start));
-            if !local_note {
-                if let Some(patch) = candidates.iter_mut().find(|c| c.id == "events") {
-                    patch.items.retain(|item| item.id != "start");
-                }
-            }
-        }
-        candidates
+    /// whether the outlet `from` can start an Events patch
+    pub fn starts_patch(&self, from: &sp::End) -> bool {
+        self.local_note(&self.bundle.member_end(self.context, from))
     }
 
-    pub fn candidates(&self) -> Vec<Candidate> {
-        if self.add_track().is_none() {
-            return Vec::new();
-        }
-        let event = |id: &str, label: &str| Candidate {
-            id: id.into(), label: label.into(), family: sp::Family::Event,
-            items: vec![interface_item("events", PortType::Event.socket(sp::Direction::Out))],
-        };
-        let events = [event("event:hand", "By hand"), event("event:midi", "MIDI note · omni")];
-        let channels = (1..=16).map(|channel| event(&format!("event:midi:{channel}"), &format!("MIDI note · channel {channel}")));
-        let addresses = self.bundle.sound_event_addresses();
-        let lifecycle = addresses.iter().map(|(track, name)|
-            event(&format!("event:canvas:{track}:{name}"), &format!("{track} · {name}")));
-        events.into_iter().chain(channels).chain(lifecycle).chain(super::edit::node_kinds().into_iter().filter_map(|id| {
-            let kind = Kind::parse(id)?;
-            let items = [(sp::Direction::In, kind.inputs()), (sp::Direction::Out, kind.outputs())]
-                .into_iter().flat_map(|(dir, ports)| ports.iter().map(move |port| {
-                    if port.ty == PortType::Control && dir == sp::Direction::In {
-                        control_item(kind, port.name, port.name, None)
-                    } else {
-                        interface_item(port.name, port.ty.socket(dir))
-                    }
-                }))
-                .collect();
-            Some(Candidate { id: id.into(), label: id.into(), family: sp::Family::Sound, items })
-        })).collect()
+    fn local_note(&self, member: &sp::End) -> bool {
+        self.view.nodes.iter().any(|n| n.id == member.spore && n.world.as_ref().is_some_and(|w| w.local_note_start))
     }
 
     fn addresses(&self, from: &sp::End, to: &sp::End, lifted: Option<&str>, language: Language) -> Result<(String, String), String> {
@@ -288,7 +273,7 @@ impl SporeWireChecks<'_> {
         let input = spore_checks::endpoint(&self.weave, &to, sp::Direction::In).map_err(says)?;
         spore_checks::check_pair(output, input).map_err(says)?;
         if to.port == "start" && self.view.nodes.iter().any(|n| n.id == to.spore && n.kind == "events")
-            && !self.view.nodes.iter().any(|n| n.id == from.spore && n.world.as_ref().is_some_and(|w| w.local_note_start)) {
+            && !self.local_note(&from) {
             return Err(language_word(language, "This patch start takes By hand, local MIDI or a sound canvas event.", "Dieser Start braucht Hand, lokales MIDI oder ein Canvas-Ereignis.").into());
         }
         let source = wire_endpoint(&self.view, &from, false)?;
@@ -409,7 +394,7 @@ impl super::Bundle {
     }
 
     /// Only active sound canvases with a real publisher appear in the address chooser.
-    fn sound_event_addresses(&self) -> std::collections::BTreeSet<(String, &'static str)> {
+    pub fn sound_event_addresses(&self) -> std::collections::BTreeSet<(String, &'static str)> {
         let mut result = std::collections::BTreeSet::new();
         if let Ok(played) = self.play(None, None) {
             for node in &played.nodes {
@@ -443,7 +428,7 @@ impl super::Bundle {
         if kind.starts_with("event:toon:") || kind.starts_with("event:universe:") {
             return Err("Listening across toons needs an admin grant on the sending and listening toons.".into());
         }
-        if let Some(address) = kind.strip_prefix("event:canvas:") {
+        if let Some(address) = kind.strip_prefix(protocol::canvas_events::KIND) {
             let (origin, name) = address.split_once(':').ok_or("Select a local canvas event.")?;
             if !self.sound_event_addresses().iter().any(|(track, event)| track == origin && *event == name) {
                 return Err("This rig has no such lifecycle publisher.".into());
@@ -719,10 +704,7 @@ mod tests {
     fn adding_and_wiring_a_registered_candidate_is_one_bundle_change() {
         let bundle = Bundle::core("character.catpope").unwrap().unwrap();
         let from = end("fifth", "out");
-        let checks = bundle.spore_wire_checks("drone").unwrap();
-        let choices = checks.candidates();
-        let mixer = choices.iter().find(|kind| kind.id == "mixer").unwrap();
-        assert!(mixer.items.iter().any(|item| item.id == "in1" && item.signal == sp::Signal::Audio));
+        assert!(kind_items(Kind::parse("mixer").unwrap()).iter().any(|item| item.id == "in1" && item.signal == sp::Signal::Audio));
         let before = bundle.spores("drone").unwrap();
         assert!(bundle.add_and_connect_spore("drone", &from, "mixer", "missing").is_err());
         assert_eq!(bundle.spores("drone").unwrap(), before);

@@ -44,6 +44,8 @@ pub mod sizes;
 pub mod story;
 pub mod subtree;
 pub mod validate;
+/// #1206 unit 1: a row projected as one level of the spore network – the weave its node view will be drawn from
+pub mod weave;
 /// a cell's values against its piece's knobs: the inspector's scrub numbers, a value set, take current, the path warning
 pub mod values;
 pub mod view;

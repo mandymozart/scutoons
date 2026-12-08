@@ -10,13 +10,16 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use protocol::canvas_events;
+use protocol::event_rules;
 use protocol::spore_network::{self as sp, End, Point};
 
-use super::{authored, base, canvas, deliver, owner, published, read, record_based, shots, store, Slot};
+use super::{authored, base, canvas, deliver, first_trail, owner, published, read, record_based, shots, store, Slot};
 use super::super::canvas::key;
-use super::super::pick::{PickSpore, Rule};
+use super::super::pick::{self, PickSpore, Rule};
 use super::super::{Artifact, Finish, ItemId, Part, Results, RunSpec, Take};
 use crate::authoring::edit::Command;
+use crate::authoring::review::Answers;
 use crate::authoring::{self, CanvasDoc, Over, Use};
 use crate::{builtin, wildcard};
 use deck_space::masters::{self, Bundle};
@@ -146,6 +149,8 @@ pub struct View {
     /// the spores and wires an instance adds over its master, spores first, with their marks (empty at home);
     /// `document` is the master's and does not hold them
     pub additions: Vec<AdditionView>,
+    /// the master's spores and wires this instance left out when it took the version, by id (`take_back` brings one back)
+    pub left_out: Vec<String>,
     pub prompts: Vec<PromptView>,
     pub problems: Vec<ProblemView>,
     pub wildcards: Vec<WildcardView>,
@@ -166,9 +171,10 @@ pub struct ShotReady {
     pub problems: Vec<ProblemView>,
 }
 
-/// What a run by hand would get (#1186 `read_run`): the producer the fired event starts, the provenance its version
-/// records, the prompt text it reads per shot, the version a run for one shot takes the rest from – and every reason
-/// it refuses, as sentences (empty: it runs).
+/// What a run by hand would get (#1186 `read_run`): the producer the fired event starts when it is exactly one,
+/// the provenance its version records, the prompt text it reads per shot, the version a run for one shot takes the
+/// rest from – and every reason it refuses, as sentences (empty: it runs). Fan-out is the event's rule, but this
+/// seam drives one run, so `producer` is none and `refusals` says why for more than one.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Inputs {
     pub canvas: String,
@@ -212,8 +218,16 @@ pub enum Request {
     Pick { scene: String, representation: String, run: u32, take: Option<u32> },
     /// a master's unpublished draft as the slot's instance: it has no catalog version, so no pin
     TakeMaster { scene: String, representation: String, master: Box<CanvasDoc> },
-    /// a master's published version (scene-content's `placements` entry) as the slot's instance, pinned to it
-    TakeVersion { scene: String, representation: String, placement: Value },
+    /// a master's published version (scene-content's `placements` entry) as the slot's instance, pinned to it. On a
+    /// slot that follows this master already the master's changes are reviewed first: without `answers` for each the
+    /// answer is the `review`, nothing changed
+    TakeVersion {
+        scene: String,
+        representation: String,
+        placement: Value,
+        #[serde(default)]
+        answers: Answers,
+    },
     Clone { scene: String, representation: String },
     Edit { scene: String, representation: String, command: Command },
     /// what an instance lays over its master given back: the overwrite at `at`, everything of `spore` (its overwrites; an
@@ -232,6 +246,30 @@ pub enum Request {
     },
     /// a run for `shot` of a blocked scene merged into the picked version (`shot_run::write_shot`)
     MergeShot { picked: Box<SceneDocument>, shot: String, run: Box<SceneDocument> },
+    /// a new canvas for the slot, its output locked to what the slot takes (the Library pick's Weave)
+    Weave { scene: String, representation: String },
+    /// the slot's canvas kept as the master `generator:<id>` in `bundle` (`tab::new_master`, rule 8): the slot is its
+    /// first instance; the answer carries the master and the bundle to save as drafts
+    NewMaster {
+        scene: String,
+        representation: String,
+        id: String,
+        name: String,
+        bundle: Bundle,
+        #[serde(default)]
+        others: Vec<Bundle>,
+        #[serde(default)]
+        masters: Vec<String>,
+    },
+    /// a new bundle named `name` among the universe's `others` (the chapter is not read)
+    NewBundle {
+        name: String,
+        #[serde(default)]
+        others: Vec<Bundle>,
+    },
+    /// a slot that holds nothing starts as an instance of its bundle's master (`start::start`): `placement` is that
+    /// master's newest published version
+    Start { scene: String, representation: String, placement: Value },
 }
 
 /// What an edit of a slot's canvas did: whether it changed the chapter and, when a weave change made an instance a copy,
@@ -342,6 +380,7 @@ pub fn view(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Re
         own: super::own_values(doc, scene, representation)?,
         overwrites: Vec::new(),
         additions: Vec::new(),
+        left_out: Vec::new(),
         prompts: Vec::new(),
         problems: Vec::new(),
         wildcards: Vec::new(),
@@ -365,6 +404,7 @@ pub fn view(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Re
     let over = results.as_ref().map(|r| r.over(&canvas)).unwrap_or_default();
     view.overwrites = overwrite_views(doc, chapter, scene, representation, &over)?;
     view.additions = addition_views(doc, chapter, scene, representation, &over)?;
+    view.left_out = over.without_spores.iter().chain(&over.without_threads).cloned().collect();
     view.document = Some(super::master_of(doc, scene, representation, &canvas)?);
     view.output = view.document.as_ref().and_then(super::output_of);
     view.pin = super::pinned::pin(doc, scene, representation)?;
@@ -380,25 +420,46 @@ pub fn view(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Re
 /// What a run by hand of the slot's canvas would get (`Inputs`): `fire` is the event spore's outlet it fires (default
 /// the "by hand" one), `shot` one shot of the slot's story scene (`None` = all of them). Read only.
 pub fn inputs(doc: &Value, chapter: &str, scene: &str, representation: &str, fire: Option<&End>, shot: Option<&str>) -> Result<Inputs, String> {
+    inputs_for(doc, chapter, scene, representation, fire, shot, true)
+}
+
+/// `inputs`, with `one_run` saying whether the caller is the driver's one-run seam (the editor's
+/// event play is not: fan-out is its rule, so the seam's own limit is no refusal of the play).
+pub(crate) fn inputs_for(doc: &Value, chapter: &str, scene: &str, representation: &str, fire: Option<&End>, shot: Option<&str>, one_run: bool) -> Result<Inputs, String> {
     let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) else {
         return Err("The slot has no canvas to run.".into());
     };
     let fire = fire.cloned().unwrap_or_else(|| End { spore: BY_HAND.0.into(), port: BY_HAND.1.into() });
     let weave = authored(doc, chapter, scene, representation, &canvas, representation)?;
-    let producer = weave.threads.iter().find(|t| t.from == fire).map(|t| t.to.spore.clone());
+    let ends = event_rules::ends_reached(&weave, &fire);
+    let mut producers: Vec<String> = Vec::new();
+    for end in ends.iter().filter(|end| end.port != pick::EVENT) {
+        if !producers.contains(&end.spore) {
+            producers.push(end.spore.clone());
+        }
+    }
+    let producer = (producers.len() == 1).then(|| producers[0].clone());
     let slot = Slot::new(chapter, scene, representation);
     let mut refusals = Vec::new();
+    if one_run && producers.len() > 1 {
+        refusals.push(format!(
+            "The event starts more than one producer ({}); this driver seam cannot drive them as one run.",
+            producers.join(", ")
+        ));
+    }
     if let Some(shot) = shot {
         if let Some(problem) = super::part_problem(doc, chapter, scene, representation, shot)? {
             refusals.push(problem);
         }
     }
-    match &producer {
-        None => refusals.push("The event starts nothing on this canvas.".into()),
-        // a required input of the producer with nothing wired in refuses the run; an optional one runs empty (#1178)
-        Some(producer) => refusals.extend(
+    if producers.is_empty() {
+        refusals.push("The event starts nothing on this canvas.".into());
+    }
+    // a required input of a producer with nothing wired in refuses its run; an optional one runs empty (#1178)
+    for producer in &producers {
+        refusals.extend(
             crate::inputs::missing(&weave, producer).into_iter().map(|item| format!("{producer}: its required input {item} has nothing wired in.")),
-        ),
+        );
     }
     refusals.extend(wildcards(doc, chapter, scene, representation, &weave.spores).into_iter().map(|w| format!("{}: {}", w.spore, w.why)));
     // every shot's prompt, each shot's readiness; a run for one shot refuses only for that shot's problems
@@ -452,26 +513,27 @@ pub fn drive(doc: &mut Value, chapter: &str, scene: &str, representation: &str, 
     let weave = authored(doc, chapter, scene, representation, &inputs.canvas, representation)?;
     let near = weave.canvas.as_ref().and_then(|c| c.placed.as_ref()).and_then(|placed| placed.get(&producer)).cloned().unwrap_or(Point { x: 0.0, y: 0.0 });
     let slot = Slot::new(chapter, scene, representation);
+    let trail = first_trail(&slot, &event_rules::ends_reached(&weave, &inputs.fire));
     let level = slot.level();
     let mut results = read(doc, chapter, &level)?.unwrap_or_else(|| Results::new(owner(chapter, &level)));
     let spec = RunSpec { canvas: inputs.canvas.clone(), version: inputs.version, from: inputs.from, producer, near };
-    let ticket = results.restart_for(Some(spec), shot.map(str::to_string)).started.ok_or("The run could not start.")?;
+    let ticket = results.restart_for_trail(Some(spec), shot.map(str::to_string), Some(trail.clone())).started.ok_or("The run could not start.")?;
     let picker = PickSpore::in_weave(&weave, "pick", Rule::Latest).unwrap_or_default();
     let count = takes.len();
     let finished = results.finish(&ticket, takes, &picker);
     record_based(doc, scene, representation, &results)?;
     store(doc, &level, &results)?;
-    let mut events = vec!["canvas.started"];
+    let mut events = vec![canvas_events::STARTED];
     match finished {
         Finish::Finished { picked, .. } => {
-            events.push("canvas.succeeded");
+            events.push(canvas_events::SUCCEEDED);
             if picked.is_some() {
-                events.push("canvas.picked");
+                events.push(canvas_events::PICKED);
             }
         }
-        _ => events.push("canvas.failed"),
+        _ => events.push(canvas_events::FAILED),
     }
-    deliver(doc, published(&slot, events.clone()))?;
+    deliver(doc, published(&slot, events.clone(), &trail))?;
     let run = ticket.number();
     let versions = (1..=count)
         .map(|index| key(ItemId { run, take: (count > 1).then_some(index as u32) }))
@@ -547,8 +609,9 @@ pub fn edit_master(master: &mut CanvasDoc, command: &Command) -> Result<bool, St
         stubs: Vec::new(),
         problems: Vec::new(),
         canvas: None,
+        home: None,
     };
-    authoring::author(&mut check, master, None, builtin::OUTPUT);
+    authoring::author(&mut check, master, &crate::startup::master(master));
     let mut next = master.clone();
     if !next.edit(authoring::LIBRARY, &check, command)? {
         return Ok(false);
@@ -619,11 +682,18 @@ pub fn request(doc: &mut Value, chapter: &str, request: Request) -> Result<Value
             let changed = take_master(doc, &scene, &representation, &master)?;
             written(doc, changed, serde_json::json!({ "canvas": master.id }))
         }
-        Request::TakeVersion { scene, representation, placement } => {
-            let changed = super::pinned::take_version(doc, &scene, &representation, &placement)?;
+        Request::TakeVersion { scene, representation, placement, answers } => {
+            let review = super::pinned::review(doc, &scene, &representation, &placement, &answers)?;
+            if let Some(waiting) = review.as_ref().filter(|review| review.waits()) {
+                return Ok(written(doc, false, serde_json::json!({ "review": json(waiting)? })));
+            }
+            let changed = match &review {
+                Some(_) => super::pinned::close_review(doc, chapter, &scene, &representation, &placement, &answers)?,
+                None => super::pinned::take_version(doc, chapter, &scene, &representation, &placement)?,
+            };
             let canvas = canvas(doc, &scene, &representation).map(str::to_string);
             let pin = super::pinned::pin(doc, &scene, &representation)?;
-            written(doc, changed, serde_json::json!({ "canvas": canvas, "pin": pin }))
+            written(doc, changed, serde_json::json!({ "canvas": canvas, "pin": pin, "kept_values": review.map(|review| review.dropped) }))
         }
         Request::Clone { scene, representation } => {
             let clone = super::clone_for_slot(doc, chapter, &scene, &representation)?.ok_or("The slot has no canvas to clone.")?;
@@ -658,6 +728,23 @@ pub fn request(doc: &mut Value, chapter: &str, request: Request) -> Result<Value
         Request::MergeShot { picked, shot, run } => {
             let merged = deck_space::shot_run::write_shot(&picked, &shot, &run)?;
             serde_json::json!({ "changed": true, "doc": json(&merged)? })
+        }
+        Request::Weave { scene, representation } => {
+            let made = super::weave_for_slot(doc, chapter, &scene, &representation)?;
+            written(doc, made.is_some(), serde_json::json!({ "canvas": made }))
+        }
+        Request::NewMaster { scene, representation, id, name, bundle, others, masters } => {
+            let made = super::tab::new_master(doc, chapter, (&scene, &representation), (&id, &name), &bundle, &others, &masters)?;
+            written(doc, true, serde_json::json!({ "master": json(&made.master)?, "bundle": json(&made.bundle)? }))
+        }
+        Request::NewBundle { name, others } => {
+            let made = deck_space::masters::new_bundle(&others, &name)?;
+            serde_json::json!({ "changed": true, "doc": json(&made)? })
+        }
+        Request::Start { scene, representation, placement } => {
+            let changed = super::start::start(doc, chapter, &scene, &representation, &placement)?;
+            let pin = super::pinned::pin(doc, &scene, &representation)?;
+            written(doc, changed, serde_json::json!({ "canvas": canvas(doc, &scene, &representation), "pin": pin }))
         }
     })
 }

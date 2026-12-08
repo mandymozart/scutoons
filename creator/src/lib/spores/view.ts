@@ -95,7 +95,7 @@ export class SporesView {
 		widget.set_language(getLocale());
 		widget.set_can_unfold(this.unfolds);
 		if (this.weave) widget.set_weave(this.weave);
-		widget.set_rig_wire_provider(this.wireOptions);
+		widget.set_wire_provider(this.wireOptions);
 		void this.loadPictures();
 		this.observer = new ResizeObserver(() => this.fit());
 		this.observer.observe(this.host);
@@ -126,9 +126,9 @@ export class SporesView {
 		}
 		if (wireOptions !== this.wireOptions) {
 			this.wireOptions = wireOptions;
-			this.widget?.set_rig_wire_provider(wireOptions);
+			this.widget?.set_wire_provider(wireOptions);
 		}
-		const pictures = weave?.scope === 'story' ? [...new Set(weave.spores.flatMap((spore) => spore.picture ? [spore.picture] : []))].slice(0, 64) : [];
+		const pictures = [...new Set((weave?.spores ?? []).flatMap((spore) => spore.picture ? [spore.picture] : []))].slice(0, 64);
 		if (pictures.length !== this.pictures.length || pictures.some((url, i) => url !== this.pictures[i])) {
 			this.pictures = pictures;
 			void this.loadPictures();

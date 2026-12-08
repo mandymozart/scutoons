@@ -132,7 +132,7 @@ pub fn row_graph(show: &Show, row: usize, far: &[FarLink]) -> Graph {
 }
 
 /// a cell's node's kind: the place its piece is (`scene`, `character`, `item`), else its outlet's
-fn kind_of(outlet: crate::document::OutletKind, cell: &Cell) -> &'static str {
+pub(crate) fn kind_of(outlet: crate::document::OutletKind, cell: &Cell) -> &'static str {
     let piece = match cell {
         Cell::Play { piece: Some(p), .. } | Cell::Values { piece: p, .. } => p.split_once(':').map(|(place, _)| place),
         _ => None,

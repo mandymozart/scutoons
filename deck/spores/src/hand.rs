@@ -236,7 +236,7 @@ impl Hand {
 
     pub fn fits(self, graph: &Graph, to: Pin) -> bool {
         let socket = |signal, direction| Socket {
-            direction, signal: crate::weave::protocol_signal(signal), kinds: &[], accepts: InterfaceAccepts::One,
+            direction, signal, kinds: &[], accepts: InterfaceAccepts::One,
         };
         !to.1 && graph.nodes.get(to.0).and_then(|node| node.ins.get(to.2)).is_some_and(|pin| {
             spore_checks::check_pair(socket(self.signal, Direction::Out), socket(pin.signal, Direction::In)).is_ok()
@@ -417,10 +417,9 @@ mod tests {
             drag.finish_checked(&drawn, &opened, target, at, Language::English, check)
         else { panic!("blank release should offer insertions") };
         assert_eq!(placed, at);
-        let candidates: Vec<_> = weave.spores.iter().map(|spore| spore_checks::Candidate {
-            id: spore.id.clone(), label: spore.label.clone(), family: spore.family,
-            items: spore.interface.as_ref().unwrap().items.clone(),
-        }).collect();
+        let candidates: Vec<_> = weave.spores.iter().map(|spore| spore_checks::Candidate::new(
+            &spore.id, &spore.label, spore.family, spore.interface.as_ref().unwrap().items.clone(),
+        )).collect();
         let matches = crate::menu::wire_choices(&weave, &from, &candidates).unwrap();
         assert_eq!(matches.len(), 1);
         assert_eq!(matches[0].candidate.id, "render");
