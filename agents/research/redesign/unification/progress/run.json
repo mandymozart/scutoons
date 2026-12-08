@@ -943,15 +943,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1111,
-   "task": "#1111 unit 6: live cells",
+   "task": "#1111 unit 7: the proof",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-08T23:54:23+01:00",
-   "dispatch_id": "list-20261208-mistral-b-u6",
+   "recorded_at": "2026-12-09T00:53:33+01:00",
+   "dispatch_id": "list-20261209-mistral-b-u7",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1174,13 +1174,6 @@
    "note": ""
   },
   {
-   "n": 1111,
-   "state": "running",
-   "title": "unit 6: live cells",
-   "agent": "Mistral B",
-   "note": ""
-  },
-  {
    "n": 1206,
    "state": "running",
    "title": "unit 5",
@@ -1199,6 +1192,13 @@
    "state": "running",
    "title": "unit 7: nothing connected is said",
    "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1111,
+   "state": "running",
+   "title": "unit 7: the proof",
+   "agent": "Mistral B",
    "note": ""
   }
  ],
