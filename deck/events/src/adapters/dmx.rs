@@ -62,6 +62,14 @@ impl Default for Universe {
     }
 }
 
+/// A channel as a reader sees it: its latest level and whether any source frame has arrived. Before the first frame
+/// the level reads as zero and `connected` is false (#1213: nothing connected is said, never mistaken for a live zero).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChannelState {
+    pub value: u8,
+    pub connected: bool,
+}
+
 /// Latest DMX input levels per universe, plus the threshold watches that make events. The adapter is control-thread
 /// state: the platform / bridge resolves which routed universe an inbound packet belongs to and calls `feed`.
 pub struct Dmx {
@@ -71,6 +79,9 @@ pub struct Dmx {
     value_key: Sym,
     threshold_key: Sym,
     universes: HashMap<u16, Universe>,
+    /// channel index → the routed universe whose newest frame carried it (an open reader follows the newest frame);
+    /// u16::MAX = no frame yet. A fixed array: the input path never allocates after the adapter is built.
+    latest: Box<[u16; 512]>,
     watches: Vec<Watch>,
     next_watch: u64,
     source: Option<String>,
@@ -106,6 +117,7 @@ impl Dmx {
             value_key: key("value"),
             threshold_key: key("threshold"),
             universes: HashMap::new(),
+            latest: Box::new([u16::MAX; 512]),
             watches: Vec::new(),
             next_watch: 1,
             source: source.map(str::to_string),
@@ -183,6 +195,7 @@ impl Dmx {
         for (offset, &new) in values.iter().enumerate() {
             let index = first + offset;
             let ch = (index + 1) as u16;
+            self.latest[index] = universe;
             let old = std::mem::replace(&mut state.values[index], new);
             if old == new {
                 continue;
@@ -222,6 +235,26 @@ impl Dmx {
                 .get(&universe)
                 .map_or(0, |u| u.values[usize::from(ch - 1)]),
         )
+    }
+
+    /// One channel as a reader sees it. `universe` is the spore's device-layer suggestion; `None` follows the newest
+    /// routed frame that carried the channel. An unread channel is zero; `connected` is the explicit absence flag.
+    pub fn channel_state(&self, universe: Option<u16>, ch: u16) -> Option<ChannelState> {
+        if !valid_ch(ch) {
+            return None;
+        }
+        let index = usize::from(ch - 1);
+        let state = match universe {
+            Some(u) => ChannelState {
+                value: self.universes.get(&u).map_or(0, |u| u.values[index]),
+                connected: self.universes.contains_key(&u),
+            },
+            None => match self.universes.get(&self.latest[index]) {
+                Some(state) => ChannelState { value: state.values[index], connected: true },
+                None => ChannelState { value: 0, connected: !self.universes.is_empty() },
+            },
+        };
+        Some(state)
     }
 }
 
@@ -285,6 +318,21 @@ mod tests {
         out.clear();
         assert_eq!(d.feed_range(2, 12, &[255], &mut out), Ok(2), "different thresholds are different crossings");
         assert_eq!(out.len(), 2);
+    }
+
+    #[test]
+    fn an_absent_channel_reads_zero_with_the_connected_flag_down() {
+        let mut n = Names::new();
+        let mut d = Dmx::new(&mut n, None);
+        assert_eq!(d.channel_state(Some(2), 12), Some(ChannelState { value: 0, connected: false }));
+        assert_eq!(d.channel_state(None, 12), Some(ChannelState { value: 0, connected: false }));
+        let mut out = Vec::new();
+        d.feed_range(1, 1, &[255], &mut out).unwrap();
+        assert_eq!(d.channel_state(Some(2), 12), Some(ChannelState { value: 0, connected: false }), "another universe is not this source");
+        assert_eq!(d.channel_state(None, 12), Some(ChannelState { value: 0, connected: true }), "open routing hears that a source is live, but the channel is still zero");
+        d.feed_range(2, 12, &[200], &mut out).unwrap();
+        assert_eq!(d.channel_state(Some(2), 12), Some(ChannelState { value: 200, connected: true }));
+        assert_eq!(d.channel_state(None, 12), Some(ChannelState { value: 200, connected: true }));
     }
 
     #[test]

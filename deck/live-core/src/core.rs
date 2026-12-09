@@ -12,7 +12,7 @@ use std::sync::Arc;
 use deck_engine::control::{Context, Controls};
 use deck_engine::dispatch::Routing;
 use deck_engine::{tempo_config, Build, DeckConfig, Engine, Handles, Seams, Sequencing, QUANTUM};
-use deck_events::adapters::dmx::Dmx;
+use deck_events::adapters::dmx::{ChannelState, Dmx};
 use deck_events::{Event, Stats};
 use deck_space::graph::{Graph, Kind, PortType};
 use deck_core::stage::carries_node;
@@ -35,6 +35,8 @@ struct DmxInput {
     routing: Routing,
     events: Vec<Event>,
     stats: Stats,
+    /// the scene's DMX world spores as (suggested universe, channel), for the nothing-connected line (#1213)
+    worlds: Vec<(Option<u16>, u16)>,
 }
 
 /// What one DMX input frame did inside the core: the control inlet writes and the threshold crossings it caused.
@@ -135,6 +137,7 @@ impl Core {
                 routing: handles.events.take_routing(),
                 events: Vec::with_capacity(deck_events::graph::INJECT_CAP),
                 stats: Stats::default(),
+                worlds: dmx_worlds.iter().map(|(_, channel, universe, _)| (*universe, *channel)).collect(),
             })
         };
         let dmx_values = handles.events.take_dmx_values();
@@ -232,6 +235,32 @@ impl Core {
             }
         }
         DmxInputReport { written, events }
+    }
+
+    /// #1213: one channel as a reader sees it – the latest level (zero before its source first connects) and the
+    /// connected flag that keeps an absent source from looking like a live zero. None when the scene has no DMX input.
+    pub fn dmx_channel_state(&self, universe: Option<u16>, ch: u16) -> Option<ChannelState> {
+        self.dmx.as_ref()?.adapter.channel_state(universe, ch)
+    }
+
+    /// #1213 (nothing connected is said): the one line the flash report / HUD shows while a DMX world spore's source
+    /// has never connected – the spore reads as zero, and this line is its flag in words. None once every spore's
+    /// source has been heard, and None when the scene has no DMX input at all (an absent adapter is a status line,
+    /// never a crash).
+    pub fn dmx_status_line(&self) -> Option<String> {
+        let dmx = self.dmx.as_ref()?;
+        let mut missing: Vec<u16> = Vec::new();
+        for &(universe, channel) in &dmx.worlds {
+            let connected = dmx.adapter.channel_state(universe, channel).is_some_and(|s| s.connected);
+            if !connected && !missing.contains(&channel) {
+                missing.push(channel);
+            }
+        }
+        if missing.is_empty() {
+            return None;
+        }
+        let channels = missing.iter().map(u16::to_string).collect::<Vec<_>>().join(" ");
+        Some(format!("dmx · ch {channels} · nothing connected"))
     }
 
     /// #409: the deck's live context (its `Deck::context` – the mood, persona, the being's senses) for the engine's
