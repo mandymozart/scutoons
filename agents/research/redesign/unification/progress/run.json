@@ -941,17 +941,17 @@
    "name": "Mistral B",
    "role": "worker",
    "color": "#fa520f",
-   "state": "dispatched",
-   "current": 1111,
-   "task": "#1111 retake the reader picture",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-09T04:05:41+01:00",
-   "dispatch_id": "list-20261209-mistral-b-u7pic",
+   "recorded_at": "2026-12-09T05:59:47+01:00",
+   "dispatch_id": "",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1164,13 +1164,6 @@
    "state": "running",
    "title": "unit 2 of your prep",
    "agent": "Mistral A",
-   "note": ""
-  },
-  {
-   "n": 1111,
-   "state": "running",
-   "title": "retake the reader picture",
-   "agent": "Mistral B",
    "note": ""
   },
   {
