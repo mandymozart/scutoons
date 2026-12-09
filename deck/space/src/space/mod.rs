@@ -810,7 +810,7 @@ impl Space {
     /// what a played scene's stage shows around the 3D: its background and its layers
     pub fn set_stage(&mut self, stage: &crate::scene::StageSettings) {
         self.set_curves(stage);
-        let drawing = stage.pick_look.as_ref().and_then(|look| crate::look::carried(look).ok());
+        let drawing = stage.pick_look.as_ref().and_then(|look| crate::look::carried(look, Default::default()).ok());
         self.set_drawing(drawing.unwrap_or(crate::look::Drawing::Builtin(crate::story::SceneLook::Detail)));
         self.set_background(stage.background.clone());
         self.set_layers(&stage.layers);

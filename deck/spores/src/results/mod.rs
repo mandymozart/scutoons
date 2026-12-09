@@ -15,6 +15,8 @@ mod tests;
 #[cfg(test)]
 mod tests_prompt;
 #[cfg(test)]
+mod tests_condition;
+#[cfg(test)]
 mod tests_by_hand;
 #[cfg(test)]
 mod tests_part;

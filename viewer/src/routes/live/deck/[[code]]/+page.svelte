@@ -53,8 +53,7 @@
 	let syncStatus = $state('');
 	let spaceStatus = $state('');
 	let hud = $state('');
-	// #208: the warning a few seconds after a dropout; #209: the collapsed bar's statistics (#364: deck-core's monitor –
-	// its items, words and judgement)
+	// #208: the dropout warning; #209: the collapsed bar's statistics (#364: deck-core's monitor items, words and judgement)
 	let audioAlert = $state('');
 	let stats = $state<Stats>({ items: [], relay: '', backend: '', quality: '', down: false });
 	// #298: the engine host – null until the session answered (the deck is made then)
@@ -62,6 +61,7 @@
 	// #209: the controls – the selection the sticks follow, MIDI learn, the mappings per deck
 	const ctl = new DeckControlsState();
 	ctl.onSelect = (name) => engine?.space?.view.select(name);
+	ctl.onMotionSample = (sample) => engine?.deck?.motionIn(sample);
 	// #225: the corner sticks can be switched off in the panel (they free the knobs under them), remembered per device
 	const STICKS_KEY = 'scutoons.deck.sticks';
 	let sticksOn = $state(true);

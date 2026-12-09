@@ -99,7 +99,7 @@ impl Picked {
     }
 
     pub fn apply_stage(&self, stage: &mut crate::scene::StageSettings) -> Result<(), String> {
-        crate::look::carried(&self.look)?;
+        crate::look::carried(&self.look, Default::default())?;
         stage.pick_look = Some(self.look.clone());
         Ok(())
     }

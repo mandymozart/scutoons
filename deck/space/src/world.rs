@@ -60,7 +60,7 @@ pub enum Source {
     /// A sound canvas in this loaded rig. Its notifications never enter a relay table.
     Canvas(String),
     Midi,
-    /// the motion adapter's events; U6 fixes the node's vocabulary, the device feed is the later half
+    /// the motion adapter's rate-capped device events
     Motion,
     Generator,
     /// a DMX input channel: `channel` 1…512, `universe` the device-layer routing this spore suggests (never address
@@ -135,7 +135,9 @@ pub fn sound_events(kind: &str, params: &toml::Table) -> &'static [&'static str]
 
 impl World {
     pub fn local_note_start(&self) -> bool {
-        matches!(self.source, Source::Hand | Source::Canvas(_)) || (self.source == Source::Midi && self.listen.iter().any(|name| name == "midi.note"))
+        matches!(self.source, Source::Hand | Source::Canvas(_))
+            || (self.source == Source::Midi && self.listen.iter().any(|name| name == "midi.note"))
+            || (self.source == Source::Motion && self.listen.iter().any(|name| name == deck_events::adapters::motion::SHAKE))
     }
 
     /// `node`'s world params, checked: a known `source`, a `listen` of valid names that this source can send, a

@@ -617,18 +617,18 @@ fn event_cable(l: &LinkDef, nodes: &[Node], from: (usize, usize), to: (usize, us
     if usage == GraphUse::Being && nodes[from.0].kind == Kind::World {
         return Ok(());
     }
-    // An opted-in start can receive a local press, a filtered MIDI note, a DMX threshold crossing or a sound canvas
-    // event. It is never a relay inlet.
+    // An opted-in start can receive a local press, a filtered MIDI note, a DMX threshold crossing, a motion
+    // shake or a sound canvas event. It is never a relay inlet.
     if nodes[to.0].kind == Kind::Events {
         let source = &nodes[from.0];
         if source.kind != Kind::World {
-            return Err("This patch start takes By hand, local MIDI, a DMX threshold or a sound canvas event.".into());
+            return Err("This patch start takes By hand, local MIDI, a DMX threshold, a motion shake or a sound canvas event.".into());
         }
         let world = crate::world::World::of(source).map_err(|why| why.to_string())?;
         let dmx = matches!(&world.source, crate::world::Source::Dmx { .. })
             && world.listen.iter().any(|name| name == deck_events::adapters::dmx::CROSS);
         if !world.local_note_start() && !dmx {
-            return Err("This patch start takes By hand, local MIDI, a DMX threshold or a sound canvas event.".into());
+            return Err("This patch start takes By hand, local MIDI, a DMX threshold, a motion shake or a sound canvas event.".into());
         }
         let target = &nodes[to.0];
         let start = target.str("start").ok_or("This patch has no start input configured.")?;

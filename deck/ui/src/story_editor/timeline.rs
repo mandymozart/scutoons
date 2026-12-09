@@ -14,7 +14,7 @@ mod projection;
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) use projection::{origin_shot, shot_seconds};
 #[cfg(not(target_arch = "wasm32"))]
-pub(super) use projection::shot_start;
+pub(super) use projection::shot_spans;
 
 pub(super) struct StoryLine {
     pub line: Timeline,

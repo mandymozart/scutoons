@@ -367,3 +367,35 @@ fn taking_back_a_master_s_spore_keeps_the_wire_drawn_to_it_and_an_added_wire_is_
     assert!(added_wire(&doc).is_none());
     assert!(spores_of(&doc, "story-25", "render").contains(&"cue".to_string()), "its spore stays");
 }
+
+#[test]
+fn line_and_hold_set_on_an_instance_are_its_overwrites_and_render_reads_them() {
+    use deck_space::look::ink::Controls;
+    let mut doc = master_in_two_slots();
+    let set = |item: &str, value: f64| Command::SetValue { spore: "render".into(), item: item.into(), value };
+    let controls = |doc: &serde_json::Value, scene: &str, slot: &str| {
+        let weave = story::project(doc, CHAPTER, scene, slot, slot).unwrap();
+        crate::builtin::ink_controls(weave.spores.iter().find(|s| s.id == "render").unwrap())
+    };
+    assert_eq!(controls(&doc, "story-25", "render"), Controls::default(), "the shipped Render draws the defaults");
+    let version = story::canvas_doc(&doc, MASTER).unwrap().unwrap().version;
+
+    assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &set("hold", 2.0)).unwrap());
+    assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &set("line", 4.0)).unwrap());
+    assert_eq!(controls(&doc, "story-25", "render"), Controls::new(4.0, 2));
+    // the master and the other instance keep the defaults; the slot is still an instance with two overwrites
+    assert_eq!(controls(&doc, "story-26", "film"), Controls::default());
+    assert_eq!(story::canvas_doc(&doc, MASTER).unwrap().unwrap().version, version);
+    assert_eq!(story::canvas_label(&doc, CHAPTER, "story-25", "render").unwrap(), Some("Instance of Shot master".into()));
+    assert_eq!(story::overwrites(&doc, CHAPTER, "story-25", "render").unwrap().len(), 2);
+
+    // the same value changes nothing; out of its range or no control is refused
+    assert!(!story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &set("hold", 2.0)).unwrap());
+    assert_eq!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &set("hold", 5.0)).unwrap_err(), "Hold takes 1 to 4.");
+    assert_eq!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &set("line", f64::NAN)).unwrap_err(), "Line takes 0 to 8.");
+    assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &set("scene", 1.0)).is_err());
+
+    // taken back: the master's again
+    assert!(story::take_back(&mut doc, CHAPTER, "story-25", "render", &TakeBack::Spore("render".into())).unwrap());
+    assert_eq!(controls(&doc, "story-25", "render"), Controls::default());
+}

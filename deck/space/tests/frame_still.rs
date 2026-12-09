@@ -78,7 +78,7 @@ fn still(device: &wgpu::Device, queue: &wgpu::Queue, frame: &mut Frame, shot: &s
     for _ in 0..20 {
         let mut encoder = device.create_command_encoder(&Default::default());
         let mut target = Target { device, queue, encoder: &mut encoder, scale: 1.0, time: 99.0, ground: GROUND, sets: Path::new("") };
-        let made = frame.still(&mut target, shot, look, moment(at), SIZE, assets);
+        let made = frame.still(&mut target, shot, (look, Default::default()), moment(at), SIZE, assets);
         queue.submit([encoder.finish()]);
         if let Some(still) = made? {
             return Ok(still);
