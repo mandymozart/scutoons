@@ -21,7 +21,7 @@ namespace Scutoons\Generated;
  * @phpstan-type Fillers string | list<string>
  * @phpstan-type Follow array{cameras?: FollowMode, keys?: FollowMode, pieces?: FollowMode, script?: FollowMode, timing?: FollowMode}
  * @phpstan-type FollowMode 'take' | 'ask' | 'never'
- * @phpstan-type Form 'look' | 'card'
+ * @phpstan-type Form 'look' | 'card' | 'being'
  * @phpstan-type Handle array{float, float}
  * @phpstan-type Holder array{arrange?: Arrange | null, at?: array{float, float, float} | null, clip?: string | null, enter?: Enter, fill?: Fill | null, form?: Form | null, id: string, label?: array<string, string> | null, max?: int | null, module?: list<Attach>, parent?: string | null, preset?: string | null, preview?: Fillers | null, ref?: string | null, rig?: RigPin | null, silent?: bool, spot?: string | null, take?: Take, values?: array<string, HolderValue>}
  * @phpstan-type HolderValue float | string

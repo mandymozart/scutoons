@@ -112,7 +112,7 @@ impl Space {
     fn member_hit(&self, c: &Cast, ray: &Ray, eye: Vec3) -> Option<f32> {
         match c.form {
             Form::Card => ray_card(ray, &self.card(c, eye)),
-            Form::Look => {
+            Form::Look | Form::Being => {
                 let b = &c.being;
                 let body = ray.sphere(b.center, b.look.size * LOOK_BOUNDS);
                 body.into_iter().chain(ray.sphere(b.head.pos, b.head.radius)).min_by(f32::total_cmp)
@@ -195,7 +195,7 @@ impl Space {
                 let card = self.card(c, self.camera.eye());
                 card.feet + card.up * 0.5
             }
-            Form::Look => c.being.center,
+            Form::Look | Form::Being => c.being.center,
         };
         self.to_pixel(at)
     }
@@ -207,7 +207,7 @@ impl Space {
                 let card = self.card(c, self.camera.eye());
                 (card.feet + card.up * 0.5, (card.up.length() * 0.5).max(card.right.length()))
             }
-            Form::Look => (c.being.center, c.being.look.size * LOOK_BOUNDS),
+            Form::Look | Form::Being => (c.being.center, c.being.look.size * LOOK_BOUNDS),
         }
     }
 
@@ -221,7 +221,7 @@ impl Space {
     pub fn mark(&self) -> Option<(Vec3, f32)> {
         let c = &self.cast[self.picked?];
         let r = match c.form {
-            Form::Look => c.being.look.size * LOOK_RING,
+            Form::Look | Form::Being => c.being.look.size * LOOK_RING,
             Form::Card => (self.card(c, self.camera.eye()).right.length() * CARD_RING).max(MIN_RING),
         };
         Some((c.feet, r))

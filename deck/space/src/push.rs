@@ -238,7 +238,7 @@ impl Content {
 
     /// The character whose 3D model draws `character` (`drawn_as`), when the answer names a model; one drawn as the
     /// default character before the default was answered counts on the default's (it has one, in 2D and 3D) – a fetch
-    /// that fails leaves the member its being.
+    /// that fails leaves the member the blocking figure (#1222).
     pub fn model_of<'a>(&self, character: &'a str) -> Option<&'a str> {
         let by = self.drawn_as(character);
         match self.characters.get(by) {
@@ -1151,7 +1151,7 @@ mod tests {
         c.characters.remove(crate::cast::DEFAULT_CHARACTER);
         assert_eq!(c.model_of("boy"), Some(crate::cast::DEFAULT_CHARACTER), "the default not answered yet: its model is fetched by its own entry");
         c.characters.get_mut("catpope").unwrap().model = None;
-        assert_eq!(c.model_of("catpope"), None, "pictures only: its being");
+        assert_eq!(c.model_of("catpope"), None, "pictures only: the blocking figure stands");
     }
 
     #[test]
