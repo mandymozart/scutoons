@@ -84,6 +84,26 @@ mod spore_network_vectors {
             assert_eq!(&serde_json::to_value(&weave).unwrap(), raw, "{}", weave.context);
         }
     }
+
+    /// every gesture of the canvas widget's wire (#1210) survives deserialize → serialize unchanged – the page reads the
+    /// same file with the generated TS types (creator/src/lib/spores/view.ts), the widget emits them (deck/spores-web)
+    #[test]
+    fn gestures_round_trip() {
+        let file: Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let gestures = file["gestures"].as_array().unwrap();
+        let kinds: Vec<&str> = gestures.iter().map(|g| g["kind"].as_str().unwrap()).collect();
+        for want in [
+            "level", "openEditor", "enter", "follow", "set", "fire", "fold", "group", "note", "renameGroup",
+            "recolourGroup", "foldGroup", "editNote", "takePort", "takeSpore", "unfold", "refused", "menu",
+            "addMenu", "add_spore", "weave", "cut", "reconnect", "result_edit",
+        ] {
+            assert!(kinds.contains(&want), "no vector for '{want}'");
+        }
+        for raw in gestures {
+            let gesture: crate::spore_network::Gesture = serde_json::from_value(raw.clone()).unwrap();
+            assert_eq!(&serde_json::to_value(&gesture).unwrap(), raw, "{}", gesture.kind_str());
+        }
+    }
 }
 
 /// #90: the far end of a conductor's link to its parent: the `from` of what came down, the group of the link's end in the child's session (`To::role_group(Role::Seat, PARENT)` = up the tree).

@@ -25,6 +25,9 @@ type Schema = {
 	allOf?: Schema[];
 	minimum?: number;
 	maximum?: number;
+	/** this field also takes `null` (OpenAPI's word; draft-07 validators ignore it): a required nullable keeps its null
+	 * on the wire (Rust: `Option` without `skip_serializing_if`), an optional one is absent when `None`. */
+	nullable?: boolean;
 };
 
 export type Root = { definitions: Record<string, Schema>; description?: string };
@@ -45,10 +48,26 @@ const isEmpty = (s: Schema): boolean => s.type === 'object' && !s.properties && 
 const isTagged = (s: Schema): boolean =>
 	Array.isArray(s.oneOf) &&
 	s.oneOf.every((v) => v.type === 'object' && v.properties?.kind?.const !== undefined && v.properties?.p);
+/** A `oneOf` of objects that share one constant property (the tag, its name the same in every variant) with their
+ * other fields beside it – the flat tagged union of a wire protocol (serde: `tag = "…"`, the fields inline). */
+const flatTag = (s: Schema): { tag: string; variants: Schema[] } | null => {
+	if (!Array.isArray(s.oneOf) || !s.oneOf.every((v) => v.type === 'object')) return null;
+	const tags = s.oneOf.map((v) => Object.entries(v.properties ?? {}).filter(([, p]) => p.const !== undefined));
+	if (tags.some((props) => props.length !== 1)) return null;
+	const [[tag, prop]] = tags[0];
+	if (typeof prop.const !== 'string') return null;
+	if (tags.some(([entry]) => entry[0] !== tag || typeof entry[1].const !== 'string')) return null;
+	return { tag, variants: s.oneOf };
+};
 
 // ---------------------------------------------------------------- TypeScript
 
 const tsType = (s: Schema): string => {
+	const base = tsBaseType(s);
+	return s.nullable ? `${base} | null` : base;
+};
+
+const tsBaseType = (s: Schema): string => {
 	if (s.$ref) return refName(s.$ref);
 	if (s.enum) return s.enum.map((v) => `'${v}'`).join(' | ');
 	if (s.const !== undefined) return typeof s.const === 'string' ? `'${s.const}'` : String(s.const);
@@ -92,6 +111,16 @@ export function emitTypeScript(root: Root): string {
 		} else if (isTagged(def)) {
 			const variants = def.oneOf!.map((v) => `\t| { kind: '${v.properties!.kind.const}'; p: ${tsType(v.properties!.p)} }`);
 			out.push(`export type ${name} =\n${variants.join('\n')};\n`);
+		} else if (flatTag(def)) {
+			const { tag, variants } = flatTag(def)!;
+			const lines = variants.map((v) => {
+				const doc = tsDoc(v.description, '\t');
+				const fields = Object.entries(v.properties!)
+					.filter(([field]) => field !== tag)
+					.map(([field, prop]) => `${field}${v.required?.includes(field) ? '' : '?'}: ${tsType(prop)}`);
+				return `${doc}\t| { ${[`${tag}: '${v.properties![tag].const}'`, ...fields].join('; ')} }`;
+			});
+			out.push(`export type ${name} =\n${lines.join('\n')};\n`);
 		} else if (def.allOf) {
 			const [base, ...rest] = def.allOf;
 			if (!base.properties || rest.some((r) => !r.$ref)) throw new Error(`allOf ${name}: object first, then $refs`);
@@ -148,7 +177,7 @@ const rustType = (s: Schema): string => {
 const rustDoc = (text: string | undefined, indent = ''): string =>
 	text ? text.split('\n').map((l) => `${indent}/// ${l}\n`).join('') : '';
 
-const rustFields = (s: Schema): string =>
+const rustFields = (s: Schema, indent = '\t'): string =>
 	Object.entries(s.properties ?? {})
 		.map(([name, prop]) => {
 			let field = snake(name);
@@ -156,13 +185,16 @@ const rustFields = (s: Schema): string =>
 			if (RUST_KEYWORDS.has(field)) field = `r#${field}`;
 			if (field !== name) attrs.push(`rename = "${name}"`);
 			const required = s.required?.includes(name) ?? false;
-			let ty = rustType(prop);
+			let ty = rustType({ ...prop, nullable: false });
 			if (!required) {
 				ty = `Option<${ty}>`;
 				attrs.push('default', 'skip_serializing_if = "Option::is_none"');
+			} else if (prop.nullable) {
+				// a required nullable keeps its null on the wire (never skipped)
+				ty = `Option<${ty}>`;
 			}
-			const attr = attrs.length ? `\t#[serde(${attrs.join(', ')})]\n` : '';
-			return `${rustDoc(prop.description, '\t')}${attr}\tpub ${field}: ${ty},\n`;
+			const attr = attrs.length ? `${indent}#[serde(${attrs.join(', ')})]\n` : '';
+			return `${rustDoc(prop.description, indent)}${attr}${indent}pub ${field}: ${ty},\n`;
 		})
 		.join('');
 
@@ -193,6 +225,23 @@ export function emitRust(root: Root): string {
 			out.push(`${DERIVE}\n#[serde(tag = "kind", content = "p")]\npub enum ${name} {\n${variants}}\n`);
 			out.push(`\nimpl ${name} {\n\t/// The \`kind\` string on the wire.\n\tpub fn kind(&self) -> &'static str {\n\t\tmatch self {\n`);
 			out.push(def.oneOf!.map((v) => `\t\t\t${name}::${pascal(String(v.properties!.kind.const))}(_) => "${v.properties!.kind.const}",\n`).join(''));
+			out.push(`\t\t}\n\t}\n}\n`);
+		} else if (flatTag(def)) {
+			const { tag, variants } = flatTag(def)!;
+			const cases = variants
+				.map((v) => {
+					const value = String(v.properties![tag].const);
+					const rest = {
+						properties: Object.fromEntries(Object.entries(v.properties!).filter(([field]) => field !== tag)),
+						required: v.required?.filter((field) => field !== tag)
+					};
+					const fields = rustFields(rest as Schema, '\t\t').replaceAll('\t\tpub ', '\t\t');
+					return `${rustDoc(v.description, '\t')}\t#[serde(rename = "${value}")]\n\t${pascal(value)} {\n${fields}\t},\n`;
+				})
+				.join('');
+			out.push(`${DERIVE}\n#[serde(tag = "${tag}")]\npub enum ${name} {\n${cases}}\n`);
+			out.push(`\nimpl ${name} {\n\t/// The \`${tag}\` string on the wire.\n\tpub fn ${snake(tag)}_str(&self) -> &'static str {\n\t\tmatch self {\n`);
+			out.push(variants.map((v) => `\t\t\t${name}::${pascal(String(v.properties![tag].const))} { .. } => "${v.properties![tag].const}",\n`).join(''));
 			out.push(`\t\t}\n\t}\n}\n`);
 		} else if (def.allOf) {
 			const [base, ...rest] = def.allOf;

@@ -3,8 +3,9 @@
 	import { Field, ListRow, Menu, MenuItem, Section } from '@scutoons/ui/editor';
 	import { shell } from '$lib/shell/shell.svelte.ts';
 	import { dispatchSporeGesture, type SporeMenu } from '$lib/spores/dispatch.ts';
+	import type { Spores } from '@scutoons/api';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
-	import { SporesView, type SporeAddAction, type SporeGesture } from '$lib/spores/view.ts';
+	import { SporesView } from '$lib/spores/view.ts';
 	import { m } from '$lib/paraglide/messages.js';
 	import { toast } from '$lib/toasts.ts';
 
@@ -30,7 +31,7 @@
 	let menu = $state.raw<SporeMenu | null>(null);
 	let query = $state('');
 	const families = $derived.by(() => {
-		const groups = new Map<string, SporeAddAction[]>();
+		const groups = new Map<string, Spores.AddAction[]>();
 		if (menu?.kind === 'addMenu') {
 			const words = query.toLowerCase().trim().split(/\s+/);
 			for (const action of menu.actions) {
@@ -43,7 +44,7 @@
 		return [...groups];
 	});
 
-	function ongesture(gesture: SporeGesture) {
+	function ongesture(gesture: Spores.Gesture) {
 		dispatchSporeGesture(sporeScope.offer, gesture, {
 			menu: (request) => { query = ''; menu = request; },
 			unfold,

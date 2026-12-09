@@ -1,5 +1,5 @@
 {
-	"description": "Weaves every language reads (#763, the [contract] mechanism 'shared test vectors'): the Rust types deserialize and re-serialize each one unchanged, the TS types take them as written. One per scope as the projectors arrive; each is the drafts' example (agents/research/redesign/network.html).",
+	"description": "Weaves every language reads (#763, the [contract] mechanism 'shared test vectors'): the Rust types deserialize and re-serialize each one unchanged, the TS types take them as written. One per scope as the projectors arrive; each is the drafts' example (agents/research/redesign/network.html). The `gestures` are the canvas widget's wire (#1210): one per `kind`, the Rust and TS types round-trip each one unchanged.",
 	"weaves": [
 		{
 			"scope": "story",
@@ -1211,5 +1211,208 @@
 				"text": "out: audio cannot have a face control."
 			}
 		]
-	}
+	},
+	"gestures": [
+	 {
+	  "kind": "level",
+	  "address": "network"
+	 },
+	 {
+	  "kind": "openEditor",
+	  "address": "toon:sandbox"
+	 },
+	 {
+	  "kind": "enter",
+	  "address": "chapter:sandbox/1/2/g3"
+	 },
+	 {
+	  "kind": "follow",
+	  "address": "scene:nave"
+	 },
+	 {
+	  "kind": "set",
+	  "spore": "voice",
+	  "item": "brightness",
+	  "value": 0.6
+	 },
+	 {
+	  "kind": "fire",
+	  "spore": "horn",
+	  "item": "play"
+	 },
+	 {
+	  "kind": "fold",
+	  "spore": "group:2"
+	 },
+	 {
+	  "kind": "group",
+	  "spores": [
+	   "g3",
+	   "s1"
+	  ]
+	 },
+	 {
+	  "kind": "note",
+	  "near": "s1"
+	 },
+	 {
+	  "kind": "note",
+	  "near": null
+	 },
+	 {
+	  "kind": "renameGroup",
+	  "group": 1
+	 },
+	 {
+	  "kind": "recolourGroup",
+	  "group": 1
+	 },
+	 {
+	  "kind": "foldGroup",
+	  "group": 1
+	 },
+	 {
+	  "kind": "editNote",
+	  "note": 0
+	 },
+	 {
+	  "kind": "takePort",
+	  "spore": 2,
+	  "outlet": true,
+	  "port": 1
+	 },
+	 {
+	  "kind": "takeSpore",
+	  "spore": "s1",
+	  "at": [
+	   12.5,
+	   4.5
+	  ]
+	 },
+	 {
+	  "kind": "unfold",
+	  "spore": "g3",
+	  "address": "chapter:sandbox/1/2/g3"
+	 },
+	 {
+	  "kind": "refused",
+	  "spore": "s1",
+	  "text": "Unfolded here to look at"
+	 },
+	 {
+	  "kind": "refused",
+	  "text": "This canvas has no wiring."
+	 },
+	 {
+	  "kind": "menu",
+	  "spore": "g3",
+	  "at": [
+	   4.0,
+	   8.0
+	  ],
+	  "actions": [
+	   {
+	    "id": "step-in",
+	    "label": "Step in",
+	    "enabled": true
+	   }
+	  ]
+	 },
+	 {
+	  "kind": "menu",
+	  "spore": "g3",
+	  "at": [
+	   4.0,
+	   8.0
+	  ],
+	  "actions": []
+	 },
+	 {
+	  "kind": "addMenu",
+	  "menu": 4,
+	  "at": [
+	   80.0,
+	   120.0
+	  ],
+	  "actions": [
+	   {
+	    "id": 0,
+	    "label": "mixer",
+	    "detail": "in1 (audio)",
+	    "family": "sound",
+	    "reason": null
+	   }
+	  ]
+	 },
+	 {
+	  "kind": "add_spore",
+	  "spore_kind": "mixer",
+	  "wire": {
+	   "from": {
+	    "spore": "fifth",
+	    "port": "out"
+	   },
+	   "inlet": "in1"
+	  }
+	 },
+	 {
+	  "kind": "add_spore",
+	  "spore_kind": "note",
+	  "wire": null
+	 },
+	 {
+	  "kind": "weave",
+	  "from": {
+	   "spore": "fifth",
+	   "port": "out"
+	  },
+	  "to": {
+	   "spore": "mixer",
+	   "port": "in1"
+	  }
+	 },
+	 {
+	  "kind": "cut",
+	  "thread": "cable"
+	 },
+	 {
+	  "kind": "reconnect",
+	  "thread": "cable",
+	  "to": {
+	   "spore": "mixer",
+	   "port": "in2"
+	  }
+	 },
+	 {
+	  "kind": "result_edit",
+	  "home": "rig:crow",
+	  "level": "rig:crow",
+	  "command": {
+	   "op": "pick",
+	   "id": "result:1"
+	  }
+	 },
+	 {
+	  "kind": "result_edit",
+	  "home": "rig:crow",
+	  "level": "rig:crow",
+	  "command": {
+	   "op": "move",
+	   "ids": [
+	    "result:1"
+	   ],
+	   "dx": 4.0,
+	   "dy": -8.0
+	  }
+	 },
+	 {
+	  "kind": "result_edit",
+	  "home": "rig:crow",
+	  "level": "rig:crow",
+	  "command": {
+	   "op": "policy",
+	   "policy": "manual"
+	  }
+	 }
+	]
 }

@@ -1,5 +1,5 @@
 // GENERATED from server/schema/api/spore-network.schema.json by server/schema/generate.ts – edit the source, run `npm run generate`.
-// One level of the spore network as a weave (#763, agents/research/redesign/NETWORK.md §4; owner 2026-11-21: the tab is "Spores", connecting is "weaving"): the spores and threads a scope's projector computes from its documents, drawn by every canvas – the creator's Spores tab, the native deck editor, the Reception tab, the MCP. The documents stay the truth; a weave is never stored (only its canvas). Each scope's projector lives where that scope's rules live (story: shared/content; XR: the OSCT logic package; show and rig: the Rust core). Edit this file, run `npm run generate` (server/schema/generate.ts writes the Rust and TS types), commit the outputs; spore-network.vectors.json holds the weaves every language reads.
+// One level of the spore network as a weave (#763, agents/research/redesign/NETWORK.md §4; owner 2026-11-21: the tab is "Spores", connecting is "weaving"): the spores and threads a scope's projector computes from its documents, drawn by every canvas – the creator's Spores tab, the native deck editor, the Reception tab, the MCP. The documents stay the truth; a weave is never stored (only its canvas). Each scope's projector lives where that scope's rules live (story: shared/content; XR: the OSCT logic package; show and rig: the Rust core). Edit this file, run `npm run generate` (server/schema/generate.ts writes the Rust and TS types), commit the outputs; spore-network.vectors.json holds the weaves every language reads. The `Gesture` union (#1210) is the widget's wire: what the canvas's widget (deck-spores in wasm, deck/spores-web/src/lib.rs) hands its host, the page reads with these types.
 #![allow(clippy::all)]
 use serde::{Deserialize, Serialize};
 
@@ -591,4 +591,299 @@ pub struct Startup {
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub instance: Option<bool>,
 	pub who: Who,
+}
+
+/// A line of a spore's menu as the core lists it (deck-spores menu.rs): its id, its words, whether it can be done now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MenuAction {
+	pub id: String,
+	pub label: String,
+	pub enabled: bool,
+}
+
+/// A row of the canvas's add menu (deck-spores menu.rs `add_rows`): what adding it would do, its family, and why it cannot be added now (null: it can).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AddAction {
+	pub id: u64,
+	pub label: String,
+	pub detail: String,
+	pub family: String,
+	pub reason: Option<String>,
+}
+
+/// The wire an added spore brings with it (deck-protocol spore_checks.rs `SporeJoin`): from which end it comes, into which inlet.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SporeJoin {
+	pub from: End,
+	pub inlet: String,
+}
+
+/// One of a spore's connections as the Inspector lists it (deck-spores weave.rs `connections`): in or out, the spore's own port, the far end as a person reads it, and where it goes – a spore of this level, or a far address to follow.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Connection {
+	pub dir: Direction,
+	pub port: String,
+	pub far: String,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub spore: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub address: Option<String>,
+}
+
+/// Which version of a spore's results a canvas shows (deck-spores results/pick.rs `Policy`): `latest` (the newest), `manual` (picked by hand), `condition` (the first that meets one), `judge` (a judge spore decides).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PickPolicy {
+	#[serde(rename = "latest")]
+	Latest,
+	#[serde(rename = "manual")]
+	Manual,
+	#[serde(rename = "condition")]
+	Condition,
+	#[serde(rename = "judge")]
+	Judge,
+}
+
+impl PickPolicy {
+	pub const fn as_str(self) -> &'static str {
+		match self {
+			PickPolicy::Latest => "latest",
+			PickPolicy::Manual => "manual",
+			PickPolicy::Condition => "condition",
+			PickPolicy::Judge => "judge",
+		}
+	}
+}
+
+/// An edit of a canvas's results (deck-spores results/edit.rs `Command`), named by its `op`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op")]
+pub enum ResultCommand {
+	/// Move these results by this many canvas units.
+	#[serde(rename = "move")]
+	Move {
+		ids: Vec<String>,
+		dx: f64,
+		dy: f64,
+	},
+	/// Group these results.
+	#[serde(rename = "group")]
+	Group {
+		ids: Vec<String>,
+	},
+	/// Pick this result by hand.
+	#[serde(rename = "pick")]
+	Pick {
+		id: String,
+	},
+	/// Delete this result.
+	#[serde(rename = "delete")]
+	Delete {
+		id: String,
+	},
+	/// Fold this result.
+	#[serde(rename = "fold")]
+	Fold {
+		id: String,
+	},
+	/// Ungroup this group.
+	#[serde(rename = "ungroup")]
+	Ungroup {
+		id: String,
+	},
+	/// Change which version of the results the canvas shows.
+	#[serde(rename = "policy")]
+	Policy {
+		policy: PickPolicy,
+	},
+}
+
+impl ResultCommand {
+	/// The `op` string on the wire.
+	pub fn op_str(&self) -> &'static str {
+		match self {
+			ResultCommand::Move { .. } => "move",
+			ResultCommand::Group { .. } => "group",
+			ResultCommand::Pick { .. } => "pick",
+			ResultCommand::Delete { .. } => "delete",
+			ResultCommand::Fold { .. } => "fold",
+			ResultCommand::Ungroup { .. } => "ungroup",
+			ResultCommand::Policy { .. } => "policy",
+		}
+	}
+}
+
+/// What the canvas's widget hands its host (#1210): one gesture of deck-spores input.rs, a menu with the core's lines, a wiring the host carries out, or an edit of the results. The widget decides; the host does what only it can do to its documents.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum Gesture {
+	/// Open a level on the breadcrumb path.
+	#[serde(rename = "level")]
+	Level {
+		address: String,
+	},
+	/// Open the address in its editor.
+	#[serde(rename = "openEditor")]
+	OpenEditor {
+		address: String,
+	},
+	/// Open a spore's inside.
+	#[serde(rename = "enter")]
+	Enter {
+		address: String,
+	},
+	/// Follow the address carried by a border row.
+	#[serde(rename = "follow")]
+	Follow {
+		address: String,
+	},
+	/// A control's value set.
+	#[serde(rename = "set")]
+	Set {
+		spore: String,
+		item: String,
+		value: f64,
+	},
+	/// A button pressed.
+	#[serde(rename = "fire")]
+	Fire {
+		spore: String,
+		item: String,
+	},
+	/// Fold or open a spore, or a group's pill (`group:<id>`).
+	#[serde(rename = "fold")]
+	Fold {
+		spore: String,
+	},
+	/// Group these spores.
+	#[serde(rename = "group")]
+	Group {
+		spores: Vec<String>,
+	},
+	/// A note beside this spore (null: after the weave), to be typed.
+	#[serde(rename = "note")]
+	Note {
+		near: Option<String>,
+	},
+	/// A group's label to be typed, by its index in the canvas.
+	#[serde(rename = "renameGroup")]
+	RenameGroup {
+		group: u64,
+	},
+	/// A group's colour to change, by its index in the canvas.
+	#[serde(rename = "recolourGroup")]
+	RecolourGroup {
+		group: u64,
+	},
+	/// A group to fold, by its index in the canvas.
+	#[serde(rename = "foldGroup")]
+	FoldGroup {
+		group: u64,
+	},
+	/// A note to be typed, by its index in the canvas.
+	#[serde(rename = "editNote")]
+	EditNote {
+		note: u64,
+	},
+	/// A port pressed: a thread starts or lifts there.
+	#[serde(rename = "takePort")]
+	TakePort {
+		spore: u64,
+		outlet: bool,
+		port: u64,
+	},
+	/// A spore pressed at `at`: the host may carry it.
+	#[serde(rename = "takeSpore")]
+	TakeSpore {
+		spore: String,
+		at: Vec<f64>,
+	},
+	/// A spore's inside to fetch (the level at `address`) and hand back to unfold in place.
+	#[serde(rename = "unfold")]
+	Unfold {
+		spore: String,
+		address: String,
+	},
+	/// A change asked of this spore was refused: `text` says why.
+	#[serde(rename = "refused")]
+	Refused {
+		#[serde(default, skip_serializing_if = "Option::is_none")]
+		spore: Option<String>,
+		text: String,
+	},
+	/// A spore's menu to open at `at` (its lines as the core lists them).
+	#[serde(rename = "menu")]
+	Menu {
+		spore: String,
+		at: Vec<f64>,
+		actions: Vec<MenuAction>,
+	},
+	/// The add menu to open at `at` (its rows as the provider offers them).
+	#[serde(rename = "addMenu")]
+	AddMenu {
+		menu: u64,
+		at: Vec<f64>,
+		actions: Vec<AddAction>,
+	},
+	/// The spore chosen from the add menu, with the wire it brings (null: none).
+	#[serde(rename = "add_spore")]
+	AddSpore {
+		spore_kind: String,
+		wire: Option<SporeJoin>,
+	},
+	/// A thread woven from one end to another.
+	#[serde(rename = "weave")]
+	Weave {
+		from: End,
+		to: End,
+	},
+	/// A thread cut.
+	#[serde(rename = "cut")]
+	Cut {
+		thread: String,
+	},
+	/// A thread reconnected to another end.
+	#[serde(rename = "reconnect")]
+	Reconnect {
+		thread: String,
+		to: End,
+	},
+	/// An edit of the results the canvas's home stores, carried out by the host that owns the document.
+	#[serde(rename = "result_edit")]
+	ResultEdit {
+		home: String,
+		level: String,
+		command: ResultCommand,
+	},
+}
+
+impl Gesture {
+	/// The `kind` string on the wire.
+	pub fn kind_str(&self) -> &'static str {
+		match self {
+			Gesture::Level { .. } => "level",
+			Gesture::OpenEditor { .. } => "openEditor",
+			Gesture::Enter { .. } => "enter",
+			Gesture::Follow { .. } => "follow",
+			Gesture::Set { .. } => "set",
+			Gesture::Fire { .. } => "fire",
+			Gesture::Fold { .. } => "fold",
+			Gesture::Group { .. } => "group",
+			Gesture::Note { .. } => "note",
+			Gesture::RenameGroup { .. } => "renameGroup",
+			Gesture::RecolourGroup { .. } => "recolourGroup",
+			Gesture::FoldGroup { .. } => "foldGroup",
+			Gesture::EditNote { .. } => "editNote",
+			Gesture::TakePort { .. } => "takePort",
+			Gesture::TakeSpore { .. } => "takeSpore",
+			Gesture::Unfold { .. } => "unfold",
+			Gesture::Refused { .. } => "refused",
+			Gesture::Menu { .. } => "menu",
+			Gesture::AddMenu { .. } => "addMenu",
+			Gesture::AddSpore { .. } => "add_spore",
+			Gesture::Weave { .. } => "weave",
+			Gesture::Cut { .. } => "cut",
+			Gesture::Reconnect { .. } => "reconnect",
+			Gesture::ResultEdit { .. } => "result_edit",
+		}
+	}
 }
