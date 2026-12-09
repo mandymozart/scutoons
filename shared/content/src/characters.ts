@@ -598,9 +598,8 @@ export type PersonaBody = (typeof PERSONA_BODIES)[number];
 /**
  * The 3D model of a persona in a look (owner 2026-10-13: one per persona, looks may have their own): the look's
  * `model`, else the persona's – else the mannequin of the persona's body preset, marked `fallback` (what a preview /
- * the storyboard renderer shows; agents/research/CHARACTERS3D.md, FEATURES 10.95). The mannequin's file is the
- * core's one table (deck-space `cast::Body::mannequin`, #1222's blocking figure) – asked through the content core,
- * never a copy here. `path` '' = no persona.
+ * the storyboard renderer shows). The mannequin's file is the core's (deck-space `cast::Body::mannequin`), asked
+ * through the content core. `path` '' = no persona.
  */
 export function personaModelSource(character: RegistryCharacter | null | undefined, persona: string = REGULAR_PERSONA, look?: string): { path: string; fallback: boolean } {
 	const p = findPersona(character, persona);

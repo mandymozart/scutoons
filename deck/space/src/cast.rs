@@ -141,8 +141,8 @@ impl Drawing {
     }
 }
 
-/// A persona's body preset (the character document's `body`, character_art.rs `SetPersonaBody`; characters.ts
-/// `PERSONA_BODIES`): the mannequin its blocking figure stands as when it has no model (#1222) – two legs the default.
+/// A persona's body preset (the character document's `body`, character_art.rs `SetPersonaBody`): the mannequin its
+/// blocking figure stands as when it has no model – two legs the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Body {
     #[serde(rename = "two-legs")]
@@ -167,8 +167,8 @@ impl Body {
         [Body::TwoLegs, Body::MoreLegs, Body::Wings].into_iter().find(|b| b.word() == word)
     }
 
-    /// the mannequin it stands as (#1222: the blocking figure): one asset per preset on the CDN (characters.ts
-    /// `MANNEQUINS` names them; U3 folds the TS twin into scene-content's answer)
+    /// the mannequin it stands as (the blocking figure): one asset per preset on the CDN – the one table; the creator's
+    /// preview asks it through space-web's `persona_mannequin`
     pub fn mannequin(self) -> &'static str {
         match self {
             Body::TwoLegs => "scutoons/3d/mannequin.glb",

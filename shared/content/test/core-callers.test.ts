@@ -112,7 +112,7 @@ test('creator chapter flow keeps localized text and group names without changing
 	assert.equal(JSON.stringify(groups), before);
 });
 
-test('personaModelSource asks the core for the mannequin of a body preset (#1222)', () => {
+test('personaModelSource asks the core for the mannequin of a body preset', () => {
 	// the one table is the core's (deck-space cast::Body::mannequin): every preset answers its CDN file, the default
 	// two legs for none and for an unknown word – the same resolve scene-content answers
 	assert.equal(core().persona_mannequin('two-legs'), 'scutoons/3d/mannequin.glb');
