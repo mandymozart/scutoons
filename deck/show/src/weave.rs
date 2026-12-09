@@ -674,6 +674,35 @@ mod tests {
         assert!(crate::validate::validate(&back).is_empty(), "the stored spore is valid: {:?}", crate::validate::validate(&back));
     }
 
+    /// #1208 U2: a sound module may stand on a row although the row has no deck driver for it; the
+    /// stored projection keeps the per-spore driver and the scope says the fact "not running here".
+    #[test]
+    fn a_sound_module_added_on_a_row_projects_as_not_running_here() {
+        let s = parse(WIRED).unwrap();
+        let row = s.rows[0].id.clone();
+        let module = spore(
+            "mixer-1",
+            "mixer",
+            sp::Family::Sound,
+            "Mixer".into(),
+            "mixes sound".into(),
+            sp::Driver::Deck,
+            &[Pin::new("in", Signal::Audio)],
+            &[Pin::new("out", Signal::Audio)],
+            "show:w/one",
+            None,
+        );
+        let done = edit(&s, &row, &Edit::Add { spore: Box::new(module), at: sp::Point { x: 2.0, y: 2.0 }, join: None }).unwrap();
+        assert_eq!(done.said, "Mixer added");
+        let w = show_weave(&done.show, 0);
+        let projected = w.spores.iter().find(|s| s.id == "mixer-1").expect("the stored module projected");
+        assert_eq!((projected.family, projected.driver), (sp::Family::Sound, sp::Driver::Deck));
+        assert!(!protocol::spore_checks::spore_runs_in_scope(w.scope, projected), "a row is the conductor's canvas, not the deck's sound engine");
+        let graph = crate::nodes::graph(&w, &done.show, 0);
+        assert!(graph.nodes.iter().any(|n| n.id == "mixer-1"), "the stored module stands on the row's canvas");
+        assert!(crate::validate::validate(&done.show).is_empty(), "not running here is no refusal: {:?}", crate::validate::validate(&done.show));
+    }
+
     /// the one add's `join` wire stands in the stored threads and projects onto the added spore's inlet
     #[test]
     fn an_added_spore_can_be_joined_to_the_wire_it_grew_from() {

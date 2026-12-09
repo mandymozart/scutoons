@@ -10,13 +10,12 @@ mod story;
 mod timeline;
 #[cfg(feature = "timeline-sample")]
 mod timeline_media;
-use deck_kit::base::graph::{Direction, Graph};
-use deck_kit::base::wire::Wire;
+use deck_kit::base::graph::Graph;
 use deck_kit::base::tokens::{Theme, Tokens, BASE};
 use deck_spores::results::edit as result_edit;
 use deck_kit::editor::controls::Rect;
 use deck_spores::input::{Event, Gesture, Key};
-use deck_spores::{menu, paint::faded, view, Hit, State};
+use deck_spores::{menu, view, Hit, State};
 use deck_spores::weave::Drawn;
 use protocol::spore_checks::{Candidate, SporeAddition, WireRefusal};
 use protocol::spore_network::{Canvas, End, Startup, Weave};
@@ -27,6 +26,16 @@ use wasm_bindgen::prelude::*;
 use web_sys::js_sys::Function;
 
 type ResultMenu = (String, Vec<(result_edit::Row, result_edit::Command)>);
+
+/// The browser add menu's JSON rows and the additions picking them hands out. A non-disabling note is
+/// part of the detail; only a reason keeps the addition back.
+fn add_menu_payload(rows: Vec<menu::AddRow>) -> (Vec<serde_json::Value>, Vec<Option<SporeAddition>>) {
+    let actions = rows.iter().enumerate().map(|(id, row)| serde_json::json!({
+        "id": id, "label": row.label, "detail": row.shown_detail(), "family": row.family, "reason": row.reason,
+    })).collect();
+    let additions = rows.into_iter().map(|row| row.addable().then_some(row.addition)).collect();
+    (actions, additions)
+}
 
 #[wasm_bindgen]
 pub struct Spores {
@@ -376,10 +385,8 @@ impl Spores {
             Ok(rows) => rows,
         };
         self.add_menu_id = self.add_menu_id.wrapping_add(1);
-        let actions: Vec<_> = rows.iter().enumerate().map(|(id, row)| serde_json::json!({
-            "id": id, "label": row.label, "detail": row.detail, "family": row.family, "reason": row.reason,
-        })).collect();
-        self.add_menu = Some((self.add_menu_id, rows.into_iter().map(|row| row.reason.is_none().then_some(row.addition)).collect()));
+        let (actions, additions) = add_menu_payload(rows);
+        self.add_menu = Some((self.add_menu_id, additions));
         self.gestures.push(serde_json::json!({ "kind": "addMenu", "menu": self.add_menu_id, "at": [at.0, at.1], "actions": actions }));
     }
 
@@ -629,6 +636,43 @@ impl Spores {
         }
         let out = serde_json::Value::Array(std::mem::take(&mut self.gestures));
         Ok(out.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deck_spores::registry::{candidates, Place, Sources};
+    use wasm_bindgen_test::wasm_bindgen_test;
+
+    fn weave(scope: protocol::spore_network::Scope) -> Weave {
+        Weave {
+            scope,
+            context: "test".into(),
+            levels: Vec::new(),
+            spores: Vec::new(),
+            threads: Vec::new(),
+            stubs: Vec::new(),
+            problems: Vec::new(),
+            canvas: None,
+            home: None,
+        }
+    }
+
+    #[wasm_bindgen_test]
+    fn a_not_running_module_stays_addable_in_the_browser_menu_and_says_so() {
+        let slot = Place::Slot { chapter: "chapter:test", scene: "scene:test", representation: "render" };
+        for (place, scope) in [(slot, protocol::spore_network::Scope::Story), (Place::Row, protocol::spore_network::Scope::Show)] {
+            for (language, words) in [(Language::English, "not running here"), (Language::German, "läuft hier nicht")] {
+                let list = candidates(&Sources::default(), &place);
+                let rows = menu::add_rows(&weave(scope), None, &list, language, menu::AddPage::Palette).unwrap();
+                let (actions, additions) = add_menu_payload(rows);
+                let index = additions.iter().position(|addition| addition.as_ref().is_some_and(|addition| addition.spore_kind == "mixer"))
+                    .expect("the browser menu hands the module's addition out");
+                assert!(actions[index]["detail"].as_str().unwrap().contains(words), "{}", actions[index]);
+                assert!(actions[index]["reason"].is_null(), "the note is no refusal: {}", actions[index]);
+            }
+        }
     }
 }
 

@@ -28,7 +28,30 @@ pub struct AddRow {
     pub detail: String,
     pub family: &'static str,
     pub addition: SporeAddition,
+    /// why the row cannot be added now (the row is disabled)
     pub reason: Option<String>,
+    /// a fact the row says while staying addable ("not running here")
+    pub note: Option<String>,
+}
+
+impl AddRow {
+    /// whether picking the row adds its spore
+    pub fn addable(&self) -> bool {
+        self.reason.is_none()
+    }
+
+    /// the detail a host shows: the refusal where there is one, else the socket words with a
+    /// non-disabling note beside them. The note never takes the row away.
+    pub fn shown_detail(&self) -> String {
+        if let Some(reason) = &self.reason {
+            return reason.clone();
+        }
+        match (&self.note, self.detail.is_empty()) {
+            (Some(note), true) => note.clone(),
+            (Some(note), false) => format!("{} — {note}", self.detail),
+            (None, _) => self.detail.clone(),
+        }
+    }
 }
 
 pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], language: protocol::spore_text::Language, page: AddPage) -> Result<Vec<AddRow>, WireRefusal> {
@@ -40,6 +63,7 @@ pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], lan
         }, |item| format!("{} ({})", item.label, kinds(item)));
         AddRow {
             label: candidate.label.clone(), detail, reason: None, family: crate::weave::family(candidate.family),
+            note: (!candidate.runs_here).then(|| language.text().not_running_here.into()),
             addition: SporeAddition {
                 spore_kind: candidate.id.clone(),
                 wire: from.zip(inlet).map(|(from, inlet)| SporeJoin { from: from.clone(), inlet: inlet.id.clone() }),
@@ -55,7 +79,7 @@ pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], lan
     let german = matches!(language, protocol::spore_text::Language::German);
     let word = |en, de| if german { de } else { en };
     let entry = |id: &str, label: &str, reason: Option<&str>| AddRow {
-        label: label.into(), family: "event", reason: reason.map(str::to_owned),
+        label: label.into(), family: "event", reason: reason.map(str::to_owned), note: None,
         detail: if id.starts_with('@') { "›" } else { "event" }.into(),
         addition: SporeAddition { spore_kind: id.into(), wire: None },
     };

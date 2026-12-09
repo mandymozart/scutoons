@@ -123,8 +123,9 @@ impl crate::App {
                 family = Some(row.family);
             }
             let id = add.len();
-            if row.reason.is_some() { disabled.push(id); }
-            items.push(Item { id, label: row.label, detail: row.reason.unwrap_or(row.detail) });
+            if !row.addable() { disabled.push(id); }
+            let detail = row.shown_detail();
+            items.push(Item { id, label: row.label, detail });
             add.push(Choice::Spore { revision, addition: row.addition });
         }
         self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y).with_disabled(disabled), from: None, far: None, rigs: false, add, far_new: None, scene: None, preset: None });

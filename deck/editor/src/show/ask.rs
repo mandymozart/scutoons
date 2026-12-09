@@ -242,10 +242,10 @@ impl Host {
                 header += 1;
                 family = Some(row.family);
             }
-            if row.reason.is_some() {
+            if !row.addable() {
                 disabled.push(id);
             }
-            items.push(Item { id, label: row.label.clone(), detail: row.reason.clone().unwrap_or_else(|| row.detail.clone()) });
+            items.push(Item { id, label: row.label.clone(), detail: row.shown_detail() });
         }
         let at = self.row_canvas_point(screen.0, screen.1);
         self.typing = None;

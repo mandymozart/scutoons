@@ -2,9 +2,17 @@ use std::collections::{HashMap, HashSet};
 
 use crate::event_rules::reach;
 use crate::spore_network::{
-    CarriedKind, Direction, End, Family, InterfaceAccepts, InterfaceItem, Port, Problem, Severity,
+    CarriedKind, Direction, Driver, End, Family, InterfaceAccepts, InterfaceItem, Port, Problem, Scope, Severity,
     Signal, Spore, Thread, Transport, Weave,
 };
+
+/// Whether `spore` runs on the canvas scope it is drawn in. The minimal fact is the sound engine's:
+/// sound spores are deck-driven and a rig is the scope whose deck compiles and plays them; stored on
+/// another canvas they only stand there until the ticket that makes them run. Other families keep the
+/// driver's present meaning on their canvas.
+pub fn spore_runs_in_scope(scope: Scope, spore: &Spore) -> bool {
+    spore.family != Family::Sound || (spore.driver == Driver::Deck && scope == Scope::Rig)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WireKind {
@@ -110,11 +118,19 @@ pub struct Candidate {
     pub family: Family,
     pub items: Vec<InterfaceItem>,
     pub relevance: Relevance,
+    /// Whether the place this list was made for runs the spore. True for candidates carried from
+    /// before the fact was named and for places the unit has not opened yet.
+    #[serde(default = "runs_here")]
+    pub runs_here: bool,
+}
+
+fn runs_here() -> bool {
+    true
 }
 
 impl Candidate {
     pub fn new(id: impl Into<String>, label: impl Into<String>, family: Family, items: Vec<InterfaceItem>) -> Self {
-        Self { id: id.into(), label: label.into(), family, items, relevance: Relevance::Here }
+        Self { id: id.into(), label: label.into(), family, items, relevance: Relevance::Here, runs_here: true }
     }
 }
 

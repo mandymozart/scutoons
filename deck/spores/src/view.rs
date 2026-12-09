@@ -438,7 +438,10 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         let has_footer = hidden_counts[i] > 0 && !node.collapsed;
         let playable = spore.and_then(weave::event_outlet).is_some();
         let worded = spore.is_some_and(|spore| crate::wildcard::Wildcard::of(spore).is_some());
-        let card = crate::card::Card { node, placed: p, tint, playable, enterable, openable, worded, problem_rows: if node.collapsed { 0 } else { problems[i].len() }, has_footer, face: &faces[i] };
+        let not_running = spore.filter(|spore| lent.weave.is_some_and(|weave| !crate::registry::spore_runs_in_scope(weave.scope, spore))).map(|_| {
+            if lent.german { protocol::spore_text::Language::German } else { protocol::spore_text::Language::English }.text().not_running_here
+        });
+        let card = crate::card::Card { node, placed: p, tint, playable, enterable, openable, worded, not_running, problem_rows: if node.collapsed { 0 } else { problems[i].len() }, has_footer, face: &faces[i] };
         let r = crate::card::card(d, t, card, cam, &*s);
         if !node.collapsed {
             let z = cam.view.zoom;
