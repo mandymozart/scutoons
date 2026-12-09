@@ -867,16 +867,16 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
+   "state": "returned",
    "current": 1183,
-   "task": "#1183 scene 25: real blocking with figures, scenery and light",
+   "task": "#1183 blocking returned; merge waits for the owner's yes on the new holder field",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-09T01:07:22+01:00",
+   "recorded_at": "2026-12-09T02:34:52+01:00",
    "dispatch_id": "list-20261209-claude-a-blocking",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -983,17 +983,17 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1227,
+   "task": "#1227 the 3D stage fills the window",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-08T23:16:25+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-09T02:34:54+01:00",
+   "dispatch_id": "list-20261209-devin-a-u1",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1206,6 +1206,13 @@
    "state": "running",
    "title": "READ-ONLY: prep for #1222",
    "agent": "Mistral A",
+   "note": ""
+  },
+  {
+   "n": 1227,
+   "state": "running",
+   "title": "the 3D stage fills the window",
+   "agent": "Devin A",
    "note": ""
   }
  ],
