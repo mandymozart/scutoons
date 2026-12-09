@@ -9,6 +9,8 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 #[cfg(not(target_arch = "wasm32"))]
+mod clip;
+#[cfg(not(target_arch = "wasm32"))]
 mod keys;
 #[cfg(not(target_arch = "wasm32"))]
 mod review;
@@ -18,6 +20,8 @@ mod tests;
 pub use render::{Files, Frame, Picture, Still, Target};
 #[cfg(not(target_arch = "wasm32"))]
 pub use render::{CompareView, PlayheadTime};
+#[cfg(not(target_arch = "wasm32"))]
+pub use clip::{Clip, Cut, Device as ClipDevice, FPS_MAX};
 
 #[derive(Default)]
 pub struct Stage {
