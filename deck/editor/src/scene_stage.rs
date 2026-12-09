@@ -73,6 +73,11 @@ pub fn draw(d: &mut DrawList, t: &Tokens, view: &mut SceneView, space: &Space, a
     }
     let ink = stage_ink(t, space);
     let logical = |x: f32, y: f32| (area.x + x / scale, area.y + y / scale);
+    for (a, b, rim) in space.working_floor_pixels() {
+        if let Some((a, b)) = clip(area, logical(a.0, a.1), logical(b.0, b.1)) {
+            d.segment(a, b, 1.0, alpha(ink, if rim { 0.35 } else { 0.18 }));
+        }
+    }
     let slots = view.edit.slot_marks();
     let of = slots.iter().filter(|m| m.previews.is_empty()).count();
     let mut k = 0;

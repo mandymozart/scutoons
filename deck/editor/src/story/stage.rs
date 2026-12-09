@@ -137,7 +137,7 @@ impl NativeStage {
             }
             return;
         };
-        let mut marks = Vec::new();
+        let (mut marks, mut floor) = (Vec::new(), Vec::new());
         let through = animatic.map_or_else(|| story.through(), |frame| {
             frame.camera.as_deref().map_or(Through::Unassigned, Through::Shot)
         });
@@ -159,10 +159,12 @@ impl NativeStage {
                 d.card(CAMERA, layout.camera.x, layout.camera.y, layout.camera.w, layout.camera.h);
             }
             marks = picture.marks;
+            floor = picture.floor;
         }
         let picture = StagePicture {
             cameras: self.scene.cameras(),
             marks: &marks,
+            floor: &floor,
             error: self.scene.status(),
         };
         if self.animatic {

@@ -80,9 +80,14 @@ pub struct CameraMark {
     pub sight: Option<((f32, f32), (f32, f32))>,
 }
 
+/// A line of the working floor in the overview, in fractions of the viewport; true: its rim.
+pub type FloorLine = ((f32, f32), (f32, f32), bool);
+
 pub struct StagePicture<'a> {
     pub cameras: &'a [String],
     pub marks: &'a [CameraMark],
+    /// the working floor where the place has no set: the editor's mark, never in a playback
+    pub floor: &'a [FloorLine],
     pub error: Option<&'a str>,
 }
 
@@ -115,6 +120,7 @@ impl Story {
         let StagePicture {
             cameras,
             marks,
+            floor,
             error,
         } = picture;
         let camera = match playback.unwrap_or_else(|| self.through()) {
@@ -127,6 +133,12 @@ impl Story {
         let clip = d.current_clip();
         d.clip(Some(scene));
         let point = |(x, y): (f32, f32)| (scene.x + scene.w * x, scene.y + scene.h * y);
+        if editing {
+            for &(a, b, rim) in floor {
+                let [r, g, bl, al] = t.color.text;
+                d.segment(point(a), point(b), t.size.rem(0.06), [r, g, bl, al * if rim { 0.35 } else { 0.18 }]);
+            }
+        }
         for mark in marks {
             let (x, y) = point(mark.eye);
             if !scene.has(x, y) {

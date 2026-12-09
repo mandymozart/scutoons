@@ -908,11 +908,13 @@ impl SpaceGpu {
         self.label_glyphs(space, eye, size.1 as f32);
         queue.write_buffer(&self.label_buf, 0, bytemuck::cast_slice(&self.glyphs));
         let mut lights = [[0.0; 8]; MAX_LIGHTS];
-        let lit = if draw.lights > 0 { space.write_lights(eye, &mut lights[..draw.lights]) } else { 0 };
+        // the light objects light every look; the beings' glow only within the look's budget
+        let lit = if draw.lights > 0 { space.write_lights(eye, &mut lights[..draw.lights]) } else { space.part_lights(&mut lights) };
         let light = space.clay_light();
         let u = FrameUniform {
             view_proj: cam.view_proj(size.0 as f32 / size.1.max(1) as f32).to_cols_array_2d(),
-            eye: [eye.x, eye.y, eye.z, 1.0],
+            // w: the core's own key lights what has no baked light (1), or a light object does (0)
+            eye: [eye.x, eye.y, eye.z, if draw.key { 1.0 } else { 0.0 }],
             look: [time, space.light, space.being.glow, space.being.hue],
             fog: [lin(clear[0]), lin(clear[1]), lin(clear[2]), if draw.fog { FOG_DENSITY } else { 0.0 }],
             clay_key: light.key,

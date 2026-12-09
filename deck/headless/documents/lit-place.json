@@ -1,0 +1,23 @@
+{
+  "format": 2,
+  "id": "lit-place",
+  "toons": [],
+  "item": [
+    {
+      "id": "key",
+      "kind": "light",
+      "colour": [1.0, 0.95, 0.85],
+      "intensity": 1.0,
+      "at": [-4.0, 3.2, 2.5]
+    }
+  ],
+  "stage": {
+    "name": "Lit place"
+  },
+  "node": [
+    {
+      "id": "space",
+      "kind": "space"
+    }
+  ]
+}

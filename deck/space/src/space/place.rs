@@ -17,7 +17,47 @@ pub struct Grab {
 /// a line on the screen (view pixels): its ends and whether it is one of the grid's zero lines
 pub type ScreenLine = ((f32, f32), (f32, f32), bool);
 
+/// the working floor's radius: a disc 12 m across, a ring every metre
+pub const WORKING_FLOOR_RADIUS: f32 = 6.0;
+const WORKING_FLOOR_SPOKES: usize = 6;
+const RING_SEGMENTS: usize = 64;
+
+/// The working floor's lines on the ground around the origin: a ring each metre (the rim marked as the zero line) and
+/// six spokes through the middle.
+pub fn working_floor_lines() -> Vec<snap::GridLine> {
+    let r = WORKING_FLOOR_RADIUS;
+    let at = |radius: f32, a: f32| [radius * a.cos(), 0.0, radius * a.sin()];
+    let mut out = Vec::new();
+    for metre in 1..=r as usize {
+        let radius = metre as f32;
+        for k in 0..RING_SEGMENTS {
+            let (a, b) = (k as f32, (k + 1) as f32);
+            let turn = std::f32::consts::TAU / RING_SEGMENTS as f32;
+            out.push(snap::GridLine { a: at(radius, a * turn), b: at(radius, b * turn), zero: metre == r as usize });
+        }
+    }
+    for k in 0..WORKING_FLOOR_SPOKES {
+        let a = std::f32::consts::PI * k as f32 / WORKING_FLOOR_SPOKES as f32;
+        out.push(snap::GridLine { a: at(r, a), b: at(-r, a), zero: false });
+    }
+    out
+}
+
 impl Space {
+    /// A place without a set shows the working floor: the editor's mark, like its camera and light symbols, drawn over
+    /// the stage and never in a frame that goes out.
+    pub fn working_floor(&self) -> bool {
+        self.set_path.is_none()
+    }
+
+    /// the working floor on the screen (view pixels); empty where the place has a set
+    pub fn working_floor_pixels(&self) -> Vec<ScreenLine> {
+        if !self.working_floor() {
+            return Vec::new();
+        }
+        working_floor_lines().into_iter().filter_map(|l| self.segment_pixels(Vec3::from(l.a), Vec3::from(l.b)).map(|(a, b)| (a, b, l.zero))).collect()
+    }
+
     /// where the stage's floor is: the first member's spot, else under the scene's being
     pub fn floor_point(&self) -> Vec3 {
         self.cast.first().map_or(self.being.anchor - Vec3::Y * self.lift, |c| {
@@ -210,6 +250,20 @@ mod tests {
         assert_eq!(lines.iter().filter(|l| l.2).count(), 2, "the origin's two zero lines");
         assert!(!space.grid_pixels(&Settings { plane: Plane::Wall, ..floor.clone() }, 4.0).is_empty());
         assert!(space.grid_pixels(&Settings { grid: false, ..floor }, 4.0).is_empty());
+    }
+
+    #[test]
+    fn a_place_without_a_set_shows_the_working_floor_a_set_hides_it() {
+        let lines = super::working_floor_lines();
+        let rings = super::WORKING_FLOOR_RADIUS as usize;
+        assert_eq!(lines.len(), rings * super::RING_SEGMENTS + super::WORKING_FLOOR_SPOKES, "a ring each metre and six spokes");
+        assert!(lines.iter().all(|l| l.a[1] == 0.0 && l.b[1] == 0.0), "on the ground");
+        assert_eq!(lines.iter().filter(|l| l.zero).count(), super::RING_SEGMENTS, "the rim is marked");
+        let mut space = duo();
+        assert!(space.working_floor(), "stage-duo has no set");
+        assert!(space.working_floor_pixels().len() > 100);
+        space.show(Some(Path::new("/nowhere/cathedral.glb")), None);
+        assert!(!space.working_floor() && space.working_floor_pixels().is_empty(), "a place with a set shows its set");
     }
 
     #[test]
