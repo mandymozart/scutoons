@@ -4,8 +4,8 @@
 //! clock), the row that fires, the cells it changes on each outlet, what it sends to addresses. Each pin carries its
 //! signal (deck-kit signal.rs), so the view types its inlets, outlets and wires by colour and shape. A kept cell plays on
 //! from above: it stands folded, unwired. A far node of a cell's piece hangs from the cell whose piece holds it (far.rs).
-//! The row's canvas (canvas.rs) folds nodes and groups; the conductor says what runs on each wire this frame.
-use crate::canvas::{self, GROUP};
+//! The row's stored weave (weave.rs) folds nodes and groups; the conductor says what runs on each wire this frame.
+use crate::weave::{self, GROUP};
 use crate::conductor::{Conductor, Logged, Playing};
 use crate::document::{Cell, Show};
 #[cfg(test)]
@@ -75,8 +75,8 @@ pub fn graph(w: &sp::Weave, show: &Show, row: usize) -> Graph {
     // the canvas: folded by hand, framed in a group
     for n in &mut g.nodes {
         let id = n.id.clone();
-        n.collapsed = canvas::is_folded(show, r, &id);
-        n.group = canvas::groups(&r.nodes).iter().position(|grp| grp.spores.contains(&id));
+        n.collapsed = weave::is_folded(show, r, &id);
+        n.group = r.weave.groups().iter().position(|grp| grp.spores.contains(&id));
     }
     for i in 0..g.links.len() {
         let value = value_of(&g, &g.links[i], r);
@@ -211,8 +211,8 @@ pub fn row_graph(show: &Show, row: usize, far: &[FarLink]) -> Graph {
     // the canvas: folded by hand, framed in a group; what a cell plays, for its preview
     for n in &mut g.nodes {
         let id = n.id.clone();
-        n.collapsed = canvas::is_folded(show, r, &id);
-        n.group = canvas::groups(&r.nodes).iter().position(|grp| grp.spores.contains(&id));
+        n.collapsed = weave::is_folded(show, r, &id);
+        n.group = r.weave.groups().iter().position(|grp| grp.spores.contains(&id));
         n.picture = match r.cells.get(&id) {
             Some(Cell::Play { piece: Some(p), .. } | Cell::Values { piece: p, .. }) => Some(p.clone()),
             _ => None,
@@ -265,7 +265,7 @@ fn value_of(g: &Graph, l: &Link, r: &crate::document::Row) -> Option<String> {
 pub fn folded(g: Graph, show: &Show, row: usize) -> (Graph, Vec<(usize, Vec<usize>)>) {
     let Some(r) = show.rows.get(row) else { return (g, Vec::new()) };
     let mut g = g;
-    for (k, grp) in canvas::groups(&r.nodes).iter().enumerate().filter(|(_, x)| x.folded == Some(true)) {
+    for (k, grp) in r.weave.groups().iter().enumerate().filter(|(_, x)| x.folded == Some(true)) {
         let members: Vec<usize> = (0..g.nodes.len()).filter(|&i| g.nodes[i].group == Some(k)).collect();
         if members.is_empty() {
             continue;
@@ -273,7 +273,7 @@ pub fn folded(g: Graph, show: &Show, row: usize) -> (Graph, Vec<(usize, Vec<usiz
         let pill = Node { id: format!("{GROUP}{}", grp.id), title: grp.label.clone(), kind: "group", detail: format!("{} nodes", members.len()), group: Some(k), ..Node::default() };
         g = g.fold(&members, pill);
     }
-    let frames = (0..canvas::groups(&r.nodes).len()).map(|k| (k, (0..g.nodes.len()).filter(|&i| g.nodes[i].group == Some(k)).collect::<Vec<_>>())).filter(|(_, m)| !m.is_empty()).collect();
+    let frames = (0..r.weave.groups().len()).map(|k| (k, (0..g.nodes.len()).filter(|&i| g.nodes[i].group == Some(k)).collect::<Vec<_>>())).filter(|(_, m)| !m.is_empty()).collect();
     (g, frames)
 }
 
@@ -376,15 +376,15 @@ mod tests {
     fn the_canvas_folds_nodes_and_groups_and_names_the_previews() {
         let show = parse(SHOW).unwrap();
         let row = show.rows[0].id.clone();
-        let s = canvas::edit(&show, &row, &canvas::Edit::Fold { node: ROW.into() }).unwrap().show;
+        let s = weave::edit(&show, &row, &weave::Edit::Fold { node: ROW.into() }).unwrap().show;
         let g = row_graph(&s, 0, &[]);
         assert!(g.nodes[g.node(ROW).unwrap()].collapsed, "folded by hand");
-        let s = canvas::edit(&s, &row, &canvas::Edit::Group { nodes: vec![READER.into(), CLOCK.into()] }).unwrap().show;
+        let s = weave::edit(&s, &row, &weave::Edit::Group { nodes: vec![READER.into(), CLOCK.into()] }).unwrap().show;
         let (g, frames) = folded(row_graph(&s, 0, &[]), &s, 0);
         assert_eq!(frames.len(), 1);
         assert_eq!(frames[0].1.len(), 2, "an open group frames its two nodes");
-        let id = canvas::groups(&s.rows[0].nodes)[0].id.clone();
-        let s = canvas::edit(&s, &row, &canvas::Edit::Fold { node: format!("{GROUP}{id}") }).unwrap().show;
+        let id = s.rows[0].weave.groups()[0].id.clone();
+        let s = weave::edit(&s, &row, &weave::Edit::Fold { node: format!("{GROUP}{id}") }).unwrap().show;
         let whole = row_graph(&s, 0, &[]);
         let (g2, frames) = folded(whole.clone(), &s, 0);
         assert_eq!(g2.nodes.len(), whole.nodes.len() - 1, "two nodes, one pill");
@@ -433,10 +433,10 @@ mod tests {
             let mut show = parse(text).unwrap();
             if let Some(row) = show.rows.first() {
                 let id = row.id.clone();
-                if let Ok(edited) = crate::canvas::edit(&show, &id, &crate::canvas::Edit::Group { nodes: vec![READER.into(), CLOCK.into()] }) {
+                if let Ok(edited) = weave::edit(&show, &id, &weave::Edit::Group { nodes: vec![READER.into(), CLOCK.into()] }) {
                     show = edited.show;
                 }
-                if let Ok(edited) = crate::canvas::edit(&show, &id, &crate::canvas::Edit::Fold { node: ROW.into() }) {
+                if let Ok(edited) = weave::edit(&show, &id, &weave::Edit::Fold { node: ROW.into() }) {
                     show = edited.show;
                 }
             }

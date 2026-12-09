@@ -239,7 +239,7 @@ mod tests {
     }
 
     fn wires(host: &Host) -> Vec<protocol::spore_network::Thread> {
-        host.shown().rows[0].wires.clone()
+        host.shown().rows[0].weave.threads.clone()
     }
 
     #[test]
@@ -266,7 +266,7 @@ mod tests {
     fn a_wired_inlet_dragged_off_onto_another_rewires_and_into_nothing_unwires() {
         let mut host = host_with(SHOW);
         let mut s = host.shown().clone();
-        s.rows[0].wires.push(wiring::thread("wall", "ends", "floor", "fire", Signal::Event));
+        s.rows[0].weave.threads.push(wiring::thread("wall", "ends", "floor", "fire", Signal::Event));
         host.changed(s);
         frame(&mut host);
         assert!(port(&host, Hit::Port(0, 1, false, 0)).is_some(), "a wire's ends show");
@@ -287,7 +287,7 @@ mod tests {
     fn a_busy_row_hangs_one_bundle_with_its_count_until_a_cell_is_in_focus() {
         let mut host = host_with(SHOW);
         let mut s = host.shown().clone();
-        s.rows[0].wires = vec![wiring::thread("wall", "ends", "floor", "fire", Signal::Event), wiring::thread("floor", "ends", "wall", "fire", Signal::Event), wiring::thread("sky", "ends", "wall", "fire", Signal::Event)];
+        s.rows[0].weave.threads = vec![wiring::thread("wall", "ends", "floor", "fire", Signal::Event), wiring::thread("floor", "ends", "wall", "fire", Signal::Event), wiring::thread("sky", "ends", "wall", "fire", Signal::Event)];
         host.changed(s);
         assert_eq!(wires(&host).len(), 3);
         let quiet = frame(&mut host);

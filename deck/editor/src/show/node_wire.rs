@@ -160,7 +160,7 @@ impl Host {
             if stay.is_none() {
                 self.release();
             }
-            let wires: Vec<String> = self.shown().rows.get(self.row).map(|r| r.wires.iter().map(deck_show::wiring::words).collect()).unwrap_or_default();
+            let wires: Vec<String> = self.shown().rows.get(self.row).map(|r| r.weave.threads.iter().map(deck_show::wiring::words).collect()).unwrap_or_default();
             tracing::info!("node-wire {spec}: wires [{}] · {}", wires.join(", "), self.status);
             return;
         }
@@ -321,7 +321,7 @@ mod tests {
     fn host(wires: &[protocol::spore_network::Thread]) -> Host {
         let mut host = host_with(SHOW);
         let mut s = host.shown().clone();
-        s.rows[0].wires = wires.to_vec();
+        s.rows[0].weave.threads = wires.to_vec();
         host.changed(s);
         frame(&mut host);
         host
@@ -344,7 +344,7 @@ mod tests {
     }
 
     fn wires(host: &Host) -> Vec<protocol::spore_network::Thread> {
-        host.shown().rows[0].wires.clone()
+        host.shown().rows[0].weave.threads.clone()
     }
 
     fn link(host: &Host, w: &protocol::spore_network::Thread) -> Wire {

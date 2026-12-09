@@ -31,7 +31,7 @@ pub fn take(w: &sp::Weave, row: &Row, column: &str, out: bool, pin: &str) -> Res
         return Ok(Held { from: column.into(), out: p.id.clone(), signal: p.signal, lifted: None });
     }
     let p = spore.ports.iter().find(|p| p.dir == sp::Direction::In && p.id == pin).ok_or_else(|| format!("{column} {pin}: not wired by hand"))?;
-    let t = row.wires.iter().rev().find(|t| t.to.spore == column && t.to.port == pin).ok_or_else(|| format!("{column} {pin}: drag from an outlet into it to wire it"))?;
+    let t = row.weave.threads.iter().rev().find(|t| t.to.spore == column && t.to.port == pin).ok_or_else(|| format!("{column} {pin}: drag from an outlet into it to wire it"))?;
     let signal = w
         .spores
         .iter()
@@ -47,7 +47,7 @@ pub fn lands(w: &sp::Weave, row: &Row, held: &Held, column: &str, pin: &str) -> 
     if held.lifted.as_ref().is_some_and(|l| l.id == t.id) {
         return Ok(t);
     }
-    if row.wires.iter().any(|x| x.id == t.id) {
+    if row.weave.threads.iter().any(|x| x.id == t.id) {
         return Err(format!("{} is wired already", wiring::words(&t)));
     }
     match spore_checks::check_wire(w, &t.from, &t.to, |id| held.lifted.as_ref().is_some_and(|l| l.id == id)) {
@@ -72,7 +72,7 @@ pub fn let_go(row: &str, held: &Held, into: Option<(&str, &str)>) -> Option<Edit
 /// A cut across `crossed`: the row's wires among them go; only wires the row makes itself were crossed: why not.
 pub fn cut(row: &Row, crossed: &[sp::Thread]) -> Result<Vec<Edit>, String> {
     let mut gone: Vec<&sp::Thread> = Vec::new();
-    for t in crossed.iter().filter(|t| row.wires.iter().any(|x| x.id == t.id)) {
+    for t in crossed.iter().filter(|t| row.weave.threads.iter().any(|x| x.id == t.id)) {
         if !gone.iter().any(|g| g.id == t.id) {
             gone.push(t);
         }
@@ -86,7 +86,7 @@ pub fn cut(row: &Row, crossed: &[sp::Thread]) -> Result<Vec<Edit>, String> {
 /// The cell of `column` dropped on the wire `on`: the wire goes, its outlet runs into the cell's first inlet it feeds
 /// and the cell's first outlet that feeds the wire's inlet runs on into it; or why it does not fit.
 pub fn insert(w: &sp::Weave, row: &Row, column: &str, on: &sp::Thread) -> Result<Vec<Edit>, String> {
-    if !row.wires.iter().any(|t| t.id == on.id) {
+    if !row.weave.threads.iter().any(|t| t.id == on.id) {
         return Err(format!("{column} is not put on {}: only on a wire drawn by hand", wiring::words(on)));
     }
     if column == on.from.spore || column == on.to.spore {
@@ -118,7 +118,7 @@ pub fn insert(w: &sp::Weave, row: &Row, column: &str, on: &sp::Thread) -> Result
         .filter(|p| p.dir == sp::Direction::Out)
         .find(|o| {
             let on_from = wiring::thread(column, &o.id, &on.to.spore, &on.to.port, o.signal);
-            !row.wires.iter().any(|x| x.id == on_from.id) && spore_checks::check_wire(w, &from(&o.id), &on.to, |id| id == on.id).is_ok()
+            !row.weave.threads.iter().any(|x| x.id == on_from.id) && spore_checks::check_wire(w, &from(&o.id), &on.to, |id| id == on.id).is_ok()
         })
         .ok_or_else(|| format!("{column} has no outlet that feeds {}", wanted.word()))?;
     let on_from = wiring::thread(column, &out.id, &on.to.spore, &on.to.port, out.signal);
@@ -165,7 +165,7 @@ pub fn targets(w: &sp::Weave, row: &Row, g: &Graph, held: &Held) -> Vec<(usize, 
 }
 
 /// the wire a link of the graph shown would be as a thread (its ends by node and pin name); the row's own when it is
-/// among `row.wires`
+/// among the row's stored weave threads
 pub fn link_thread(g: &Graph, link: usize) -> Option<sp::Thread> {
     let l = g.links.get(link)?;
     let (a, b) = (g.nodes.get(l.from.0)?, g.nodes.get(l.to.0)?);
@@ -220,7 +220,7 @@ mod tests {
 
     fn wired(wires: &[sp::Thread]) -> Show {
         let mut s = show();
-        s.rows[0].wires = wires.to_vec();
+        s.rows[0].weave.threads = wires.to_vec();
         s
     }
 
@@ -248,7 +248,7 @@ mod tests {
         assert_eq!(lit, [fire("floor"), fire("sky"), fire("lights")], "only the inlets an event feeds, not its own cell's");
         let e = let_go_at(row, &g, &held, Some(at(&g, "floor", false, "fire"))).unwrap().unwrap();
         assert_eq!(e, Edit::Wire { row: "one".into(), thread: wiring::thread("wall", "ends", "floor", "fire", Signal::Event), replaces: None }, "the rows band's op");
-        assert_eq!(edit(&s, &e).unwrap().show.rows[0].wires, [wiring::thread("wall", "ends", "floor", "fire", Signal::Event)]);
+        assert_eq!(edit(&s, &e).unwrap().show.rows[0].weave.threads, [wiring::thread("wall", "ends", "floor", "fire", Signal::Event)]);
         // a value takes no event: said while it is held over it, and refused in the same words when let go there
         let glow = at(&g, "floor", false, "glow");
         let why = lands_at(&w, row, &g, &held, glow).unwrap_err();
@@ -273,10 +273,10 @@ mod tests {
         assert_eq!((held.from.as_str(), held.out.as_str(), held.signal), ("wall", "ends", Signal::Event));
         assert_eq!(let_go_at(row, &g, &held, Some(at(&g, "floor", false, "fire"))), Ok(None), "back where it was");
         let moved = let_go_at(row, &g, &held, Some(at(&g, "sky", false, "fire"))).unwrap().unwrap();
-        assert_eq!(edit(&s, &moved).unwrap().show.rows[0].wires, [wiring::thread("wall", "ends", "sky", "fire", Signal::Event)], "re-plugged, the old one gone");
+        assert_eq!(edit(&s, &moved).unwrap().show.rows[0].weave.threads, [wiring::thread("wall", "ends", "sky", "fire", Signal::Event)], "re-plugged, the old one gone");
         let gone = let_go_at(row, &g, &held, None).unwrap().unwrap();
         assert_eq!(gone, Edit::Unwire { row: "one".into(), thread: w0 });
-        assert!(edit(&s, &gone).unwrap().show.rows[0].wires.is_empty());
+        assert!(edit(&s, &gone).unwrap().show.rows[0].weave.threads.is_empty());
         assert!(take_at(&w, row, &g, at(&g, "sky", false, "fire")).unwrap_err().contains("drag from an outlet"), "an unwired inlet lifts nothing");
     }
 
@@ -328,12 +328,12 @@ mod tests {
         let edits = cut_at(row, &g, &[link(&g, &a), fires, link(&g, &b), link(&g, &a)]).unwrap();
         assert_eq!(edits, [Edit::Unwire { row: "one".into(), thread: a.clone() }, Edit::Unwire { row: "one".into(), thread: b }]);
         let done = edit_all(&s, &edits).unwrap();
-        assert!(done.show.rows[0].wires.is_empty());
+        assert!(done.show.rows[0].weave.threads.is_empty());
         assert_eq!(done.said, "row 1 one: unwired wall ends → floor fire; row 1 one: unwired floor ends → sky fire");
         assert!(cut_at(row, &g, &[fires]).unwrap_err().starts_with("nothing cut"), "the row fires its cells itself");
         assert_eq!(cut_at(row, &g, &[]), Ok(vec![]), "nothing crossed");
         let one = edit_all(&s, &cut_at(row, &g, &[link(&g, &a)]).unwrap()).unwrap();
-        assert_eq!(one.show.rows[0].wires.len(), 1);
+        assert_eq!(one.show.rows[0].weave.threads.len(), 1);
     }
 
     #[test]
@@ -347,7 +347,7 @@ mod tests {
         assert!(matches!(&edits[..], [Edit::Unwire { .. }, Edit::Wire { .. }, Edit::Wire { .. }]), "one unwire, two wires: {edits:?}");
         let done = edit_all(&s, &edits).unwrap();
         assert_eq!(
-            done.show.rows[0].wires,
+            done.show.rows[0].weave.threads,
             [wiring::thread("wall", "ends", "sky", "fire", Signal::Event), wiring::thread("sky", "ends", "floor", "fire", Signal::Event)]
         );
         assert!(crate::validate(&done.show).is_empty());
@@ -363,7 +363,7 @@ mod tests {
     fn several_edits_are_one_change_or_none() {
         let s = show();
         let wire = |to: &str| Edit::Wire { row: "one".into(), thread: wiring::thread("wall", "ends", to, "fire", Signal::Event), replaces: None };
-        assert_eq!(edit_all(&s, &[wire("floor"), wire("sky")]).unwrap().show.rows[0].wires.len(), 2);
+        assert_eq!(edit_all(&s, &[wire("floor"), wire("sky")]).unwrap().show.rows[0].weave.threads.len(), 2);
         assert!(edit_all(&s, &[wire("floor"), wire("floor")]).unwrap_err().contains("wired already"), "the second refused: nothing made");
     }
 }

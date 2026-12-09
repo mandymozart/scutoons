@@ -116,7 +116,7 @@ pub struct Placed {
 
 /// The row's wires whose ends stand, placed on their ports.
 pub fn placed(show: &Show, row: &Row) -> Vec<Placed> {
-    row.wires
+    row.weave.threads
         .iter()
         .filter_map(|t| {
             let (out_at, in_at, signal) = placed_at(show, row, t)?;
@@ -135,7 +135,7 @@ pub fn prune(show: &mut Show) -> Vec<String> {
         let row = show.rows[i].clone();
         let mut kept: Vec<&str> = Vec::new();
         let keep: Vec<bool> = row
-            .wires
+            .weave.threads
             .iter()
             .map(|t| {
                 let twice = kept.contains(&t.id.as_str());
@@ -148,7 +148,7 @@ pub fn prune(show: &mut Show) -> Vec<String> {
             })
             .collect();
         let mut k = keep.iter();
-        show.rows[i].wires.retain(|_| *k.next().unwrap_or(&true));
+        show.rows[i].weave.threads.retain(|_| *k.next().unwrap_or(&true));
     }
     gone
 }
@@ -227,23 +227,23 @@ mod tests {
     fn a_wire_the_shared_check_refuses_is_pruned_with_its_words_and_a_twin_too() {
         let mut s = show();
         let e = Signal::Event;
-        s.rows[0].wires = vec![
+        s.rows[0].weave.threads = vec![
             thread("wall", "ends", "floor", "glow", e),
             thread("wall", "ends", "floor", "fire", e),
             thread("wall", "ends", "floor", "fire", e),
             thread("wall", "ends", "wall", "fire", e),
         ];
         assert_eq!(prune(&mut s), ["wall ends → floor glow", "wall ends → floor fire", "wall ends → wall fire"], "an event feeds no value, the twin goes, a cell is not wired to itself");
-        assert_eq!(s.rows[0].wires, [thread("wall", "ends", "floor", "fire", e)]);
+        assert_eq!(s.rows[0].weave.threads, [thread("wall", "ends", "floor", "fire", e)]);
         s.rows[0].cells.insert("floor".into(), Cell::Keep);
         assert_eq!(prune(&mut s), ["wall ends → floor fire"]);
-        assert!(s.rows[0].wires.is_empty());
+        assert!(s.rows[0].weave.threads.is_empty());
     }
 
     #[test]
     fn the_node_view_draws_the_same_ports_and_wire() {
         let mut s = show();
-        s.rows[0].wires.push(thread("wall", "ends", "floor", "fire", Signal::Event));
+        s.rows[0].weave.threads.push(thread("wall", "ends", "floor", "fire", Signal::Event));
         let g = crate::nodes::row_graph(&s, 0, &[]);
         let (wall, floor) = (g.node("wall").unwrap(), g.node("floor").unwrap());
         let l = g.links.iter().find(|l| l.from.0 == wall && l.to.0 == floor).expect("the wire in the node view");
@@ -254,10 +254,11 @@ mod tests {
     #[test]
     fn a_wire_round_trips_through_the_document_as_the_contracts_thread() {
         let mut s = show();
-        s.rows[0].wires.push(thread("wall", "ends", "floor", "fire", Signal::Event));
+        s.rows[0].weave.threads.push(thread("wall", "ends", "floor", "fire", Signal::Event));
+        s.stamp();
         let text = serde_json::to_string(&s).unwrap();
         assert!(
-            text.contains(r#""wires":[{"id":"wall.ends>floor.fire","from":{"spore":"wall","port":"ends"},"to":{"spore":"floor","port":"fire"},"signal":"event"}]"#),
+            text.contains(r#""weave":{"threads":[{"id":"wall.ends>floor.fire","from":{"spore":"wall","port":"ends"},"to":{"spore":"floor","port":"fire"},"signal":"event"}]"#),
             "{text}"
         );
         assert_eq!(parse(&text).unwrap(), s);

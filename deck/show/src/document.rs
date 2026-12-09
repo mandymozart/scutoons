@@ -44,12 +44,17 @@ pub struct Show {
     pub reads: Option<u32>,
 }
 
-/// The show reader of this build: 2 reads several events on a row and another row's fire as an event (`row:<id>`).
-pub const READER: u32 = 2;
+/// The show reader of this build: 3 reads a row's stored weave (its threads, its canvas and the spores #1208 adds);
+/// beneath it 2 reads several events on a row and another row's fire as an event (`row:<id>`), 1 the first form.
+pub const READER: u32 = 3;
 
 impl Show {
-    /// the reader this show needs: 2 when a row fires on several events or on another row's fire, else 1
+    /// the reader this show needs: 3 when a row stores a weave; 2 when a row fires on several events or on another
+    /// row's fire, else 1
     pub fn reader_needed(&self) -> u32 {
+        if self.rows.iter().any(|r| !r.weave.is_empty()) {
+            return 3;
+        }
         let new = self.rows.iter().any(|r| r.fire.event.len() > 1 || r.fire.event.iter().any(|e| e.starts_with(ROW_FIRED)));
         if new {
             2
@@ -422,14 +427,11 @@ pub struct Row {
     /// the relay tests it); none = everyone in the column. Every fact holds (protocol `filter::passes`)
     #[serde(rename = "where", default, skip_serializing_if = "BTreeMap::is_empty")]
     pub r#where: BTreeMap<String, protocol::Filter>,
-    /// cells of this row wired to each other by their ports, as the contract's threads (wiring.rs; the storage move
-    /// with its migration is #1207)
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub wires: Vec<protocol::spore_network::Thread>,
-    /// the node view's groups, notes and nodes folded by hand: the contract's canvas (canvas.rs), stored on the row
-    /// (the storage move with its migration is #1207)
-    #[serde(default, skip_serializing_if = "crate::canvas::is_empty")]
-    pub nodes: protocol::spore_network::Canvas,
+    /// the row's stored weave (#1207): the spores added on the row (empty today, #1208 writes them), the threads drawn
+    /// by hand between its cells' ports and the node view's canvas (groups, notes, folds) – the shapes are the
+    /// contract's; the document move's migration runs with the deploy (unit 2)
+    #[serde(default, skip_serializing_if = "crate::weave::Weave::is_empty")]
+    pub weave: crate::weave::Weave,
 }
 
 /// One address a row sends to: `character:yellowmouse > dance:samba`, filtered (for the workshop by group and device).

@@ -15,7 +15,7 @@ use deck_kit::base::graph::Graph;
 use deck_kit::base::text::Field;
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::Rect;
-use deck_show::canvas::{self, Edit, GROUP};
+use deck_show::weave::{self, Edit, GROUP};
 use deck_spores::input::{Event, Gesture, Key as SporeKey};
 use protocol::spore_network::{Canvas, Weave};
 use winit::keyboard::{Key, NamedKey};
@@ -123,7 +123,7 @@ impl Host {
 
     /// what the widget hands back, done to the row: its canvas through the core, the hand, the typing
     fn nodes_gesture(&mut self, g: Gesture) {
-        let c = self.shown().rows.get(self.row).map(|r| r.nodes.clone()).unwrap_or_default();
+        let c = self.shown().rows.get(self.row).map(|r| r.weave.canvas.clone()).unwrap_or_default();
         match g {
             Gesture::OpenEditor(_) | Gesture::Level(_) | Gesture::Enter(_) | Gesture::Follow(_) | Gesture::Set { .. } | Gesture::Fire { .. } | Gesture::Menu { .. } | Gesture::Unfold { .. } | Gesture::Refused(_) => {}
             Gesture::TakeSpore { id, from } => self.nodes.hand = Some(Hand::Node { node: id, from }),
@@ -137,7 +137,7 @@ impl Host {
             Gesture::Note(node) => {
                 let author = self.api.who();
                 if self.edit_canvas(&Edit::Note { node, author }) {
-                    let id = self.shown().rows.get(self.row).and_then(|r| r.nodes.notes.as_deref()).and_then(|n| n.last()).map(|x| x.id.clone());
+                    let id = self.shown().rows.get(self.row).and_then(|r| r.weave.canvas.notes.as_deref()).and_then(|n| n.last()).map(|x| x.id.clone());
                     self.typing = id.map(|id| (Typing::Note(id), Field::with("")));
                 }
             }
@@ -177,7 +177,7 @@ impl Host {
     /// an edit of the row's canvas (groups, notes, folds): through the core, refused in its words. True = done.
     pub(super) fn edit_canvas(&mut self, e: &Edit) -> bool {
         let Some(row) = self.shown().rows.get(self.row).map(|r| r.id.clone()) else { return false };
-        match canvas::edit(self.shown(), &row, e) {
+        match weave::edit(self.shown(), &row, e) {
             Ok(done) => {
                 self.status = done.said;
                 self.changed(done.show);
@@ -369,7 +369,7 @@ mod tests {
         let before = host.nodes.drawn[i].1;
         assert!(host.hits.iter().any(|(_, h)| *h == Hit::Nodes(NodeHit::Fold(i))), "a fold on the node");
         host.press(Hit::Nodes(NodeHit::Fold(i)));
-        assert_eq!(host.shown().rows[host.row].nodes.folded.as_ref().unwrap().get("reader"), Some(&true));
+        assert_eq!(host.shown().rows[host.row].weave.canvas.folded.as_ref().unwrap().get("reader"), Some(&true));
         frame(&mut host);
         let after = host.nodes.drawn.iter().find(|(x, _)| x == "reader").unwrap().1;
         assert!(after.h < before.h, "a pill now");
@@ -386,7 +386,7 @@ mod tests {
         let n = host.nodes.drawn.len();
         host.cursor = (host.nodes.canvas.x + 5.0, host.nodes.canvas.y + 5.0);
         assert!(host.key(&Key::Character("g".into()), true), "ctrl+G over the canvas groups the selection");
-        let grp = host.shown().rows[host.row].nodes.groups.as_ref().unwrap()[0].clone();
+        let grp = host.shown().rows[host.row].weave.canvas.groups.as_ref().unwrap()[0].clone();
         assert_eq!(grp.spores, ["reader", "clock"]);
         let d = frame(&mut host);
         let colour = deck_kit::editor::colour::rgba(deck_kit::editor::colour::rgb(grp.colour.as_deref().unwrap()).unwrap(), 1.0);
@@ -412,7 +412,7 @@ mod tests {
             host.key(&Key::Character(c.into()), false);
         }
         host.key(&Key::Named(NamedKey::Enter), false);
-        let note = host.shown().rows[host.row].nodes.notes.as_ref().unwrap()[0].clone();
+        let note = host.shown().rows[host.row].weave.canvas.notes.as_ref().unwrap()[0].clone();
         assert_eq!((note.text.as_str(), note.near.as_deref()), ("loud", Some("row")));
         let d = frame(&mut host);
         assert!(d.texts().contains(&"loud"));
