@@ -3,6 +3,7 @@
 //! drawn in real time: the clock steps by 1 / fps, so a slow machine takes longer and gets the same frames.
 use super::render::{Files, Frame, PlayheadTime, Still, Target};
 use crate::space::{figure::Figures, portrait::Portraits};
+use crate::look::ink::Controls;
 use crate::story::Look;
 use deck_ui::story_editor::{SceneTimes, Story};
 use std::path::Path;
@@ -147,7 +148,7 @@ impl Frame {
         target: &mut Target<'_>,
         clip: &Clip,
         k: usize,
-        look: &Look,
+        look: (&Look, Controls),
         size: (u32, u32),
         assets: impl Fn(&Files) -> (Portraits, Figures),
     ) -> Result<Option<Still>, String> {
@@ -157,13 +158,13 @@ impl Frame {
         self.still(target, clip.shot(k), look, clip.playhead(k), size, assets)
     }
 
-    /// Every frame of `clip` in order, each handed to `each` as soon as it is read back; waits for the scene to load. An
+    /// Every frame of `clip` in order, in `look` with its canvas's controls, each handed to `each` as soon as it is read back; waits for the scene to load. An
     /// error from a frame or from `each` ends the clip with that sentence.
     pub fn clip(
         &mut self,
         on: &Device<'_>,
         clip: &Clip,
-        look: &Look,
+        look: (&Look, Controls),
         size: (u32, u32),
         assets: impl Fn(&Files) -> (Portraits, Figures),
         mut each: impl FnMut(usize, Still) -> Result<(), String>,

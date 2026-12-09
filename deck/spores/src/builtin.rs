@@ -189,17 +189,47 @@ pub(crate) fn dmx_event(id: &str, label: &str) -> spore_checks::Candidate {
     spore_checks::Candidate::new(id, label, sp::Family::Event, vec![events, value])
 }
 
-/// the built-in Render's Interface: a scene and optional hand-drawn sketches in, a video out
+/// the built-in Render's Interface: a scene and optional hand-drawn sketches in, Ink's Line and Hold, a video out
 pub(crate) fn render_items() -> Vec<sp::InterfaceItem> {
     use sp::{Direction::*, InterfaceAccepts::*};
     let mut sketch = item("sketch", "Sketch", sp::Signal::Picture, In, Some(vec![sp::CarriedKind::Still]), Many);
     sketch.optional = Some(true);
+    let [line, hold] = ink_items();
     vec![
         item("start", "Start", sp::Signal::Event, In, None, Many),
         item("scene", "Scene", sp::Signal::Scene, In, Some(vec![sp::CarriedKind::Scene]), One),
         sketch,
+        line,
+        hold,
         item("out", "Video", sp::Signal::Picture, Out, Some(vec![sp::CarriedKind::Video]), One),
     ]
+}
+
+/// Ink's Line and Hold (deck-space `look::ink`) as control items of Frame's and Render's Interface: their range and
+/// default from the look, their value the canvas's; an instance's value is an overwrite (MASTERS.md rule 7).
+fn ink_items() -> [sp::InterfaceItem; 2] {
+    use deck_space::look::ink;
+    let control = |id: &str, label: &str, (min, max, default): (f64, f64, f64)| {
+        let mut control = item(id, label, sp::Signal::Control, sp::Direction::In, None, sp::InterfaceAccepts::One);
+        (control.min, control.max, control.default, control.optional) = (Some(min), Some(max), Some(default), Some(true));
+        control
+    };
+    [
+        control(ink::LINE, "Line", (0.0, f64::from(ink::LINE_MAX), f64::from(ink::LINE_DEFAULT))),
+        control(ink::HOLD, "Hold", (1.0, f64::from(ink::HOLD_MAX), f64::from(ink::HOLD_DEFAULT))),
+    ]
+}
+
+/// The Line and Hold a Frame or Render spore draws Ink with: each item's value, else its default; a spore stored before
+/// it had them draws the defaults.
+pub fn ink_controls(spore: &sp::Spore) -> deck_space::look::ink::Controls {
+    use deck_space::look::ink;
+    let value = |id: &str| {
+        spore.interface.as_ref()?.items.iter().find(|item| item.id == id).and_then(|item| item.value.or(item.default))
+    };
+    let line = value(ink::LINE).map_or(ink::LINE_DEFAULT, |v| v as f32);
+    let hold = value(ink::HOLD).map_or(ink::HOLD_DEFAULT, |v| v.round().max(0.0) as u32);
+    ink::Controls::new(line, hold)
 }
 
 /// The driver spore's kind (MASTERS.md rule 10, U18): what makes a scene outside the app – the member's own AI over the
@@ -273,16 +303,20 @@ pub(crate) fn still_instructions_items() -> Vec<sp::InterfaceItem> {
 /// look set on an instance is an overwrite of this text, not a copy (MASTERS.md rule 7).
 pub const FRAME_LOOK: &str = "look";
 
-/// the Frame's Interface: the run's start, a scene seen through a camera, the look it is drawn in, a still out
+/// the Frame's Interface: the run's start, a scene seen through a camera, the look it is drawn in, Ink's Line and Hold,
+/// a still out
 pub(crate) fn frame_items() -> Vec<sp::InterfaceItem> {
     use sp::{CarriedKind as K, Direction::*, InterfaceAccepts::*};
     let mut look = item(FRAME_LOOK, "Look", sp::Signal::Address, In, None, One);
     look.optional = Some(true);
     look.text = Some(deck_space::story::SceneLook::Blocking.word().into());
+    let [line, hold] = ink_items();
     vec![
         item("start", "Start", sp::Signal::Event, In, None, Many),
         item("scene", "Scene", sp::Signal::Scene, In, Some(vec![K::Scene]), One),
         look,
+        line,
+        hold,
         item("out", "Still", sp::Signal::Picture, Out, Some(vec![K::Still]), One),
     ]
 }

@@ -161,7 +161,7 @@ fn draw(
         };
     };
     let sets = cache.join("sets");
-    let made = shown.still(&mut target(paint, t, &sets), &wanted.camera, &wanted.look, moment, SIZE, |files| crate::part_files::loaders_for(&cache, &cdn, files));
+    let made = shown.still(&mut target(paint, t, &sets), &wanted.camera, (&wanted.look, wanted.controls), moment, SIZE, |files| crate::part_files::loaders_for(&cache, &cdn, files));
     let still = match made {
         Ok(Some(still)) => still,
         Ok(None) => return None,

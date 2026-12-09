@@ -4,6 +4,7 @@
 #![cfg(all(feature = "story-stage", feature = "ink"))]
 
 use deck_space::space::{figure::Figures, portrait::Portraits};
+use deck_space::look::ink::Controls;
 use deck_space::story::{Look, INK};
 use deck_space::story_stage::{Clip, ClipDevice, Cut, Frame, PlayheadTime, Stage, Still, Target};
 use std::path::Path;
@@ -66,7 +67,7 @@ fn clip() -> Clip {
 }
 
 /// Frame's still on its own, asked again while it loads
-fn still(device: &wgpu::Device, queue: &wgpu::Queue, frame: &mut Frame, shot: &str, look: &Look, seconds: f64) -> Still {
+fn still(device: &wgpu::Device, queue: &wgpu::Queue, frame: &mut Frame, shot: &str, look: (&Look, Controls), seconds: f64) -> Still {
     let moment = PlayheadTime { seconds, bpm: TEMPO.0, per_bar: TEMPO.1, playing: false };
     for _ in 0..20 {
         let mut encoder = device.create_command_encoder(&Default::default());
@@ -80,7 +81,7 @@ fn still(device: &wgpu::Device, queue: &wgpu::Queue, frame: &mut Frame, shot: &s
     panic!("the still never came")
 }
 
-fn rendered(device: &wgpu::Device, queue: &wgpu::Queue, frame: &mut Frame, clip: &Clip, look: &Look) -> Result<Vec<Still>, String> {
+fn rendered(device: &wgpu::Device, queue: &wgpu::Queue, frame: &mut Frame, clip: &Clip, look: (&Look, Controls)) -> Result<Vec<Still>, String> {
     let on = ClipDevice { device, queue, ground: GROUND, sets: Path::new("") };
     let mut frames = Vec::new();
     frame.clip(&on, clip, look, SIZE, assets, |k, still| {
@@ -91,9 +92,9 @@ fn rendered(device: &wgpu::Device, queue: &wgpu::Queue, frame: &mut Frame, clip:
     Ok(frames)
 }
 
-fn capture(frames: &[Still]) {
+fn capture(name: &str, frames: &[Still]) {
     let Some(dir) = std::env::var_os("SCUTOONS_LOOK_CAPTURE") else { return };
-    let dir = Path::new(&dir).join("clip");
+    let dir = Path::new(&dir).join(name);
     std::fs::create_dir_all(&dir).unwrap();
     for (k, still) in frames.iter().enumerate() {
         std::fs::write(dir.join(Clip::file_name(k)), still.png().unwrap()).unwrap();
@@ -111,13 +112,14 @@ fn each_frame_of_the_clip_is_the_still_of_its_moment_through_its_shot() {
     let mut stage = stage();
     let frame = stage.frame().unwrap();
     let (look, clip) = (ink(), clip());
-    let frames = rendered(&device, &queue, frame, &clip, &look).unwrap();
-    capture(&frames);
+    let look = (&look, Controls::default());
+    let frames = rendered(&device, &queue, frame, &clip, look).unwrap();
+    capture("clip", &frames);
     assert_eq!(frames.len(), 24);
     assert!(frames.iter().all(|f| f.size == SIZE));
     // frame k is Frame's still at k's moment through k's shot: on the dolly, on both sides of the cut, the last
     for k in [0, 5, 11, 12, 23] {
-        let alone = still(&device, &queue, frame, clip.shot(k), &look, clip.moment(k));
+        let alone = still(&device, &queue, frame, clip.shot(k), look, clip.moment(k));
         assert!(alone.rgba == frames[k].rgba, "frame {k} is not the still at {} s", clip.moment(k));
     }
     // a moving picture: the dolly moves shot-1's frames, the cut changes the picture, shot-2 holds still
@@ -135,7 +137,7 @@ fn each_frame_of_the_clip_is_the_still_of_its_moment_through_its_shot() {
         assert!(paper > 0.1 && black > 0.1, "paper {paper}, ink {black}");
     }
     // the same stretch again: the same frames
-    let again: Vec<u64> = rendered(&device, &queue, frame, &clip, &look).unwrap().iter().map(|f| hash(&f.rgba)).collect();
+    let again: Vec<u64> = rendered(&device, &queue, frame, &clip, look).unwrap().iter().map(|f| hash(&f.rgba)).collect();
     assert_eq!(again, hashes, "the same stretch gave another clip");
 }
 
@@ -145,14 +147,54 @@ fn a_clip_stops_with_why_on_a_refused_look_a_missing_camera_or_its_receiver() {
     let mut stage = stage();
     let frame = stage.frame().unwrap();
     let other = Look::parse("generator:my-look").unwrap();
-    assert!(rendered(&device, &queue, frame, &clip(), &other).unwrap_err().contains("not built into this deck"));
+    assert!(rendered(&device, &queue, frame, &clip(), (&other, Controls::default())).unwrap_err().contains("not built into this deck"));
     let lost = Clip::new(vec![Cut { shot: "nowhere".into(), at: 0.0, bpm: TEMPO.0 }], (0.0, 0.5), FPS, TEMPO.1).unwrap();
-    assert!(rendered(&device, &queue, frame, &lost, &ink()).unwrap_err().contains("has no camera nowhere"));
+    assert!(rendered(&device, &queue, frame, &lost, (&ink(), Controls::default())).unwrap_err().contains("has no camera nowhere"));
     let on = ClipDevice { device: &device, queue: &queue, ground: GROUND, sets: Path::new("") };
     let mut taken = 0;
-    let stopped = frame.clip(&on, &clip(), &ink(), SIZE, assets, |k, _| {
+    let stopped = frame.clip(&on, &clip(), (&ink(), Controls::default()), SIZE, assets, |k, _| {
         taken += 1;
         if k == 2 { Err("the disk is full".into()) } else { Ok(()) }
     });
     assert_eq!((stopped, taken), (Err("the disk is full".into()), 3));
+}
+
+/// share of the picture that is ink
+fn black(still: &Still) -> f32 {
+    still.rgba.chunks_exact(4).filter(|p| p[0] <= 31).count() as f32 / (still.rgba.len() / 4) as f32
+}
+
+#[test]
+fn hold_draws_line_and_tone_on_twos_while_the_dolly_moves_and_line_sets_the_width() {
+    let (device, queue) = device();
+    let mut stage = stage();
+    let frame = stage.frame().unwrap();
+    let ink = ink();
+    // half a second of shot-1's dolly at Ink's own rate, 24 frames a second
+    let dolly = Clip::new(vec![Cut { shot: "shot-1".into(), at: 0.0, bpm: TEMPO.0 }], (0.0, 0.5), 24, TEMPO.1).unwrap();
+    let ones = rendered(&device, &queue, frame, &dolly, (&ink, Controls::new(1.0, 1))).unwrap();
+    let twos = rendered(&device, &queue, frame, &dolly, (&ink, Controls::new(1.0, 2))).unwrap();
+    capture("twos", &twos);
+    let (ones, twos): (Vec<u64>, Vec<u64>) = (ones.iter().map(|f| hash(&f.rgba)).collect(), twos.iter().map(|f| hash(&f.rgba)).collect());
+    println!("ones {ones:016x?}
+twos {twos:016x?}");
+    assert_eq!(twos.len(), 12);
+    assert!(ones.windows(2).all(|w| w[0] != w[1]), "on ones the dolly moves every frame");
+    for j in 0..6 {
+        assert_eq!(twos[2 * j], twos[2 * j + 1], "on twos frames {} and {} differ", 2 * j, 2 * j + 1);
+        assert_eq!(twos[2 * j], ones[2 * j], "on twos frame {} is not the picture on ones", 2 * j);
+        if j < 5 {
+            assert_ne!(twos[2 * j + 1], twos[2 * j + 2], "on twos the picture never moves on");
+        }
+    }
+    // a held frame is still the still of its moment: Frame at frame 3's moment draws frame 2's picture
+    let held = still(&device, &queue, frame, "shot-1", (&ink, Controls::new(1.0, 2)), dolly.moment(3));
+    assert_eq!(hash(&held.rgba), twos[3]);
+
+    // Line: no line at 0, a wider one at 4
+    let thin = still(&device, &queue, frame, "shot-2", (&ink, Controls::new(0.0, 1)), 0.0);
+    let wide = still(&device, &queue, frame, "shot-2", (&ink, Controls::new(4.0, 1)), 0.0);
+    capture("line", &[thin.clone(), wide.clone()]);
+    assert!(thin.rgba != wide.rgba, "Line 0 and 4 draw the same picture");
+    assert!(black(&wide) > black(&thin), "Line 4 inks {} of the picture, Line 0 {}", black(&wide), black(&thin));
 }

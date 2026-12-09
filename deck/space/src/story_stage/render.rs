@@ -8,6 +8,7 @@ use crate::space::values::Knobs;
 use crate::space::{camera::GLIDE_S, figure::Figures, portrait::Portraits, values::Table, Space};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::stage::{Over, Stage as Renderer, Tick};
+use crate::look::{ink::Controls, Drawing};
 use crate::story::Look;
 use deck_kit::base::draw::Rect;
 use deck_ui::story_editor::{CameraMark, Through};
@@ -115,6 +116,11 @@ pub struct PlayheadTime {
 }
 
 impl PlayheadTime {
+    /// the moment `drawing` draws this one from: Ink's held stretch's start (look.rs `Drawing::held`)
+    fn held(self, drawing: &Drawing) -> Self {
+        Self { seconds: drawing.held(self.seconds), ..self }
+    }
+
     fn clock(self) -> crate::tempo::Now {
         crate::tempo::Now {
             bpm: self.bpm,
@@ -254,9 +260,10 @@ impl Frame {
         View::new(target, space, &self.graph, size)
     }
 
-    /// Frame's still: the scene through shot `shot` at `moment` of the show clock, `size` pixels, in `look` – a camera
-    /// view of its own, set up and painted by the stage's own path (`view`, `View::paint`), so the stage paused at that
-    /// moment through that camera at that size shows the same bytes. `Ok(None)` while its renderer or the scene's models
+    /// Frame's still: the scene through shot `shot` at `moment` of the show clock, `size` pixels, in `look` with its
+    /// canvas's controls (Ink's Line and Hold; Ink draws the moment its hold holds) – a camera view of its own, set up
+    /// and painted by the stage's own path (`view`, `View::paint`), so the stage paused at that moment through that
+    /// camera at that size shows the same bytes. `Ok(None)` while its renderer or the scene's models
     /// and pictures still load: ask again on a later frame. A refused look, a camera the scene lacks or a renderer that
     /// failed is an error with the sentence why. The picture is read back before it returns (the GPU is waited for).
     #[cfg(not(target_arch = "wasm32"))]
@@ -264,7 +271,7 @@ impl Frame {
         &mut self,
         target: &mut Target<'_>,
         shot: &str,
-        look: &Look,
+        (look, controls): (&Look, Controls),
         moment: PlayheadTime,
         size: (u32, u32),
         assets: impl Fn(&Files) -> (Portraits, Figures),
@@ -272,7 +279,7 @@ impl Frame {
         if !self.cameras.iter().any(|c| c == shot) {
             return Err(format!("Frame: {} has no camera {shot}.", self.place));
         }
-        crate::look::carried(look)?;
+        let moment = moment.held(&crate::look::carried(look, controls)?);
         let fresh = !matches!(&self.still, Some((key, _)) if key.0 == shot && key.1 == size);
         if fresh {
             let view = self.view(target, true, size, &assets);
@@ -285,6 +292,7 @@ impl Frame {
             tempo: &self.tempo,
             playhead: Some(moment),
             look,
+            controls,
             lighting_camera: Some(Through::Shot(shot)),
         };
         let Some((_, view)) = self.still.as_mut() else { return Ok(None) };
@@ -330,8 +338,10 @@ impl Frame {
         scene_look: &Look,
         assets: impl Fn(&Files) -> (Portraits, Figures),
     ) -> Picture<'_> {
+        // the stage's look draws with the defaults until the stage carries a canvas's controls
+        let playhead = self.playhead.map(|p| crate::look::carried(scene_look, Controls::default()).map_or(p, |d| p.held(&d)));
         #[cfg(not(target_arch = "wasm32"))]
-        let distance = match (self.playhead, camera) {
+        let distance = match (playhead, camera) {
             (Some(time), Through::Shot(id)) => self
                 .curves
                 .get(&format!("camera.shot.{id}.distance"))
@@ -356,8 +366,7 @@ impl Frame {
         #[cfg(not(target_arch = "wasm32"))]
         let time = {
             let start = *self.start_time.get_or_insert(target.time);
-            self.playhead
-                .map_or((target.time - start).max(0.0), |p| p.seconds as f32)
+            playhead.map_or((target.time - start).max(0.0), |p| p.seconds as f32)
         };
         #[cfg(target_arch = "wasm32")]
         let time = 0.0;
@@ -366,8 +375,9 @@ impl Frame {
             #[cfg(not(target_arch = "wasm32"))]
             graph: &self.graph,
             tempo: &self.tempo,
-            playhead: self.playhead,
+            playhead,
             look: scene_look,
+            controls: Controls::default(),
             lighting_camera: camera,
         };
         let mut marks = Vec::new();
@@ -448,6 +458,7 @@ struct ViewPaint<'a> {
     tempo: &'a deck_core::tempo::Config,
     playhead: Option<PlayheadTime>,
     look: &'a Look,
+    controls: Controls,
     lighting_camera: Option<Through<'a>>,
 }
 
@@ -538,7 +549,7 @@ impl View {
             .map_or(0.0, |last| (time - last).clamp(0.0, 0.1));
         let space = &mut self.space;
         // a look this build does not carry is refused by its name, never drawn in another look (look.rs `carried`)
-        match crate::look::carried(paint.look) {
+        match crate::look::carried(paint.look, paint.controls) {
             Ok(drawing) => {
                 space.set_drawing(drawing);
                 #[cfg(not(target_arch = "wasm32"))]
