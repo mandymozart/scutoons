@@ -14,9 +14,13 @@
 //! use that has not set `{extra}` yet. A name neither the context gives nor the master declares is `unknown-variable`
 //! – a typo, with did-you-mean against the names that are known. An own value the master no longer declares is not
 //! read. An empty text that was set is a value.
+//!
+//! A condition spore's expression (#1199) reads the same names the same way through [`holds`]: a bare
+//! expression whose truth the engine itself decides; a problem in it refuses the run, as a prompt's does.
 use crate::expr::analyse::did_you_mean;
-use crate::expr::evaluate::{evaluate_text_in, ExprResolver};
-use crate::expr::{Span, Value, PROMPT};
+use crate::expr::evaluate::{evaluate_parsed, evaluate_text_in, is_truthy, ExprResolver};
+use crate::expr::parse::parse_expression;
+use crate::expr::{ExprProblem, Span, Value, CONDITION, PROMPT};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -189,9 +193,14 @@ pub fn syntax_problems(text: &str) -> Vec<Problem> {
 fn run(text: &str, context: &ContextValues, own: &OwnValues, declared: &Declared, part: Option<&str>) -> (String, Vec<Problem>) {
     let scope = Scope { context, own, declared, part };
     let result = evaluate_text_in(text, &scope, &PROMPT);
-    let problems = result
-        .problems
-        .into_iter()
+    (result.text, problems(result.problems, declared, part))
+}
+
+/// the engine's problems as this module's [`Problem`]s: a missing name becomes `missing-value` (a name known
+/// here without a value for this part) or `unknown-variable` (a typo, with did-you-mean), the others keep the
+/// engine's own sentence
+fn problems(list: Vec<ExprProblem>, declared: &Declared, part: Option<&str>) -> Vec<Problem> {
+    list.into_iter()
         .map(|p| {
             if p.code != "missing-value" {
                 let text = crate::expr::analyse::expr_message(&p.code, &p.args, p.suggestion.as_deref());
@@ -210,8 +219,7 @@ fn run(text: &str, context: &ContextValues, own: &OwnValues, declared: &Declared
             };
             Problem { code: code.into(), name: Some(name), span: p.span, text }
         })
-        .collect();
-    (result.text, problems)
+        .collect()
 }
 
 /// The prompt `text` for one use and, where the output has parts, one part (the shot's id): the context's values and
@@ -226,6 +234,29 @@ pub fn evaluate(
     match run(text, context, own, declared, part) {
         (text, problems) if problems.is_empty() => Ok(text),
         (_, problems) => Err(problems),
+    }
+}
+
+/// A condition spore's expression for one use (#1199): a bare expression (`view == "belief" && extra != ""`),
+/// the same names a prompt reads through the same `Scope`, under the `CONDITION` dialect – the engine's own
+/// rule decides what is true (`is_truthy`, the `{cond:…}` rule: a boolean is itself, a text is true when not
+/// empty, a number when not zero). Any problem refuses the run: `Err` holds them all, the caller shows
+/// `Problem.text` (the #1177 pattern: a wrong expression says what is wrong).
+pub fn holds(
+    text: &str,
+    context: &ContextValues,
+    own: &OwnValues,
+    declared: &Declared,
+    part: Option<&str>,
+) -> Result<bool, Vec<Problem>> {
+    let scope = Scope { context, own, declared, part };
+    let (expr, parsed) = parse_expression(text);
+    let Some(expr) = expr else { return Err(problems(parsed, declared, part)) };
+    let (_, value, found) = evaluate_parsed(&expr, &scope, &CONDITION);
+    if found.is_empty() {
+        Ok(is_truthy(&value))
+    } else {
+        Err(problems(found, declared, part))
     }
 }
 
@@ -300,6 +331,39 @@ mod tests {
             evaluate("{view == \"belief\": as PLF sees it|as it is}", &here, &own, &declared(), None).unwrap(),
             "as PLF sees it"
         );
+    }
+
+    #[test]
+    fn a_condition_holds_or_stops_on_the_same_names_a_prompt_reads() {
+        let here = context("Walks.", Some("belief"));
+        let mut own = OwnValues::default();
+        own.set("extra", Some("25-1"), "rain").unwrap();
+        // the engine's own truth: a comparison, a disjunction, a bare name's value
+        assert!(holds("view == \"belief\"", &here, &own, &declared(), Some("25-1")).unwrap());
+        assert!(!holds("view == \"other\" || extra == \"snow\"", &here, &own, &declared(), Some("25-1")).unwrap());
+        assert!(holds("extra", &here, &own, &declared(), Some("25-1")).unwrap(), "a non-empty text is true");
+        own.set("extra", Some("25-2"), "").unwrap();
+        assert!(!holds("extra", &here, &own, &declared(), Some("25-2")).unwrap(), "an empty text is false");
+        // a wrong expression says what is wrong, with the engine's own sentence
+        let p = holds("view = \"belief\"", &here, &own, &declared(), None).unwrap_err();
+        assert_eq!(p[0].code, "single-equals");
+        assert!(p[0].text.contains("write `==`"), "{}", p[0].text);
+        let p = holds("view ==", &here, &own, &declared(), None).unwrap_err();
+        assert_eq!(p[0].code, "expected-value");
+        // a name nobody gives: unknown, with did-you-mean
+        let p = holds("hasKey && tries > 2", &here, &own, &declared(), Some("25-1")).unwrap_err();
+        assert_eq!(p[0].code, "unknown-variable");
+        assert!(p[0].text.contains("{hasKey} is no variable here"), "{}", p[0].text);
+        // a declared name without a value for this part: missing
+        let p = holds("extra == \"rain\"", &here, &own, &declared(), Some("25-9")).unwrap_err();
+        assert_eq!(p[0].code, "missing-value");
+        assert!(p[0].text.contains("for 25-9"), "{}", p[0].text);
+        // functions and dotted names are refused, as in a prompt
+        let p = holds("upper(view) == \"BELIEF\"", &here, &own, &declared(), None).unwrap_err();
+        assert_eq!(p[0].code, "unknown-function");
+        let p = holds("map.total > 1", &here, &own, &declared(), None).unwrap_err();
+        assert_eq!(p[0].code, "unknown-variable");
+        assert!(p[0].text.contains("{map.total}"), "{}", p[0].text);
     }
 
     #[test]

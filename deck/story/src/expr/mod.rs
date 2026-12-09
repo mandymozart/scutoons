@@ -45,6 +45,11 @@ pub const XR: Dialect = Dialect { text: 50000, shows_overlong: true, lists: fals
 /// functions, no dotted names; a name without a value is the caller's error (`crate::variables`)
 pub const PROMPT: Dialect = Dialect { text: limits::TEXT, shows_overlong: false, lists: false, namespaces: false, markdown: false, warnings: false };
 
+/// a condition spore's expression (#1199): OSCT's `when` – a bare expression (`hasKey && tries > 2`) that
+/// decides whether an event goes on, read through `crate::variables::holds` with the same names a prompt
+/// reads; plain variables only, like `PROMPT`
+pub const CONDITION: Dialect = Dialect { text: limits::TEXT, shows_overlong: false, lists: false, namespaces: false, markdown: false, warnings: false };
+
 /// `Span` (ast.ts): UTF-16 offsets, `end` exclusive
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
