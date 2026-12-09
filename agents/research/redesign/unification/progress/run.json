@@ -869,15 +869,15 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1222,
-   "task": "#1222 unit 4: scenes that want beings say so",
+   "task": "#1222 unit 5: the working floor and the core's key",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-09T11:52:16+01:00",
-   "dispatch_id": "list-20261209-claude-a-u4",
+   "recorded_at": "2026-12-09T12:51:45+01:00",
+   "dispatch_id": "list-20261209-claude-a-u5",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1183,7 +1183,7 @@
   {
    "n": 1222,
    "state": "running",
-   "title": "unit 4: scenes that want beings say so",
+   "title": "unit 5: the working floor and the core's key",
    "agent": "Claude A",
    "note": ""
   }

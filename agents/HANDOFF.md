@@ -10,9 +10,9 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T12:07+01:00 — main cb683c691, not pushed
+STATE 2026-12-09T12:52+01:00 — main b178b029f, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: dispatched #1222 — #1222 unit 4: scenes that want beings say so [list-20261209-claude-a-u4] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude A: dispatched #1222 — #1222 unit 5: the working floor and the core's key [list-20261209-claude-a-u5] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1199 — #1199 unit 3: the spine [list-20261209-claude-b-u3] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: returned #1222 — out of allowance: #1222 u3 has one commit 8ed2136fc on feature/1222-u3 in this folder, unreturned; a Devin lane finishes it from there [list-20261209-mistral-a-u3]
@@ -42,7 +42,7 @@ Last merges on main:
 - 07fb0a8ef Merge #1224: unit 4, the Ink picture on the stage. Refs #1224
 - 34ece2e41 Merge #1224: unit 3, the GPU passes behind the ink feature. Refs #1224
 - ed14cc495 Merge #1208: unit 1, the row's one add. Refs #1208
-Heavy lock: held by devin-a-1224u5 since 12:06 · waiting, in order: ·   1. claude-b-1199u3 ·   2. claude-a-1222
+Heavy lock: held by claude-a-1222 since 12:44 · waiting, in order: ·   1. devin-b-1208u2 ·   2. claude-b-1199u3 ·   3. devin-a-1224u5
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
