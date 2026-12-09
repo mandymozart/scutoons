@@ -10,14 +10,14 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T04:28+01:00 — main fef97ba46, not pushed
+STATE 2026-12-09T04:44+01:00 — main b5a0c58f3, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: dispatched #1222 — #1222 unit 2 of your prep [list-20261209-mistral-a-core-u2]
 - Mistral B: dispatched #1111 — #1111 retake the reader picture [list-20261209-mistral-b-u7pic] → #1178 optional sketch input, after #1202
-- Mistral C: dispatched #1208 — #1208 READ-ONLY: prep for #1208 [list-20261209-mistral-c-prep2] → #1210 generated canvas types
+- Mistral C: returned #1208 — folder holds uncommitted work on chore/659, being edited at 04:40; do not touch; #1208 u1 goes to the next free lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
 - Devin A: dispatched #1227 — #1227 the 3D stage fills the window [list-20261209-devin-a-u1] → #1193 u2: one loop search
 - Devin B: dispatched #1213 — #1213 unit 8 [list-20261209-devin-b-u8]
 - Devin C: dispatched #1214 — #1214 unit 5 [list-20261209-devin-c-u5] → #1206 u1: the show row as a weave, after #1203
@@ -42,7 +42,7 @@ Last merges on main:
 - ec8cc1086 Merge #1222: unit 1, a member without a model stands as the blocking figure. Refs #1222
 - 6f3ff5017 Merge #1207: unit 1, a show row stored as a weave. Refs #1207
 - efe893a86 Merge #1214: unit 3, the motion sensor's permission gate. Refs #1214
-Heavy lock: held by devin-a-1227u1 since 04:19 · waiting, in order: ·   1. mistral-b-1111u7pic-r2
+Heavy lock: held by mistral-b-1111u7pic-r2 since 04:33 · waiting, in order: ·   1. mistral-a-1222u2 ·   2. devin-b-1213u8 ·   3. devin-a-1227u1-rerun ·   4. mistral-c-659 ·   5. mistral-c-659
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
