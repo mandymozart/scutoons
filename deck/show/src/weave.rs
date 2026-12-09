@@ -1,12 +1,14 @@
 //! A show row as one level of the spore network (#1206 unit 1, ONE-CANVAS §7): the weave its node view will be drawn
 //! from. Read-only projection of the document – the show stays the truth (spore_network.rs:2: show and rig projectors
-//! live in the Rust core). `show_weave` mirrors `nodes::row_graph` spore for spore and wire for wire: the reader (the
+//! live in the Rust core). `show_weave` mirrors the document's own graph of the row spore for spore and wire for wire: the reader (the
 //! story events of far) and the clock, the row that fires (its fire inlet takes the Find lines, inlet.rs), the cells as
 //! its out spores with the ports of `wiring::ports`, the sends node; threads are the row's own wires plus the wires
 //! drawn by hand (`row.wires`, each with its `Home` in the document); the canvas is the row's own – the contract's
-//! `Canvas`, stored on the row as it is (#1206 unit 4).
+//! `Canvas`, stored on the row as it is (#1206 unit 4). The row's far nodes (far.rs) are placed by `show_weave_far`
+//! from the links the editor's loader hands in (#1206 unit 5: the node view is drawn from the weave alone).
 use crate::canvas;
 use crate::document::{Cell, Moment, Show};
+use crate::far::{Holder, Link as FarLink};
 use crate::nodes::{self, CLOCK, READER, ROW, SENDS};
 use crate::view;
 use crate::wiring;
@@ -91,10 +93,8 @@ fn family_of(kind: &str) -> sp::Family {
     }
 }
 
-/// the row's canvas as the contract's `Canvas`, mapped 1:1 (the shape deck-show keeps per row; hand placement is not
-/// kept today)
 /// The weave of row `row` of `show`: one level of the spore network, scope `show`, context the row's level address
-/// (`show:<id>/<row>`). The row's far nodes (far.rs) are not projected yet – they hang from the editor's loader.
+/// (`show:<id>/<row>`). Without far links it draws the row alone; `show_weave_far` places the row's far nodes too.
 pub fn show_weave(show: &Show, row: usize) -> sp::Weave {
     let doc = format!("show:{}", show.id);
     let levels = |context: &str| vec![sp::Level { address: doc.clone(), label: show.id.clone() }, sp::Level { address: context.into(), label: show.rows.get(row).map_or_else(|| show.id.clone(), |r| r.id.clone()) }];
@@ -185,6 +185,48 @@ pub fn show_weave(show: &Show, row: usize) -> sp::Weave {
         canvas: (!canvas::is_empty(&r.nodes)).then(|| r.nodes.clone()),
         home: Some(sp::Home { doc, path: format!("/rows/{row}") }),
     }
+}
+
+/// The row's weave with its far nodes placed (far.rs `links`, the editor's loader): a far node an inlet on the cell
+/// whose piece listens – after the cell's own inlets, before a mirror's – its holder in its words (`node ← this piece`,
+/// `node ← <outlet>`, `node ← not in this row`); the outlet of the row that holds it gives it a wire, from an outlet
+/// of its own named for the node. Pins only, never interface items: a far node is the view's, not a socket a wire can
+/// be drawn to (#1206 unit 5).
+pub fn show_weave_far(show: &Show, row: usize, far: &[FarLink]) -> sp::Weave {
+    let mut w = show_weave(show, row);
+    if w.spores.is_empty() {
+        return w;
+    }
+    let words = |l: &FarLink| match &l.holder {
+        Holder::Here => "this piece".to_string(),
+        Holder::Outlet(h) => h.clone(),
+        Holder::Away => "not in this row".to_string(),
+    };
+    // a far pin on each cell that listens, in the outlets' order (far.rs gives the links per piece)
+    for o in &show.outlets {
+        for l in far.iter().filter(|l| l.from == o.id) {
+            let Some(spore) = w.spores.iter_mut().find(|s| s.id == o.id) else { continue };
+            let label = format!("{} ← {}", l.node, words(l));
+            let pin = Pin::new(label, Signal::Far);
+            let at = {
+                let ins = || spore.ports.iter().filter(|p| p.dir == sp::Direction::In);
+                let mirrors = ins().position(|p| p.signal == Signal::Scene).unwrap_or_else(|| ins().count());
+                mirrors + ins().filter(|p| p.signal == Signal::Far).count()
+            };
+            spore.ports.insert(at, port(&pin, sp::Direction::In));
+        }
+    }
+    // the wire from the outlet that holds it
+    for o in &show.outlets {
+        for l in far.iter().filter(|l| l.from == o.id) {
+            let Holder::Outlet(h) = &l.holder else { continue };
+            let Some(from) = w.spores.iter_mut().find(|s| s.id == *h) else { continue };
+            from.ports.push(port(&Pin::new(&l.node, Signal::Far), sp::Direction::Out));
+            let label = format!("{} ← {}", l.node, words(l));
+            w.threads.push(thread((h, &l.node), (&o.id, &label), Signal::Far, None));
+        }
+    }
+    w
 }
 
 #[cfg(test)]
@@ -367,5 +409,31 @@ mod tests {
             let w = show_weave(&s, row);
             assert!(w.threads.iter().any(|t| t.from.spore == CLOCK && t.signal == Signal::Clock), "the moment wire from the clock");
         }
+    }
+
+    /// the row's far nodes are placed in the weave (#1206 unit 5): a pin on the cell that listens, a wire from the
+    /// outlet that holds it — pins only, never interface items
+    #[test]
+    fn the_row_s_far_nodes_are_placed_in_the_weave() {
+        let s = parse(FAR_OUTLETS).unwrap();
+        let together = s.rows.iter().position(|r| r.id == "together").unwrap();
+        let far = crate::far::links(&s, "together", crate::far::tests::reach);
+        let w = show_weave_far(&s, together, &far);
+        let left = w.spores.iter().find(|x| x.id == "left").expect("the cell that listens");
+        let pin = left.ports.iter().find(|p| p.dir == sp::Direction::In && p.id == "far_in ← right").expect("the far pin on the cell that listens");
+        assert_eq!(pin.signal, Signal::Far);
+        assert!(left.interface.as_ref().unwrap().items.iter().all(|i| i.id != "far_in ← right"), "a far node is a pin, never an interface item");
+        assert!(left.ports.iter().any(|p| p.dir == sp::Direction::Out && p.id == "far_in"), "the outlet that holds it gives it an outlet of its own");
+        let t = w.threads.iter().find(|t| t.signal == Signal::Far && t.to.spore == "left").expect("the far wire");
+        assert_eq!((t.from.spore.as_str(), t.from.port.as_str(), t.to.port.as_str()), ("right", "far_in", "far_in ← right"));
+        // an away holder: the pin says where it is, nobody in the row holds it, no wire
+        let alone = s.rows.iter().position(|r| r.id == "keys-alone").unwrap();
+        let far = crate::far::links(&s, "keys-alone", crate::far::tests::reach);
+        let w = show_weave_far(&s, alone, &far);
+        let left = w.spores.iter().find(|x| x.id == "left").expect("the cell that listens");
+        assert!(left.ports.iter().any(|p| p.dir == sp::Direction::In && p.id == "far_in ← not in this row"), "the away pin");
+        assert!(w.threads.iter().all(|t| t.signal != Signal::Far), "nothing in the row holds it");
+        // and without far links the weave draws the row alone
+        assert!(!show_weave(&s, together).spores.iter().any(|x| x.ports.iter().any(|p| p.signal == Signal::Far)));
     }
 }

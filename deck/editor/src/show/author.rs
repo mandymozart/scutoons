@@ -134,13 +134,14 @@ fn draw_once(d: &mut DrawList, t: &Tokens, host: &mut Host, (w, h): (f32, f32), 
     host.nodes.shown = false;
     if let Some(o) = host.show_panels.open(d, t, NODES, pointer, host.hits.len()) {
         let far = host.row_links(&sel);
-        let mut g = deck_show::nodes::row_graph(&show, host.row, &far);
+        // #1206 unit 5: the node view is drawn from the weave — the far nodes the loader holds are placed in it, the
+        // graph derived from it (unit 2 put the widget's input there; the document's own graph builder is gone)
+        let weave = deck_show::weave::show_weave_far(&show, host.row, &far);
+        let mut g = deck_show::nodes::graph(&weave, &show, host.row);
         if host.nodes.motion.activity && host.path.is_empty() {
             deck_show::nodes::activity(&mut g, &show, host.row, host.sub.conductor(), super::now());
         }
         let (g, frames) = deck_show::nodes::folded(g, &show, host.row);
-        // #1206 unit 2: the widget's input comes from the projector's weave — its levels, its canvas, the weave itself
-        let weave = deck_show::weave::show_weave(&show, host.row);
         super::nodes::draw(d, t, host, (&g, &frames, &weave), o.area);
         host.show_panels.close(d, o, &mut host.hits);
     }
