@@ -24,6 +24,7 @@ pub struct StageLayout {
 
 impl StageLayout {
     /// the room compare takes, both pictures' places together
+    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn whole(&self) -> Rect {
         self.free
     }
