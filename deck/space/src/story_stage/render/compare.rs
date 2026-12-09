@@ -140,7 +140,7 @@ mod tests {
                 let mut target = Target { device: &device, queue: &queue, encoder: &mut encoder, scale: 1.0, time, ground: [0.0; 3], sets: Path::new("") };
                 let view = CompareView { through: Through::Shot("wide"), look: SceneLook::Blocking, playhead };
                 let rect = Rect { x: 0.0, y: 0.0, w: 64.0, h: 64.0 };
-                stage.draw_compared(side, &mut target, rect, view, || (Portraits::manual(), Figures::manual()));
+                stage.draw_compared(side, &mut target, rect, view, |_| (Portraits::manual(), Figures::manual()));
             }
             queue.submit([encoder.finish()]);
         };
