@@ -10,10 +10,10 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T12:52+01:00 — main b178b029f, not pushed
+STATE 2026-12-09T13:06+01:00 — main 45b2de90c, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1222 — #1222 unit 5: the working floor and the core's key [list-20261209-claude-a-u5] → #1183 with #1179 u4 and u5: the proof on scene 25
-- Claude B: dispatched #1199 — #1199 unit 3: the spine [list-20261209-claude-b-u3] → #1204 startup context, when the Claude slot is free
+- Claude B: dispatched #1199 — #1199 unit 4 draft picture [list-20261209-claude-b-draft4] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: returned #1222 — out of allowance: #1222 u3 has one commit 8ed2136fc on feature/1222-u3 in this folder, unreturned; a Devin lane finishes it from there [list-20261209-mistral-a-u3]
 - Mistral B: returned #1199 — out of allowance: #1199 u3 never started, goes to the next free Devin lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 45b2de90c Merge #1199: unit 3, the condition spore and its run gate. Refs #1199
 - 515b50e40 Merge #1225: units 2 and 3, the clip from the story, Line and Hold. Refs #1225
 - 5e2d9598d Merge #1225: unit 1, the clip in the core. Refs #1225
 - 26344d946 Merge #1224: unit 7, Frame's still is the stage's Ink picture. Refs #1224
@@ -41,8 +42,7 @@ Last merges on main:
 - ba97a0c87 Merge branch 'main' into feature/1222-u3
 - 07fb0a8ef Merge #1224: unit 4, the Ink picture on the stage. Refs #1224
 - 34ece2e41 Merge #1224: unit 3, the GPU passes behind the ink feature. Refs #1224
-- ed14cc495 Merge #1208: unit 1, the row's one add. Refs #1208
-Heavy lock: held by claude-a-1222 since 12:44 · waiting, in order: ·   1. devin-b-1208u2 ·   2. claude-b-1199u3 ·   3. devin-a-1224u5
+Heavy lock: held by devin-a-1224u5 since 13:04 · waiting, in order: ·   1. claude-a-1222u5 ·   2. devin-b-1208u2
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

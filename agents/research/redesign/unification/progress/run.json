@@ -890,15 +890,15 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1199,
-   "task": "#1199 unit 3: the spine",
+   "task": "#1199 unit 4 draft picture",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-09T11:10:21+01:00",
-   "dispatch_id": "list-20261209-claude-b-u3",
+   "recorded_at": "2026-12-09T13:06:08+01:00",
+   "dispatch_id": "list-20261209-claude-b-draft4",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1167,13 +1167,6 @@
    "note": ""
   },
   {
-   "n": 1199,
-   "state": "running",
-   "title": "unit 3: the spine",
-   "agent": "Claude B",
-   "note": ""
-  },
-  {
    "n": 1214,
    "state": "running",
    "title": "unit 7: merge main and repeat checks",
@@ -1185,6 +1178,13 @@
    "state": "running",
    "title": "unit 5: the working floor and the core's key",
    "agent": "Claude A",
+   "note": ""
+  },
+  {
+   "n": 1199,
+   "state": "running",
+   "title": "unit 4 draft picture",
+   "agent": "Claude B",
    "note": ""
   }
  ],
