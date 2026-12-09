@@ -61,8 +61,8 @@ fn ink() -> Look {
 
 /// two seconds: shot-1 for the first, shot-2 from 1 s on
 fn clip() -> Clip {
-    let cuts = vec![Cut { shot: "shot-1".into(), at: 0.0 }, Cut { shot: "shot-2".into(), at: 1.0 }];
-    Clip::new(cuts, (0.0, 2.0), FPS, TEMPO).unwrap()
+    let cuts = vec![Cut { shot: "shot-1".into(), at: 0.0, bpm: TEMPO.0 }, Cut { shot: "shot-2".into(), at: 1.0, bpm: TEMPO.0 }];
+    Clip::new(cuts, (0.0, 2.0), FPS, TEMPO.1).unwrap()
 }
 
 /// Frame's still on its own, asked again while it loads
@@ -146,7 +146,7 @@ fn a_clip_stops_with_why_on_a_refused_look_a_missing_camera_or_its_receiver() {
     let frame = stage.frame().unwrap();
     let other = Look::parse("generator:my-look").unwrap();
     assert!(rendered(&device, &queue, frame, &clip(), &other).unwrap_err().contains("not built into this deck"));
-    let lost = Clip::new(vec![Cut { shot: "nowhere".into(), at: 0.0 }], (0.0, 0.5), FPS, TEMPO).unwrap();
+    let lost = Clip::new(vec![Cut { shot: "nowhere".into(), at: 0.0, bpm: TEMPO.0 }], (0.0, 0.5), FPS, TEMPO.1).unwrap();
     assert!(rendered(&device, &queue, frame, &lost, &ink()).unwrap_err().contains("has no camera nowhere"));
     let on = ClipDevice { device: &device, queue: &queue, ground: GROUND, sets: Path::new("") };
     let mut taken = 0;

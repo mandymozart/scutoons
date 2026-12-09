@@ -4,6 +4,7 @@
 use super::render::{Files, Frame, PlayheadTime, Still, Target};
 use crate::space::{figure::Figures, portrait::Portraits};
 use crate::story::Look;
+use deck_ui::story_editor::{SceneTimes, Story};
 use std::path::Path;
 
 pub const FPS_MAX: u32 = 120;
@@ -14,11 +15,12 @@ const LOADING_TRIES: usize = 600;
 /// a moment this close to a cut is already in the shot it starts (s)
 const AT_CUT: f64 = 1e-9;
 
-/// From `at` (seconds of the show clock) on, the clip looks through shot `shot`'s camera.
+/// From `at` (seconds of the show clock) on, the clip looks through camera `shot` at `bpm`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cut {
     pub shot: String,
     pub at: f64,
+    pub bpm: f64,
 }
 
 /// A stretch of the show clock, `from` up to (not including) `until`, at `fps` frames a second, cut between shots.
@@ -28,13 +30,12 @@ pub struct Clip {
     from: f64,
     until: f64,
     fps: u32,
-    bpm: f64,
     per_bar: u32,
 }
 
 impl Clip {
-    /// The cuts in time order, the first at or before `from`; the clock's tempo for the moments' beats.
-    pub fn new(cuts: Vec<Cut>, (from, until): (f64, f64), fps: u32, (bpm, per_bar): (f64, u32)) -> Result<Self, String> {
+    /// The cuts in time order, the first at or before `from`, each with its tempo; `per_bar` beats a bar.
+    pub fn new(cuts: Vec<Cut>, (from, until): (f64, f64), fps: u32, per_bar: u32) -> Result<Self, String> {
         if !(1..=FPS_MAX).contains(&fps) {
             return Err(format!("Render: {fps} frames a second; a clip takes 1 to {FPS_MAX}."));
         }
@@ -48,10 +49,44 @@ impl Clip {
         if cuts.iter().any(|c| !c.at.is_finite()) || cuts.windows(2).any(|w| w[1].at <= w[0].at) {
             return Err("Render: the cuts are not in time order.".into());
         }
-        if !(bpm.is_finite() && bpm > 0.0 && per_bar > 0) {
-            return Err(format!("Render: the tempo {bpm} bpm in {per_bar} is no clock."));
+        if let Some(c) = cuts.iter().find(|c| !(c.bpm.is_finite() && c.bpm > 0.0 && per_bar > 0)) {
+            return Err(format!("Render: the tempo {} bpm in {per_bar} is no clock.", c.bpm));
         }
-        Ok(Self { cuts, from, until, fps, bpm, per_bar })
+        Ok(Self { cuts, from, until, fps, per_bar })
+    }
+
+    /// Story scene `scene` as the animatic plays it: a cut at each shot's start through its camera at its tempo, the
+    /// whole scene. A shot without a camera is refused.
+    pub fn of_scene(story: &Story, scene: &str, fps: u32) -> Result<Self, String> {
+        let times = scene_times(story, scene)?;
+        let until = times.until;
+        Self::of_times(times, (0.0, until), fps)
+    }
+
+    /// Shot `shot` of story scene `scene` as the animatic plays it: its own stretch, so frame 0 is its start, the moment
+    /// Frame draws its still.
+    pub fn of_shot(story: &Story, scene: &str, shot: &str, fps: u32) -> Result<Self, String> {
+        let times = scene_times(story, scene)?;
+        let at = times.shots.iter().position(|each| each.shot == shot).ok_or_else(|| format!("Render: {scene} has no shot {shot}."))?;
+        let from = times.shots[at].at;
+        let until = times.shots.get(at + 1).map_or(times.until, |next| next.at);
+        Self::of_times(times, (from, until), fps)
+    }
+
+    /// the shots whose span meets the stretch, each a cut through its camera
+    fn of_times(times: SceneTimes, (from, until): (f64, f64), fps: u32) -> Result<Self, String> {
+        let starts: Vec<f64> = times.shots.iter().map(|each| each.at).collect();
+        let cuts = times
+            .shots
+            .into_iter()
+            .enumerate()
+            .filter(|(i, each)| each.at < until && starts.get(i + 1).is_none_or(|next| *next > from + AT_CUT))
+            .map(|(_, each)| match each.camera {
+                Some(camera) => Ok(Cut { shot: camera, at: each.at, bpm: each.bpm }),
+                None => Err(format!("Render: shot {} has no camera.", each.shot)),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Self::new(cuts, (from, until), fps, times.per_bar)
     }
 
     pub fn fps(&self) -> u32 {
@@ -72,15 +107,19 @@ impl Clip {
         self.from + k as f64 / f64::from(self.fps)
     }
 
-    /// the shot frame `k` looks through: the last cut at or before its moment
+    /// the camera frame `k` looks through: the one of the last cut at or before its moment
     pub fn shot(&self, k: usize) -> &str {
-        let t = self.moment(k);
-        self.cuts.iter().rev().find(|c| c.at <= t + AT_CUT).unwrap_or(&self.cuts[0]).shot.as_str()
+        self.cut(k).shot.as_str()
     }
 
-    /// frame `k`'s moment as the still takes it: paused there, at the clip's tempo
+    fn cut(&self, k: usize) -> &Cut {
+        let t = self.moment(k);
+        self.cuts.iter().rev().find(|c| c.at <= t + AT_CUT).unwrap_or(&self.cuts[0])
+    }
+
+    /// frame `k`'s moment as the still takes it: paused there, at its cut's tempo
     pub fn playhead(&self, k: usize) -> PlayheadTime {
-        PlayheadTime { seconds: self.moment(k), bpm: self.bpm, per_bar: self.per_bar, playing: false }
+        PlayheadTime { seconds: self.moment(k), bpm: self.cut(k).bpm, per_bar: self.per_bar, playing: false }
     }
 
     /// frame `k`'s file in a picture sequence
@@ -95,6 +134,10 @@ pub struct Device<'a> {
     pub queue: &'a wgpu::Queue,
     pub ground: [f32; 3],
     pub sets: &'a Path,
+}
+
+fn scene_times(story: &Story, scene: &str) -> Result<SceneTimes, String> {
+    story.scene_times(scene).ok_or_else(|| format!("Render: the chapter has no story scene {scene}."))
 }
 
 impl Frame {
@@ -157,11 +200,11 @@ mod tests {
     use super::*;
 
     fn cut(shot: &str, at: f64) -> Cut {
-        Cut { shot: shot.into(), at }
+        Cut { shot: shot.into(), at, bpm: 120.0 }
     }
 
     fn clip(cuts: Vec<Cut>, stretch: (f64, f64), fps: u32) -> Result<Clip, String> {
-        Clip::new(cuts, stretch, fps, (120.0, 4))
+        Clip::new(cuts, stretch, fps, 4)
     }
 
     #[test]
@@ -190,6 +233,52 @@ mod tests {
         assert!(clip(vec![cut("a", 0.0)], (0.0, 1.0), 0).unwrap_err().contains("1 to 120"));
         assert!(clip(vec![cut("a", 0.5)], (0.0, 1.0), 24).unwrap_err().contains("nothing is shot before 0.5 s"));
         assert!(clip(vec![cut("a", 0.0), cut("b", 0.0)], (0.0, 1.0), 24).unwrap_err().contains("not in time order"));
-        assert!(Clip::new(vec![cut("a", 0.0)], (0.0, 1.0), 24, (0.0, 4)).unwrap_err().contains("no clock"));
+        assert!(Clip::new(vec![Cut { bpm: 0.0, ..cut("a", 0.0) }], (0.0, 1.0), 24, 4).unwrap_err().contains("no clock"));
+    }
+
+    /// the keys fixture with three shots: 4 s through wide, 2.5 s through close at 90 bpm, then the still length
+    fn story(third_camera: bool) -> Story {
+        let mut fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../../../ui/src/story_editor/fixtures/keys.json")).unwrap();
+        let third = if third_camera { serde_json::json!({ "id": "third", "camera": "wide" }) } else { serde_json::json!({ "id": "third" }) };
+        fixture["chapters"]["chapter:catpope:3"]["scenes"][0]["shots"] = serde_json::json!([
+            { "id": "first", "camera": "wide", "length": 4 },
+            { "id": "second", "camera": "close", "length": 2.5, "timing": { "tempo": 90 } },
+            third
+        ]);
+        let mut story = Story::default();
+        story.load_native_fixture(&fixture.to_string()).unwrap();
+        story.open_chapter(deck_ui::story_editor::ChapterKey::parse("chapter:catpope:3").unwrap());
+        story
+    }
+
+    #[test]
+    fn a_story_scene_gives_its_clip_cut_at_its_shots_starts_at_their_tempi() {
+        let story = story(true);
+        let c = Clip::of_scene(&story, "story-25", 24).unwrap();
+        assert_eq!(c.len(), 276);
+        assert_eq!((c.shot(0), c.shot(95), c.shot(96), c.shot(155), c.shot(156), c.shot(275)), ("wide", "wide", "close", "close", "wide", "wide"));
+        let (first, second) = (story.shot_moment("story-25", "first").unwrap(), story.shot_moment("story-25", "second").unwrap());
+        assert_eq!((c.playhead(95).bpm, c.playhead(96).bpm, c.playhead(156).bpm), (first.1, 90.0, first.1));
+        assert_eq!(c.playhead(96).per_bar, second.2);
+        // a shot's still is frame 0 of its stretch: the same camera, moment and tempo Frame draws it with
+        for (shot, camera, frames) in [("first", "wide", 96), ("second", "close", 60), ("third", "wide", 120)] {
+            let own = Clip::of_shot(&story, "story-25", shot, 24).unwrap();
+            let (seconds, bpm, per_bar) = story.shot_moment("story-25", shot).unwrap();
+            let p = own.playhead(0);
+            assert_eq!((own.shot(0), p.seconds, p.bpm, p.per_bar, p.playing), (camera, seconds, bpm, per_bar, false), "{shot}");
+            assert_eq!(own.len(), frames, "{shot}");
+            assert_eq!(own.shot(frames - 1), camera, "{shot} holds its camera to its end");
+        }
+    }
+
+    #[test]
+    fn a_story_clip_without_a_scene_shot_or_camera_says_why() {
+        let story = story(false);
+        assert!(Clip::of_scene(&story, "nowhere", 24).unwrap_err().contains("no story scene nowhere"));
+        assert!(Clip::of_shot(&story, "story-25", "nowhere", 24).unwrap_err().contains("has no shot nowhere"));
+        assert!(Clip::of_scene(&story, "story-25", 24).unwrap_err().contains("shot third has no camera"));
+        // a shot's own stretch needs only its own camera
+        assert!(Clip::of_shot(&story, "story-25", "second", 24).is_ok());
     }
 }

@@ -43,7 +43,7 @@ pub use page::{page_hit, PagePress};
 pub use draw::PAGE_PANEL;
 pub use navigation::{Controls, Key, Level, ShotKey, SliceKey};
 #[cfg(not(target_arch = "wasm32"))]
-pub use navigation::AnimaticFrame;
+pub use navigation::{AnimaticFrame, SceneTimes, ShotTime};
 pub use binding::{SaveCamera, StageAction, StageRequest, Through, SAVE_CAMERA_MESSAGE};
 #[cfg(not(target_arch = "wasm32"))]
 pub use compare::{Compare, CompareAction, CompareLayout};
