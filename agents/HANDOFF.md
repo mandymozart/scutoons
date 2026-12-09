@@ -10,9 +10,9 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T02:35+01:00 — main d2d15123f, not pushed
+STATE 2026-12-09T02:38+01:00 — main 8adedf0fc, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: returned #1183 — #1183 blocking returned; merge waits for the owner's yes on the new holder field [list-20261209-claude-a-blocking] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: dispatched #1222 — #1222 READ-ONLY: prep for #1222 [list-20261209-mistral-a-prep]
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 8adedf0fc Merge #1183: scene 25 blocked with figures, scenery and light. Refs #1183
 - 93fb2681e Merge #1206: unit 5, the node view from the weave alone. Refs #1206
 - 281a1b18b Merge #1210: generated canvas gesture types. Refs #1210
 - eb024bfbe Merge #1111: unit 6, live pictures in the page cells. Refs #1111
@@ -41,7 +42,6 @@ Last merges on main:
 - 42f297839 Merge #1183: the real driver pass and the live editor proof. Refs #1183
 - b0582d564 Merge main into feature/1210-canvas-types: #1206 u3's also field and u4's contract Canvas arrive beside the generated gesture types; the schema and generated files carry both. Refs #1210
 - 7da1845ee Merge #1206: unit 4. Refs #1206
-- ce5cf4fa8 Merge #1111: unit 5, the reader reads the served picture. Refs #1111
 Heavy lock: held by mistral-b-1111u7 since 02:33 · waiting, in order: ·   1. mistral-c-1207u1
 <!-- STATE END -->
 

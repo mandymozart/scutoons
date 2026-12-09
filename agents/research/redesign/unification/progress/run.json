@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "returned",
-   "current": 1183,
-   "task": "#1183 blocking returned; merge waits for the owner's yes on the new holder field",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-09T02:34:52+01:00",
-   "dispatch_id": "list-20261209-claude-a-blocking",
+   "recorded_at": "2026-12-09T02:38:00+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1185,13 +1185,6 @@
    "state": "running",
    "title": "unit 7: the proof",
    "agent": "Mistral B",
-   "note": ""
-  },
-  {
-   "n": 1183,
-   "state": "running",
-   "title": "scene 25: real blocking with figures, scenery and light",
-   "agent": "Claude A",
    "note": ""
   },
   {
