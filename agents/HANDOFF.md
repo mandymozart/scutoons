@@ -10,12 +10,12 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T02:44+01:00 — main efe893a86, not pushed
+STATE 2026-12-09T02:44+01:00 — main 750ac0981, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
-- Mistral A: idle #None —  [-]
+- Mistral A: dispatched #1222 — #1222 unit 1 of your prep [list-20261209-mistral-a-core-u1]
 - Mistral B: dispatched #1111 — #1111 unit 7: the proof [list-20261209-mistral-b-u7] → #1178 optional sketch input, after #1202
 - Mistral C: dispatched #1207 — #1207 unit 1 of your prep [list-20261209-mistral-c-u1] → #1210 generated canvas types
 - Devin A: dispatched #1227 — #1227 the 3D stage fills the window [list-20261209-devin-a-u1] → #1193 u2: one loop search
