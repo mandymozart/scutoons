@@ -869,15 +869,15 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1224,
-   "task": "#1224 Ink unit 3: the GPU prepass",
+   "task": "#1224 Ink unit 4: the picture module on the stage",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-09T08:44:51+01:00",
-   "dispatch_id": "list-20261209-claude-a-u3",
+   "recorded_at": "2026-12-09T09:16:18+01:00",
+   "dispatch_id": "list-20261209-claude-a-u4",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1174,13 +1174,6 @@
    "note": ""
   },
   {
-   "n": 1224,
-   "state": "running",
-   "title": "Ink unit 3: the GPU prepass",
-   "agent": "Claude A",
-   "note": ""
-  },
-  {
    "n": 1214,
    "state": "running",
    "title": "unit 7",
@@ -1192,6 +1185,13 @@
    "state": "running",
    "title": "unit 2: not running here",
    "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1224,
+   "state": "running",
+   "title": "Ink unit 4: the picture module on the stage",
+   "agent": "Claude A",
    "note": ""
   }
  ],

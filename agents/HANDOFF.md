@@ -10,9 +10,9 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T09:14+01:00 — main ed14cc495, not pushed
+STATE 2026-12-09T09:16+01:00 — main 34ece2e41, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: dispatched #1224 — #1224 Ink unit 3: the GPU prepass [list-20261209-claude-a-u3] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude A: dispatched #1224 — #1224 Ink unit 4: the picture module on the stage [list-20261209-claude-a-u4] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: dispatched #1222 — #1222 unit 3 of your prep [list-20261209-mistral-a-u3]
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 34ece2e41 Merge #1224: unit 3, the GPU passes behind the ink feature. Refs #1224
 - ed14cc495 Merge #1208: unit 1, the row's one add. Refs #1208
 - 58d6ca2b0 Merge #1214: unit 6, the world side of the sensors. Refs #1214
 - f7fe5fcd6 Merge main into feature/1208-u1: bring #1199's condition-spore walker and #1224's Frame look beside the row-add weave. Refs #1208
@@ -41,8 +42,7 @@ Last merges on main:
 - 1f42ac6c1 Merge #1224: unit 1, the look contract and the Ink interface. Refs #1224
 - a03407b10 Merge #1199: unit 2, the walker through a condition spore. Refs #1199
 - 57eaa29df Merge #1214: unit 5, motion readings reach the controls. Refs #1214
-- 582a04434 Merge #1222: unit 2, the persona's body preset in scene-content. Refs #1222
-Heavy lock: held by claude-a-1224 since 09:10 · nobody waits
+Heavy lock: free · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
