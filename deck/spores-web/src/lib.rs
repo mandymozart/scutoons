@@ -639,6 +639,35 @@ impl Spores {
     }
 }
 
+/// a gesture as the page reads it: `{ "kind": …, … }`; a menu carries its lines, as the core lists them
+fn gesture_json(g: &Gesture, state: &State, weave: Option<&Weave>, language: Language) -> serde_json::Value {
+    use serde_json::json;
+    match g {
+        Gesture::Level(address) => json!({ "kind": "level", "address": address }),
+        Gesture::OpenEditor(address) => json!({ "kind": "openEditor", "address": address }),
+        Gesture::Enter(address) => json!({ "kind": "enter", "address": address }),
+        Gesture::Follow(address) => json!({ "kind": "follow", "address": address }),
+        Gesture::Set { spore, item, value } => json!({ "kind": "set", "spore": spore, "item": item, "value": value }),
+        Gesture::Fire { spore, item } => json!({ "kind": "fire", "spore": spore, "item": item }),
+        Gesture::Fold(id) => json!({ "kind": "fold", "spore": id }),
+        Gesture::Group(ids) => json!({ "kind": "group", "spores": ids }),
+        Gesture::Note(near) => json!({ "kind": "note", "near": near }),
+        Gesture::RenameGroup(k) => json!({ "kind": "renameGroup", "group": k }),
+        Gesture::RecolourGroup(k) => json!({ "kind": "recolourGroup", "group": k }),
+        Gesture::FoldGroup(k) => json!({ "kind": "foldGroup", "group": k }),
+        Gesture::EditNote(k) => json!({ "kind": "editNote", "note": k }),
+        Gesture::TakePin((spore, out, port)) => json!({ "kind": "takePort", "spore": spore, "outlet": out, "port": port }),
+        Gesture::TakeSpore { id, from } => json!({ "kind": "takeSpore", "spore": id, "at": [from.0, from.1] }),
+        Gesture::Unfold { spore, address } => json!({ "kind": "unfold", "spore": spore, "address": address }),
+        Gesture::Refused(spore) => json!({ "kind": "refused", "spore": spore, "text": deck_spores::menu::refused_text(matches!(language, Language::German)) }),
+        Gesture::Menu { spore, at } => {
+            let lines = weave.map(|w| deck_spores::menu::lines(state, w, spore, matches!(language, Language::German))).unwrap_or_default();
+            let actions: Vec<_> = lines.iter().map(|line| json!({ "id": line.action.id(), "label": line.label, "enabled": line.enabled })).collect();
+            json!({ "kind": "menu", "spore": spore, "at": [at.0, at.1], "actions": actions })
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -672,35 +701,6 @@ mod tests {
                 assert!(actions[index]["detail"].as_str().unwrap().contains(words), "{}", actions[index]);
                 assert!(actions[index]["reason"].is_null(), "the note is no refusal: {}", actions[index]);
             }
-        }
-    }
-}
-
-/// a gesture as the page reads it: `{ "kind": …, … }`; a menu carries its lines, as the core lists them
-fn gesture_json(g: &Gesture, state: &State, weave: Option<&Weave>, language: Language) -> serde_json::Value {
-    use serde_json::json;
-    match g {
-        Gesture::Level(address) => json!({ "kind": "level", "address": address }),
-        Gesture::OpenEditor(address) => json!({ "kind": "openEditor", "address": address }),
-        Gesture::Enter(address) => json!({ "kind": "enter", "address": address }),
-        Gesture::Follow(address) => json!({ "kind": "follow", "address": address }),
-        Gesture::Set { spore, item, value } => json!({ "kind": "set", "spore": spore, "item": item, "value": value }),
-        Gesture::Fire { spore, item } => json!({ "kind": "fire", "spore": spore, "item": item }),
-        Gesture::Fold(id) => json!({ "kind": "fold", "spore": id }),
-        Gesture::Group(ids) => json!({ "kind": "group", "spores": ids }),
-        Gesture::Note(near) => json!({ "kind": "note", "near": near }),
-        Gesture::RenameGroup(k) => json!({ "kind": "renameGroup", "group": k }),
-        Gesture::RecolourGroup(k) => json!({ "kind": "recolourGroup", "group": k }),
-        Gesture::FoldGroup(k) => json!({ "kind": "foldGroup", "group": k }),
-        Gesture::EditNote(k) => json!({ "kind": "editNote", "note": k }),
-        Gesture::TakePin((spore, out, port)) => json!({ "kind": "takePort", "spore": spore, "outlet": out, "port": port }),
-        Gesture::TakeSpore { id, from } => json!({ "kind": "takeSpore", "spore": id, "at": [from.0, from.1] }),
-        Gesture::Unfold { spore, address } => json!({ "kind": "unfold", "spore": spore, "address": address }),
-        Gesture::Refused(spore) => json!({ "kind": "refused", "spore": spore, "text": deck_spores::menu::refused_text(matches!(language, Language::German)) }),
-        Gesture::Menu { spore, at } => {
-            let lines = weave.map(|w| deck_spores::menu::lines(state, w, spore, matches!(language, Language::German))).unwrap_or_default();
-            let actions: Vec<_> = lines.iter().map(|line| json!({ "id": line.action.id(), "label": line.label, "enabled": line.enabled })).collect();
-            json!({ "kind": "menu", "spore": spore, "at": [at.0, at.1], "actions": actions })
         }
     }
 }
