@@ -3835,7 +3835,7 @@
 				"look": {
 					"anyOf": [
 						{
-							"$ref": "#/definitions/SceneLook"
+							"$ref": "#/definitions/Look"
 						},
 						{
 							"type": "null"
@@ -3853,6 +3853,17 @@
 				"rep"
 			],
 			"description": "A storyfront's pick: which representation stands for the story scene there."
+		},
+		"Look": {
+			"anyOf": [
+				{
+					"$ref": "#/definitions/SceneLook"
+				},
+				{
+					"type": "string"
+				}
+			],
+			"description": "How a picked scene is drawn: a built-in look by its word, or a Library look by its canvas's `generator:<id>`."
 		},
 		"SceneLook": {
 			"type": "string",

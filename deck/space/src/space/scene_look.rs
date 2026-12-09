@@ -128,7 +128,7 @@ mod tests {
         let mut scene = resolve(&doc, &Default::default(), true, &core_rigs, &no_sets)
             .unwrap()
             .scene;
-        pick.apply(&mut scene);
+        pick.apply(&mut scene).unwrap();
         let graph = Graph::build(&scene).unwrap();
         let mut space = Space::new(
             &graph,

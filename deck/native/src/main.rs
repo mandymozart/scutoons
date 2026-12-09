@@ -411,13 +411,13 @@ fn read_scene(args: &Args) -> Result<scene::Scene> {
         Some(p) => switcher::read(p, args.scenes.as_deref()),
         None if deck_native::live::config::configured(outlet_settings(args)) => scene::Scene::parse(scene::OUTLET_SCENE),
         None => scene::Scene::parse(scene::IDLE_SCENE),
-    }).map(|mut scene| {
+    }).and_then(|mut scene| {
         if let Some(pick) = &args.story_pick {
             if args.scene.as_deref().and_then(std::path::Path::to_str) == Some(pick.reference.to_string().as_str()) {
-                pick.apply(&mut scene);
+                pick.apply(&mut scene).map_err(anyhow::Error::msg)?;
             }
         }
-        deck_native::live::config::with_join(scene, &outlet_settings(args)).with_metronome()
+        Ok(deck_native::live::config::with_join(scene, &outlet_settings(args)).with_metronome())
     })
 }
 

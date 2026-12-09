@@ -4,7 +4,7 @@
 //! was; a camera placed in it is an overwrite or a shot of its own.
 use crate::scene_based::BasedOn;
 use crate::scene_document::{suggest_id, SceneDocument};
-use crate::story::{Pick, Representation, SceneLook, StoryChapter};
+use crate::story::{Look, Pick, Representation, SceneLook, StoryChapter};
 use serde_json::{json, Value};
 
 /// the chapter with the new representation, and the scene row it points at
@@ -68,14 +68,14 @@ pub fn scene_row_id(toon: &str, number: u32, story_scene: &str, n: u32) -> Strin
 
 /// A storyfront `by` (`webtoon`, `show:<id>`, `experience:<id>`) picks representation `rep` of `story_scene`, a scene with
 /// `look` (the blocking when none is given), anything else as it is. The pick is added once; the chapter is checked.
-pub fn add_pick(chapter: &Value, story_scene: &str, by: &str, rep: &str, look: Option<SceneLook>) -> Result<Value, String> {
+pub fn add_pick(chapter: &Value, story_scene: &str, by: &str, rep: &str, look: Option<Look>) -> Result<Value, String> {
     let read = StoryChapter::read(chapter).map_err(|p| p.join("; "))?;
     let scene = read.scenes.iter().find(|s| s.id == story_scene).ok_or_else(|| format!("story scene {story_scene}: not in this chapter"))?;
     let kind = scene.representations.iter().find(|r| r.id() == rep).ok_or_else(|| format!("{story_scene}: no representation {rep}"))?.kind();
     if scene.picks.iter().any(|p| p.by == by && p.rep == rep) {
         return Err(format!("{by} picks {rep} already"));
     }
-    let look = (kind == "scene").then(|| look.unwrap_or(SceneLook::Blocking));
+    let look = (kind == "scene").then(|| look.unwrap_or(Look::Builtin(SceneLook::Blocking)));
     let pick = Pick { by: by.into(), rep: rep.into(), look };
     let mut next = chapter.clone();
     let entry = next["scenes"].as_array_mut().and_then(|all| all.iter_mut().find(|s| s["id"] == story_scene)).ok_or("the chapter lost its story scene")?;
@@ -207,15 +207,17 @@ mod tests {
     fn a_show_picks_the_script_and_a_deck_scene_of_one_story_scene() {
         let made = derive_scene(&chapter(), "story-25", "blocking", "deck", "story-25-deck", &blocking()).unwrap().chapter;
         let one = add_pick(&made, "story-25", "show:matinee", "script", None).unwrap();
-        let two = add_pick(&one, "story-25", "show:matinee", "deck", Some(SceneLook::Detail)).unwrap();
+        let two = add_pick(&one, "story-25", "show:matinee", "deck", Some(SceneLook::Detail.into())).unwrap();
         let picks = StoryChapter::read(&two).unwrap().scenes[0].picks.clone();
         assert_eq!(
-            picks.iter().map(|p| (p.by.as_str(), p.rep.as_str(), p.look)).collect::<Vec<_>>(),
+            picks.iter().map(|p| (p.by.as_str(), p.rep.as_str(), p.look.as_ref().and_then(Look::builtin))).collect::<Vec<_>>(),
             [("webtoon", "blocking", Some(SceneLook::Blocking)), ("show:matinee", "script", None), ("show:matinee", "deck", Some(SceneLook::Detail))],
             "a script has no look, a scene has one"
         );
         assert!(add_pick(&two, "story-25", "show:matinee", "deck", None).unwrap_err().contains("already"));
         assert!(add_pick(&two, "story-25", "show:matinee", "ghost", None).unwrap_err().contains("no representation ghost"));
-        assert_eq!(StoryChapter::read(&add_pick(&one, "story-25", "experience:poster", "blocking", None).unwrap()).unwrap().scenes[0].picks.last().unwrap().look, Some(SceneLook::Blocking), "a scene without a look gets the blocking");
+        assert_eq!(StoryChapter::read(&add_pick(&one, "story-25", "experience:poster", "blocking", None).unwrap()).unwrap().scenes[0].picks.last().unwrap().look, Some(Look::Builtin(SceneLook::Blocking)), "a scene without a look gets the blocking");
+        let inked = add_pick(&one, "story-25", "experience:poster", "blocking", Look::parse(crate::story::INK)).unwrap();
+        assert_eq!(inked["scenes"][0]["picks"].as_array().unwrap().last().unwrap()["look"], json!("generator:ink"), "a Library look is stored by its address");
     }
 }

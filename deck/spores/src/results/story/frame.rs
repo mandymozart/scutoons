@@ -68,9 +68,13 @@ pub fn framed(doc: &Value, chapter: &str, scene: &str, shot: &str) -> Result<Fra
 }
 
 /// What a Frame spore of `weave` makes: the scene its scene inlet is fed, through a camera – one the fed address names
-/// already (a shot's frame), else the slot's shot's. `None` when `spore` is no Frame; an error says why it makes nothing.
+/// already (a shot's frame), else the slot's shot's. `None` when `spore` is no Frame; an error says why it makes nothing,
+/// a look this build does not carry among the reasons.
 pub(crate) fn made(doc: &Value, chapter: &str, scene: &str, representation: &str, weave: &sp::Weave, spore: &str) -> Option<Result<String, String>> {
-    weave.spores.iter().find(|s| s.id == spore && s.kind == builtin::FRAME)?;
+    let frame = weave.spores.iter().find(|s| s.id == spore && s.kind == builtin::FRAME)?;
+    if let Err(why) = builtin::frame_look(frame).and_then(|look| deck_space::look::carried(&look)) {
+        return Some(Err(why));
+    }
     let fed = inputs::inputs(weave, spore)
         .into_iter()
         .find(|input| input.item == "scene")

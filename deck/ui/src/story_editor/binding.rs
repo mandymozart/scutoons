@@ -120,7 +120,7 @@ impl Story {
         if let Some(look) = self.view_look { return look; }
         self.stage_selection().and_then(|(scene, rep)| scene.picks.iter()
             .find(|pick| Some(pick.by.as_str()) == self.stage_storyfront() && pick.rep == rep.id())
-            .and_then(|pick| pick.look)).unwrap_or_default()
+            .and_then(|pick| pick.look.as_ref()?.builtin())).unwrap_or_default()
     }
 
     pub fn camera(&self) -> Option<&str> {

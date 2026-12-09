@@ -25,6 +25,7 @@ pub mod linked;
 pub mod live_cameras;
 pub mod graph;
 pub mod library;
+pub mod look;
 pub mod world;
 pub mod modreg;
 pub mod mood;

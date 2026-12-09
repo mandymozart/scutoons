@@ -100,6 +100,18 @@
       ],
       "type": "string"
     },
+    "Look": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/SceneLook"
+        },
+        {
+          "pattern": "^generator:[a-z0-9][a-z0-9._-]*$",
+          "type": "string"
+        }
+      ],
+      "description": "How a picked scene is drawn: a built-in look by its word, or a Library look by its canvas's `generator:<id>`."
+    },
     "MadeBy": {
       "additionalProperties": false,
       "description": "A canvas run's provenance, including the version of the base the run used.",
@@ -178,7 +190,7 @@
         "look": {
           "anyOf": [
             {
-              "$ref": "#/definitions/SceneLook"
+              "$ref": "#/definitions/Look"
             },
             {
               "type": "null"

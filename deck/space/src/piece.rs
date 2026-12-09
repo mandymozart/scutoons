@@ -293,8 +293,7 @@ impl Pieces {
 /// #1106: the wire pick (protocol `StoryPick`) laid on the scene's TOML – the pick's look (`pick_play::Picked` applied
 /// to the text; the scene's lights are its own light objects, #1187). Err = it could not be read or applied; the scene then plays as it is.
 fn apply_pick(place: &Place, p: &protocol::StoryPick, text: &str) -> Result<String, String> {
-    let look: crate::story::SceneLook = serde_json::from_value(serde_json::Value::String(p.look.clone()))
-        .map_err(|why| format!("{place}: the pick's look {:?}: {why}", p.look))?;
+    let look = crate::story::Look::parse(&p.look).ok_or_else(|| format!("{place}: the pick's look {:?} is no look", p.look))?;
     let reference = crate::published::SceneRef::parse(&place.to_string())
         .ok_or_else(|| format!("{place}: a pick plays a published scene"))?
         .map_err(|why| format!("{place}: {why}"))?;

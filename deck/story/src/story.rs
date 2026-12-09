@@ -231,12 +231,7 @@ impl MadeBy {
     }
 
     pub fn problems(&self, who: &str, out: &mut Vec<String>) {
-        let word = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
-        let canvas_ok = self.canvas.strip_prefix("generator:").is_some_and(|id| {
-            let mut chars = id.chars();
-            chars.next().is_some_and(word) && chars.all(|c| word(c) || matches!(c, '.' | '_' | '-'))
-        });
-        if !canvas_ok {
+        if !is_canvas_address(&self.canvas) {
             out.push(format!("{who}: made_by.canvas must be a generator:<id> address"));
         }
         if self.run == 0 {
@@ -301,7 +296,119 @@ pub struct Pick {
     pub rep: String,
     /// how a picked scene is drawn; on a pick of a scene only, and required there
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub look: Option<SceneLook>,
+    pub look: Option<Look>,
+}
+
+/// The Library address of the look Ink: a canvas from the scene's passes to one inked picture.
+pub const INK: &str = "generator:ink";
+
+/// The look Ink's name, as a deck refuses it.
+pub const INK_NAME: &str = "Ink";
+
+/// Whether `address` is a canvas's Library address, `generator:<id>`: the id a lowercase word of letters and digits,
+/// `.`, `_` and `-` after the first.
+pub fn is_canvas_address(address: &str) -> bool {
+    let word = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
+    address.strip_prefix("generator:").is_some_and(|id| {
+        let mut chars = id.chars();
+        chars.next().is_some_and(word) && chars.all(|c| word(c) || matches!(c, '.' | '_' | '-'))
+    })
+}
+
+/// How a picked scene is drawn, as stored: one of the three built-in looks by its word, or a look from the Library by
+/// its canvas's address (`generator:<id>`), a canvas that ends in one picture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Look {
+    Builtin(SceneLook),
+    Library(String),
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self::Builtin(SceneLook::default())
+    }
+}
+
+impl From<SceneLook> for Look {
+    fn from(look: SceneLook) -> Self {
+        Self::Builtin(look)
+    }
+}
+
+impl Look {
+    /// a stored word or address as a look; anything else is none
+    pub fn parse(word: &str) -> Option<Self> {
+        match word {
+            "blocking" => Some(Self::Builtin(SceneLook::Blocking)),
+            "previs" => Some(Self::Builtin(SceneLook::Previs)),
+            "detail" => Some(Self::Builtin(SceneLook::Detail)),
+            address if is_canvas_address(address) => Some(Self::Library(address.into())),
+            _ => None,
+        }
+    }
+
+    /// the stored word or address
+    pub fn word(&self) -> &str {
+        match self {
+            Self::Builtin(look) => look.word(),
+            Self::Library(address) => address,
+        }
+    }
+
+    /// the built-in look, if it is one
+    pub fn builtin(&self) -> Option<SceneLook> {
+        match self {
+            Self::Builtin(look) => Some(*look),
+            Self::Library(_) => None,
+        }
+    }
+
+    /// the name a person reads: a built-in look's label, Ink's name, another Library look's address
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Builtin(look) => look.label(),
+            Self::Library(address) if address == INK => INK_NAME,
+            Self::Library(address) => address,
+        }
+    }
+
+    /// Why a deck built without this look does not draw it (RULES L3): refused by its name, never drawn in another look.
+    pub fn refusal(&self) -> String {
+        format!("The look {} is not built into this deck.", self.name())
+    }
+}
+
+impl Serialize for Look {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.word())
+    }
+}
+
+impl<'de> Deserialize<'de> for Look {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(d)?;
+        Self::parse(&word).ok_or_else(|| {
+            serde::de::Error::custom(format!("the look {word:?} is neither blocking, previs, detail nor a Library look's generator:<id>"))
+        })
+    }
+}
+
+/// `generator:<id>`, as `is_canvas_address` reads it
+#[cfg(feature = "schema")]
+const CANVAS_PATTERN: &str = "^generator:[a-z0-9][a-z0-9._-]*$";
+
+#[cfg(feature = "schema")]
+impl schemars::JsonSchema for Look {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Look".into()
+    }
+
+    fn json_schema(g: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "description": "How a picked scene is drawn: a built-in look by its word, or a Library look by its canvas's `generator:<id>`.",
+            "anyOf": [g.subschema_for::<SceneLook>(), { "type": "string", "pattern": CANVAS_PATTERN }]
+        })
+    }
 }
 
 /// How a scene is drawn (unification LOOKS.md): grey clay, previs, or everything it has.
@@ -807,8 +914,8 @@ impl StoryChapter {
                     out.push(format!("{who}: this story scene holds no such representation"));
                     continue;
                 };
-                match (r.kind(), p.look) {
-                    ("scene", None) => out.push(format!("{who}: a pick of a scene needs its look (blocking, previs or detail)")),
+                match (r.kind(), &p.look) {
+                    ("scene", None) => out.push(format!("{who}: a pick of a scene needs its look (blocking, previs, detail or a Library look)")),
                     ("scene", Some(_)) => {}
                     (kind, Some(_)) => out.push(format!("{who}: only a pick of a scene has a look, this is a {kind}")),
                     _ => {}
@@ -933,6 +1040,22 @@ mod tests {
                 assert_eq!(back["scenes"], c["chapter"]["scenes"], "{}", c["name"]);
             }
         }
+    }
+
+    #[test]
+    fn a_look_is_a_built_in_word_or_a_library_address_and_is_refused_by_its_name() {
+        for word in ["blocking", "previs", "detail", INK, "generator:my-look.2"] {
+            let look: Look = serde_json::from_value(json!(word)).unwrap();
+            assert_eq!(serde_json::to_value(&look).unwrap(), json!(word), "stored as it was written");
+        }
+        assert_eq!(Look::parse("previs"), Some(Look::Builtin(SceneLook::Previs)));
+        assert_eq!(Look::parse(INK).and_then(|l| l.builtin()), None);
+        for bad in ["Detail", "toon", "generator:", "generator:Ink", "ink", "scene:ink"] {
+            assert!(serde_json::from_value::<Look>(json!(bad)).is_err(), "{bad}");
+        }
+        assert_eq!(Look::parse(INK).unwrap().refusal(), "The look Ink is not built into this deck.");
+        assert_eq!(Look::parse("generator:x").unwrap().refusal(), "The look generator:x is not built into this deck.");
+        assert_eq!(Look::default(), Look::Builtin(SceneLook::Detail));
     }
 
     #[test]
