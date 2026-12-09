@@ -13,7 +13,9 @@ pub fn built(feature: &str) -> Option<bool> {
     Some(match feature {
         "core" => true,
         "space" => cfg!(feature = "space"),
-        "ink" => cfg!(feature = "ink"),
+        // Ink's implementation is deck-space's; a host feature only forwards it. Cargo unifies features in one binary,
+        // so report whether that implementation really was built in.
+        "ink" => deck_space::look::INK_BUILT,
         "events" => cfg!(feature = "events"),
         "modules" => cfg!(feature = "modules"),
         "chapter" => cfg!(feature = "chapter"),

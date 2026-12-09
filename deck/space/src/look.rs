@@ -3,6 +3,10 @@
 //! canvas with the same values, so a still is one frame of the video. What a build carries is decided here once.
 use crate::story::{Look, SceneLook};
 
+/// whether this core build carries Ink. A host asks this rather than only its own forwarding cargo feature: cargo
+/// features are additive, so another part of the same binary may already have built the implementation in.
+pub const INK_BUILT: bool = cfg!(feature = "ink");
+
 /// How a deck draws a look: a built-in look by its fixed plan, or Ink, its picture module over the scene's passes with
 /// its controls.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -28,7 +32,7 @@ pub fn carried(look: &Look) -> Result<Drawing, String> {
     if let Some(builtin) = look.builtin() {
         return Ok(Drawing::Builtin(builtin));
     }
-    if cfg!(feature = "ink") && look.word() == crate::story::INK {
+    if INK_BUILT && look.word() == crate::story::INK {
         return Ok(Drawing::Ink(ink::Controls::default()));
     }
     Err(look.refusal())
