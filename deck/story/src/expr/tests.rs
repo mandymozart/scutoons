@@ -5,7 +5,7 @@ use super::json::{
     expr_to_json as expr_json, node_to_json as node_json, problem_to_json as problem_json, value_of_json as value_of,
     value_to_json as value_json, JsonResolver,
 };
-use super::parse::{parse_expression, parse_text};
+use super::parse::{parse_expression, parse_text, parse_text_in};
 use super::registry::{impl_for, ExprParam, ImplContext, MemberKind, EXPR_FUNCTIONS, EXPR_NAMESPACES};
 use super::*;
 use crate::json::{deep_equal, Json};
@@ -318,4 +318,17 @@ fn the_boundary_getters_replay_the_vectors() {
         let v = case.get("value").unwrap_or(&Json::Null);
         assert_eq!(show_value_json(v), case.get("expect").unwrap().as_str().unwrap(), "{case:?}");
     }
+}
+
+// ── the condition dialect (#1199): OSCT's `when`, read by `crate::variables::holds` ────────────────────────
+
+#[test]
+fn the_condition_dialect_is_the_prompt_s_rules_on_a_bare_expression() {
+    assert_eq!(CONDITION, PROMPT, "a condition reads the same names under the same rules as a prompt");
+    assert!(parse_expression("hasKey && tries > 2").0.is_some(), "a bare expression parses");
+    assert!(
+        parse_text_in("{a|b}", &CONDITION).problems.iter().any(|p| p.code == "unsupported-list" && p.severity == "error"),
+        "no lists in a condition's dialect"
+    );
+    assert!(parse_text_in(r#"{view == "belief": as PLF sees it|as it is}"#, &CONDITION).problems.is_empty(), "a conditional's own branches still parse");
 }
