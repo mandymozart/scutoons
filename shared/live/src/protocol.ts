@@ -391,7 +391,7 @@ export interface PieceSrc {
 
 /** #1106: how a picked scene is drawn (the storyfront's pick resolved): the look; the scene's lights are its own light objects (#1187) */
 export interface StoryPick {
-	look: 'blocking' | 'previs' | 'detail';
+	look: 'blocking' | 'previs' | 'detail' | `generator:${string}`;
 }
 
 /** scroll: the chapter's slices running one after the other. */

@@ -22,8 +22,10 @@ type Schema = {
 	items?: Schema;
 	$ref?: string;
 	oneOf?: Schema[];
+	anyOf?: Schema[];
 	allOf?: Schema[];
 	minimum?: number;
+	pattern?: string;
 	maximum?: number;
 	/** this field also takes `null` (OpenAPI's word; draft-07 validators ignore it): a required nullable keeps its null
 	 * on the wire (Rust: `Option` without `skip_serializing_if`), an optional one is absent when `None`. */
@@ -67,13 +69,32 @@ const tsType = (s: Schema): string => {
 	return s.nullable ? `${base} | null` : base;
 };
 
+/** An address's prefix (`generator:`) when a string's pattern starts with one: it reads as a template literal type,
+ * the same shape deck-schema.rs gives the content types. */
+const addressPrefix = (s: Schema): string | undefined => {
+	if (!s.pattern?.startsWith('^')) return undefined;
+	const rest = s.pattern.slice(1);
+	let end = rest.length;
+	for (let i = 0; i < rest.length; i++) {
+		const c = rest[i];
+		if (!((c >= 'a' && c <= 'z') || c === '-' || c === ':')) {
+			end = i;
+			break;
+		}
+	}
+	const prefix = rest.slice(0, end);
+	const colons = prefix.split(':').length - 1;
+	return prefix.length > 1 && prefix.endsWith(':') && colons === 1 ? prefix : undefined;
+};
+
 const tsBaseType = (s: Schema): string => {
+	if (s.anyOf) return [...new Set(s.anyOf.map(tsType))].join(' | ');
 	if (s.$ref) return refName(s.$ref);
 	if (s.enum) return s.enum.map((v) => `'${v}'`).join(' | ');
 	if (s.const !== undefined) return typeof s.const === 'string' ? `'${s.const}'` : String(s.const);
 	switch (s.type) {
 		case 'string':
-			return 'string';
+			return addressPrefix(s) ? `\`${addressPrefix(s)}\${string}\`` : 'string';
 		case 'integer':
 		case 'number':
 			return 'number';
@@ -149,6 +170,10 @@ const pascal = (s: string): string =>
 		.join('');
 
 const rustType = (s: Schema): string => {
+	if (s.anyOf) {
+		if (!s.anyOf.every((v) => v.type === 'string')) throw new Error(`unsupported anyOf ${JSON.stringify(s)}`);
+		return 'String';
+	}
 	if (s.$ref) return refName(s.$ref);
 	if (s.const !== undefined && typeof s.const === 'number') return 'i64';
 	switch (s.type) {

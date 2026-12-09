@@ -443,7 +443,12 @@
       "description": "#1106: how a picked scene is drawn (the storyfront's pick resolved): the look; the scene's lights are its own light objects (#1187)",
       "type": "object",
       "properties": {
-        "look": { "type": "string", "enum": ["blocking", "previs", "detail"] }
+        "look": {
+          "anyOf": [
+            { "type": "string", "enum": ["blocking", "previs", "detail"] },
+            { "type": "string", "pattern": "^generator:[a-z0-9][a-z0-9._-]*$" }
+          ]
+        }
       },
       "required": ["look"],
       "additionalProperties": false
