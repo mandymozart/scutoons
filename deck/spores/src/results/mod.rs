@@ -284,6 +284,11 @@ impl Results {
         self.running.as_ref().map(|run| &run.ticket)
     }
 
+    /// What the run still in flight was started with.
+    pub fn running_spec(&self) -> Option<&RunSpec> {
+        self.running.as_ref().map(|run| &run.spec)
+    }
+
     /// The event trail stored with the run still in flight, when an event started it.
     pub fn running_trail(&self) -> Option<&Trail<TrailEntry>> {
         self.running.as_ref()?.trail.as_ref()

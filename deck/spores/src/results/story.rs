@@ -880,7 +880,13 @@ fn fire_many(
                 .cloned()
                 .unwrap_or_else(|| near.clone())
         };
-        produced.extend(run_once(doc, firing, producer, at, shot)?);
+        let made = run_once(doc, firing, producer, at, shot)?;
+        // a Frame waiting for its still ends the firing: a run after it would take its place
+        let waits = made == [canvas_events::STARTED];
+        produced.extend(made);
+        if waits {
+            break;
+        }
     }
     Ok(produced)
 }
@@ -914,7 +920,7 @@ fn run_once(
         && prompts_in(doc, slot, weave, shot)?.problems.is_empty()
         && inputs::missing(weave, &producer).is_empty();
     let version = canvas_version(doc, &slot.scene, &slot.representation)?;
-    let made_here = frame::takes(doc, &slot.chapter, &slot.scene, &slot.representation, weave, &producer);
+    let made_here = frame::made(doc, &slot.chapter, &slot.scene, &slot.representation, weave, &producer);
     let started = results
         .restart_for_trail(
             resolved.then(|| RunSpec {
@@ -934,9 +940,17 @@ fn run_once(
         store(doc, &level, &results)?;
         return Ok(vec![canvas_events::REFUSED]);
     };
+    // the built-in Frame's still is drawn by the host's stage and lands later (`frame::land`): the run waits for it
+    if let Some(Ok(_)) = made_here {
+        store(doc, &level, &results)?;
+        return Ok(vec![canvas_events::STARTED]);
+    }
     let picker = PickSpore::in_weave(weave, "pick", Rule::Latest).unwrap_or_default();
-    // the built-in Frame makes its still here; every other producer's run is the stub's, honestly marked
-    let takes = made_here.unwrap_or_else(|| vec![Take::Failed(builtin::NOT_WIRED.into())]);
+    // a Frame that cannot frame fails with why; every other producer's run is the stub's, honestly marked
+    let takes = vec![Take::Failed(match made_here {
+        Some(Err(why)) => why,
+        _ => builtin::NOT_WIRED.into(),
+    })];
     let finished = results.finish(&started, takes, &picker);
     record_based(doc, &slot.scene, &slot.representation, &results)?;
     store(doc, &level, &results)?;

@@ -193,23 +193,54 @@ fn frame_alone_to_the_pick_gives_a_picture_with_no_driver() {
     let slot = frame_alone(&mut doc, "sb-25-5");
     let unblocked = unblocked(doc.clone());
 
+    // pressed, the Frame's run waits for its still, drawn by the host's stage: no version yet
     let press = json!({ "op": "press", "scene": SCENE, "representation": slot });
     let pressed = driver::request(&mut doc, CHAPTER, serde_json::from_value(press.clone()).unwrap()).unwrap();
-    let frame = format!("{BLOCKED} > shot:sb-25-5");
     assert_eq!(pressed["refusals"], json!([]));
-    assert_eq!((pressed["picked"].as_str(), pressed["shown"].as_str()), (Some("result.1"), Some(frame.as_str())));
-    let results = story::results(&doc, CHAPTER, SCENE, &slot).unwrap().unwrap();
-    assert!(matches!(&results.items()[0].take, Take::Passed(a) if a.work == frame));
-    assert_eq!(results.items()[0].producer, "frame");
+    assert_eq!(pressed["picked"], Value::Null);
+    let wanted = story::frame::wanted(&doc, CHAPTER, SCENE, &slot).unwrap().expect("the run waits for its still");
+    assert_eq!(wanted, story::frame::Wanted {
+        run: 1,
+        scene: BLOCKED.into(),
+        camera: "sb-25-5".into(),
+        look: deck_space::story::SceneLook::Blocking.into(),
+        shot: Some("sb-25-5".into()),
+    });
+    assert_eq!(story::frame::file_name(&slot, wanted.run), "sb-25-5-frame-1.png");
     // the frame is made here: a driver hands nothing for it
     let why = driver::drive(&mut doc, CHAPTER, SCENE, &slot, None, None, vec![passed("image:x.webp")]).unwrap_err();
     assert!(why.contains("makes its still in the app"), "{why}");
+
+    // the still lands as a Library picture: the slot's version, picked, shown
+    let still = "image:catpope/3/sb-25-5-frame-1.png";
+    assert!(story::frame::land(&mut doc, CHAPTER, SCENE, &slot, 1, Ok(still.into())).unwrap());
+    assert_eq!(story::frame::wanted(&doc, CHAPTER, SCENE, &slot).unwrap(), None);
+    let results = story::results(&doc, CHAPTER, SCENE, &slot).unwrap().unwrap();
+    assert!(matches!(&results.items()[0].take, Take::Passed(a) if a.work == still && a.preview.as_deref() == Some(still)));
+    assert_eq!(results.items()[0].producer, "frame");
+    assert_eq!(story::shown(&doc, CHAPTER, SCENE, &slot).unwrap().as_deref(), Some(still));
+    assert!(!story::frame::land(&mut doc, CHAPTER, SCENE, &slot, 1, Ok(still.into())).unwrap(), "landed once");
+    assert!(story::frame::land(&mut doc, CHAPTER, SCENE, &slot, 1, Ok("scene:x".into())).is_ok_and(|landed| !landed));
+
+    // a still that cannot be made is a failed version that says why; the pick stays
+    driver::request(&mut doc, CHAPTER, serde_json::from_value(press.clone()).unwrap()).unwrap();
+    assert!(story::frame::land(&mut doc, CHAPTER, SCENE, &slot, 2, Err("Frame: the upload was refused.".into())).unwrap());
+    let results = story::results(&doc, CHAPTER, SCENE, &slot).unwrap().unwrap();
+    assert!(matches!(&results.items()[1].take, Take::Failed(why) if why == "Frame: the upload was refused."));
+    assert_eq!(story::shown(&doc, CHAPTER, SCENE, &slot).unwrap().as_deref(), Some(still));
+
+    // a newer press takes the waiting run's place: the older still lands nowhere
+    driver::request(&mut doc, CHAPTER, serde_json::from_value(press.clone()).unwrap()).unwrap();
+    driver::request(&mut doc, CHAPTER, serde_json::from_value(press.clone()).unwrap()).unwrap();
+    assert_eq!(story::frame::wanted(&doc, CHAPTER, SCENE, &slot).unwrap().map(|w| w.run), Some(4));
+    assert!(!story::frame::land(&mut doc, CHAPTER, SCENE, &slot, 3, Ok(still.into())).unwrap());
 
     // not blocked, the Frame refuses before it runs
     let mut unblocked = unblocked;
     let pressed = driver::request(&mut unblocked, CHAPTER, serde_json::from_value(press).unwrap()).unwrap();
     assert_eq!(pressed["refusals"], json!(["shot: Nothing to frame yet: shot sb-25-5 is not blocked. Make the Blocking first."]));
     assert_eq!(pressed["picked"], Value::Null);
+    assert_eq!(story::frame::wanted(&unblocked, CHAPTER, SCENE, &slot).unwrap(), None);
 }
 
 #[test]
@@ -262,6 +293,7 @@ fn the_editor_fixture_is_this_proof() {
     let alone = frame_alone(&mut doc, "sb-25-5");
     let press = json!({ "op": "press", "scene": SCENE, "representation": alone });
     driver::request(&mut doc, CHAPTER, serde_json::from_value(press).unwrap()).unwrap();
+    story::frame::land(&mut doc, CHAPTER, SCENE, &alone, 1, Ok("image:catpope/3/sb-25-5-frame-1.png".into())).unwrap();
     doc["scenes"].as_array_mut().unwrap().push(json!({ "id": "story-26", "canon": "script",
         "representations": [{ "kind": "script", "id": "script", "ref": "season-script:catpope:1", "scene": 26 }],
         "shots": [{ "id": "sb-26-1", "action": { "de": "Schnee auf dem Dach." } }] }));
