@@ -183,6 +183,8 @@ pub(crate) fn wire(graph: &Graph, prepared: &mut [Option<Prepared>], ev: &mut Ev
             }
             match &w.source {
                 Source::Hand => {}
+                // U6 fixes the motion node's vocabulary only; no device bus feeds it yet.
+                Source::Motion => {}
                 Source::Canvas(_) => anyhow::bail!("A sound canvas notification needs a patch start inlet."),
                 Source::Midi | Source::Dmx { .. } => {
                     let outlet = match world_rings.iter().find(|(at, _)| *at == (b, k, w.filter)) {

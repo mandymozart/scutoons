@@ -490,6 +490,7 @@ impl Played {
                         crate::world::Source::Canvas(track) => ("canvas", Some(format!("track:{track}"))),
                         crate::world::Source::Hand => ("hand", None),
                         crate::world::Source::Midi => ("midi", None),
+                        crate::world::Source::Motion => ("motion", None),
                         crate::world::Source::Dmx { .. } => ("dmx", None),
                         crate::world::Source::Generator => ("generator", None),
                         crate::world::Source::Far(a) => ("far", Some(a.to_string())),
