@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { WasmCore } from '../../live-core/src/engine.ts';
 import { MotionSensors } from '../../live-core/src/motion.ts';
 import { wasmPath } from '../../live-core/scripts/wasm.ts';
+import { MotionGate, browserMotionAsk, motionWanted, startMotionIfWanted } from '../src/motion-start.ts';
 import {
 	connectMotion,
 	motionSupported,
@@ -15,6 +16,7 @@ import {
 	MOTION_TURN,
 	type DeviceMotionLike,
 	type DeviceOrientationLike,
+	type MotionCore,
 	type MotionEnv,
 	type MotionReading
 } from '../src/motion.ts';
@@ -62,6 +64,91 @@ const close = (a: number, b: number, label: string) => assert.ok(Math.abs(a - b)
 test('motion support is a capability the caller passes in, never a window lookup in the test', () => {
 	assert.equal(motionSupported({ DeviceMotionEvent: function DeviceMotionEvent() {} }), true);
 	assert.equal(motionSupported({}), false);
+});
+
+test('U3: the browser permission question asks both motion APIs and one no is denied', async () => {
+	const calls: string[] = [];
+	const api = (name: string, answer: string) => ({
+		async requestPermission() {
+			calls.push(name);
+			return answer;
+		}
+	});
+	const ask = browserMotionAsk({ DeviceMotionEvent: api('motion', 'granted'), DeviceOrientationEvent: api('orientation', 'denied') });
+	assert.equal(await ask?.(), 'denied');
+	assert.deepEqual(calls, ['motion', 'orientation']);
+	assert.equal(browserMotionAsk({}), undefined, 'a browser without the question needs no prompt answer');
+});
+
+const stillCore = (): MotionCore => ({
+	motionOrientation: () => [0, 0, 0, 1],
+	motionFold: () => [0, 0, 0, 0],
+	motionShake: () => false,
+	motionShakeReset: () => {}
+});
+
+test('U3: the Start tap asks only when a motion source is wanted; denied never listens, granted starts', async () => {
+	assert.equal(motionWanted('motion tilt.x voice.cutoff\n'), true, 'the controls text source line');
+	assert.equal(motionWanted('source = "motion:tilt.x"'), true, 'a canvas source address');
+	assert.equal(motionWanted('cc 1 7 voice.cutoff\n'), false);
+	assert.equal(motionWanted('emotion tilt.x voice.cutoff\n'), false);
+
+	let asked = 0;
+	const askMotion = async () => {
+		asked++;
+		return 'granted';
+	};
+	const unneeded = fakeEnv();
+	unneeded.env.askMotion = askMotion;
+	const skipped = await startMotionIfWanted(false, () => {}, stillCore(), { env: unneeded.env, supported: true });
+	assert.equal(skipped.state, 'unneeded');
+	assert.equal(asked, 0, 'no source: no prompt');
+	assert.deepEqual(unneeded.calls, []);
+
+	const deniedEnv = fakeEnv();
+	deniedEnv.env.askMotion = async () => 'denied';
+	const denied = await startMotionIfWanted(true, () => {}, stillCore(), { env: deniedEnv.env, supported: true });
+	assert.equal(denied.state, 'denied');
+	assert.equal(denied.link, null);
+	assert.deepEqual(deniedEnv.calls, [], 'denied: no listener');
+
+	const unavailableEnv = fakeEnv();
+	let unavailableAsked = 0;
+	unavailableEnv.env.askMotion = async () => {
+		unavailableAsked++;
+		return 'granted';
+	};
+	const unavailable = await startMotionIfWanted(true, () => {}, stillCore(), {
+		env: unavailableEnv.env,
+		supported: false
+	});
+	assert.equal(unavailable.state, 'unavailable');
+	assert.equal(unavailableAsked, 0, 'an unavailable sensor is not asked for');
+	assert.deepEqual(unavailableEnv.calls, []);
+
+	const grantedEnv = fakeEnv();
+	grantedEnv.env.askMotion = askMotion;
+	const granted = await startMotionIfWanted(true, () => {}, stillCore(), { env: grantedEnv.env, supported: true });
+	assert.equal(granted.state, 'started');
+	assert.equal(asked, 1);
+	assert.deepEqual(grantedEnv.calls, ['+deviceorientation', '+devicemotion']);
+	granted.link?.close();
+});
+
+test('U3: the gate starts once at the tap, and a close with the deck closes even a pending start', async () => {
+	const fake = fakeEnv();
+	let answer: (v: string) => void = () => {};
+	fake.env.askMotion = () => new Promise<string>((resolve) => (answer = resolve));
+	const gate = new MotionGate();
+	const text = 'motion tilt.x voice.cutoff';
+	assert.equal(await gate.start('cc 1 7 voice.cutoff', stillCore(), () => {}, { env: fake.env, supported: true }), 'unneeded', 'no motion source: nothing starts');
+	const pending = gate.start(text, stillCore(), () => {}, { env: fake.env, supported: true });
+	assert.equal(await gate.start(text, stillCore(), () => {}, { env: fake.env, supported: true }), 'unneeded', 'one start at a time');
+	gate.close();
+	answer('granted');
+	assert.equal(await pending, 'started');
+	assert.deepEqual(fake.calls.filter((c) => c.startsWith('-')), ['-deviceorientation', '-devicemotion'], 'the pending start closes with the deck');
+	assert.equal(await gate.start(text, stillCore(), () => {}, { env: fake.env, supported: true }), 'unneeded', 'a closed gate does not start again');
 });
 
 test('a fake env at 30° produces U1’s motion values from deck-core wasm, and a spike burst is one rate-capped shake', { skip }, async () => {

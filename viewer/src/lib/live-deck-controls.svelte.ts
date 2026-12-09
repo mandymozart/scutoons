@@ -1,7 +1,7 @@
 // The browser deck's controls as page state (#209): the selection (the sticks follow it), MIDI learn and Web MIDI, the
 // mappings per deck – a thin layer over @scutoons/live-deck's Hands (which bridges deck-space's controls, wasm). The
 // route (/live/deck) and its panel read these runes; the logic stays in Rust (DECISIONS 2026-10-31).
-import { Hands, connectMidi, midiSupported, pollPad, type MidiLink, type PadSink, type Spec } from '@scutoons/live-deck';
+import { Hands, MotionGate, connectMidi, midiSupported, pollPad, type MidiLink, type MotionCoreSource, type PadSink, type Spec } from '@scutoons/live-deck';
 import { m } from '$lib/paraglide/messages.js';
 
 export class DeckControlsState {
@@ -12,9 +12,11 @@ export class DeckControlsState {
 	learn = $state(false);
 	learning = $state('');
 	midiStatus = $state('');
+	motionState = $state(''); // #1214 U3: the motion gate's last answer; the panel names 'denied' / 'unavailable'
 	/** bumped when the mappings change: the knobs re-read their labels */
 	private tick = $state(0);
 	private midi: MidiLink | null = null;
+	private motion = new MotionGate();
 	/** #228: a Gamepad API pad on the two sticks and the selection (A / Y cycle it – the core's rules) */
 	private readonly pad: PadSink = {
 		stickDown: (side) => this.hands?.stickDown(side),
@@ -106,6 +108,8 @@ export class DeckControlsState {
 		this.midi?.send(bytes, atMs);
 	}
 
+	/** #1214 U3: the deck's Start tap is the motion sensor's one prompt (U5 feeds the readings into the controls) */
+	startMotion = async (core: MotionCoreSource) => (this.motionState = await this.motion.start(this.hands?.text, core));
 	async startMidi() {
 		if (this.midi) return;
 		if (!midiSupported()) {
@@ -125,6 +129,7 @@ export class DeckControlsState {
 		// no pad: the sticks that were down go up
 		if (this.hands) pollPad(this.hands.c, [], this.pad);
 		this.midi?.close();
+		this.motion.close();
 		this.hands?.c.free?.();
 	}
 }

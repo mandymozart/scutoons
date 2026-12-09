@@ -1,7 +1,7 @@
 // motion.ts (#1214 U2): DeviceMotion and DeviceOrientation for the browser deck. Only the browser adapter lives here:
 // events become timestamped raw samples in deck-core's sensor semantics. The orientation quaternion, the fold and the
 // shake detector run in deck-core through live_core.wasm; the generated contract in motion-sensors.ts carries only the
-// source names and their wire order. The prompt, whether a canvas needs the sensor and mappings are later units / the core's.
+// source names and their wire order. U3's prompt gate is motion-start.ts; mappings and feeding the values are later units / the core's.
 import {
 	MOTION_ACCEL,
 	MOTION_SHAKE,
@@ -58,6 +58,9 @@ export interface DeviceOrientationLike {
 export type MotionEventKind = 'devicemotion' | 'deviceorientation';
 export type MotionEventLike = DeviceMotionLike | DeviceOrientationLike;
 
+/** the browser's motion permission question, where it has one (iOS); a test hands in its own answer */
+export type AskMotion = () => Promise<string>;
+
 /** the browser pieces the bridge needs (the page's globals; a test hands in its own, never `window`) */
 export interface MotionEnv {
 	addEventListener(type: MotionEventKind, fn: (e: MotionEventLike) => void): void;
@@ -65,6 +68,8 @@ export interface MotionEnv {
 	now(): number;
 	/** the screen's angle (°); 0 where the browser does not say */
 	screenAngle(): number;
+	/** iOS' permission question, asked on the Start tap; absent where the browser does not ask */
+	askMotion?: AskMotion;
 }
 
 /** DeviceMotion is the motion source's minimum: orientation alone has no acceleration and therefore no shake. */
@@ -93,7 +98,7 @@ export interface MotionLink {
 	close(): void;
 }
 
-/** Listen to the phone's motion sensors and hand every DeviceMotion event on as one reading. U3 asks the permission before calling this. */
+/** Listen to the phone's motion sensors and hand every DeviceMotion event on as one reading. motion-start.ts asks the permission before calling this. */
 export function connectMotion(onReading: (reading: MotionReading) => void, core: MotionCore, env: MotionEnv = browserMotionEnv()): MotionLink {
 	let orientation = core.motionOrientation(0, 0, 0, 0);
 	core.motionShakeReset();
