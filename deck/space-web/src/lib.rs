@@ -288,6 +288,17 @@ pub fn scene_rig(answer: &str, group: &str, id: &str) -> Result<String, JsValue>
     deck_space::rig::content::scene_rig_json(answer, group, id).map_err(|e| JsValue::from_str(&format!("{e:#}")))
 }
 
+/// #1222: the mannequin a persona's `body` preset stands as when it has no model (deck-space `cast::Body::mannequin`,
+/// the one table): `body` = the preset word, none or an unknown word = `two-legs` (the same resolve scene-content
+/// answers) – the CDN path of its .glb, what the creator's preview asks instead of a TS twin (characters.ts).
+#[wasm_bindgen]
+pub fn persona_mannequin(body: &str) -> String {
+    deck_space::cast::Body::parse(body)
+        .unwrap_or(deck_space::cast::Body::TwoLegs)
+        .mannequin()
+        .to_string()
+}
+
 /// An instrument / preset / rig document checked with what it names (#313, deck-space `rig::validate`) – the same check
 /// the API asks the build service for before a catalog write, here as a hint on a draft: `request` = `{ kind, id,
 /// document, instruments?, presets? }` as JSON, the answer `{ problems: [..] }` (none = valid).

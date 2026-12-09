@@ -49,6 +49,8 @@
 //   stuckPoints           → validate_stuck_points(groups JSON) → StuckPoint[]
 //   kanonProblems         → validate_kanon_problems(text, role) → { line, message }[]
 //   collageProblems       → validate_collage_problems({ pieces?, host, presets? }) → { level, path, message }[]
+//   personaModelSource's fallback → persona_mannequin(body word) → the mannequin's CDN path (#1222: the blocking
+//                                   figure's one table, cast::Body – no TS twin)
 //
 // Constants and types (LANGUAGES, SCRIPT_KINDS, TOON_TEXT_FIELDS, …) stay TS data – they are generated or declared
 // tables, not algorithms. `languages` is handed to the getters as `{ source, languages }` JSON (NeutralLanguages).
@@ -112,6 +114,8 @@ export interface ContentCoreExports {
 	validate_collage_problems(request: string): string;
 	story_level_parse(address: string): string | undefined;
 	story_level_address(level: string): string;
+	/** #1222: the mannequin of a body preset word (cast::Body::mannequin, none/unknown = two-legs) – the blocking figure's CDN path */
+	persona_mannequin(body: string): string;
 	// #1169 flag day: the rest of the deleted validate / reach / flow / variables / vn-script surface
 	validate_file(kind: string, data: string, locale: string, ctx: string): string;
 	validate_locales(kind: string, file: string, files: string, primary: string): string;
@@ -233,6 +237,7 @@ const CORE_GETTERS: Record<keyof ContentCoreExports, true> = {
 	validate_collage_problems: true,
 	story_level_parse: true,
 	story_level_address: true,
+	persona_mannequin: true,
 	validate_file: true,
 	validate_locales: true,
 	validate_scene_cast: true,

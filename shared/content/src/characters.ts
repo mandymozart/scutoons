@@ -37,6 +37,7 @@ import { AVATAR_SLOTS, type AvatarSlot } from './items.ts';
 import { mediaLocaleMessage, mediaPathsWithLocale } from './media.ts';
 import type { AcceptedWarnings } from './accepted.ts';
 import { LEGACY_CHARACTER_IDS } from './tables.ts';
+import { core } from './core.ts';
 
 // ── Vocabulary ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -595,26 +596,17 @@ export const PERSONA_BODIES = ['two-legs', 'more-legs', 'wings'] as const;
 export type PersonaBody = (typeof PERSONA_BODIES)[number];
 
 /**
- * The 3D fallback for every persona / look without its own model, per body preset (owner 2026-10-14: "a simple
- * mannequin … if there is no model there yet"; "some characters have 4 or even more legs"): two legs = three.js's
- * example mannequin (Xbot, Mixamo; Mixamo bone names), more legs = a four-legged one (the Khronos fox), wings = a bird (the storyboard's crow figure). One asset each on the CDN.
- */
-export const MANNEQUINS: Record<PersonaBody, string> = {
-	'two-legs': 'scutoons/3d/mannequin.glb',
-	'more-legs': 'scutoons/3d/mannequin-more-legs.glb',
-	wings: 'scutoons/3d/mannequin-wings.glb'
-};
-
-/**
  * The 3D model of a persona in a look (owner 2026-10-13: one per persona, looks may have their own): the look's
  * `model`, else the persona's – else the mannequin of the persona's body preset, marked `fallback` (what a preview /
- * the storyboard renderer shows; agents/research/CHARACTERS3D.md, FEATURES 10.95). `path` '' = no persona.
+ * the storyboard renderer shows; agents/research/CHARACTERS3D.md, FEATURES 10.95). The mannequin's file is the
+ * core's one table (deck-space `cast::Body::mannequin`, #1222's blocking figure) – asked through the content core,
+ * never a copy here. `path` '' = no persona.
  */
 export function personaModelSource(character: RegistryCharacter | null | undefined, persona: string = REGULAR_PERSONA, look?: string): { path: string; fallback: boolean } {
 	const p = findPersona(character, persona);
 	if (!p) return { path: '', fallback: false };
 	const own = findLook(p, look || defaultLookId(p))?.model?.trim() || p.model?.trim();
-	return own ? { path: own, fallback: false } : { path: MANNEQUINS[p.body ?? 'two-legs'] ?? MANNEQUINS['two-legs'], fallback: true };
+	return own ? { path: own, fallback: false } : { path: core().persona_mannequin(p.body ?? ''), fallback: true };
 }
 
 /** The stored 3D model of a persona in a look (the look's, else the persona's), '' when none – no mannequin. */
