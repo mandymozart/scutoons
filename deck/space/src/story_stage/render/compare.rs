@@ -62,7 +62,7 @@ impl Stage {
         }
     }
 
-    pub fn draw_compared(&mut self, side: usize, target: &mut Target<'_>, rect: Rect, view: CompareView<'_>, assets: impl Fn() -> (Portraits, Figures)) -> Option<(&wgpu::TextureView, bool)> {
+    pub fn draw_compared(&mut self, side: usize, target: &mut Target<'_>, rect: Rect, view: CompareView<'_>, assets: impl Fn(&super::Files) -> (Portraits, Figures)) -> Option<(&wgpu::TextureView, bool)> {
         let start = *self.compared.start.get_or_insert(target.time);
         let (_, frame) = self.compared.sides[side].as_mut()?;
         let frame = frame.as_mut().ok()?;

@@ -3941,7 +3941,7 @@ impl App {
             match self.workspace {
                 show::Workspace::Show => show::author::draw(ui, t, &mut self.show, wf, hf, self.cursor),
                 show::Workspace::Story => self.story_editor.draw(ui, t, (wf, hf), bar_bottom, story::Paint {
-                    pointer: self.cursor, api: &self.args.api, device: &gpu.device, queue: &gpu.queue, encoder: &mut enc, scale,
+                    pointer: self.cursor, api: &self.args.api, cdn: self.library.cdn(), device: &gpu.device, queue: &gpu.queue, encoder: &mut enc, scale,
                     clock_seconds: story_seconds,
                     volume: self.stage.volume(),
                     live: self.stage.live,

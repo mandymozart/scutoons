@@ -23,7 +23,7 @@ namespace Scutoons\Generated;
  * @phpstan-type FollowMode 'take' | 'ask' | 'never'
  * @phpstan-type Form 'look' | 'card'
  * @phpstan-type Handle array{float, float}
- * @phpstan-type Holder array{arrange?: Arrange | null, at?: array{float, float, float} | null, clip?: string | null, enter?: Enter, fill?: Fill | null, form?: Form | null, id: string, label?: array<string, string> | null, max?: int | null, module?: list<Attach>, parent?: string | null, preset?: string | null, preview?: Fillers | null, ref?: string | null, rig?: RigPin | null, spot?: string | null, take?: Take, values?: array<string, HolderValue>}
+ * @phpstan-type Holder array{arrange?: Arrange | null, at?: array{float, float, float} | null, clip?: string | null, enter?: Enter, fill?: Fill | null, form?: Form | null, id: string, label?: array<string, string> | null, max?: int | null, module?: list<Attach>, parent?: string | null, preset?: string | null, preview?: Fillers | null, ref?: string | null, rig?: RigPin | null, silent?: bool, spot?: string | null, take?: Take, values?: array<string, HolderValue>}
  * @phpstan-type HolderValue float | string
  * @phpstan-type Key array{id: int, in?: Handle, mode?: Mode, out?: Handle, time: float, value: float}
  * @phpstan-type Layer array{anchor?: Anchor, depth: float, image?: string | null}

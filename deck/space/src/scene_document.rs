@@ -275,6 +275,9 @@ pub struct Holder {
     /// character's idle – a name the file lacks is named at load (figure.rs `choose`) and the model plays its own
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clip: Option<String>,
+    /// its member stands without a rig: no sound and no instruments of its own on the stage, only its figure (a blocking)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silent: bool,
 }
 
 impl Holder {

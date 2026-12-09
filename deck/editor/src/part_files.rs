@@ -1,9 +1,9 @@
 //! Native byte source for the open scene. Existing synced media are read first.
-//! Uncached part files come from the open Library, on the renderer's loader threads.
+//! Uncached part files and cast models come from the open Library, on the renderer's loader threads.
 use deck_space::cast::{Picture, MEDIA};
 use deck_space::scene_parts::ScenePart;
 use deck_space::space::{figure, portrait};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -11,6 +11,8 @@ struct Files {
     local: PathBuf,
     library: deck_native::library::Library,
     paths: HashSet<String>,
+    /// a character → its model's CDN path, for a cast member whose model is not in the cache
+    models: HashMap<String, String>,
 }
 
 impl Files {
@@ -30,7 +32,10 @@ struct Source(Arc<Files>);
 
 impl figure::Source for Source {
     fn load(&self, name: &str) -> Result<Vec<u8>, String> {
-        figure::LocalDir(self.0.local.clone()).load(name)
+        figure::LocalDir(self.0.local.clone()).load(name).or_else(|missing| match self.0.models.get(name) {
+            Some(path) => self.0.bytes(path),
+            None => Err(missing),
+        })
     }
     fn idle(&self, name: &str) -> Option<Vec<u8>> {
         figure::LocalDir(self.0.local.clone()).idle(name)
@@ -56,10 +61,22 @@ impl portrait::Source for Source {
 }
 
 pub fn loaders(cache: &Path, cdn: &str, parts: &[ScenePart]) -> (portrait::Portraits, figure::Figures) {
+    let paths = parts.iter().filter_map(|p| p.content.file().map(str::to_owned)).collect();
+    sources(cache, cdn, paths, HashMap::new())
+}
+
+/// the Story stage's: the shown scene's part files and its cast's models
+pub fn loaders_for(cache: &Path, cdn: &str, shown: &deck_space::story_stage::Files) -> (portrait::Portraits, figure::Figures) {
+    let paths = shown.parts.iter().chain(shown.models.iter().map(|(_, path)| path)).cloned().collect();
+    sources(cache, cdn, paths, shown.models.iter().cloned().collect())
+}
+
+fn sources(cache: &Path, cdn: &str, paths: HashSet<String>, models: HashMap<String, String>) -> (portrait::Portraits, figure::Figures) {
     let files = Arc::new(Files {
         local: cache.join("portraits"),
         library: deck_native::library::Library { api: String::new(), cdn: cdn.into(), cache: cache.into() },
-        paths: parts.iter().filter_map(|p| p.content.file().map(str::to_owned)).collect(),
+        paths,
+        models,
     });
     (portrait::Portraits::new(Box::new(Source(files.clone()))), figure::Figures::new(Box::new(Source(files))))
 }

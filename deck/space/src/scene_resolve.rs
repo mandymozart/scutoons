@@ -287,6 +287,9 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
         let pinned = h.rig.as_ref();
         let Some((subject, persona)) = played(h, &m.filler) else { continue };
         bodies.insert(i, (h.is_placed().then(|| subject.clone()), None));
+        if h.silent {
+            continue;
+        }
         let Some(bundle) = rigs(&subject, pinned.and_then(|r| r.version.as_deref())) else {
             notes.push(format!("holder {}: no rig {subject} at hand: '{}' stands silent", h.id, m.filler));
             continue;
@@ -418,6 +421,11 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
             let mut look = crate::scene::look_node(&prefixes[i], &m.holder, &w, crate::scene::Chosen { form: chosen(m), clip: clip(m) }, m.spot.as_deref(), m.at, looks.remove(&i).unwrap_or_default());
             if let Some(parent) = &m.parent {
                 look.params.insert("parent".into(), toml::Value::String(parent.clone()));
+            }
+            // a persona stands as itself: its look and model are scene-content's entry of the persona, not the character's
+            let art = FillerRef::parse(&m.filler).ok().and_then(|f| f.rig_subject()).and_then(|s| crate::rig::content::asked(&s).map(|(_, id)| id));
+            if let Some(art) = art.filter(|a| matches!(w, crate::cast::Who::Character(c) if c != *a)) {
+                look.params.insert("art".into(), toml::Value::String(art));
             }
             if let Some((placed, body)) = bodies.get(&i) {
                 crate::scene::body_params(&mut look, placed.as_deref(), body.as_ref());
@@ -1145,6 +1153,23 @@ node = [{ id = "midi", kind = "world", source = "midi", listen = ["midi.note"] }
         assert_eq!(crate::cast::form(&who("pope_look"), true, None, None), crate::cast::Form::Look);
         assert_eq!(crate::cast::form(&who("burner_look"), true, None, None), crate::cast::Form::Card);
         assert!(scene.links.iter().any(|l| l.to == "burner_look.pulse"), "the burner's own wire moves its card");
+    }
+
+    /// a silent holder stands without its rig – nothing of it on the stage but its look; a persona's look names its own
+    /// scene-content entry (`catpope-human`), whose model draws it
+    #[test]
+    fn a_silent_holder_brings_no_rig_and_a_persona_names_its_art() {
+        let d = doc(r#"{"format":2,"id":"walk","toons":["catpope"],"node":[{"id":"space","kind":"space"}],
+            "holder":[{"id":"plf","ref":"character:catpope.human.default","silent":true},{"id":"fox","ref":"character:crow-fox"}]}"#);
+        let r = resolve(&d, &BTreeMap::new(), false, &core_rigs, &no_sets).unwrap();
+        let ids = |p: &str| r.scene.nodes.iter().filter(|n| n.id.starts_with(p)).map(|n| n.id.as_str()).collect::<Vec<_>>();
+        assert_eq!(ids("plf_"), ["plf_look"], "no track of the default rig");
+        assert!(ids("fox_").len() > 1, "the other holder plays its rig: {:?}", ids("fox_"));
+        let look = |id: &str| r.scene.nodes.iter().find(|n| n.id == id).unwrap();
+        assert_eq!(look("plf_look").params["art"].as_str(), Some("catpope-human"));
+        assert!(look("fox_look").params.get("art").is_none(), "a character as itself names none");
+        let silent: Holder = serde_json::from_str(r#"{"id":"a","ref":"character:catpope"}"#).unwrap();
+        assert!(!silent.silent && !serde_json::to_string(&silent).unwrap().contains("silent"), "not written when it plays");
     }
 
     /// #492 (left open by #489): a code rig's policy drives its own holder's tracks and strips, never another's

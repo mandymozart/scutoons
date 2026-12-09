@@ -117,9 +117,9 @@ impl NativeStage {
         for (side, (rep, place)) in reps.into_iter().zip(layout.pictures).enumerate() {
             if scenes[side].is_some() {
                 self.stills.sides[side] = None;
-                let picture = self.scene.draw_compared(side, &mut target(paint, t, &cache.join("sets")), place, view, || {
-                    let (portraits, _, figures) = deck_native::space::figures::local(&cache.join("portraits"));
-                    (portraits, figures)
+                let cdn = paint.cdn;
+                let picture = self.scene.draw_compared(side, &mut target(paint, t, &cache.join("sets")), place, view, |files| {
+                    crate::part_files::loaders_for(&cache, cdn, files)
                 });
                 if let Some((texture, fresh)) = picture {
                     d.set_card(paint.device, CARDS[side], texture, fresh);

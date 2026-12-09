@@ -1487,6 +1487,10 @@ impl crate::App {
                 return;
             }
             Workspace::Media | Workspace::Story => {
+                // the Story stage loads its scene's models from the Library's CDN
+                if self.workspace == Workspace::Story && self.auth.token().is_some() {
+                    self.library.ask_assets(&self.args.api);
+                }
                 self.show.carried = None;
                 return;
             }

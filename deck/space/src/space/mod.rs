@@ -175,6 +175,8 @@ pub struct Cast {
     pub moved: Option<motion::Pose>,
     /// the character whose 3D model draws it (scene-content names one: `set_looks`); none = its being
     pub model: Option<String>,
+    /// its persona's entry in scene-content (`catpope-human`), when it stands as one; none = its character's
+    pub art: Option<String>,
     /// a placed rig: it stands there itself, in 3D (its look node's `rig`)
     pub placed: bool,
     /// its rig's body: the model by CDN path that draws it in 3D, over its character's (its look node's `body`)
@@ -264,7 +266,8 @@ impl Cast {
                 let chosen = n.str("form").and_then(Form::parse);
                 let held_clip = n.str("clip").map(String::from);
                 let (body, height) = (n.str("body").map(String::from), n.params.get("height").and_then(|v| v.as_float()).map(|h| h as f32));
-                Cast { being, holder, spot, parent, at, who, form: Form::Card, chosen, look: None, feet: Vec3::ZERO, pictures, moved: None, model: None, placed, body, height, figure: None, clip: held_clip.clone(), held_clip, played: None }
+                let art = n.str("art").map(String::from);
+                Cast { being, holder, spot, parent, at, who, form: Form::Card, chosen, look: None, feet: Vec3::ZERO, pictures, moved: None, model: None, art, placed, body, height, figure: None, clip: held_clip.clone(), held_clip, played: None }
             })
             .collect()
     }
@@ -814,7 +817,7 @@ impl Space {
     /// model that draws it in 3D (its own, else the default character's when it has no art – push.rs `drawn_as`).
     pub fn set_looks(&mut self, content: &crate::push::Content) {
         for c in &mut self.cast {
-            let character = c.who.character();
+            let character = c.art.as_deref().unwrap_or(c.who.character());
             c.look = content.look_form(character);
             c.model = content.model_of(character).map(String::from);
             c.clip = c.held_clip.clone().or_else(|| content.art(character).and_then(|a| a.clip.clone()));
@@ -1788,8 +1791,8 @@ impl Space {
     /// nodes no holder owns – #816 – then the cast's, #492; only the members standing as their look, #495: a card is no
     /// body, nor a look drawn by its model), then the decks'
     pub fn beings(&self) -> impl Iterator<Item = &Being> {
-        // #816: the scene's own graph is drawn beside the cast when it has nodes of its own
-        let own = (self.cast.is_empty() || !self.being.points.is_empty()).then_some(&self.being);
+        // #816: the scene's own graph is drawn beside the cast when it has nodes of its own – the space node alone is the stage
+        let own = (self.cast.is_empty() || self.being.points.iter().any(|p| p.node != self.node)).then_some(&self.being);
         let looks = self.cast.iter().filter(|c| self.drawing(c) == Drawing::Being).map(|c| &c.being);
         own.into_iter().chain(looks).chain(self.others.iter().map(|r| &r.being))
     }
