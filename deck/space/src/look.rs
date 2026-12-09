@@ -10,11 +10,16 @@ pub fn carried(look: &Look) -> Result<SceneLook, String> {
     look.builtin().ok_or_else(|| look.refusal())
 }
 
+/// How many times the target's size, each way, the passes are drawn at (space/prepass.rs); the picture module brings its
+/// picture down once, so no line is thinner than a pixel. The same on the stage and in Frame.
+pub const SCALE: u32 = 2;
+
 /// A pass of the scene the core hands a look's picture module (RULES L5: one prepass, built once in the core). Every pass
-/// is drawn above the target's size and brought down once, so no line is thinner than a pixel.
+/// is drawn at `SCALE` times the target's size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pass {
-    /// the scene lit by its light objects: where the key reaches (linear colour, as the forward pass draws it)
+    /// the scene lit by its light objects: where the key reaches (the forward pass's colour as it draws it, display values
+    /// in the target's format)
     Lit,
     /// the distance from the eye along the pixel's ray, in metres; where nothing is, none
     Depth,
