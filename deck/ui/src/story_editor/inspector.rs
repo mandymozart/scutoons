@@ -272,7 +272,7 @@ pub fn inspector_view(chapter: Option<&StoryChapter>, scene: &StoryScene, rep: &
         downstream,
         picks,
         rendering: scene.picks.iter().filter(|pick| pick.rep == rep.id())
-            .filter_map(|pick| Some((pick.by.clone(), pick.look?))).collect(),
+            .filter_map(|pick| Some((pick.by.clone(), pick.look.as_ref()?.builtin()?))).collect(),
         fields,
         script_text: None,
         script_cursor: None,

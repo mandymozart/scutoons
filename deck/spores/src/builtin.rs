@@ -269,14 +269,35 @@ pub(crate) fn still_instructions_items() -> Vec<sp::InterfaceItem> {
     ]
 }
 
-/// the Frame's Interface: the run's start, a scene seen through a camera, a still out
+/// The Frame's look item: its text is the look the still is drawn in, a built-in word or a Library look's address. A
+/// look set on an instance is an overwrite of this text, not a copy (MASTERS.md rule 7).
+pub const FRAME_LOOK: &str = "look";
+
+/// the Frame's Interface: the run's start, a scene seen through a camera, the look it is drawn in, a still out
 pub(crate) fn frame_items() -> Vec<sp::InterfaceItem> {
     use sp::{CarriedKind as K, Direction::*, InterfaceAccepts::*};
+    let mut look = item(FRAME_LOOK, "Look", sp::Signal::Address, In, None, One);
+    look.optional = Some(true);
+    look.text = Some(deck_space::story::SceneLook::Blocking.word().into());
     vec![
         item("start", "Start", sp::Signal::Event, In, None, Many),
         item("scene", "Scene", sp::Signal::Scene, In, Some(vec![K::Scene]), One),
+        look,
         item("out", "Still", sp::Signal::Picture, Out, Some(vec![K::Still]), One),
     ]
+}
+
+/// The look a Frame spore draws in: its look item's text; a Frame stored before it had one draws in the blocking.
+pub fn frame_look(spore: &sp::Spore) -> Result<deck_space::story::Look, String> {
+    let text = spore
+        .interface
+        .as_ref()
+        .and_then(|interface| interface.items.iter().find(|item| item.id == FRAME_LOOK))
+        .and_then(|item| item.text.as_deref());
+    match text {
+        None => Ok(deck_space::story::SceneLook::Blocking.into()),
+        Some(word) => deck_space::story::Look::parse(word).ok_or_else(|| format!("Frame: its look {word:?} is no look.")),
+    }
 }
 
 /// The prompt spore's kind (#1177, MASTERS rule 6): its one interface item holds the prompt as text (`InterfaceItem.text`),

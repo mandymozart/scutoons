@@ -152,8 +152,10 @@ pub struct Portraits {
 #[cfg(feature = "native")]
 fn load(source: &dyn Source, picture: &Picture) -> Result<Got, String> {
     if moving(picture) {
-        #[cfg(feature = "media")]
+        #[cfg(all(feature = "media", not(target_arch = "wasm32")))]
         return crate::video::Movie::spawn(source.bytes(picture)?, &picture.id).map(Got::Movie);
+        #[cfg(all(feature = "media", target_arch = "wasm32"))]
+        return crate::video::Movie::open(source.bytes(picture)?).map(Got::Movie);
         #[cfg(not(feature = "media"))]
         return Err(format!("{}: this deck is built without video (the media module)", picture.id));
     }

@@ -24,6 +24,9 @@ export type Follow = {
 /** What a change of the base does here: take applies it, ask holds it back for the review, never holds it back. */
 export type FollowMode = "take" | "ask" | "never";
 
+/** How a picked scene is drawn: a built-in look by its word, or a Library look by its canvas's `generator:<id>`. */
+export type Look = SceneLook | `generator:${string}`;
+
 /** A canvas run's provenance, including the version of the base the run used. */
 export type MadeBy = {
 	/** the canvas's `generator:<id>` address */
@@ -49,7 +52,7 @@ export type Pick = {
 	/** `webtoon`, `show:<id>` or `experience:<id>` */
 	by: string;
 	/** how a picked scene is drawn; on a pick of a scene only, and required there */
-	look?: SceneLook | null;
+	look?: Look | null;
 	/** a representation's id in this story scene */
 	rep: string;
 };

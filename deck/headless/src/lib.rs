@@ -519,7 +519,7 @@ impl Run<'_> {
             let mut doc = if let Some((pick, value)) = story_fixture {
                 let mut doc = SceneDocument::from_value(value).map_err(|why| err(why.to_string()))?;
                 if doc.id != pick.reference.id { return Err(err(format!("Expected {}", pick.reference))); }
-                pick.apply_stage(&mut doc.stage);
+                pick.apply_stage(&mut doc.stage).map_err(err)?;
                 doc
             } else {
                 let path = step["document"].as_str().unwrap();

@@ -51,7 +51,7 @@ impl Story {
             .picks
             .iter()
             .find(|p| p.by == by && p.rep == rep.id())
-            .and_then(|p| p.look)
+            .and_then(|p| p.look.as_ref()?.builtin())
         {
             self.clear_stage_pick();
             self.view_look = Some(look);
@@ -91,19 +91,15 @@ impl Story {
                 .picks
                 .iter()
                 .find(|p| p.by == by && p.rep == rep.id())
-                .and_then(|p| p.look)
+                .and_then(|p| p.look.as_ref())
             {
                 let r = controls::button(d, t, (x, y, t.size.row), by, "quiet", "rest");
                 hits.push((r, StageAction::OpenPick(by.into())));
                 y += t.size.row;
-                look_pills(
-                    d,
-                    t,
-                    (x, y),
-                    look,
-                    |v| StageAction::PickLook(by.into(), v),
-                    hits,
-                );
+                // TODO(#1224): a Library look's pill after the three
+                if let Some(look) = look.builtin() {
+                    look_pills(d, t, (x, y), look, |v| StageAction::PickLook(by.into(), v), hits);
+                }
             } else {
                 let label = format!("Pick for {by}");
                 let r = controls::button(d, t, (x, y, t.size.row), &label, "quiet", "rest");
