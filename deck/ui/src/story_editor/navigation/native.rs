@@ -1,5 +1,5 @@
 use super::{hit, Controls, DrawList, Pick, Read, Rect, Story, Tokens};
-use crate::story_editor::timeline::{origin_shot, StoryLine};
+use crate::story_editor::timeline::{origin_shot, shot_start, StoryLine};
 use deck_core::tempo::{clamp_bpm, Config};
 use deck_kit::editor::timeline::Event;
 use deck_sequence::playhead::Playhead;
@@ -63,6 +63,20 @@ impl NativeTimeline {
             head.frame(now, &widget.ranges);
             widget.line.set_playhead(head.seconds());
         }
+    }
+}
+
+impl Story {
+    /// The moment `shot` starts in story scene `scene` as the animatic plays it: (scene seconds, tempo, beats per bar).
+    /// Frame draws a shot's still there, so the animatic paused at the shot's start shows the same picture.
+    pub fn shot_moment(&self, scene: &str, shot: &str) -> Option<(f64, f64, u32)> {
+        let scene = self.scene_by_id(scene)?;
+        let seconds = shot_start(self, scene, shot)?;
+        let config = Config::default();
+        let bpm = self.current_chapter()?
+            .timing(&scene.id, Some(shot), Some(&scene.canon), &|id, version| self.historical_representation(id, version))
+            .and_then(|timing| timing.tempo);
+        Some((seconds, clamp_bpm(bpm.unwrap_or(config.bpm)), config.per_bar))
     }
 }
 

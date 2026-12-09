@@ -3948,6 +3948,10 @@ impl App {
                     dark: self.stage.dark,
                     picking: self.library.story_picking(),
                     time: self.started.elapsed().as_secs_f32(),
+                    upload_to: &{
+                        let (fixture, library) = (self.story_editor.fixture, &self.library);
+                        move |name: &str| if fixture { None } else { library.upload_target(name) }
+                    },
                 }),
                 show::Workspace::Home => {
                     self.home_panels.layout(ui, t, ((wf, hf), bar_bottom), &[], &[(library::PANEL, library::WIDTH, None)]);

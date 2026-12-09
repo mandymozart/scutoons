@@ -11,6 +11,7 @@ use serde_json::Value;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 mod compare;
+mod still;
 
 const CAMERA: &str = "story-camera";
 
@@ -30,6 +31,8 @@ pub(crate) struct Paint<'a> {
     /// the Library pick of a Story piece is open: the panel is shown and takes the room
     pub picking: bool,
     pub time: f32,
+    /// where a file of this name goes in the Library (the open item's folder), for Frame's still
+    pub upload_to: &'a dyn Fn(&str) -> Option<String>,
 }
 
 type SceneRead = (String, Receiver<Result<Value, String>>);
@@ -44,6 +47,7 @@ pub(super) struct NativeStage {
     reads: Vec<SceneRead>,
     save: Option<Saving>,
     stills: compare::Stills,
+    frame_still: still::Job,
 }
 
 impl NativeStage {
@@ -107,6 +111,7 @@ impl NativeStage {
         animatic: Option<&AnimaticFrame>,
     ) {
         self.poll(story);
+        self.frame_still.step(story, t, &mut paint);
         self.hits.clear();
         self.animatic = animatic.is_some();
         let shown = stage_reference(story);
@@ -169,7 +174,7 @@ impl NativeStage {
     }
 }
 
-fn target<'a>(paint: &'a mut Paint<'_>, t: &Tokens, sets: &'a std::path::Path) -> Target<'a> {
+pub(super) fn target<'a>(paint: &'a mut Paint<'_>, t: &Tokens, sets: &'a std::path::Path) -> Target<'a> {
     let [r, g, b, _] = t.color.stage;
     Target { device: paint.device, queue: paint.queue, encoder: paint.encoder, scale: paint.scale, time: paint.time, ground: [r, g, b], sets }
 }

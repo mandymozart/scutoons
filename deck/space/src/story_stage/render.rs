@@ -79,6 +79,31 @@ pub struct Frame {
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) curves: BTreeMap<String, deck_core::curve::Curve>,
     playhead: Option<PlayheadTime>,
+    /// Frame's still on its way: its shot and size, and its own camera view
+    #[cfg(not(target_arch = "wasm32"))]
+    still: Option<(StillKey, View)>,
+}
+
+/// a still's shot and size
+#[cfg(not(target_arch = "wasm32"))]
+type StillKey = (String, (u32, u32));
+
+/// A picture read back from the GPU: its size and its RGBA bytes, row after row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Still {
+    pub size: (u32, u32),
+    pub rgba: Vec<u8>,
+}
+
+impl Still {
+    /// the picture as a PNG file
+    #[cfg(feature = "native")]
+    pub fn png(&self) -> Result<Vec<u8>, String> {
+        let image = image::RgbaImage::from_raw(self.size.0, self.size.1, self.rgba.clone()).ok_or("Frame: the still's bytes do not fit its size.")?;
+        let mut out = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut out, image::ImageFormat::Png).map_err(|why| format!("Frame: the still cannot be written as PNG: {why}"))?;
+        Ok(out.into_inner())
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -144,6 +169,8 @@ impl Frame {
             #[cfg(not(target_arch = "wasm32"))]
             curves: BTreeMap::new(),
             playhead: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            still: None,
         })
     }
 
@@ -208,6 +235,92 @@ impl Frame {
         self.playhead = playhead;
     }
 
+    /// A view of the scene: from outside (`preview` false), or the camera view a shot is seen through.
+    fn view(&self, target: &Target<'_>, preview: bool, size: (u32, u32), assets: &impl Fn(&Files) -> (Portraits, Figures)) -> View {
+        let (portraits, figures) = assets(&Files::of(&self.scene, &self.content));
+        let mut space = Space::new(&self.graph, self.node, &self.scene.being, target.sets, portraits);
+        space.figures = figures;
+        space.camera.free = true;
+        space.camera.auto = false;
+        space.set_stage(&self.scene.stage);
+        space.set_parts(&self.scene.parts);
+        space.set_looks(&self.content);
+        space.set_camera(Some(&self.place), self.scene.camera.clone());
+        space.set_motions(&self.scene);
+        space.fit_screen(size.0 as f32, size.1 as f32);
+        if !preview {
+            frame_overview(&mut space, size);
+        }
+        View::new(target, space, &self.graph, size)
+    }
+
+    /// Frame's still: the scene through shot `shot` at `moment` of the show clock, `size` pixels, in `look` – a camera
+    /// view of its own, set up and painted by the stage's own path (`view`, `View::paint`), so the stage paused at that
+    /// moment through that camera at that size shows the same bytes. `Ok(None)` while its renderer or the scene's models
+    /// and pictures still load: ask again on a later frame. A refused look, a camera the scene lacks or a renderer that
+    /// failed is an error with the sentence why. The picture is read back before it returns (the GPU is waited for).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn still(
+        &mut self,
+        target: &mut Target<'_>,
+        shot: &str,
+        look: &Look,
+        moment: PlayheadTime,
+        size: (u32, u32),
+        assets: impl Fn(&Files) -> (Portraits, Figures),
+    ) -> Result<Option<Still>, String> {
+        if !self.cameras.iter().any(|c| c == shot) {
+            return Err(format!("Frame: {} has no camera {shot}.", self.place));
+        }
+        crate::look::carried(look)?;
+        let fresh = !matches!(&self.still, Some((key, _)) if key.0 == shot && key.1 == size);
+        if fresh {
+            let view = self.view(target, true, size, &assets);
+            self.still = Some(((shot.to_string(), size), view));
+        }
+        let distance = self.curves.get(&format!("camera.shot.{shot}.distance")).and_then(|curve| moment.distance(curve));
+        let paint = ViewPaint {
+            time: moment.seconds as f32,
+            graph: &self.graph,
+            tempo: &self.tempo,
+            playhead: Some(moment),
+            look,
+            lighting_camera: Some(Through::Shot(shot)),
+        };
+        let Some((_, view)) = self.still.as_mut() else { return Ok(None) };
+        let mut encoder = target.device.create_command_encoder(&Default::default());
+        let mut own = Target {
+            device: target.device,
+            queue: target.queue,
+            encoder: &mut encoder,
+            scale: target.scale,
+            time: target.time,
+            ground: target.ground,
+            sets: target.sets,
+        };
+        view.paint(&mut own, size, Some((Through::Shot(shot), distance)), &paint);
+        if let Some(why) = view.refused.clone().or_else(|| view.error.clone()) {
+            self.still = None;
+            return Err(why);
+        }
+        if view.renderer.is_none() || view.space.figures.loading() || view.space.portraits.loading() {
+            target.queue.submit([encoder.finish()]);
+            return Ok(None);
+        }
+        let still = view.read(target.device, target.queue, encoder);
+        self.still = None;
+        Ok(Some(still))
+    }
+
+    /// What the stage shows through its camera now, read back: the picture of the last `draw` once its encoder is
+    /// submitted. `None` before the camera view was painted.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn shown(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> Option<Still> {
+        let preview = self.preview.as_ref()?;
+        preview.renderer.as_ref()?;
+        Some(preview.read(device, queue, device.create_command_encoder(&Default::default())))
+    }
+
     /// The scene from outside in the first place, if it has one, and through `camera` in the second.
     pub fn draw(
         &mut self,
@@ -229,32 +342,8 @@ impl Frame {
         let distance = None;
         let overview_size = scene_place.map(|place| size(place, target.scale));
         let camera_size = size(camera_place, target.scale);
-        let files = Files::of(&self.scene, &self.content);
-        let setup = |preview: bool, size: (u32, u32)| {
-            let (portraits, figures) = assets(&files);
-            let mut space = Space::new(
-                &self.graph,
-                self.node,
-                &self.scene.being,
-                target.sets,
-                portraits,
-            );
-            space.figures = figures;
-            space.camera.free = true;
-            space.camera.auto = false;
-            space.set_stage(&self.scene.stage);
-            space.set_parts(&self.scene.parts);
-            space.set_looks(&self.content);
-            space.set_camera(Some(&self.place), self.scene.camera.clone());
-            space.set_motions(&self.scene);
-            space.fit_screen(size.0 as f32, size.1 as f32);
-            if !preview {
-                frame_overview(&mut space, size);
-            }
-            View::new(target, space, &self.graph, size)
-        };
         if let (None, Some(size)) = (&self.overview, overview_size) {
-            self.overview = Some(setup(false, size));
+            self.overview = Some(self.view(target, false, size, &assets));
         }
         let camera = match camera {
             Through::Scene => Some(Through::Scene),
@@ -262,7 +351,7 @@ impl Frame {
             _ => None,
         };
         if camera.is_some() && self.preview.is_none() {
-            self.preview = Some(setup(true, camera_size));
+            self.preview = Some(self.view(target, true, camera_size, &assets));
         }
         #[cfg(not(target_arch = "wasm32"))]
         let time = {
@@ -378,12 +467,15 @@ struct View {
     refused: Option<String>,
     last_time: Option<f32>,
     texture: wgpu::TextureView,
+    /// what `texture` views, read back for a still
+    pixels: wgpu::Texture,
     size: (u32, u32),
     fresh: bool,
 }
 
 impl View {
     fn new(target: &Target<'_>, space: Space, graph: &Graph, size: (u32, u32)) -> Self {
+        let pixels = texture(target.device, size);
         Self {
             #[cfg(not(target_arch = "wasm32"))]
             renderer: None,
@@ -404,7 +496,8 @@ impl View {
             #[cfg(not(target_arch = "wasm32"))]
             refused: None,
             last_time: None,
-            texture: texture(target.device, size),
+            texture: pixels.create_view(&Default::default()),
+            pixels,
             #[cfg(target_arch = "wasm32")]
             gpu: SpaceGpu::new(target.device, target.queue, &space, FORMAT, size),
             space,
@@ -472,7 +565,8 @@ impl View {
         }
         let resized = self.size != size;
         if resized {
-            self.texture = texture(target.device, size);
+            self.pixels = texture(target.device, size);
+            self.texture = self.pixels.create_view(&Default::default());
             #[cfg(target_arch = "wasm32")]
             self.gpu.resize(target.device, size);
             #[cfg(not(target_arch = "wasm32"))]
@@ -551,6 +645,37 @@ impl View {
     }
 }
 
+impl View {
+    /// the view's picture, read back once `encoder` (with what it painted) is submitted and the GPU is done
+    #[cfg(not(target_arch = "wasm32"))]
+    fn read(&self, device: &wgpu::Device, queue: &wgpu::Queue, mut encoder: wgpu::CommandEncoder) -> Still {
+        let (width, height) = self.size;
+        // a copied row is padded to 256 bytes
+        let row = width * 4;
+        let stride = row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Frame's still"),
+            size: u64::from(stride * height),
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        encoder.copy_texture_to_buffer(
+            self.pixels.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: None },
+            },
+            self.pixels.size(),
+        );
+        queue.submit([encoder.finish()]);
+        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        let mapped = buffer.slice(..).get_mapped_range().expect("the still's buffer is mapped");
+        let rgba = mapped.chunks(stride as usize).flat_map(|line| &line[..row as usize]).copied().collect();
+        Still { size: self.size, rgba }
+    }
+}
+
 fn look(space: &mut Space, camera: Through<'_>, distance: Option<f32>) {
     match camera {
         Through::Scene => space.look_through_scene(),
@@ -567,7 +692,7 @@ fn size(rect: Rect, scale: f32) -> (u32, u32) {
     )
 }
 
-fn texture(device: &wgpu::Device, (width, height): (u32, u32)) -> wgpu::TextureView {
+fn texture(device: &wgpu::Device, (width, height): (u32, u32)) -> wgpu::Texture {
     device
         .create_texture(&wgpu::TextureDescriptor {
             label: Some("Story scene"),
@@ -580,10 +705,9 @@ fn texture(device: &wgpu::Device, (width, height): (u32, u32)) -> wgpu::TextureV
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         })
-        .create_view(&Default::default())
 }
 
 #[cfg(test)]

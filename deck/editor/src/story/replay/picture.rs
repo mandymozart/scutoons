@@ -1,7 +1,7 @@
 //! A shot's picture from the master "Shot picture" (U17), replayed in the editor on
 //! `deck/ui/src/story_editor/fixtures/shot-picture.json` (deck-spores `tests_shot_picture`, `--story-fixture`):
 //! `--gesture story,shot-picture --frames 14` opens shot sb-25-3's picture, an instance with the driver's and a
-//! designer's version, the latest picked; `shot-frame` opens sb-25-5's, the Frame alone to the pick, its frame picked
+//! designer's version, the latest picked; `shot-frame` opens sb-25-5's, the Frame alone to the pick, its still picked
 //! with no driver; `shot-unblocked` opens story scene 26's shot, not blocked, whose canvas says why it cannot run.
 use super::{App, ChapterKey, InspectorPress, Level, MouseButton, NamedKey, Pick, ShotKey, CHAPTER};
 use crate::show;
@@ -58,7 +58,7 @@ impl App {
                 let picked = view.versions.iter().find(|v| v.picked).and_then(|v| v.result.artifact()).map(|a| a.work.clone());
                 let expected = match gesture {
                     "shot-picture" => view.label.as_deref() == Some("Instance of Shot picture") && view.versions.len() == 2 && inputs.refusals.is_empty(),
-                    "shot-frame" => picked.as_deref() == Some("scene:catpope-3-25-blocking@2 > shot:sb-25-5") && inputs.refusals.is_empty(),
+                    "shot-frame" => picked.as_deref() == Some("image:catpope/3/sb-25-5-frame-1.png") && inputs.refusals.is_empty(),
                     _ => inputs.refusals.iter().any(|r| r.contains("is not blocked. Make the Blocking first.")) && view.versions.is_empty(),
                 };
                 if !expected {
