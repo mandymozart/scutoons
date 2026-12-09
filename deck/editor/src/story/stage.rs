@@ -140,7 +140,7 @@ impl NativeStage {
             let cache = crate::cache_dir();
             frame.set_playhead(playhead(animatic));
             let cdn = paint.cdn;
-            let picture = frame.draw(&mut target(&mut paint, t, &cache.join("sets")), (Some(layout.scene), layout.camera), through, story.stage_look(), |files| {
+            let picture = frame.draw(&mut target(&mut paint, t, &cache.join("sets")), (Some(layout.scene), layout.camera), through, &story.stage_look(), |files| {
                 crate::part_files::loaders_for(&cache, cdn, files)
             });
             // the same mechanism as the Scene workspace: the stage texture under the whole window,

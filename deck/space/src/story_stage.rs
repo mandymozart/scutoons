@@ -144,7 +144,7 @@ impl Stage {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn rendered_look(&self) -> Option<crate::story::SceneLook> {
+    pub fn rendered_look(&self) -> Option<crate::story::Look> {
         self.frame.as_ref()?.as_ref().ok()?.rendered_look()
     }
 

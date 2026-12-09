@@ -57,7 +57,7 @@ struct Provider {
 
 const PROVIDERS: [Provider; 10] = [
     Provider { offers: |_| vec![event(HAND, "By hand")], fits: |place, _| !matches!(place, Place::Rig { track: false }) },
-    Provider { offers: own_events, fits: |place, _| place.makes_versions() },
+    Provider { offers: own_events, fits: |place, candidate| place.makes_versions() || (matches!(place, Place::Row) && candidate.id.starts_with(canvas_events::KIND)) },
     Provider { offers: midi, fits: |place, _| place.plays_sound() },
     Provider { offers: dmx, fits: |place, _| place.plays_sound() },
     Provider { offers: track_events, fits: |place, _| place.plays_sound() },
@@ -253,7 +253,13 @@ mod tests {
         assert!(track.ends_with(&node_kinds()));
         assert!(track.contains(&"event:canvas:drone:canvas.started") && !track.contains(&"render"));
         assert!(here(&candidates(&sources, &Place::Rig { track: false })).is_empty());
-        assert_eq!(here(&candidates(&sources, &Place::Row)), ["event:hand"]);
+        let row_candidates = candidates(&sources, &Place::Row);
+        let row = here(&row_candidates);
+        assert_eq!(row.first(), Some(&"event:hand"));
+        for name in canvas_events::ALL {
+            assert!(row.iter().any(|id| *id == story::event_kind(name)), "{name} in {row:?}");
+        }
+        assert!(!row.contains(&"event:changed"), "a row has no base whose change it hears");
     }
 
     #[test]

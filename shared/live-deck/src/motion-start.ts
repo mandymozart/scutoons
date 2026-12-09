@@ -85,19 +85,23 @@ export async function startMotionIfWanted(
 	}
 }
 
-/** The sensor's lifecycle behind the deck's Start tap (#1214 U3): one start at a time, a close with the deck – even
- *  while the permission answer or the wasm fetch is still pending – and no retry once started. */
+/** The sensor's lifecycle behind the deck's Start tap (#1214 U3/U5): one start at a time, a close with the deck – even
+ *  while the permission answer or the wasm fetch is still pending – no retry once started, readings buffered for the frame. */
 export class MotionGate {
 	private link: MotionLink | null = null;
 	private starting = false;
 	private closed = false;
+	private readings: MotionReading[] = [];
+
+	/** the readings nobody else took since the last frame */
+	takeReadings(): MotionReading[] { return this.readings.splice(0); }
 
 	/** the deck's Start tap: ask only when the loaded text names a motion source → the state the panel names */
-	async start(text: string | undefined, core: MotionCoreSource, onReading: (reading: MotionReading) => void = () => {}, options: MotionStartOptions = {}): Promise<MotionStartState> {
+	async start(text: string | undefined, core: MotionCoreSource, onReading?: (reading: MotionReading) => void, options: MotionStartOptions = {}): Promise<MotionStartState> {
 		if (this.link || this.starting || this.closed) return 'unneeded';
 		this.starting = true;
 		try {
-			const started = await startMotionIfWanted(!!text && motionWanted(text), onReading, core, options);
+			const started = await startMotionIfWanted(!!text && motionWanted(text), onReading ?? ((reading: MotionReading) => void this.readings.push(reading)), core, options);
 			if (started.state === 'started') {
 				if (this.closed) started.link?.close();
 				else this.link = started.link;
@@ -112,5 +116,6 @@ export class MotionGate {
 		this.closed = true;
 		this.link?.close();
 		this.link = null;
+		this.readings.length = 0;
 	}
 }

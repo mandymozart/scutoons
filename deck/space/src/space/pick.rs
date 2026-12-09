@@ -17,6 +17,7 @@
 //! The decks only pass the click (native: the pointer's press and release; the browser's scene: `tap`) and draw what the
 //! core writes. The editor's stage (#244) takes the same API: `pick_at`, `pick`, `pick_named`, `picked`, `pick_holder`.
 use super::being::{kind, Being, Hit, Sphere};
+use super::object::ObjectId;
 use super::camera::Ray;
 use super::{Card, Cast, Drag, Space};
 use crate::cast::Form;
@@ -234,7 +235,7 @@ impl Space {
         for k in 0..MARK_BEADS {
             let a = k as f32 / MARK_BEADS as f32 * std::f32::consts::TAU + self.clock * SPIN;
             let pos = feet + Vec3::new(a.cos() * r, BEAD, a.sin() * r);
-            spheres.push(Sphere { pos: pos.into(), radius: BEAD, color: [1.0, 1.0, 1.0, 1.0], extra: [kind::NUCLEUS, 1.0, 1.5, 0.0] });
+            spheres.push(Sphere { pos: pos.into(), radius: BEAD, color: [1.0, 1.0, 1.0, 1.0], extra: [kind::NUCLEUS, 1.0, 1.5, 0.0], object: ObjectId::NONE });
         }
     }
 
@@ -277,7 +278,7 @@ mod tests {
 
     #[test]
     fn a_card_is_hit_inside_its_rectangle_from_either_side() {
-        let c = Card { feet: Vec3::ZERO, right: Vec3::X * 0.4, up: Vec3::Y * 1.7, picture: None, glow: 0.0, hue: 0.0, pulse: 0.0 };
+        let c = Card { feet: Vec3::ZERO, right: Vec3::X * 0.4, up: Vec3::Y * 1.7, picture: None, glow: 0.0, hue: 0.0, pulse: 0.0, object: ObjectId::NONE };
         let at = |x: f32, y: f32, z: f32| Ray { origin: Vec3::new(x, y, z), dir: Vec3::new(0.0, 0.0, -z.signum()) };
         assert_eq!(ray_card(&at(0.0, 1.0, 5.0), &c), Some(5.0));
         assert_eq!(ray_card(&at(0.3, 0.1, -2.0), &c), Some(2.0), "from behind");

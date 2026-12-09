@@ -35,11 +35,16 @@ pub mod layers;
 pub mod meshopt;
 pub mod model_facts;
 pub mod motion;
+pub mod object;
 pub mod pick;
 pub mod place;
 pub mod portrait;
 mod parts;
 pub mod post;
+#[cfg(feature = "ink")]
+pub mod prepass;
+#[cfg(feature = "ink")]
+pub mod ink;
 #[cfg(feature = "gpu")]
 pub mod post_gpu;
 pub mod sing;
@@ -57,6 +62,7 @@ use anyhow::Result;
 use crate::cast::{self, Drawing, Form, Who};
 use being::{Being, Hit, Look, Sphere, TubeVertex};
 use label::Label;
+use object::{ObjectId, Thing};
 use camera::{Orbit, Shot};
 use decks::{Remote, Route};
 use glam::Vec3;
@@ -208,6 +214,16 @@ pub struct Card {
     pub glow: f32,
     pub hue: f32,
     pub pulse: f32,
+    /// its member's (object.rs)
+    pub object: ObjectId,
+}
+
+fn stamp(spheres: &mut [Sphere], object: ObjectId) {
+    spheres.iter_mut().for_each(|s| s.object = object);
+}
+
+fn stamp_tubes(tubes: &mut [TubeVertex], object: ObjectId) {
+    tubes.iter_mut().for_each(|t| t.object = object);
 }
 
 /// between the cast's beings when the set has no spot for them (or there is no set): across the view, metres
@@ -281,6 +297,8 @@ mod scene_curves;
 
 pub struct Space {
     pub scene_look: crate::story::SceneLook,
+    /// Ink's controls while the look drawn is Ink (look.rs `Drawing`): its picture module over the scene's passes
+    pub ink: Option<crate::look::ink::Controls>,
     pub(crate) light_camera: Option<String>,
     curves: Vec<scene_curves::Binding>,
     clip_time: f32,
@@ -526,6 +544,7 @@ impl Space {
             light: 1.0,
             post,
             scene_look: crate::story::SceneLook::Detail,
+            ink: None,
             light_camera: None,
             curves: Vec::new(),
             clip_time: 0.0,
@@ -766,10 +785,33 @@ impl Space {
         self.layers.planes(&shot, self.view.0 / self.view.1.max(1.0), &self.portraits, self.camera.eye(), empty, out);
     }
 
+    /// the look drawn from the next frame on: a built-in look's plan, or Ink over the scene's passes (`render_plan`)
+    pub fn set_drawing(&mut self, drawing: crate::look::Drawing) {
+        match drawing {
+            crate::look::Drawing::Builtin(look) => {
+                self.scene_look = look;
+                self.ink = None;
+            }
+            crate::look::Drawing::Ink(controls) => {
+                self.scene_look = crate::story::SceneLook::Detail;
+                self.ink = Some(controls);
+            }
+        }
+    }
+
+    /// the look drawn, as stored
+    pub fn drawn_look(&self) -> crate::story::Look {
+        match self.ink {
+            Some(controls) => crate::look::Drawing::Ink(controls).look(),
+            None => self.scene_look.into(),
+        }
+    }
+
     /// what a played scene's stage shows around the 3D: its background and its layers
     pub fn set_stage(&mut self, stage: &crate::scene::StageSettings) {
         self.set_curves(stage);
-        self.scene_look = stage.pick_look.unwrap_or(crate::story::SceneLook::Detail);
+        let drawing = stage.pick_look.as_ref().and_then(|look| crate::look::carried(look).ok());
+        self.set_drawing(drawing.unwrap_or(crate::look::Drawing::Builtin(crate::story::SceneLook::Detail)));
         self.set_background(stage.background.clone());
         self.set_layers(&stage.layers);
     }
@@ -932,7 +974,7 @@ impl Space {
                 let feet = self.being.anchor - Vec3::Y * self.lift;
                 let toward = eye - feet;
                 let world = figure::placed(figure, feet, toward.x.atan2(toward.z), body.height.unwrap_or(1.6), Vec3::ONE);
-                out.push(figure::FigureDraw { slot: *slot, clip: figure.clip, world, glow: self.being.glow, hue: self.being.hue, pulse: self.being.pulse });
+                out.push(figure::FigureDraw { slot: *slot, clip: figure.clip, world, glow: self.being.glow, hue: self.being.hue, pulse: self.being.pulse, object: self.being.object });
             }
         }
         for c in self.cast.iter().filter(|c| self.stands_as_figure(c)) {
@@ -948,7 +990,7 @@ impl Space {
             let height = c.height.unwrap_or_else(|| cast::card_height(&c.who));
             let feet = at + Vec3::Y * c.being.bounce * CARD_HOP * height;
             // TODO(#491): the look's `mouth` opens the mouth once a model carries blend shapes
-            out.push(figure::FigureDraw { slot, clip: c.played.unwrap_or(f.clip), world: figure::placed(f, feet, yaw, height, scale), glow: c.being.glow, hue: c.being.hue, pulse: c.being.pulse });
+            out.push(figure::FigureDraw { slot, clip: c.played.unwrap_or(f.clip), world: figure::placed(f, feet, yaw, height, scale), glow: c.being.glow, hue: c.being.hue, pulse: c.being.pulse, object: c.being.object });
         }
     }
 
@@ -987,7 +1029,7 @@ impl Space {
             size = glam::Vec2::new(m.scale.x, m.scale.y);
         }
         let feet = at + Vec3::Y * c.being.bounce * CARD_HOP * height;
-        Card { feet, right: right * height * aspect * 0.5 * size.x, up: up * height * size.y, picture, glow: c.being.glow, hue: c.being.hue, pulse: c.being.pulse }
+        Card { feet, right: right * height * aspect * 0.5 * size.x, up: up * height * size.y, picture, glow: c.being.glow, hue: c.being.hue, pulse: c.being.pulse, object: c.being.object }
     }
 
     /// #495: the middle of a stage whose every member is a card (half way up the cards); None while any stands in 3D
@@ -1734,7 +1776,16 @@ impl Space {
             }
             self.others.iter().position(|r| r.client == id).map(Some)
         };
-        self.routes = self.route_ids.iter().filter_map(|(a, b)| Some(Route::new(index(a)?, index(b)?))).filter(|r| r.from != r.to).collect();
+        self.routes = self
+            .route_ids
+            .iter()
+            .filter_map(|(a, b)| {
+                let mut route = Route::new(index(a)?, index(b)?);
+                route.object = ObjectId::of(Thing::Route(a, b));
+                Some(route)
+            })
+            .filter(|r| r.from != r.to)
+            .collect();
         self.generation += 1;
     }
 
@@ -1837,7 +1888,7 @@ impl Space {
             let mut text = label::Text::default();
             let _ = std::fmt::Write::write_str(&mut text, hand.name(i));
             let c = being::hsv(being::colour_of(b), 0.35, 1.0);
-            out.push(Label { pos: b.pos.into(), offset: b.radius * 2.0, text, color: [c[0], c[1], c[2], 0.95], scale: 1.0, line: 0.0, top: true });
+            out.push(Label { pos: b.pos.into(), offset: b.radius * 2.0, text, color: [c[0], c[1], c[2], 0.95], scale: 1.0, line: 0.0, top: true, object: ObjectId::EDITOR });
         }
         // #195: the conductor's word over each deck's being – its sync for the push (first: the decks' state matters), then
         // its render quality (#220) and its link (#223), a line each
@@ -1847,7 +1898,7 @@ impl Space {
             let mut put = |out: &mut Vec<Label>, text: label::Text, hue: f32| {
                 if out.len() < label::LABELS {
                     let c = being::hsv(hue, 0.55, 1.0);
-                    out.push(Label { pos: (head.pos + Vec3::Y * head.radius * 1.4).into(), offset: head.radius, text, color: [c[0], c[1], c[2], 0.9], scale: 0.85, line, top: false });
+                    out.push(Label { pos: (head.pos + Vec3::Y * head.radius * 1.4).into(), offset: head.radius, text, color: [c[0], c[1], c[2], 0.9], scale: 0.85, line, top: false, object: r.being.object });
                 }
                 line += 1.0;
             };
@@ -1923,31 +1974,44 @@ impl Space {
     }
 
     /// This frame's geometry (the buffers cleared first, sized by `capacity` – no allocation): the solid spheres of
-    /// every being, then the translucent ones; returns how many are solid.
+    /// every being, then the translucent ones; returns how many are solid. Each sphere and tube vertex carries the thing
+    /// it belongs to (object.rs): its being's, its route's, the editor's for the pick's beads and a picked card's knobs.
     pub fn write(&self, spheres: &mut Vec<Sphere>, tubes: &mut Vec<TubeVertex>) -> usize {
         spheres.clear();
         tubes.clear();
         for b in self.beings() {
+            let from = spheres.len();
             b.write_solid(spheres);
+            stamp(&mut spheres[from..], b.object);
         }
         // #496: the picked member's mark at its feet, a picked card's knobs (a look's are its body's)
         let card = self.picked.map(|i| &self.cast[i]).filter(|c| c.form == Form::Card);
+        let from = spheres.len();
         if let Some(c) = card {
             c.being.write_knobs(spheres);
         }
         self.write_mark(spheres);
+        stamp(&mut spheres[from..], ObjectId::EDITOR);
         let solid = spheres.len();
         let r = Route::radius(self.being.look.size);
         for b in self.beings() {
+            let (from, along) = (spheres.len(), tubes.len());
             b.write_ghosts(spheres);
             b.write_tubes(tubes);
+            stamp(&mut spheres[from..], b.object);
+            stamp_tubes(&mut tubes[along..], b.object);
         }
+        let from = spheres.len();
         if let Some(c) = card {
             c.being.write_knob_rings(spheres);
         }
+        stamp(&mut spheres[from..], ObjectId::EDITOR);
         for route in &self.routes {
+            let (from, along) = (spheres.len(), tubes.len());
             route.write_ghosts(self.being.hue, self.being.glow, r, spheres);
             route.write_tube(r, tubes);
+            stamp(&mut spheres[from..], route.object);
+            stamp_tubes(&mut tubes[along..], route.object);
         }
         solid
     }
@@ -2784,7 +2848,11 @@ mod tests {
 
     /// the stage with the left and right holders' chosen forms (a `form = "card"` line on each look, or none)
     fn stage_chosen(set: bool, forms: [&str; 2]) -> (Graph, Space, Table) {
-        let text = format!(
+        stage_of(Scene::parse(&stage_text(set, forms)).unwrap(), set)
+    }
+
+    fn stage_text(set: bool, forms: [&str; 2]) -> String {
+        format!(
             r#"
 [[node]]
 id = "space"
@@ -2832,8 +2900,10 @@ to = "burner_look.pulse"
             if set { "set = \"stage.glb\"" } else { "" },
             forms[0],
             forms[1]
-        );
-        let scene = Scene::parse(&text).unwrap();
+        )
+    }
+
+    fn stage_of(scene: Scene, set: bool) -> (Graph, Space, Table) {
         let g = Graph::build(&scene).unwrap();
         let node = g.first(crate::graph::Kind::Space).unwrap();
         let mut space = Space::new(&g, node, &scene.being, Path::new("/nowhere"), Portraits::manual());
@@ -2910,6 +2980,74 @@ to = "burner_look.pulse"
         space.set_arrived(Err(anyhow::anyhow!("gone")));
         assert!(!space.stage_3d() && space.generation == generation, "no form changed: nothing to size anew");
         assert_eq!((space.cast_beings(), space.cards()), (2, 1), "the set gone, the asked-for beings stay");
+    }
+
+    /// Every drawn thing takes its id from its own address (object.rs): the same scene gives the same ids twice, the
+    /// document's order does not matter, and the stage's things are all apart.
+    #[test]
+    fn a_stage_names_each_thing_by_its_address_in_any_order() {
+        let forms = ["form = \"being\"", "form = \"card\""];
+        let (_, a, _) = stage_chosen(true, forms);
+        let mut reversed = Scene::parse(&stage_text(true, forms)).unwrap();
+        reversed.nodes.reverse();
+        let (_, mut b, _) = stage_of(reversed, true);
+        let members = |s: &Space| {
+            let mut m: Vec<(String, ObjectId)> = s.cast.iter().map(|c| (c.holder.clone(), c.being.object)).collect();
+            m.sort();
+            m
+        };
+        assert_eq!(members(&a), members(&b));
+        for c in &a.cast {
+            assert_eq!(c.being.object, ObjectId::of(Thing::Node(&format!("{}_look", c.holder))), "a member is its look node");
+        }
+        assert_eq!(a.being.object, ObjectId::of(Thing::Node("space")), "the scene's own is its space node");
+        let write = |s: &Space| {
+            let (n, v) = s.capacity();
+            let (mut spheres, mut tubes) = (Vec::with_capacity(n), Vec::with_capacity(v));
+            s.write(&mut spheres, &mut tubes);
+            let mut ids: Vec<ObjectId> = spheres.iter().map(|x| x.object).chain(tubes.iter().map(|x| x.object)).collect();
+            (ids.clone(), {
+                ids.sort();
+                ids.dedup();
+                ids
+            })
+        };
+        let (each, kinds) = write(&a);
+        assert_eq!(each, write(&a).0, "written twice, the same");
+        assert_eq!(kinds, write(&b).1);
+        assert_eq!(kinds, [ObjectId::of(Thing::Node("left_look"))], "the one being drawn: left's");
+        let cards = |s: &Space| {
+            let mut out = Vec::new();
+            s.write_cards(Vec3::Z * 5.0, &mut out);
+            let mut ids: Vec<ObjectId> = out.iter().map(|c| c.object).collect();
+            ids.sort();
+            ids
+        };
+        let mut want = vec![ObjectId::of(Thing::Node("right_look")), ObjectId::of(Thing::Node("burner_look"))];
+        want.sort();
+        assert_eq!((cards(&a), cards(&b)), (want.clone(), want));
+        let mut parts: Vec<crate::scene_parts::ScenePart> = serde_json::from_value(serde_json::json!([
+            {"id":"poster","kind":"surface","width":0.3,"height":0.4,"at":[0,1,0]},
+            {"id":"sign","kind":"surface","width":0.3,"height":0.4,"at":[1,1,0]}
+        ]))
+        .unwrap();
+        let planes = |s: &mut Space, parts: &[crate::scene_parts::ScenePart]| {
+            s.set_parts(parts);
+            let mut out = Vec::new();
+            s.part_planes(&mut out);
+            let mut ids: Vec<([u32; 3], ObjectId)> = out.iter().map(|p| (p.middle.to_array().map(f32::to_bits), p.object)).collect();
+            ids.sort();
+            ids
+        };
+        let forward = planes(&mut b, &parts);
+        parts.reverse();
+        assert_eq!(planes(&mut b, &parts), forward, "each sheet keeps its part's id, in either order");
+        assert!(forward.iter().any(|(_, o)| *o == ObjectId::of(Thing::Part("poster"))) && forward.iter().any(|(_, o)| *o == ObjectId::of(Thing::Part("sign"))));
+        let mut all: Vec<ObjectId> = a.cast.iter().map(|c| c.being.object).chain([a.being.object, ObjectId::EDITOR, ObjectId::NONE]).chain(forward.iter().map(|(_, o)| *o)).collect();
+        let n = all.len();
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), n, "no two things of the stage share an id");
     }
 
     /// a holder's chosen form wins over the stage: a card on a 3D stage, a look on a stage without a set

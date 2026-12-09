@@ -212,6 +212,39 @@ fn frame_alone_to_the_pick_gives_a_picture_with_no_driver() {
     assert_eq!(pressed["picked"], Value::Null);
 }
 
+#[test]
+fn a_frame_draws_in_its_look_and_refuses_a_look_this_build_lacks_by_its_name() {
+    let frame = |text: Option<&str>| {
+        let candidate = crate::registry::shipped().into_iter().find(|c| c.id == builtin::FRAME).unwrap();
+        let mut spore = builtin::candidate_spore(&candidate, "frame", "generator:x");
+        let items = &mut spore.interface.as_mut().unwrap().items;
+        match text {
+            Some(text) => items.iter_mut().find(|i| i.id == builtin::FRAME_LOOK).unwrap().text = Some(text.into()),
+            None => items.retain(|i| i.id != builtin::FRAME_LOOK),
+        }
+        spore
+    };
+    let blocking = Ok(deck_space::story::SceneLook::Blocking.into());
+    assert_eq!(builtin::frame_look(&frame(None)), blocking, "a Frame stored before its look draws in the blocking");
+    assert_eq!(builtin::frame_look(&frame(Some("blocking"))), blocking, "the shipped Frame's look");
+    assert!(builtin::frame_look(&frame(Some("toon"))).unwrap_err().contains("\"toon\" is no look"));
+
+    // the look Ink on the Frame of shot sb-25-5's canvas: a build without Ink refuses its run by the look's name, no still
+    let mut doc = blocked();
+    let slot = frame_alone(&mut doc, "sb-25-5");
+    let mut weave = story::project(&doc, CHAPTER, SCENE, &slot, "picture").unwrap();
+    assert_eq!(story::frame::made(&doc, CHAPTER, SCENE, &slot, &weave, "frame").unwrap(), Ok(format!("{BLOCKED} > shot:sb-25-5")));
+    let look = weave.spores.iter_mut().find(|s| s.id == "frame").and_then(|s| s.interface.as_mut())
+        .and_then(|i| i.items.iter_mut().find(|i| i.id == builtin::FRAME_LOOK)).expect("the Frame holds a look item");
+    look.text = Some(deck_space::story::INK.into());
+    let made = story::frame::made(&doc, CHAPTER, SCENE, &slot, &weave, "frame").unwrap();
+    let ink = deck_space::story::Look::parse(deck_space::story::INK).unwrap();
+    match deck_space::look::carried(&ink) {
+        Ok(_) => assert_eq!(made, Ok(format!("{BLOCKED} > shot:sb-25-5"))),
+        Err(_) => assert_eq!(made, Err("The look Ink is not built into this deck.".into())),
+    }
+}
+
 /// The editor's check runs (deck-editor `--gesture story,shot-picture`, `shot-frame`, `shot-unblocked`) open these
 /// canvases: scene 25 blocked, shot sb-25-3's picture an instance of Shot picture with the driver's and a designer's
 /// version, sb-25-5's Frame alone pressed, and story scene 26 not blocked, its shot's picture an instance too.

@@ -25,10 +25,12 @@ export class DeckControlsState {
 		selected: () => this.choose(this.hands?.c.selection() ?? '', true)
 	};
 
-	/** #228: once a frame (the page's loop) – the connected pad's sticks and buttons; nothing without controls */
+	/** once a frame (the page's loop): the motion samples since the last frame, then the connected pad */
 	poll() {
-		if (!this.hands) return;
-		pollPad(this.hands.c, typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [], this.pad);
+		const hands = this.hands;
+		if (!hands) return;
+		for (const reading of this.motion.takeReadings()) hands.motion(reading.sample);
+		pollPad(hands.c, typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [], this.pad);
 	}
 
 	/** #191: the deck's knobs changed (a rig's, or the deck's own scene's again) – the sticks and the selection follow */
@@ -67,10 +69,7 @@ export class DeckControlsState {
 
 	/** a knob tapped in the panel: it owns the sticks; in MIDI learn it waits for a controller */
 	pick = (path: string) => {
-		if (this.learn && this.hands) {
-			this.hands.learn(path);
-			this.learning = path;
-		}
+		if (this.learn && this.hands) { this.hands.learn(path); this.learning = path; }
 		this.choose(`knob:${path}`, true);
 	};
 
@@ -108,7 +107,7 @@ export class DeckControlsState {
 		this.midi?.send(bytes, atMs);
 	}
 
-	/** #1214 U3: the deck's Start tap is the motion sensor's one prompt (U5 feeds the readings into the controls) */
+	/** #1214 U3/U5: the deck's Start tap is the motion sensor's one prompt; its readings wait for the frame tick */
 	startMotion = async (core: MotionCoreSource) => (this.motionState = await this.motion.start(this.hands?.text, core));
 	async startMidi() {
 		if (this.midi) return;

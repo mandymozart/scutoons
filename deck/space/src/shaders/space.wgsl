@@ -57,6 +57,10 @@ struct RoomOut {
 
 @vertex
 fn vs_room(@location(0) pos: vec3<f32>, @location(1) color: vec4<f32>, @location(2) uv: vec2<f32>) -> RoomOut {
+    return room_vertex(pos, color, uv);
+}
+
+fn room_vertex(pos: vec3<f32>, color: vec4<f32>, uv: vec2<f32>) -> RoomOut {
     var o: RoomOut;
     o.clip = frame.view_proj * vec4<f32>(pos, 1.0);
     o.color = color;
@@ -91,11 +95,16 @@ fn glow_light(world: vec3<f32>, face: vec3<f32>) -> vec3<f32> {
     return sum;
 }
 
+// a face's normal from the world position's screen derivatives, turned toward the eye
+fn facing(world: vec3<f32>) -> vec3<f32> {
+    let c = cross(dpdx(world), dpdy(world));
+    let n = c * inverseSqrt(max(dot(c, c), 1e-20));
+    return select(-n, n, dot(n, frame.eye.xyz - world) >= 0.0);
+}
+
 @fragment
 fn fs_room(i: RoomOut) -> @location(0) vec4<f32> {
-    let c = cross(dpdx(i.world), dpdy(i.world));
-    let n = c * inverseSqrt(max(dot(c, c), 1e-20));
-    let face = select(-n, n, dot(n, frame.eye.xyz - i.world) >= 0.0);
+    let face = facing(i.world);
     if frame.screen.w == 2.0 { return clay(face); }
     let tex = textureSample(room_tex, room_smp, i.uv);
     let lit = tex.rgb * (i.color.rgb * frame.look.y + glow_light(i.world, face));
@@ -109,6 +118,8 @@ struct Figure {
     joints: array<mat4x4<f32>, 128>,
     // glow, hue, pulse, 0
     look: vec4<f32>,
+    // x = its object id (object.rs)
+    object: vec4<u32>,
 };
 
 @group(2) @binding(0) var<uniform> figure: Figure;
@@ -144,6 +155,10 @@ fn vs_figure(
 
 @fragment
 fn fs_figure(i: FigureOut) -> @location(0) vec4<f32> {
+    return figure_shade(i);
+}
+
+fn figure_shade(i: FigureOut) -> vec4<f32> {
     let n0 = normalize(i.normal);
     let n = select(-n0, n0, dot(n0, frame.eye.xyz - i.world) >= 0.0);
     if frame.screen.w == 2.0 { return clay(n); }
@@ -187,6 +202,10 @@ fn vs_drawn(
     @location(4) size: vec4<f32>,
     @location(5) color: vec4<f32>,
 ) -> DrawnOut {
+    return drawn_vertex(pos, normal, at, rotation, size, color);
+}
+
+fn drawn_vertex(pos: vec3<f32>, normal: vec3<f32>, at: vec4<f32>, rotation: vec4<f32>, size: vec4<f32>, color: vec4<f32>) -> DrawnOut {
     let world = at.xyz + turn(rotation, pos * size.xyz);
     var o: DrawnOut;
     o.clip = frame.view_proj * vec4<f32>(world, 1.0);
@@ -229,6 +248,10 @@ fn vs_sphere(
     @location(3) color: vec4<f32>,
     @location(4) extra: vec4<f32>,
 ) -> SphereOut {
+    return sphere_vertex(unit, center, radius, color, extra);
+}
+
+fn sphere_vertex(unit: vec3<f32>, center: vec3<f32>, radius: f32, color: vec4<f32>, extra: vec4<f32>) -> SphereOut {
     var o: SphereOut;
     let world = center + unit * radius;
     o.clip = frame.view_proj * vec4<f32>(world, 1.0);
@@ -425,6 +448,10 @@ fn vs_head(
     @location(5) extra: vec4<f32>,
     @location(6) more: vec4<f32>,
 ) -> HeadOut {
+    return head_vertex(grid, center_size, right_bulge, up_alpha, fwd_layer, extra, more);
+}
+
+fn head_vertex(grid: vec2<f32>, center_size: vec4<f32>, right_bulge: vec4<f32>, up_alpha: vec4<f32>, fwd_layer: vec4<f32>, extra: vec4<f32>, more: vec4<f32>) -> HeadOut {
     var o: HeadOut;
     let machine = fwd_layer.w < 0.5;
     // the machine layer sits behind the face and a little larger: a layered head, its parallax as the camera turns
@@ -449,6 +476,10 @@ fn vs_head(
 
 @fragment
 fn fs_head(i: HeadOut) -> @location(0) vec4<f32> {
+    return head_shade(i);
+}
+
+fn head_shade(i: HeadOut) -> vec4<f32> {
     if frame.screen.w == 2.0 {
         if length(i.more.zw) > 1.0 { discard; }
         return clay(normalize(i.normal));
@@ -536,6 +567,10 @@ fn vs_card(
     @location(3) up_pulse: vec4<f32>,
     @location(4) more: vec4<f32>,
 ) -> CardOut {
+    return card_vertex(grid, feet_glow, right_hue, up_pulse, more);
+}
+
+fn card_vertex(grid: vec2<f32>, feet_glow: vec4<f32>, right_hue: vec4<f32>, up_pulse: vec4<f32>, more: vec4<f32>) -> CardOut {
     var o: CardOut;
     // the plate's grid (-1 … 1) as a flat quad: across by `right` (half the width), from the feet up by `up`
     let world = feet_glow.xyz + right_hue.xyz * grid.x + up_pulse.xyz * (grid.y * 0.5 + 0.5);
@@ -548,6 +583,10 @@ fn vs_card(
 
 @fragment
 fn fs_card(i: CardOut) -> @location(0) vec4<f32> {
+    return card_shade(i);
+}
+
+fn card_shade(i: CardOut) -> vec4<f32> {
     let tex = textureSample(room_tex, room_smp, i.uv);
     let glow = select(0.0, i.look.x, effects());
     let tint = hsv(i.look.y, 0.5, 1.0);

@@ -104,6 +104,8 @@ export interface Spore {
 	canOpenEditor?: boolean;
 	/** An asset reference for the spore's image (a world spore's origin, a preview). */
 	picture?: string;
+	/** The document field that stores this spore; none: derived by the projector. */
+	home?: Home;
 }
 
 /** One end of a thread: a spore and one of its ports. */

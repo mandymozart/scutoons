@@ -115,7 +115,7 @@ impl Story {
         }
         let is_scene = matches!(scene.representations.iter().find(|r| r.id() == rep)?, Representation::Scene { .. });
         let moved = scene.picks.iter().position(|p| p.by == by && p.rep == other);
-        let look = is_scene.then(|| moved.and_then(|i| scene.picks[i].look).unwrap_or(self.stage_look()));
+        let look = is_scene.then(|| moved.and_then(|i| scene.picks[i].look.clone()).unwrap_or_else(|| self.stage_look()));
         let pick = serde_json::to_value(Pick { by: by.into(), rep: rep.into(), look }).ok()?;
         self.pick_save(&scene.id, |picks: &mut Vec<Value>| {
             match moved {
@@ -150,7 +150,7 @@ impl Story {
         let state = |r: Rect| if r.has(pointer.0, pointer.1) { "hover" } else { "rest" };
         let close = Rect { x: head.x + head.w - row, w: row, ..head };
         if reps.iter().any(|rep| matches!(rep, Representation::Scene { .. })) {
-            look_pills(d, t, (head.x, head.y), self.stage_look(), StageAction::ViewLook, hits);
+            look_pills(d, t, (head.x, head.y), &self.stage_look(), StageAction::ViewLook, hits);
             let shot = self.stage_shot(animatic).and_then(|(_, shot)| shot).map_or("Scene camera", |shot| shot.id.as_str());
             let right = layout.pictures[1];
             let shot = controls::fit_sans(d, t.size.font, shot, (close.x - right.x - pad).max(0.0));

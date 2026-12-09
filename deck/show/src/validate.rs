@@ -456,6 +456,17 @@ pub fn validate(show: &Show) -> Vec<Problem> {
         asks(show, row, &mut out);
         // the hand wires: the shared check on the row's projected weave (#1206 unit 3), a twin named as one of two
         let weave = crate::weave::show_weave(show, i);
+        let mut spores = BTreeSet::new();
+        for s in &row.weave.spores {
+            if s.id.is_empty() {
+                out.push(refused(&at, "an empty spore id"));
+            } else if !spores.insert(s.id.as_str()) || weave.spores.iter().filter(|known| known.id == s.id).count() > 1 {
+                out.push(refused(&at, format!("two spores named '{}'", s.id)));
+            }
+            for problem in protocol::spore_checks::interface_problems(s) {
+                out.push(refused(&at, format!("spore '{}': {}", s.id, problem.text)));
+            }
+        }
         for t in &row.weave.threads {
             if row.weave.threads.iter().filter(|x| x.id == t.id).count() > 1 {
                 out.push(refused(&at, format!("{}: wired twice", crate::wiring::words(t))));

@@ -32,11 +32,11 @@ pub const SAVE_CAMERA_MESSAGE: &str = "Assign story shot camera";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StageAction {
     #[cfg(not(target_arch = "wasm32"))]
-    ViewLook(deck_story::story::SceneLook),
+    ViewLook(deck_story::story::Look),
     #[cfg(not(target_arch = "wasm32"))]
     OpenPick(String),
     #[cfg(not(target_arch = "wasm32"))]
-    PickLook(String, deck_story::story::SceneLook),
+    PickLook(String, deck_story::story::Look),
     #[cfg(not(target_arch = "wasm32"))]
     AddPick(String),
     #[cfg(not(target_arch = "wasm32"))]
@@ -112,15 +112,16 @@ impl Story {
 
     pub fn stage_storyfront(&self) -> Option<&str> { self.binding.storyfront.as_deref() }
 
-    pub fn stage_look(&self) -> deck_story::story::SceneLook {
+    /// the look the stage draws in: the one chosen on the stage, else the storyfront's pick's
+    pub fn stage_look(&self) -> deck_story::story::Look {
         if let Some((context, look)) = &self.binding.look {
-            if self.look_context().as_ref() == Some(context) { return *look; }
+            if self.look_context().as_ref() == Some(context) { return (*look).into(); }
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(look) = self.view_look { return look; }
+        if let Some(look) = &self.view_look { return look.clone(); }
         self.stage_selection().and_then(|(scene, rep)| scene.picks.iter()
             .find(|pick| Some(pick.by.as_str()) == self.stage_storyfront() && pick.rep == rep.id())
-            .and_then(|pick| pick.look)).unwrap_or_default()
+            .and_then(|pick| pick.look.clone())).unwrap_or_default()
     }
 
     pub fn camera(&self) -> Option<&str> {

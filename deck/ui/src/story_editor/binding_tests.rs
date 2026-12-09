@@ -136,15 +136,15 @@ fn a_pick_keeps_its_look_across_a_view_change_and_new_picks_inherit_the_view() {
     story.pick(Pick::Scene("story-fixture".into()));
     story.pick(Pick::Representation("blocking".into()));
     story.stage_action(StageAction::OpenPick("experience:poster".into()), &[]);
-    assert_eq!(story.stage_look(), Detail);
-    story.stage_action(StageAction::ViewLook(Previs), &[]);
+    assert_eq!(story.stage_look(), Detail.into());
+    story.stage_action(StageAction::ViewLook(Previs.into()), &[]);
     assert!(story.saved_fixture().is_none());
     let original = story.current_scene().unwrap().picks.clone();
-    let edit = StageAction::PickLook("experience:poster".into(), Blocking);
+    let edit = StageAction::PickLook("experience:poster".into(), Blocking.into());
     let Some(StageRequest::Save(save)) = story.stage_action(edit, &[]) else { panic!("no pick edit") };
     assert_eq!(save.content["scenes"][0]["picks"][2]["look"], "blocking");
     story.finish_fixture_save();
-    assert_eq!(story.stage_look(), Previs);
+    assert_eq!(story.stage_look(), Previs.into());
     assert_eq!(&story.current_scene().unwrap().picks[..2], &original[..2]);
     story.pick(Pick::Representation("alternate".into()));
     let Some(StageRequest::Save(save)) = story.stage_action(StageAction::AddPick("show:matinee".into()), &[]) else {
@@ -165,7 +165,7 @@ fn timeline_and_pick_acknowledge_the_same_chapter_version() {
     story.open_chapter(chapter.clone());
     story.pick(Pick::Scene("story-fixture".into()));
     story.pick(Pick::Representation("blocking".into()));
-    let edit = || StageAction::PickLook("show:matinee".into(), Detail);
+    let edit = || StageAction::PickLook("show:matinee".into(), Detail.into());
     let target = super::DraftTarget::Chapter(chapter);
     assert!(story.edit_timeline(target.clone(), "Set tempo", |doc| {
         doc["timing"]["tempo"] = json!(96);

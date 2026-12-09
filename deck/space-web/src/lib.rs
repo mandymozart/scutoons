@@ -50,6 +50,7 @@ mod vote;
 /// the browser's video decoders behind deck-media
 mod webcodecs;
 
+use deck_core::sensors::MotionSample;
 use deck_space::controls::{Controls, Midi, Selection};
 use deck_space::graph::{Graph, Kind};
 use deck_space::quality::{Governor, Gpu, Level, Presets};
@@ -416,7 +417,7 @@ pub fn script_with_toon_languages(source: &str, languages: Vec<String>) -> Vec<S
 #[wasm_bindgen]
 pub fn script_with_toon_languages_entry(request: &str) -> Result<String, JsValue> {
     let result = (|| -> Result<String, String> {
-        let request = deck_space::json::Json::parse(request).map_err(|why| why)?;
+        let request = deck_space::json::Json::parse(request)?;
         let entry = request.get("entry").cloned().unwrap_or(deck_space::json::Json::Null);
         let source = request.get("source").and_then(|v| v.as_str()).unwrap_or_default();
         let languages = request.get("languages").map(|v| v.strings()).unwrap_or_default();
@@ -1254,6 +1255,27 @@ impl DeckControls {
         path
     }
 
+    /// One motion sample in deck-core's channel semantics (acceleration x/y/z, rotation x/y/z, orientation x/y/z/w,
+    /// the adapter's ms): `[path, 0..1]` per motion mapping it drives, like a bound MIDI control.
+    pub fn motion(&self, accel: Vec<f32>, rotation: Vec<f32>, orientation: Vec<f32>, at_ms: f64) -> js_sys::Array {
+        let xyz = |v: &[f32]| [v.first().copied().unwrap_or(0.0), v.get(1).copied().unwrap_or(0.0), v.get(2).copied().unwrap_or(0.0)];
+        let q = |v: &[f32]| [
+            v.first().copied().unwrap_or(0.0),
+            v.get(1).copied().unwrap_or(0.0),
+            v.get(2).copied().unwrap_or(0.0),
+            v.get(3).copied().unwrap_or(1.0),
+        ];
+        let sample = MotionSample::new(xyz(&accel), xyz(&rotation), q(&orientation), at_ms);
+        let out = js_sys::Array::new();
+        for (path, norm) in self.c.motion(&sample) {
+            let hit = js_sys::Array::new();
+            hit.push(&JsValue::from_str(path));
+            hit.push(&JsValue::from_f64(norm as f64));
+            out.push(&hit);
+        }
+        out
+    }
+
     pub fn value(&self) -> f32 {
         self.value
     }
@@ -1793,7 +1815,7 @@ pub fn reach_toon_facts(docs: &str, options: &str) -> Result<String, JsValue> {
 #[wasm_bindgen]
 pub fn validate_file(kind: &str, data: &str, locale: &str, ctx: &str) -> Result<String, JsValue> {
     (|| -> Result<String, String> {
-        Ok(serde_json::to_string(&deck_space::validate::document::validate_file(kind, &parse(data)?, locale, &parse(ctx)?)).map_err(|why| why.to_string())?)
+        serde_json::to_string(&deck_space::validate::document::validate_file(kind, &parse(data)?, locale, &parse(ctx)?)).map_err(|why| why.to_string())
     })()
     .map_err(|why| JsValue::from_str(&why))
 }
@@ -1802,7 +1824,7 @@ pub fn validate_file(kind: &str, data: &str, locale: &str, ctx: &str) -> Result<
 #[wasm_bindgen]
 pub fn validate_locales(kind: &str, file: &str, files: &str, primary: &str) -> Result<String, JsValue> {
     (|| -> Result<String, String> {
-        Ok(serde_json::to_string(&deck_space::validate::document::validate_locales(kind, file, &parse(files)?, primary)).map_err(|why| why.to_string())?)
+        serde_json::to_string(&deck_space::validate::document::validate_locales(kind, file, &parse(files)?, primary)).map_err(|why| why.to_string())
     })()
     .map_err(|why| JsValue::from_str(&why))
 }
@@ -1813,12 +1835,12 @@ pub fn validate_scene_cast(scene: &str, cast: &str, file: &str) -> Result<String
     (|| -> Result<String, String> {
         let scene = parse(scene)?;
         let cast = parse(cast)?;
-        Ok(serde_json::to_string(&deck_space::validate::document::scene_cast_suggestions(
+        serde_json::to_string(&deck_space::validate::document::scene_cast_suggestions(
             &scene.strings(),
             if cast.is_object() { Some(&cast) } else { None },
             file,
         ))
-        .map_err(|why| why.to_string())?)
+        .map_err(|why| why.to_string())
     })()
     .map_err(|why| JsValue::from_str(&why))
 }
@@ -2131,13 +2153,13 @@ pub fn vn_actions_of(on_select: &str) -> Result<String, JsValue> {
 /// deck-story `vn::label_index`: the index of the named point in a script (-1 when there is none)
 #[wasm_bindgen]
 pub fn vn_label_index(events: &str, name: &str) -> Result<f64, JsValue> {
-    (|| -> Result<f64, String> { Ok(deck_space::vn::label_index(parse(events).ok().as_ref(), name)) })().map_err(|why| JsValue::from_str(&why))
+    Ok(deck_space::vn::label_index(parse(events).ok().as_ref(), name))
 }
 
 /// deck-story `vn::script_labels`: every named point of a script, in order
 #[wasm_bindgen]
 pub fn vn_script_labels(events: &str) -> Result<String, JsValue> {
-    (|| -> Result<String, String> { Ok(J::Array(deck_space::vn::script_labels(parse(events).ok().as_ref()).into_iter().map(J::String).collect()).to_string()) })().map_err(|why| JsValue::from_str(&why))
+    Ok(J::Array(deck_space::vn::script_labels(parse(events).ok().as_ref()).into_iter().map(J::String).collect()).to_string())
 }
 
 /// deck-story `vn::target_toon`: the toon a jump target leads into
@@ -2156,13 +2178,10 @@ pub fn vn_into_other_toon(target: &str, here: Option<String>) -> Result<bool, Js
 /// [0,1) draw. null / undefined answers stay undefined.
 #[wasm_bindgen]
 pub fn vn_pick_jump_label(any_of: &str, current: Option<String>, rand: f64) -> Result<JsValue, JsValue> {
-    (|| -> Result<JsValue, String> {
-        match deck_space::vn::pick_jump_label(parse(any_of).ok().as_ref(), current.as_deref(), rand) {
-            Some(label) => Ok(JsValue::from_str(&label)),
-            None => Ok(JsValue::UNDEFINED),
-        }
-    })()
-    .map_err(|why| JsValue::from_str(&why))
+    match deck_space::vn::pick_jump_label(parse(any_of).ok().as_ref(), current.as_deref(), rand) {
+        Some(label) => Ok(JsValue::from_str(&label)),
+        None => Ok(JsValue::UNDEFINED),
+    }
 }
 
 /// deck-story `vn::format_clock`: minutes since midnight as a clock (330 → "5:30")

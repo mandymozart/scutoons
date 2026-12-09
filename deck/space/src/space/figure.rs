@@ -524,6 +524,8 @@ pub struct FigureDraw {
     pub glow: f32,
     pub hue: f32,
     pub pulse: f32,
+    /// who it is (object.rs); a deforming body is one thing, its dots on `world`
+    pub object: super::object::ObjectId,
 }
 
 /// a figure's model → world: its feet on `feet`, turned `yaw` about the vertical (its +z toward the eye at 0), its rest

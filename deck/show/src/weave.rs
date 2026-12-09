@@ -1,6 +1,6 @@
 //! A show row as one level of the spore network (#1206 unit 1, ONE-CANVAS §7): the weave its node view will be drawn
-//! from. The row's weave is stored on it (#1207, [`Weave`]): the spores added on the row (empty today, #1208 writes
-//! them), the threads drawn by hand and the canvas – the shapes are the contract's; this module also keeps the
+//! from. The row's weave is stored on it (#1207, [`Weave`]): the spores added on the row,
+//! the threads drawn by hand and the canvas – the shapes are the contract's; this module also keeps the
 //! canvas's edits (`Edit`, the fold and group and note gestures) and how a node comes folded. `show_weave` is the
 //! read-only projection of the document – the show stays the truth (spore_network.rs:2: show and rig projectors
 //! live in the Rust core). It mirrors the document's own graph of the row spore for spore and wire for wire: the reader (the
@@ -20,20 +20,20 @@ use deck_kit::base::signal::Signal;
 use protocol::spore_network as sp;
 use serde::{Deserialize, Serialize};
 
-/// The row's stored weave document (#1207): the spores added on the row by hand (empty today, #1208 writes them),
-/// the threads drawn by hand (wiring.rs) and the canvas (groups, notes, folds) – the shapes are the contract's
+/// The row's stored weave document (#1207): the spores added on the row by hand,
+/// the threads drawn by hand (wiring.rs) and the canvas (groups, notes, folds, added spores' places) – the shapes are the contract's
 /// (`protocol::spore_network`). An empty weave is not stored on the row.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Weave {
-    /// spores added on the row by hand; empty today, #1208 writes them (the migration creates none)
+    /// spores added on the row by hand (the migration creates none)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spores: Vec<sp::Spore>,
     /// the wires drawn by hand between the row's cells' ports, as the contract's threads (wiring.rs); a stored thread
     /// carries no `home` – the projection adds it
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub threads: Vec<sp::Thread>,
-    /// the node view's groups, notes and nodes folded by hand: the contract's canvas
+    /// the node view's groups, notes, nodes folded by hand and added spores' places: the contract's canvas
     #[serde(default, skip_serializing_if = "canvas_is_empty")]
     pub canvas: sp::Canvas,
 }
@@ -57,7 +57,10 @@ impl Weave {
 
 /// whether the canvas holds nothing (an empty canvas is not stored in the weave)
 pub fn canvas_is_empty(c: &sp::Canvas) -> bool {
-    c.groups.as_deref().unwrap_or(&[]).is_empty() && c.notes.as_deref().unwrap_or(&[]).is_empty() && c.folded.as_ref().is_none_or(|f| f.is_empty())
+    c.groups.as_deref().unwrap_or(&[]).is_empty()
+        && c.notes.as_deref().unwrap_or(&[]).is_empty()
+        && c.folded.as_ref().is_none_or(|f| f.is_empty())
+        && c.placed.as_ref().is_none_or(|p| p.is_empty())
 }
 
 /// a group's colours, in the order new groups take them (the kit's `[groups]`)
@@ -83,6 +86,9 @@ fn tidy(c: &mut sp::Canvas) {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Edit {
+    /// a spore added on the row's canvas, placed at `at` (canvas rems); `join` wires the outlet the add grew from
+    /// into the chosen inlet at once (the one `Command::Add` shape, protocol's `SporeAddition`)
+    Add { spore: Box<sp::Spore>, at: sp::Point, join: Option<protocol::spore_checks::SporeJoin> },
     /// a node folded or opened; `group:<id>` folds or opens that group
     Fold { node: String },
     /// the nodes framed in a new group (each leaves the group it was in)
@@ -112,14 +118,59 @@ fn free(stem: &str, taken: impl Fn(&str) -> bool) -> String {
     (1..).map(|n| format!("{stem}-{n}")).find(|id| !taken(id)).unwrap_or_default()
 }
 
+/// a place the canvas keeps: finite and inside the canvas's reach
+fn valid_place(point: &sp::Point) -> bool {
+    point.x.abs() <= f64::from(i32::MAX) && point.y.abs() <= f64::from(i32::MAX)
+}
+
 /// Edit `e` on row `row` of `show`: the new document and what happened, in words.
 pub fn edit(show: &Show, row: &str, e: &Edit) -> Result<Edited, String> {
     let mut next = show.clone();
     let at = next.rows.iter().position(|r| r.id == row).ok_or_else(|| format!("no row '{row}'"))?;
+    if let Edit::Add { spore, at: point, join } = e {
+        if spore.id.is_empty() {
+            return Err("The spore needs an id of its own.".into());
+        }
+        if show_weave(&next, at).spores.iter().any(|known| known.id == spore.id) {
+            return Err("The canvas has a spore of this id.".into());
+        }
+        if !valid_place(point) {
+            return Err("That place is off the canvas.".into());
+        }
+        if let Some(problem) = protocol::spore_checks::interface_problems(spore).into_iter().next() {
+            return Err(problem.text);
+        }
+        let mut stored = spore.as_ref().clone();
+        stored.home = None;
+        let label = stored.label.clone();
+        let id = stored.id.clone();
+        let wire = if let Some(join) = join {
+            let to = sp::End { spore: id.clone(), port: join.inlet.clone() };
+            let mut check = show_weave(&next, at);
+            check.spores.push(stored.clone());
+            let signal = protocol::spore_checks::endpoint(&check, &join.from, sp::Direction::Out).map_or(Signal::Event, |out| out.signal);
+            let thread = crate::wiring::thread(&join.from.spore, &join.from.port, &id, &join.inlet, signal);
+            if next.rows[at].weave.threads.iter().any(|known| known.id == thread.id) {
+                return Err(format!("{} is wired already", crate::wiring::words(&thread)));
+            }
+            protocol::spore_checks::check_wire(&check, &join.from, &to, |_| false).map_err(|why| crate::wiring::says(&check, &thread, why))?;
+            Some(thread)
+        } else {
+            None
+        };
+        next.rows[at].weave.spores.push(stored);
+        if let Some(thread) = wire {
+            next.rows[at].weave.threads.push(thread);
+        }
+        next.rows[at].weave.canvas.placed.get_or_insert_with(Default::default).insert(id, point.clone());
+        next.stamp();
+        return Ok(Edited { show: next, said: format!("{label} added"), row: Some(row.into()) });
+    }
     let r = &next.rows[at].clone();
     let c = &mut next.rows[at].weave.canvas;
     let group_at = |c: &sp::Canvas, id: &str| c.groups.as_deref().unwrap_or(&[]).iter().position(|g| g.id == id).ok_or_else(|| format!("no group '{id}'"));
     let said = match e {
+        Edit::Add { .. } => unreachable!("an add returns before the canvas edits"),
         Edit::Fold { node } => match node.strip_prefix(GROUP) {
             Some(id) => {
                 let i = group_at(c, id)?;
@@ -252,6 +303,7 @@ fn spore(id: &str, kind: &str, family: sp::Family, label: String, detail: String
         enter: None,
         can_open_editor: None,
         picture,
+        home: None,
     }
 }
 
@@ -347,11 +399,18 @@ pub fn show_weave(show: &Show, row: usize) -> sp::Weave {
             threads.push(thread((&from.id, &out.id), (&o.id, wiring::MIRRORS), Signal::Scene, None));
         }
     }
+    // the spores added on the row, each with its home in the document
+    for (i, added) in r.weave.spores.iter().enumerate() {
+        spores.push(sp::Spore { home: Some(sp::Home { doc: doc.clone(), path: format!("/rows/{row}/weave/spores/{i}") }), ..added.clone() });
+    }
     // the wires drawn by hand, each with its home in the document; the signal is the outlet's (the one owner of the
     // number), an end that no longer stands is not projected – the validator names it
+    let end = |end: &sp::End, dir: sp::Direction| {
+        spores.iter().find(|s| s.id == end.spore).and_then(|s| s.ports.iter().find(|p| p.dir == dir && p.id == end.port))
+    };
     for (i, t) in r.weave.threads.iter().enumerate() {
-        let Some((_, _, signal)) = wiring::placed_at(show, r, t) else { continue };
-        threads.push(sp::Thread { signal, home: Some(sp::Home { doc: doc.clone(), path: format!("/rows/{row}/weave/threads/{i}") }), ..t.clone() });
+        let (Some(out), Some(_)) = (end(&t.from, sp::Direction::Out), end(&t.to, sp::Direction::In)) else { continue };
+        threads.push(sp::Thread { signal: out.signal, home: Some(sp::Home { doc: doc.clone(), path: format!("/rows/{row}/weave/threads/{i}") }), ..t.clone() });
     }
     // the sends node: one address outlet per address the row sends to
     if !r.addresses.is_empty() {
@@ -574,7 +633,73 @@ mod tests {
         let s = edit(&s, &row, &Edit::Fold { node: ROW.into() }).unwrap().show;
         let w = show_weave(&s, 0);
         assert_eq!(w.canvas, Some(s.rows[0].weave.canvas.clone()), "the row's canvas, unchanged");
-        assert!(w.canvas.as_ref().unwrap().placed.is_none(), "hand placement is not kept today");
+        assert!(w.canvas.as_ref().unwrap().placed.is_none(), "a canvas gesture places no generated node; an added spore's place is kept");
+    }
+
+    /// #1208 U1: an event spore added on the row's canvas is stored in its weave, saves and loads, and projects with
+    /// its home in the row document; its place is the canvas's
+    #[test]
+    fn an_event_spore_added_on_a_row_saves_loads_and_projects() {
+        let s = parse(WIRED).unwrap();
+        let row = s.rows[0].id.clone();
+        let hand = spore(
+            "by-hand",
+            "event:hand",
+            sp::Family::Event,
+            "By hand".into(),
+            "the run starts here by hand".into(),
+            sp::Driver::Deck,
+            &[],
+            &[Pin::new("events", Signal::Event)],
+            "show:w/one",
+            None,
+        );
+        let at = sp::Point { x: 3.5, y: 4.0 };
+        let done = edit(&s, &row, &Edit::Add { spore: Box::new(hand), at: at.clone(), join: None }).unwrap();
+        assert_eq!(done.said, "By hand added");
+        let stored = &done.show.rows[0].weave.spores[0];
+        assert_eq!((stored.id.as_str(), stored.kind.as_str(), stored.home.as_ref()), ("by-hand", "event:hand", None));
+        assert_eq!(done.show.rows[0].weave.canvas.placed.as_ref().unwrap().get("by-hand"), Some(&at));
+        assert_eq!(done.show.reads, Some(3), "a stored row weave needs reader 3");
+        let json = serde_json::to_string(&done.show).unwrap();
+        assert!(json.contains("\"spores\""), "{json}");
+        let back = parse(&json).unwrap();
+        assert_eq!(back, done.show, "read back the same");
+        let w = show_weave(&back, 0);
+        let projected = w.spores.iter().find(|s| s.id == "by-hand").expect("the stored spore projected");
+        assert_eq!(projected.home, Some(sp::Home { doc: "show:w".into(), path: "/rows/0/weave/spores/0".into() }));
+        assert!(projected.ports.iter().any(|p| p.dir == sp::Direction::Out && p.id == "events" && p.signal == Signal::Event));
+        let graph = crate::nodes::graph(&w, &back, 0);
+        assert_eq!(graph.nodes.iter().find(|n| n.id == "by-hand").map(|n| n.kind), Some("event"), "the added event draws as an event node");
+        assert!(crate::validate::validate(&back).is_empty(), "the stored spore is valid: {:?}", crate::validate::validate(&back));
+    }
+
+    /// the one add's `join` wire stands in the stored threads and projects onto the added spore's inlet
+    #[test]
+    fn an_added_spore_can_be_joined_to_the_wire_it_grew_from() {
+        let s = parse(WIRED).unwrap();
+        let row = s.rows[0].id.clone();
+        let listener = spore(
+            "listener",
+            "event:listener",
+            sp::Family::Event,
+            "Listener".into(),
+            "listening".into(),
+            sp::Driver::Deck,
+            &[Pin::new("fire", Signal::Event)],
+            &[],
+            "show:w/one",
+            None,
+        );
+        let join = protocol::spore_checks::SporeJoin { from: sp::End { spore: "wall".into(), port: "ends".into() }, inlet: "fire".into() };
+        let done = edit(&s, &row, &Edit::Add { spore: Box::new(listener), at: sp::Point { x: 1.0, y: 2.0 }, join: Some(join) }).unwrap();
+        let thread = wiring::thread("wall", "ends", "listener", "fire", Signal::Event);
+        assert_eq!(done.show.rows[0].weave.threads.len(), 1);
+        assert_eq!(done.show.rows[0].weave.threads[0], thread);
+        let projected = show_weave(&done.show, 0);
+        let wire = projected.threads.iter().find(|t| t.id == thread.id).expect("the join wire projected");
+        assert_eq!(wire.home, Some(sp::Home { doc: "show:w".into(), path: "/rows/0/weave/threads/0".into() }));
+        assert!(crate::validate::validate(&done.show).is_empty(), "the joined add is valid: {:?}", crate::validate::validate(&done.show));
     }
 
     /// a row's weave is saved as one document and read back as the same projection (#1207): the threads and the
