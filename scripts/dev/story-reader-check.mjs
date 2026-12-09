@@ -189,8 +189,14 @@ try {
 	await until('document.readyState === "complete"');
 	await js(`localStorage.clear(); localStorage.setItem('scutoons_session', ${JSON.stringify(token)}); localStorage.setItem('scutoons.draft-preview', '1'); true`);
 	await js(`location.href = ${JSON.stringify(`${VIEWER}/${TOON}/chapter/${CHAPTER}?draft=1`)}, true`);
-	const ready = await until(`document.querySelectorAll('[data-group-id="${WEBTOON}"] [data-slice-index]').length >= ${page.length} ? true : null`, 30000);
-	check(!!ready, `the reader opens ${TOON} ch${CHAPTER} in the draft preview and shows ${WEBTOON}`);
+	let ready = await until(`document.querySelectorAll('[data-group-id="${WEBTOON}"] [data-slice-index]').length >= ${page.length} ? true : null`, 60000);
+	if (!ready) {
+		// a cold dev page (the whole chapter compiles and loads on first visit) gets one reload before it fails
+		await js('location.reload(), true').catch(() => null);
+		ready = await until(`document.querySelectorAll('[data-group-id="${WEBTOON}"] [data-slice-index]').length >= ${page.length} ? true : null`, 60000);
+	}
+	check(!!ready, `the reader opens ${TOON} ch${CHAPTER} in the draft preview and shows ${WEBTOON}`,
+		ready ? '' : String(await js('document.body?.innerText?.slice(0, 200) ?? "no page"').catch(() => 'no page')));
 
 	// the rendered page: flow, order, src, box, lettering — slice by slice, the reading Story places
 	// (the img src carries the reader's quality variant of the served file, `<file>.2x.webp`; the flow's
@@ -198,7 +204,7 @@ try {
 	const group = await js(`(() => { const g = document.querySelector('[data-group-id="${WEBTOON}"]'); if (!g) return null; return { vertical: !!(g.matches('.renderer--vertical') || g.querySelector('.renderer--vertical')), strip: !!(g.matches('.strip') || g.querySelector('.strip')), slices: [...g.querySelectorAll('[data-slice-index]')].map((el) => ({ index: Number(el.dataset.sliceIndex), src: el.querySelector('img')?.getAttribute('src') ?? null, w: Number(el.dataset.w), h: Number(el.dataset.h), dialogs: el.querySelectorAll('.dialog').length })), firstText: g.querySelector('.dialog')?.textContent?.trim() ?? null }; })()`);
 	check(!!group && (flow === 'vertical' ? group.vertical : group.strip), `the reader renders ${WEBTOON} in its flow (${flow})`, JSON.stringify(group?.slices?.length));
 	check((group?.slices?.length ?? 0) === page.length, `the reader renders all ${page.length} slices of ${WEBTOON}`, `${group?.slices?.length}`);
-	page.forEach((want, i) => {
+	if (group) page.forEach((want, i) => {
 		const got = group.slices.find((s) => s.index === i);
 		check(!!got, `slice ${i + 1} reads at its place (data-slice-index ${i})`, JSON.stringify(got));
 		if (!got) return;
@@ -211,7 +217,7 @@ try {
 		check(got.dialogs === want.dialogs, `slice ${i + 1} draws its lettering (${want.dialogs} text box${want.dialogs === 1 ? '' : 'es'})`, `${got.dialogs}`);
 	});
 	const sample = page.find((want, i) => want.dialogs > 0 && webtoon.slices[i].dialog?.[0]?.text);
-	if (sample) {
+	if (sample && group) {
 		// the reader resolves the lettering for its locale: the text is one of the slice's translations
 		const said = (group.firstText ?? '').replace(/\s+/g, ' ').trim();
 		const texts = Object.values(webtoon.slices[page.indexOf(sample)].dialog[0].text).map((t) => String(t).replace(/\s+/g, ' ').trim());
