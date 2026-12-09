@@ -88,6 +88,8 @@ struct DmxStart {
     universe: deck_events::Sym,
     channel: deck_events::Sym,
     threshold: deck_events::Sym,
+    /// the trigger as a patch start plays it: the same default note a hand or canvas start sends
+    start: Event,
 }
 
 pub(super) struct PatchStart {
@@ -107,6 +109,7 @@ impl PatchStart {
             }
             if let Some(dmx) = &self.dmx {
                 if !dmx.filter.passes_dmx(event.props.get(dmx.universe), event.props.get(dmx.channel), event.props.get(dmx.threshold)) { continue; }
+                return Some(dmx.start.clone());
             }
             return Some(event);
         }
@@ -194,7 +197,8 @@ impl Events {
                 let (send, ring) = rtrb::RingBuffer::new(deck_events::graph::INJECT_CAP);
                 self.routes.push(Route { on: deck_events::Match::Name(on), to: self.outlets.len() });
                 self.outlets.push(send);
-                inlets.push(PatchStart { ring, canvas: None, publisher: publisher.clone(), midi: None, dmx: Some(DmxStart { filter: world.filter, universe, channel, threshold }) });
+                let start = self.button_event(deck_space::world::HAND_START)?;
+                inlets.push(PatchStart { ring, canvas: None, publisher: publisher.clone(), midi: None, dmx: Some(DmxStart { filter: world.filter, universe, channel, threshold, start }) });
             }
             self.patch_starts.entry(target.id.clone()).or_default().extend(inlets);
         }
