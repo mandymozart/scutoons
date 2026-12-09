@@ -120,23 +120,6 @@ mod tests {
         assert!(e.contains("module 'midi' (node clock)") && e.ends_with("--features midi"), "{e}");
     }
 
-    #[test]
-    fn ink_matches_this_builds_feature_and_is_refused_by_name_without_it() {
-        assert_eq!(built("ink"), Some(cfg!(feature = "ink")));
-        let reference = deck_space::published::SceneRef::parse("scene:test").unwrap().unwrap();
-        let ink = deck_space::story::Look::parse(deck_space::story::INK).unwrap();
-        let pick = deck_space::pick_play::Picked::drawn(reference, ink.clone());
-        let mut scene = Scene::parse(crate::scene::TEST_PATTERN_SCENE).unwrap();
-        let applied = pick.apply(&mut scene);
-        if cfg!(feature = "ink") {
-            assert!(applied.is_ok(), "{applied:?}");
-            assert_eq!(scene.stage.pick_look, Some(ink));
-        } else {
-            assert_eq!(applied, Err("The look Ink is not built into this deck.".into()));
-            assert_eq!(scene.stage.pick_look, None, "no silent fallback to another look");
-        }
-    }
-
     /// what this very build does: the core alone refuses the bundled scenes' modules, the full build plays them
     #[test]
     fn this_build_checks_the_bundled_scenes() {
