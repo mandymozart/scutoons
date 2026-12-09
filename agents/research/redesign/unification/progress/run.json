@@ -943,15 +943,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1199,
-   "task": "#1199 READ-ONLY: prep for #1199",
+   "task": "#1199 unit 1 of your prep",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-09T06:00:13+01:00",
-   "dispatch_id": "list-20261209-mistral-b-prep",
+   "recorded_at": "2026-12-09T06:15:30+01:00",
+   "dispatch_id": "list-20261209-mistral-b-u1",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1190,7 +1190,7 @@
   {
    "n": 1199,
    "state": "running",
-   "title": "READ-ONLY: prep for #1199",
+   "title": "unit 1 of your prep",
    "agent": "Mistral B",
    "note": ""
   }
