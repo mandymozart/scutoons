@@ -15,7 +15,7 @@
 	// deck-space's (Hands → DeckControls, wasm), this page only bridges the DOM, Web MIDI and the pointer to it.
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { Hands, SceneStage, loadControls, loadDeckState, motionCoreFromWasm, type QualityLevel, type QualityOptions, type QualityPresets, type SpaceQuality, type Spec } from '@scutoons/live-deck';
+	import { Hands, SceneStage, loadControls, loadDeckState, type QualityLevel, type QualityOptions, type QualityPresets, type SpaceQuality, type Spec } from '@scutoons/live-deck';
 	// #298: the engine's bring-up (the deck, the 3D, the sound, the frame loop, the rig for a mood, the statistics) is
 	// @scutoons/engine-host's; this page keeps the relay, the controls and its UI
 	import { createEngineHost, type EngineHost } from '@scutoons/engine-host';
@@ -348,8 +348,7 @@
 	async function start() {
 		if (!engine || starting) return;
 		starting = true;
-		// #1214 U3: the same tap is the motion prompt; the answer never holds the deck back.
-		void ctl.startMotion(() => motionCoreFromWasm(`${WASM_BASE}live_core.wasm`));
+		void ctl.startMotion(`${WASM_BASE}live_core.wasm`); // #1214 U3: the same tap is the motion prompt; its answer never holds the deck back
 		started = await engine.start();
 		if (!started) relayStatus = engine.snapshot().error;
 		starting = false;
@@ -393,8 +392,7 @@
 				learn={ctl.learn}
 				learning={ctl.learning}
 				midi={ctl.midiStatus}
-				motion={ctl.motionStatus}
-				mapped={ctl.mapped}
+				motion={ctl.motionState} mapped={ctl.mapped}
 				turns={ctl.hands?.c ?? null}
 				onset={(p, v) => engine?.deck?.setParam(p, v)}
 				onpick={ctl.pick}

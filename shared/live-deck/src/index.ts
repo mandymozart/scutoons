@@ -12,5 +12,5 @@ export * from './sync.ts';
 export * from './controls.ts';
 export * from './midi.ts';
 export * from './gamepad.ts';
-export * from './motion.ts';
+export * from './motion.ts'; export * from './motion-start.ts';
 export { nowMs, SOURCES, type ClockSource, type ClockState } from '@scutoons/live-core';

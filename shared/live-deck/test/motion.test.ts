@@ -6,12 +6,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { WasmCore } from '../../live-core/src/engine.ts';
 import { MotionSensors } from '../../live-core/src/motion.ts';
 import { wasmPath } from '../../live-core/scripts/wasm.ts';
+import { MotionGate, browserMotionAsk, motionWanted, startMotionIfWanted } from '../src/motion-start.ts';
 import {
-	browserMotionAsk,
 	connectMotion,
 	motionSupported,
-	motionWanted,
-	startMotionIfWanted,
 	MOTION_ACCEL,
 	MOTION_TILT_X,
 	MOTION_TILT_Y,
@@ -135,6 +133,22 @@ test('U3: the Start tap asks only when a motion source is wanted; denied never l
 	assert.equal(asked, 1);
 	assert.deepEqual(grantedEnv.calls, ['+deviceorientation', '+devicemotion']);
 	granted.link?.close();
+});
+
+test('U3: the gate starts once at the tap, and a close with the deck closes even a pending start', async () => {
+	const fake = fakeEnv();
+	let answer: (v: string) => void = () => {};
+	fake.env.askMotion = () => new Promise<string>((resolve) => (answer = resolve));
+	const gate = new MotionGate();
+	const text = 'motion tilt.x voice.cutoff';
+	assert.equal(await gate.start('cc 1 7 voice.cutoff', stillCore(), () => {}, { env: fake.env, supported: true }), 'unneeded', 'no motion source: nothing starts');
+	const pending = gate.start(text, stillCore(), () => {}, { env: fake.env, supported: true });
+	assert.equal(await gate.start(text, stillCore(), () => {}, { env: fake.env, supported: true }), 'unneeded', 'one start at a time');
+	gate.close();
+	answer('granted');
+	assert.equal(await pending, 'started');
+	assert.deepEqual(fake.calls.filter((c) => c.startsWith('-')), ['-deviceorientation', '-devicemotion'], 'the pending start closes with the deck');
+	assert.equal(await gate.start(text, stillCore(), () => {}, { env: fake.env, supported: true }), 'unneeded', 'a closed gate does not start again');
 });
 
 test('a fake env at 30° produces U1’s motion values from deck-core wasm, and a spike burst is one rate-capped shake', { skip }, async () => {
