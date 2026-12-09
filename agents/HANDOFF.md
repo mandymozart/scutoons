@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T08:28+01:00 — main 9e4e1bd91, not pushed
+STATE 2026-12-09T08:36+01:00 — main 1e8e2f9a4, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1224 — #1224 Ink unit 2: stable object identity [list-20261209-claude-a-u2] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -19,7 +19,7 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral B: dispatched #1199 — #1199 unit 3: the spore, the add list, the run gate [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: returned #1208 — folder holds uncommitted work on chore/659, being edited at 04:40; do not touch; #1208 u1 goes to the next free lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
 - Devin A: idle #None —  [-] → #1193 u2: one loop search
-- Devin B: dispatched #1208 — #1208 unit 1: the row's one add [list-20261209-devin-b-u1]
+- Devin B: dispatched #1208 — #1208 unit 1: merge main and repeat checks [list-20261209-devin-b-u1merge]
 - Devin C: dispatched #1214 — #1214 unit 6 [list-20261209-devin-c-u6] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1208 — #1208 DeepSeek A, READ-ONLY: prep for #1208 [list-20261208-deepseek-a-prep]
 - DeepSeek B: dispatched #1209 — #1209 DeepSeek B, READ-ONLY: prep for #1209 [list-20261208-deepseek-b-prep]
@@ -42,7 +42,7 @@ Last merges on main:
 - 2b53e56c2 Merge #1111: the reader proof picture and check fix. Refs #1111
 - a5bc74acb Merge #1213: unit 8, the rig proof. Refs #1213
 - 8d6bc97ab Merge #1227: the 3D stage fills the window in Story. Refs #1227
-Heavy lock: free · nobody waits
+Heavy lock: held by claude-a-1224 since 08:36 · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
