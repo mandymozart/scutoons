@@ -81,8 +81,12 @@ pub struct Frame {
     playhead: Option<PlayheadTime>,
     /// Frame's still on its way: its shot and size, and its own camera view
     #[cfg(not(target_arch = "wasm32"))]
-    still: Option<((String, (u32, u32)), View)>,
+    still: Option<(StillKey, View)>,
 }
+
+/// a still's shot and size
+#[cfg(not(target_arch = "wasm32"))]
+type StillKey = (String, (u32, u32));
 
 /// A picture read back from the GPU: its size and its RGBA bytes, row after row.
 #[derive(Debug, Clone, PartialEq, Eq)]
