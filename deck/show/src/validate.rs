@@ -350,9 +350,15 @@ fn groups(show: &Show, out: &mut Vec<Problem>) {
 /// The reader the show says it needs: no more than this deck's, and no less than what it uses – else an older deck would
 /// take a show it misreads (the editor stamps it on every edit, `Show::stamp`).
 fn reader(show: &Show, out: &mut Vec<Problem>) {
+    reader_of(show, READER, out);
+}
+
+/// the same check through another build's eyes: `deck` is the reader that build carries (this build's [`READER`]), so
+/// #1207 u3's close-out pins what a `reads: 3` show meets on a reader-2 deck.
+fn reader_of(show: &Show, deck: u32, out: &mut Vec<Problem>) {
     let (says, needs) = (show.reads.unwrap_or(1), show.reader_needed());
-    if says > READER {
-        out.push(refused(&Spot::Show, format!("it needs a newer deck: show reader {says}, this deck reads {READER} – update the deck")));
+    if says > deck {
+        out.push(refused(&Spot::Show, format!("it needs a newer deck: show reader {says}, this deck reads {deck} – update the deck")));
     } else if says < needs {
         out.push(refused(&Spot::Show, format!("a row fires on several events or on a row: it needs \"reads\": {needs}, so an older deck refuses it")));
     }
@@ -563,5 +569,30 @@ pub fn resolve(root: &Show, library: &impl Library) -> Result<Lock, Vec<Problem>
         Ok(Lock { shows })
     } else {
         Err(problems)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #1207 u3's close-out: a row that stores a weave asks `reads: 3`; a reader-2 deck (the build before it) refuses
+    /// the show with the one sentence instead of misreading it, and this deck (3) takes it.
+    #[test]
+    fn a_stored_weave_show_is_refused_by_an_older_deck_with_the_sentence() {
+        let doc = r#"{ "id": "s", "version": 1, "toons": ["catpope"], "outlets": [{ "id": "left" }],
+            "rows": [{ "id": "a", "weave": { "canvas": { "groups": [{ "id": "g", "label": "G", "spores": [] }] } } }] }"#;
+        let mut show: Show = serde_json::from_str(doc).unwrap();
+        assert_eq!(show.reader_needed(), 3, "a row that stores a weave needs reader 3");
+        show.stamp();
+        let mut older = vec![];
+        reader_of(&show, 2, &mut older);
+        assert_eq!(
+            older,
+            vec![refused(&Spot::Show, "it needs a newer deck: show reader 3, this deck reads 2 – update the deck")]
+        );
+        let mut mine = vec![];
+        reader(&show, &mut mine);
+        assert!(mine.is_empty(), "this deck (reader {READER}) reads the weave it stores");
     }
 }
