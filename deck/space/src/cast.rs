@@ -141,6 +141,43 @@ impl Drawing {
     }
 }
 
+/// A persona's body preset (the character document's `body`, character_art.rs `SetPersonaBody`; characters.ts
+/// `PERSONA_BODIES`): the mannequin its blocking figure stands as when it has no model (#1222) – two legs the default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Body {
+    #[serde(rename = "two-legs")]
+    TwoLegs,
+    #[serde(rename = "more-legs")]
+    MoreLegs,
+    #[serde(rename = "wings")]
+    Wings,
+}
+
+impl Body {
+    pub fn word(self) -> &'static str {
+        match self {
+            Body::TwoLegs => "two-legs",
+            Body::MoreLegs => "more-legs",
+            Body::Wings => "wings",
+        }
+    }
+
+    /// a persona's `body` word; None for anything else
+    pub fn parse(word: &str) -> Option<Body> {
+        [Body::TwoLegs, Body::MoreLegs, Body::Wings].into_iter().find(|b| b.word() == word)
+    }
+
+    /// the mannequin it stands as (#1222: the blocking figure): one asset per preset on the CDN (characters.ts
+    /// `MANNEQUINS` names them; U3 folds the TS twin into scene-content's answer)
+    pub fn mannequin(self) -> &'static str {
+        match self {
+            Body::TwoLegs => "scutoons/3d/mannequin.glb",
+            Body::MoreLegs => "scutoons/3d/mannequin-more-legs.glb",
+            Body::Wings => "scutoons/3d/mannequin-wings.glb",
+        }
+    }
+}
+
 /// A member in its 3D look is drawn as its model when it has one (`model`: scene-content names it – on a deck, once
 /// it is loaded), else as the blocking figure (#1222: the mannequin, not the being); a holder set to Being draws its
 /// rig's being whatever its model; a card is its picture.
@@ -279,6 +316,13 @@ mod tests {
         assert_eq!([drawing(Form::Look, true), drawing(Form::Look, false), drawing(Form::Card, true)], [Drawing::Model, Drawing::Figure, Drawing::Card], "a model-less look: the blocking figure (#1222)");
         assert_eq!([drawing(Form::Being, true), drawing(Form::Being, false)], [Drawing::Being, Drawing::Being], "the being where asked, model or none");
         assert_eq!([Drawing::Model, Drawing::Figure, Drawing::Being, Drawing::Card].map(Drawing::word), ["model", "figure", "being", "card"]);
+    }
+
+    #[test]
+    fn a_body_preset_names_its_mannequin() {
+        assert_eq!([Body::TwoLegs, Body::MoreLegs, Body::Wings].map(Body::word), ["two-legs", "more-legs", "wings"]);
+        assert_eq!(["two-legs", "more-legs", "wings", "fins"].map(Body::parse), [Some(Body::TwoLegs), Some(Body::MoreLegs), Some(Body::Wings), None]);
+        assert_eq!([Body::TwoLegs, Body::MoreLegs, Body::Wings].map(Body::mannequin), ["scutoons/3d/mannequin.glb", "scutoons/3d/mannequin-more-legs.glb", "scutoons/3d/mannequin-wings.glb"], "#1222: the blocking figure's asset per preset");
     }
 
     #[test]

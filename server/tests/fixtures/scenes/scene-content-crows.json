@@ -19,7 +19,8 @@
                 "size": null
             },
             "idle": null,
-            "clip": null
+            "clip": null,
+            "body": "two-legs"
         },
         "crow-lizard": {
             "character": "crow-lizard",
@@ -38,7 +39,8 @@
                 "size": null
             },
             "idle": null,
-            "clip": null
+            "clip": null,
+            "body": "two-legs"
         },
         "crow-fox": {
             "character": "crow-fox",
@@ -57,7 +59,8 @@
                 "size": null
             },
             "idle": null,
-            "clip": null
+            "clip": null,
+            "body": "two-legs"
         }
     },
     "items": {},

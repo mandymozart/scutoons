@@ -181,6 +181,9 @@ pub struct Cast {
     pub placed: bool,
     /// its rig's body: the model by CDN path that draws it in 3D, over its character's (its look node's `body`)
     pub body: Option<String>,
+    /// #1222: the mannequin of its persona's body preset stands for it while it has no model (its figure slot holds
+    /// the file) – the blocking figure, not its model
+    pub mannequin: Option<&'static str>,
     /// its body's height in metres; none = its kind's card height
     pub height: Option<f32>,
     /// its figure's slot (figure.rs), asked for once it stands as its look
@@ -267,7 +270,7 @@ impl Cast {
                 let held_clip = n.str("clip").map(String::from);
                 let (body, height) = (n.str("body").map(String::from), n.params.get("height").and_then(|v| v.as_float()).map(|h| h as f32));
                 let art = n.str("art").map(String::from);
-                Cast { being, holder, spot, parent, at, who, form: Form::Card, chosen, look: None, feet: Vec3::ZERO, pictures, moved: None, model: None, art, placed, body, height, figure: None, clip: held_clip.clone(), held_clip, played: None }
+                Cast { being, holder, spot, parent, at, who, form: Form::Card, chosen, look: None, feet: Vec3::ZERO, pictures, moved: None, model: None, art, placed, body, mannequin: None, height, figure: None, clip: held_clip.clone(), held_clip, played: None }
             })
             .collect()
     }
@@ -799,12 +802,15 @@ impl Space {
             let form = cast::form_rigged(&c.who, stage_3d, c.chosen, c.look, cast::Rigged { placed: c.placed, body: c.body.is_some() });
             changed |= form != c.form;
             c.form = form;
-            // its rig's body draws it before its character's model
+            // its rig's body draws it before its character's model; #1222: with neither, the blocking figure stands –
+            // the mannequin of its persona's body preset
             if form == Form::Look && c.figure.is_none() {
                 if let Some(path) = &c.body {
                     c.figure = Some(self.figures.request_body(path));
                 } else if let Some(model) = &c.model {
                     c.figure = Some(self.figures.request(c.who.character(), model));
+                } else if let Some(path) = c.mannequin {
+                    c.figure = Some(self.figures.request_body(path));
                 }
             }
         }
@@ -820,6 +826,14 @@ impl Space {
             let character = c.art.as_deref().unwrap_or(c.who.character());
             c.look = content.look_form(character);
             c.model = content.model_of(character).map(String::from);
+            // #1222: without a model the blocking figure stands – the mannequin of its persona's body preset (its own
+            // answer's: a member without art at all is drawn as the default character wholesale); a model arriving
+            // over it, or a new preset, re-asks its figure
+            let mannequin = c.model.is_none().then(|| content.mannequin_of(character)).flatten();
+            if c.figure.is_some() && c.mannequin.is_some_and(|m| Some(m) != mannequin) {
+                c.figure = None;
+            }
+            c.mannequin = mannequin;
             c.clip = c.held_clip.clone().or_else(|| content.art(character).and_then(|a| a.clip.clone()));
             c.played = None;
         }
@@ -844,14 +858,26 @@ impl Space {
     }
 
     /// what draws a member this frame (cast.rs `drawing`): a look whose model is here draws it, else the blocking
-    /// figure stands (#1222); a holder set to Being draws its rig's being whatever its model
+    /// figure stands (#1222) – the mannequin of its persona's body preset once that is here, and it stays the figure,
+    /// never a model; a holder set to Being draws its rig's being whatever its model
     pub fn drawing(&self, c: &Cast) -> Drawing {
-        cast::drawing(c.form, c.figure.is_some_and(|s| self.figures.ready(s)))
+        cast::drawing(c.form, c.figure.is_some_and(|s| self.figures.ready(s)) && c.mannequin.is_none())
+    }
+
+    /// whether `write_figures` draws `c` as its figure this frame: its model or its rig's body – #1222: or the
+    /// mannequin of its persona's body preset, the blocking figure, once that is here (a model-less look without one
+    /// asked for yet draws nothing)
+    fn stands_as_figure(&self, c: &Cast) -> bool {
+        match self.drawing(c) {
+            Drawing::Model => true,
+            Drawing::Figure => c.mannequin.is_some() && c.figure.is_some_and(|s| self.figures.ready(s)),
+            _ => false,
+        }
     }
 
     /// how many members `write_figures` writes at most
     pub fn figures_drawn(&self) -> usize {
-        self.cast.iter().filter(|c| self.drawing(c) == Drawing::Model).count() + usize::from(self.editor_body.is_some()) + self.part_models()
+        self.cast.iter().filter(|c| self.stands_as_figure(c)).count() + usize::from(self.editor_body.is_some()) + self.part_models()
     }
 
     /// The single rig's mesh on the editor stage. The loader is supplied by the native host.
@@ -909,7 +935,7 @@ impl Space {
                 out.push(figure::FigureDraw { slot: *slot, clip: figure.clip, world, glow: self.being.glow, hue: self.being.hue, pulse: self.being.pulse });
             }
         }
-        for c in self.cast.iter().filter(|c| self.drawing(c) == Drawing::Model) {
+        for c in self.cast.iter().filter(|c| self.stands_as_figure(c)) {
             let Some((slot, f)) = c.figure.and_then(|s| Some((s, self.figures.get(s)?))) else { continue };
             let at = c.moved.map_or(c.feet, |m| m.position);
             let to_eye = eye - at;
@@ -2936,6 +2962,40 @@ to = "burner_look.pulse"
         assert!((feet - space.cast[0].feet).length() < 1e-4, "on its spot: {feet}");
         let top = d.world.transform_point3(f.feet + Vec3::Y * f.height);
         assert!((top.y - feet.y - cast::card_height(&space.cast[0].who)).abs() < 1e-4, "as tall as its card: {top}");
+    }
+
+    /// a look whose character has pictures but no model stands as the blocking figure (#1222 U2): the mannequin of
+    /// its persona's body preset, two legs the default – asked for by its path, drawn and sized like a model once it
+    /// is here but never its model nor its being; a model arriving over it re-asks
+    #[test]
+    fn a_model_less_look_stands_as_its_preset_s_mannequin() {
+        let content = crate::push::Content::parse(r#"{"characters":{"catpope":{"full":{"neutral":{"path":"characters/catpope/catpope_full-neutral.webp"}},"body":"more-legs"},"mute":{"portraits":{"neutral":{"path":"characters/mute/mute_portrait-neutral.webp"}}}}}"#).unwrap();
+        let (_g, mut space, mut ctl) = stage(true);
+        space.set_looks(&content);
+        let asked = space.figures.requests();
+        assert_eq!(asked.iter().map(|(_, a)| a.id().to_string()).collect::<Vec<_>>(), ["scutoons/3d/mannequin-more-legs.glb", "scutoons/3d/mannequin.glb"], "#1222: the mannequin of each preset, two legs the default");
+        let drawings = |s: &Space| s.cast.iter().map(|c| s.drawing(c)).collect::<Vec<_>>();
+        assert_eq!(drawings(&space), [Drawing::Figure, Drawing::Figure, Drawing::Card], "the blocking figure, not their being");
+        assert_eq!(space.cast_beings(), 0);
+        space.figures.deliver(asked[0].0, figure::read(&anatomy::bones::glb(), None, &mut |_, _| anyhow::bail!("no images")).map_err(|e| e.to_string()));
+        space.figures.deliver(asked[1].0, Err("no file".into()));
+        run(&mut space, &mut ctl, 1, &mut |_| {});
+        assert_eq!(drawings(&space), [Drawing::Figure, Drawing::Figure, Drawing::Card], "the mannequin stands as the blocking figure, never a model");
+        assert_eq!((space.cast_beings(), space.figures_drawn(), space.cards()), (0, 1, 1), "the delivered mannequin is drawn and sized like a figure");
+        let mut out = Vec::with_capacity(space.figures_drawn());
+        space.write_figures(&mut out);
+        let [d] = &out[..] else { panic!("one mannequin: {out:?}") };
+        let f = space.figures.get(d.slot).unwrap();
+        let feet = d.world.transform_point3(f.feet);
+        assert!((feet - space.cast[0].feet).length() < 1e-4, "on its spot: {feet}");
+        // a model arriving over the mannequin: its model draws it, the mannequin gives way
+        let with_model = crate::push::Content::parse(r#"{"characters":{"catpope":{"model":{"path":"characters/catpope/catpope-robe.glb"},"body":"more-legs"},"mute":{"portraits":{"neutral":{"path":"characters/mute/mute_portrait-neutral.webp"}}}}}"#).unwrap();
+        space.set_looks(&with_model);
+        let asked = space.figures.requests();
+        assert_eq!(asked.iter().map(|(_, a)| a.id().to_string()).collect::<Vec<_>>(), ["catpope"], "the mannequin gave way to its model; mute's stands");
+        space.figures.deliver(asked[0].0, figure::read(&anatomy::bones::glb(), None, &mut |_, _| anyhow::bail!("no images")).map_err(|e| e.to_string()));
+        run(&mut space, &mut ctl, 1, &mut |_| {});
+        assert_eq!(drawings(&space), [Drawing::Model, Drawing::Figure, Drawing::Card]);
     }
 
     /// a placed rig stands in 3D even on a stage without a set and asks for its body by the model's path, drawn as it

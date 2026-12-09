@@ -1,0 +1,14 @@
+{
+  "sets": {},
+  "locations": {},
+  "characters": {
+    "catpope": {
+      "portraits": { "neutral": { "path": "characters/catpope/catpope_portrait-neutral.webp", "size": null } },
+      "full": { "neutral": { "path": "characters/catpope/catpope_full-neutral.webp", "size": null } },
+      "form": null,
+      "model": null,
+      "body": "more-legs"
+    }
+  },
+  "missing": { "sets": [], "locations": [], "characters": [] }
+}
