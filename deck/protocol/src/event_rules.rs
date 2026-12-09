@@ -153,6 +153,7 @@ mod tests {
             enter: None,
             can_open_editor: None,
             picture: None,
+            home: None,
         }
     }
 

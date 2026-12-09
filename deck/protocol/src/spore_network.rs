@@ -409,6 +409,9 @@ pub struct Spore {
 	/// An asset reference for the spore's image (a world spore's origin, a preview).
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub picture: Option<String>,
+	/// The document field that stores this spore; none: derived by the projector.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub home: Option<Home>,
 }
 
 /// One end of a thread: a spore and one of its ports.

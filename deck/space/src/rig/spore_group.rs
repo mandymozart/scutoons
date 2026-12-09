@@ -75,7 +75,7 @@ impl SporeGroup {
         let spore = sp::Spore {
             id: self.id.clone(), kind: "group".into(), family: sp::Family::Container, label: self.label.clone(),
             address: address.clone(), enter: Some(address), can_open_editor: None, driver: sp::Driver::Deck, ports, detail: None,
-            picture: None, interface: Some(sp::Interface { items }), faces: self.faces.as_ref().map(sp::Faces::from),
+            picture: None, interface: Some(sp::Interface { items }), faces: self.faces.as_ref().map(sp::Faces::from), home: None,
         };
         (spore, issues)
     }

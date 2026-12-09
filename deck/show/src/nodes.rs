@@ -52,7 +52,7 @@ pub fn graph(w: &sp::Weave, show: &Show, row: usize) -> Graph {
         g.nodes.push(Node {
             id: s.id.clone(),
             title: s.label.clone(),
-            kind: word(&s.kind),
+            kind: if s.family == sp::Family::Event { "event" } else { word(&s.kind) },
             detail: s.detail.clone().unwrap_or_default(),
             ins: pins(sp::Direction::In),
             outs: pins(sp::Direction::Out),

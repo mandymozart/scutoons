@@ -144,6 +144,9 @@ pub enum Edit {
     Toon { to: String },
     /// #708: a toon the show uses beside its home, added at the end – or taken out when it is named (the last one stays)
     ToggleToon { toon: String },
+    /// a spore added on the row's canvas, placed at `at` (canvas rems); `join` wires the outlet the add grew from
+    /// into the chosen inlet at once (the one `Command::Add` shape)
+    AddSpore { row: String, spore: Box<protocol::spore_network::Spore>, at: protocol::spore_network::Point, join: Option<protocol::spore_checks::SporeJoin> },
     /// a wire from one cell's outlet into another's inlet in the row, as the contract's thread (wiring.rs); `replaces`
     /// = the wire it was lifted from
     Wire { row: String, thread: protocol::spore_network::Thread, replaces: Option<Box<protocol::spore_network::Thread>> },
@@ -161,6 +164,34 @@ pub struct Edited {
 
 fn row_at(show: &Show, id: &str) -> Result<usize, String> {
     show.rows.iter().position(|r| r.id == id).ok_or_else(|| format!("no row '{id}'"))
+}
+
+/// a spore id row `row` of `show` does not use yet: the name's slug, numbered `-2`, `-3` … when taken
+pub fn free_spore_id(show: &Show, row: &str, name: &str) -> Result<String, String> {
+    let at = row_at(show, row)?;
+    let projected = crate::weave::show_weave(show, at);
+    let taken = |id: &str| projected.spores.iter().any(|spore| spore.id == id);
+    let mut slug = String::new();
+    let mut dash = false;
+    for c in name.trim().chars() {
+        if c.is_ascii_alphanumeric() {
+            slug.push(c.to_ascii_lowercase());
+            dash = false;
+        } else if !slug.is_empty() && !dash {
+            slug.push('-');
+            dash = true;
+        }
+    }
+    let slug = slug.trim_end_matches('-');
+    let base = if slug.is_empty() { "spore" } else { slug };
+    let mut n = 1;
+    loop {
+        let id = if n == 1 { base.to_string() } else { format!("{base}-{n}") };
+        if !taken(&id) {
+            return Ok(id);
+        }
+        n += 1;
+    }
 }
 
 /// the camera shot a `play` cell picks
@@ -532,6 +563,11 @@ pub fn edit_with(show: &Show, e: &Edit, knobs: Option<&[Knob]>) -> Result<Edited
                 next.toons.push(toon);
             }
             (toons_said(&next), None)
+        }
+        Edit::AddSpore { row, spore, at, join } => {
+            let done = crate::weave::edit(&next, row, &crate::weave::Edit::Add { spore: spore.clone(), at: at.clone(), join: join.clone() })?;
+            next = done.show;
+            (done.said, done.row)
         }
         Edit::Wire { row, thread, replaces } => {
             let i = row_at(&next, row)?;
