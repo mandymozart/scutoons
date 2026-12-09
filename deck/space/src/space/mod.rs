@@ -843,7 +843,8 @@ impl Space {
         self.looks.as_ref().map_or(character, |c| c.drawn_as(character))
     }
 
-    /// what draws a member this frame (cast.rs `drawing`): a look whose model is here draws it, else its being
+    /// what draws a member this frame (cast.rs `drawing`): a look whose model is here draws it, else the blocking
+    /// figure stands (#1222); a holder set to Being draws its rig's being whatever its model
     pub fn drawing(&self, c: &Cast) -> Drawing {
         cast::drawing(c.form, c.figure.is_some_and(|s| self.figures.ready(s)))
     }
@@ -965,7 +966,7 @@ impl Space {
 
     /// #495: the middle of a stage whose every member is a card (half way up the cards); None while any stands in 3D
     fn cards_middle(&self) -> Option<Vec3> {
-        if self.cast.is_empty() || self.cast.iter().any(|c| c.form == Form::Look) {
+        if self.cast.is_empty() || self.cast.iter().any(|c| matches!(c.form, Form::Look | Form::Being)) {
             return None;
         }
         let sum = self.cast.iter().fold(Vec3::ZERO, |a, c| a + c.feet + Vec3::Y * cast::card_height(&c.who) * 0.5);
@@ -1788,8 +1789,9 @@ impl Space {
     }
 
     /// every being drawn in 3D: this deck's own first (on a stage of several holders the scene's own graph when it has
-    /// nodes no holder owns – #816 – then the cast's, #492; only the members standing as their look, #495: a card is no
-    /// body, nor a look drawn by its model), then the decks'
+    /// nodes no holder owns – #816 – then the cast's, #492; #1222: only where a holder asks to see the rig – a member
+    /// set to Being or a placed rig without a body; a card is no body, nor a look drawn by its model or the blocking
+    /// figure), then the decks'
     pub fn beings(&self) -> impl Iterator<Item = &Being> {
         // #816: the scene's own graph is drawn beside the cast when it has nodes of its own – the space node alone is the stage
         let own = (self.cast.is_empty() || self.being.points.iter().any(|p| p.node != self.node)).then_some(&self.being);
@@ -2847,18 +2849,19 @@ to = "burner_look.pulse"
 
     /// #492: a stage of several holders in a 3D set – a being per character's `look` node, its body its own rig's nodes,
     /// at its own spot; only its own look's links move it (the left one's LFO lights the left one, the right one has none
-    /// and stays as it is). #495: the item has no 3D – a card even here
+    /// and stays as it is). #1222: the holders ask for their beings (`form = "being"` – without a model, the being draws
+    /// only where asked). #495: the item has no 3D – a card even here
     #[test]
     fn a_stage_of_several_draws_a_being_per_look_each_on_its_own_inputs() {
-        let (g, mut space, mut ctl) = stage(true);
+        let (g, mut space, mut ctl) = stage_chosen(true, ["form = \"being\"", "form = \"being\""]);
         let ids = |b: &Being| b.points.iter().map(|p| g.nodes[p.node].id.as_str()).collect::<Vec<_>>();
         assert!(space.stage_3d());
         assert_eq!(space.cast.len(), 3);
         assert_eq!(ids(&space.cast[0].being), ["left_lfo", "left_look"]);
         assert_eq!(ids(&space.cast[1].being), ["right_look"]);
         assert_eq!((space.cast[0].being.look.character.as_str(), space.cast[1].being.look.character.as_str()), ("catpope", "mute"));
-        assert_eq!(space.cast.iter().map(|c| c.form).collect::<Vec<_>>(), [Form::Look, Form::Look, Form::Card]);
-        assert_eq!((space.cast_beings(), space.cards()), (2, 1), "the characters' beings, not the space's own; the item a card");
+        assert_eq!(space.cast.iter().map(|c| c.form).collect::<Vec<_>>(), [Form::Being, Form::Being, Form::Card]);
+        assert_eq!((space.cast_beings(), space.cards()), (2, 1), "the characters' beings, asked for and drawn, not the space's own; the item a card");
         let owners = Cast::owners(&g);
         assert!(space.being.points.iter().all(|p| owners[p.node].is_none()), "#816: the space's own being is the scene's own nodes, none of a holder's");
         assert!(ids(&space.being).iter().all(|id| !id.starts_with("left_") && !id.starts_with("right_")), "{:?}", ids(&space.being));
@@ -2876,11 +2879,11 @@ to = "burner_look.pulse"
         let (mut spheres, mut tubes) = (Vec::with_capacity(s), Vec::with_capacity(t));
         space.write(&mut spheres, &mut tubes);
         assert!(!spheres.is_empty() && spheres.len() <= s);
-        // the set gone after all: no 3D, every member a card
+        // the set gone after all: no 3D – the asked-for beings stay, the item keeps its card
         let generation = space.generation;
         space.set_arrived(Err(anyhow::anyhow!("gone")));
-        assert!(!space.stage_3d() && space.generation > generation, "the renderer sizes its buffers anew");
-        assert_eq!((space.cast_beings(), space.cards()), (0, 3));
+        assert!(!space.stage_3d() && space.generation == generation, "no form changed: nothing to size anew");
+        assert_eq!((space.cast_beings(), space.cards()), (2, 1), "the set gone, the asked-for beings stay");
     }
 
     /// a holder's chosen form wins over the stage: a card on a 3D stage, a look on a stage without a set
@@ -2890,7 +2893,7 @@ to = "burner_look.pulse"
         assert_eq!(space.cast.iter().map(|c| c.form).collect::<Vec<_>>(), [Form::Card, Form::Look, Form::Card]);
         let (_g, space, _ctl) = stage_chosen(false, ["", "form = \"look\""]);
         assert_eq!(space.cast.iter().map(|c| c.form).collect::<Vec<_>>(), [Form::Card, Form::Look, Form::Card]);
-        assert_eq!((space.cast_beings(), space.cards()), (1, 2));
+        assert_eq!((space.cast_beings(), space.cards()), (0, 2), "the look member stands as the blocking figure, not its being (#1222)");
     }
 
     /// a character look's own form stands where its holder chose none; the holder's choice still wins
@@ -2906,7 +2909,8 @@ to = "burner_look.pulse"
     }
 
     /// a look whose character has a 3D model draws that model once it is here – its feet on its spot, as tall as its
-    /// card; one whose model can't be had keeps its being; a member without art asks for the default character's model
+    /// card; one whose model can't be had stands as the blocking figure (#1222: the mannequin, not the being); a
+    /// member without art asks for the default character's model
     #[test]
     fn a_look_with_a_model_draws_its_figure() {
         let content = crate::push::Content::parse(r#"{"characters":{"catpope":{"model":{"path":"characters/catpope/catpope-robe.glb"}},"mute":{},"mellowmantis":{"model":{"path":"characters/mellowmantis/mellowmantis.glb"}}}}"#).unwrap();
@@ -2916,14 +2920,14 @@ to = "burner_look.pulse"
         assert_eq!(asked.iter().map(|(_, c)| c.id()).collect::<Vec<_>>(), ["catpope", "mellowmantis"], "mute has no art: the default character's model");
         assert_eq!(space.drawn_as("mute"), "mellowmantis");
         let drawings = |s: &Space| s.cast.iter().map(|c| s.drawing(c)).collect::<Vec<_>>();
-        assert_eq!(drawings(&space), [Drawing::Being, Drawing::Being, Drawing::Card], "until its model is here: its being");
+        assert_eq!(drawings(&space), [Drawing::Figure, Drawing::Figure, Drawing::Card], "until its model is here: the blocking figure");
         space.figures.deliver(asked[0].0, figure::read(&anatomy::bones::glb(), None, &mut |_, _| anyhow::bail!("no images")).map_err(|e| e.to_string()));
         space.figures.deliver(asked[1].0, Err("no file".into()));
         let generation = space.generation;
         run(&mut space, &mut ctl, 1, &mut |_| {});
         assert!(space.generation > generation, "the renderer sizes its buffers anew");
-        assert_eq!(drawings(&space), [Drawing::Model, Drawing::Being, Drawing::Card]);
-        assert_eq!((space.cast_beings(), space.figures_drawn(), space.cards()), (1, 1, 1));
+        assert_eq!(drawings(&space), [Drawing::Model, Drawing::Figure, Drawing::Card]);
+        assert_eq!((space.cast_beings(), space.figures_drawn(), space.cards()), (0, 1, 1));
         let mut out = Vec::with_capacity(space.figures_drawn());
         space.write_figures(&mut out);
         let [d] = &out[..] else { panic!("one figure: {out:?}") };
@@ -2935,7 +2939,7 @@ to = "burner_look.pulse"
     }
 
     /// a placed rig stands in 3D even on a stage without a set and asks for its body by the model's path, drawn as it
-    /// once it is here, as tall as the body says; one without a body stands as its being; neither asks for a picture
+    /// once it is here, as tall as the body says; one without a body is its being (#1222); neither asks for a picture
     #[test]
     fn a_placed_rig_stands_as_its_body() {
         let text = r#"
@@ -2963,7 +2967,7 @@ rig = "item.bell"
         let mut space = Space::new(&g, node, &scene.being, Path::new("/nowhere"), Portraits::manual());
         let mut ctl = Table::new(&g);
         space.set_looks(&crate::push::Content::default());
-        assert_eq!(space.cast.iter().map(|c| c.form).collect::<Vec<_>>(), [Form::Look, Form::Look], "no set, still 3D");
+        assert_eq!(space.cast.iter().map(|c| c.form).collect::<Vec<_>>(), [Form::Look, Form::Being], "no set, still 3D; without a body, its being");
         assert!(space.portraits.requests().is_empty(), "a placed rig has no card");
         let asked = space.figures.requests();
         assert_eq!(asked.iter().map(|(_, a)| a.clone()).collect::<Vec<_>>(), [figure::Ask::Body("characters/takeyari-drum/takeyari-drum-regular.glb".into())]);
