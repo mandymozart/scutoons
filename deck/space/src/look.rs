@@ -14,13 +14,14 @@ pub fn carried(look: &Look) -> Result<SceneLook, String> {
 /// is drawn above the target's size and brought down once, so no line is thinner than a pixel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pass {
-    /// the scene lit by its light objects: where the key reaches
+    /// the scene lit by its light objects: where the key reaches (linear colour, as the forward pass draws it)
     Lit,
-    /// the distance from the camera
+    /// the distance from the eye along the pixel's ray, in metres; where nothing is, none
     Depth,
-    /// which way the surface faces
+    /// which way the surface faces: a unit vector in world space, turned toward the eye
     Normal,
-    /// which thing a pixel shows: an id derived from the thing's address, the same on every deck and for every frame
+    /// which thing a pixel shows: its `ObjectId` (space/object.rs, derived from the thing's address, the same on every
+    /// deck and for every frame), 0 where nothing is; each id's frame (object.rs's table) is where its dots lie
     Object,
 }
 

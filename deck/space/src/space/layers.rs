@@ -10,6 +10,7 @@ use crate::Layer;
 use deck_catalog::layer::{Anchor, STRIP};
 
 use super::camera::Shot;
+use super::object::{ObjectId, Thing};
 use super::portrait::Portraits;
 
 /// the nearest a layer is drawn to the scene camera's eye, metres
@@ -33,6 +34,8 @@ pub struct Plane {
     pub up: Vec3,
     /// `[u, v, width, height]` of the picture
     pub uv: [f32; 4],
+    /// the thing it is (object.rs): its layer's place, or its part's id
+    pub object: super::object::ObjectId,
 }
 
 impl Plane {
@@ -80,7 +83,7 @@ impl Layers {
             }
             let (middle, across, up) = place(shot, aspect, l.depth, l.anchor);
             let uv = picture.map_or([0.0, 0.0, 1.0, 1.0], |s| deck_core::fit::cover((portraits.slots[s].aspect, 1.0), (across.length(), up.length().max(1e-6))));
-            out.push(Plane { layer: i, picture, middle, across, up, uv });
+            out.push(Plane { layer: i, picture, middle, across, up, uv, object: ObjectId::of(Thing::Layer(i)) });
         }
         out.sort_by(|a, b| b.middle.distance_squared(eye).total_cmp(&a.middle.distance_squared(eye)));
     }
