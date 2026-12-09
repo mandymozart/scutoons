@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1208,
-   "task": "#1208 unit 1: merge main and repeat checks",
+   "task": "#1208 unit 2: not running here",
    "queue": [],
-   "recorded_at": "2026-12-09T08:36:54+01:00",
-   "dispatch_id": "list-20261209-devin-b-u1merge",
+   "recorded_at": "2026-12-09T09:14:46+01:00",
+   "dispatch_id": "list-20261209-devin-b-u2",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1174,13 +1174,6 @@
    "note": ""
   },
   {
-   "n": 1208,
-   "state": "running",
-   "title": "unit 1: merge main and repeat checks",
-   "agent": "Devin B",
-   "note": ""
-  },
-  {
    "n": 1224,
    "state": "running",
    "title": "Ink unit 3: the GPU prepass",
@@ -1192,6 +1185,13 @@
    "state": "running",
    "title": "unit 7",
    "agent": "Devin C",
+   "note": ""
+  },
+  {
+   "n": 1208,
+   "state": "running",
+   "title": "unit 2: not running here",
+   "agent": "Devin B",
    "note": ""
   }
  ],
