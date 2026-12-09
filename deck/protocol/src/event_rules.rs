@@ -1,26 +1,79 @@
 //! The event rules every canvas shares (#1193): which ends one fired outlet reaches,
 //! the one hop backstop, and the trail that stops a delivered event loop.
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::hash::Hash;
 
 use serde::{Deserialize, Serialize};
 
-use crate::spore_network::{End, Weave};
+use crate::spore_network::{Direction, End, Signal, Spore, Weave};
 
 /// The backstop for one event travelling through a weave. The trail stops ordinary
 /// loops before this; the cap only keeps a pathological or cross-canvas delivery finite.
 pub const MAX_HOPS: u32 = 16;
 
+/// The kind string of a condition spore (#1199): an expression — OSCT's `when` — that
+/// decides whether an event goes on. The story projector registers the spore (deck-spores
+/// `builtin`); the walker matches the string here, this crate's one copy.
+pub const CONDITION: &str = "condition";
+
 /// Every inlet end a fired outlet reaches, in the weave's thread order, each end once.
+/// A condition spore on the way passes unread: the value-opaque shape a warning walk
+/// (#1197) sees, whatever its expression says.
 pub fn ends_reached(weave: &Weave, fire: &End) -> Vec<End> {
+    ends_reached_with(weave, fire, |_| true)
+}
+
+/// [`ends_reached`] with the condition spores on the way decided by `passes`: a thread
+/// reaching a condition spore's event inlet continues through that spore's event outlets
+/// while the callback holds, and stops there when it does not — a refused end is simply
+/// not reached (#1199's stop; the loop spore #1198 sits on a thread the same way, through
+/// this same walk). Each condition threads once, so a loop stays finite; `MAX_HOPS` caps
+/// a pathological chain.
+pub fn ends_reached_with(
+    weave: &Weave,
+    fire: &End,
+    mut passes: impl FnMut(&Spore) -> bool,
+) -> Vec<End> {
     let mut ends = Vec::new();
-    for thread in &weave.threads {
-        if &thread.from == fire && !ends.contains(&thread.to) {
-            ends.push(thread.to.clone());
+    let mut outlets = VecDeque::from([fire.clone()]);
+    let mut threaded = HashSet::new();
+    while let Some(outlet) = outlets.pop_front() {
+        for thread in &weave.threads {
+            if thread.from != outlet || ends.contains(&thread.to) {
+                continue;
+            }
+            let Some(spore) = condition_inlet(weave, &thread.to) else {
+                ends.push(thread.to.clone());
+                continue;
+            };
+            if !passes(spore) {
+                continue;
+            }
+            if threaded.len() < MAX_HOPS as usize && threaded.insert(spore.id.clone()) {
+                outlets.extend(
+                    spore
+                        .ports
+                        .iter()
+                        .filter(|port| port.signal == Signal::Event && port.dir == Direction::Out)
+                        .map(|port| End {
+                            spore: spore.id.clone(),
+                            port: port.id.clone(),
+                        }),
+                );
+            }
         }
     }
     ends
+}
+
+/// The condition spore `end` sits on, when `end` is that spore's event inlet.
+fn condition_inlet<'a>(weave: &'a Weave, end: &End) -> Option<&'a Spore> {
+    let spore = weave.spores.iter().find(|spore| spore.id == end.spore)?;
+    let is_event_inlet = spore.ports.iter().any(|port| {
+        port.id == end.port && port.signal == Signal::Event && port.dir == Direction::In
+    });
+    (spore.kind == CONDITION && is_event_inlet).then_some(spore)
 }
 
 /// Whether `to` is reachable from `from` through the edges `next` answers for one node.
@@ -195,6 +248,36 @@ mod tests {
         }
     }
 
+    /// The condition spore `K` (family `rule`, one event inlet, one event outlet).
+    fn condition(id: &str) -> Spore {
+        let mut spore = spore(
+            id,
+            Family::Rule,
+            vec![port("in", Direction::In), port("out", Direction::Out)],
+        );
+        spore.kind = CONDITION.into();
+        spore
+    }
+
+    /// A weave whose event `A` can reach `B` through the condition `K`, in the given thread order.
+    fn weave_through(threads: Vec<Thread>) -> Weave {
+        Weave {
+            scope: Scope::Story,
+            context: "chapter:test/1".into(),
+            levels: vec![],
+            spores: vec![
+                spore("A", Family::Event, vec![port("fired", Direction::Out)]),
+                condition("K"),
+                spore("B", Family::Action, vec![port("in", Direction::In)]),
+            ],
+            threads,
+            stubs: vec![],
+            problems: vec![],
+            canvas: None,
+            home: None,
+        }
+    }
+
     #[test]
     fn the_hop_backstop_is_sixteen() {
         assert_eq!(MAX_HOPS, 16);
@@ -209,6 +292,49 @@ mod tests {
     #[test]
     fn an_unwired_outlet_reaches_no_end() {
         assert!(ends_reached(&weave(), &end("A", "other")).is_empty());
+    }
+
+    #[test]
+    fn a_thread_through_a_passing_condition_reaches_the_far_end() {
+        let weave = weave_through(vec![
+            thread("a-k", end("A", "fired"), end("K", "in")),
+            thread("k-b", end("K", "out"), end("B", "in")),
+        ]);
+        let mut asked = 0;
+        let ends = ends_reached_with(&weave, &end("A", "fired"), |spore| {
+            asked += 1;
+            assert_eq!(spore.id, "K");
+            true
+        });
+        assert_eq!(ends, vec![end("B", "in")]);
+        assert_eq!(asked, 1);
+        // The plain walk threads through unread: the value-opaque shape (#1197).
+        assert_eq!(
+            ends_reached(&weave, &end("A", "fired")),
+            vec![end("B", "in")]
+        );
+    }
+
+    #[test]
+    fn a_refusing_condition_reaches_no_end() {
+        let weave = weave_through(vec![
+            thread("a-k", end("A", "fired"), end("K", "in")),
+            thread("k-b", end("K", "out"), end("B", "in")),
+        ]);
+        assert!(ends_reached_with(&weave, &end("A", "fired"), |_| false).is_empty());
+    }
+
+    #[test]
+    fn a_condition_looped_back_into_itself_threads_once() {
+        let weave = weave_through(vec![
+            thread("a-k", end("A", "fired"), end("K", "in")),
+            thread("k-k", end("K", "out"), end("K", "in")),
+            thread("k-b", end("K", "out"), end("B", "in")),
+        ]);
+        assert_eq!(
+            ends_reached_with(&weave, &end("A", "fired"), |_| true),
+            vec![end("B", "in")]
+        );
     }
 
     #[test]
