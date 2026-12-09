@@ -152,10 +152,10 @@ impl Host {
                     Typing::NewName | Typing::ToonFind => self.toon_typed(&what, &text),
                     Typing::Background => self.set_background(&text),
                     Typing::NodeGroup(group) => {
-                        self.edit_canvas(&deck_show::canvas::Edit::GroupLabel { group, to: text });
+                        self.edit_canvas(&deck_show::weave::Edit::GroupLabel { group, to: text });
                     }
                     Typing::Note(note) => {
-                        self.edit_canvas(&deck_show::canvas::Edit::NoteText { note, to: text });
+                        self.edit_canvas(&deck_show::weave::Edit::NoteText { note, to: text });
                     }
                 }
             }

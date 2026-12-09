@@ -450,8 +450,8 @@ pub fn validate(show: &Show) -> Vec<Problem> {
         asks(show, row, &mut out);
         // the hand wires: the shared check on the row's projected weave (#1206 unit 3), a twin named as one of two
         let weave = crate::weave::show_weave(show, i);
-        for t in &row.wires {
-            if row.wires.iter().filter(|x| x.id == t.id).count() > 1 {
+        for t in &row.weave.threads {
+            if row.weave.threads.iter().filter(|x| x.id == t.id).count() > 1 {
                 out.push(refused(&at, format!("{}: wired twice", crate::wiring::words(t))));
             } else if let Err(why) = protocol::spore_checks::check_wire(&weave, &t.from, &t.to, |id| id == t.id) {
                 out.push(refused(&at, crate::wiring::says(&weave, t, why)));

@@ -1,20 +1,205 @@
 //! A show row as one level of the spore network (#1206 unit 1, ONE-CANVAS §7): the weave its node view will be drawn
-//! from. Read-only projection of the document – the show stays the truth (spore_network.rs:2: show and rig projectors
-//! live in the Rust core). `show_weave` mirrors the document's own graph of the row spore for spore and wire for wire: the reader (the
+//! from. The row's weave is stored on it (#1207, [`Weave`]): the spores added on the row (empty today, #1208 writes
+//! them), the threads drawn by hand and the canvas – the shapes are the contract's; this module also keeps the
+//! canvas's edits (`Edit`, the fold and group and note gestures) and how a node comes folded. `show_weave` is the
+//! read-only projection of the document – the show stays the truth (spore_network.rs:2: show and rig projectors
+//! live in the Rust core). It mirrors the document's own graph of the row spore for spore and wire for wire: the reader (the
 //! story events of far) and the clock, the row that fires (its fire inlet takes the Find lines, inlet.rs), the cells as
-//! its out spores with the ports of `wiring::ports`, the sends node; threads are the row's own wires plus the wires
-//! drawn by hand (`row.wires`, each with its `Home` in the document); the canvas is the row's own – the contract's
-//! `Canvas`, stored on the row as it is (#1206 unit 4). The row's far nodes (far.rs) are placed by `show_weave_far`
-//! from the links the editor's loader hands in (#1206 unit 5: the node view is drawn from the weave alone).
-use crate::canvas;
-use crate::document::{Cell, Moment, Show};
+//! its out spores with the ports of `wiring::ports`, the sends node; threads are the row's own wires plus those
+//! stored in its weave (each with its `Home` in the document); the canvas is the row's stored one, as it is. The
+//! row's far nodes (far.rs) are placed by `show_weave_far` from the links the editor's loader hands in (#1206 unit
+//! 5: the node view is drawn from the weave alone).
+use crate::document::{Cell, Moment, Row, Show};
 use crate::far::{Holder, Link as FarLink};
 use crate::nodes::{self, CLOCK, READER, ROW, SENDS};
+use crate::rows::Edited;
 use crate::view;
 use crate::wiring;
 use deck_kit::base::graph::Pin;
 use deck_kit::base::signal::Signal;
 use protocol::spore_network as sp;
+use serde::{Deserialize, Serialize};
+
+/// The row's stored weave document (#1207): the spores added on the row by hand (empty today, #1208 writes them),
+/// the threads drawn by hand (wiring.rs) and the canvas (groups, notes, folds) – the shapes are the contract's
+/// (`protocol::spore_network`). An empty weave is not stored on the row.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Weave {
+    /// spores added on the row by hand; empty today, #1208 writes them (the migration creates none)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spores: Vec<sp::Spore>,
+    /// the wires drawn by hand between the row's cells' ports, as the contract's threads (wiring.rs); a stored thread
+    /// carries no `home` – the projection adds it
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub threads: Vec<sp::Thread>,
+    /// the node view's groups, notes and nodes folded by hand: the contract's canvas
+    #[serde(default, skip_serializing_if = "canvas_is_empty")]
+    pub canvas: sp::Canvas,
+}
+
+impl Weave {
+    /// the canvas's groups; none kept: none
+    pub fn groups(&self) -> &[sp::Group] {
+        self.canvas.groups.as_deref().unwrap_or(&[])
+    }
+
+    /// the canvas's notes; none kept: none
+    pub fn notes(&self) -> &[sp::Note] {
+        self.canvas.notes.as_deref().unwrap_or(&[])
+    }
+
+    /// whether the weave holds nothing (an empty weave is not stored on the row)
+    pub fn is_empty(&self) -> bool {
+        self.spores.is_empty() && self.threads.is_empty() && canvas_is_empty(&self.canvas)
+    }
+}
+
+/// whether the canvas holds nothing (an empty canvas is not stored in the weave)
+pub fn canvas_is_empty(c: &sp::Canvas) -> bool {
+    c.groups.as_deref().unwrap_or(&[]).is_empty() && c.notes.as_deref().unwrap_or(&[]).is_empty() && c.folded.as_ref().is_none_or(|f| f.is_empty())
+}
+
+/// a group's colours, in the order new groups take them (the kit's `[groups]`)
+pub fn colours() -> [String; 6] {
+    deck_kit::base::tokens::Colors::default().groups.map(deck_kit::base::tokens::to_hex)
+}
+
+/// a folded group's pill in the graph: `group:<id>`
+pub const GROUP: &str = deck_kit::base::graph::PILL;
+
+/// drop what an edit emptied, so an empty canvas is not stored
+fn tidy(c: &mut sp::Canvas) {
+    if c.groups.as_deref().is_none_or(<[sp::Group]>::is_empty) {
+        c.groups = None;
+    }
+    if c.notes.as_deref().is_none_or(<[sp::Note]>::is_empty) {
+        c.notes = None;
+    }
+    if c.folded.as_ref().is_none_or(|f| f.is_empty()) {
+        c.folded = None;
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Edit {
+    /// a node folded or opened; `group:<id>` folds or opens that group
+    Fold { node: String },
+    /// the nodes framed in a new group (each leaves the group it was in)
+    Group { nodes: Vec<String> },
+    /// the group's label; empty: the group goes, its nodes stay
+    GroupLabel { group: String, to: String },
+    /// the group takes the next colour
+    GroupColour { group: String },
+    /// a new empty note by `author`, beside `node`
+    Note { node: Option<String>, author: String },
+    /// the note's text; empty: the note goes
+    NoteText { note: String, to: String },
+}
+
+/// whether a node stands folded when nobody folded or opened it: a kept cell (or an outlet the row leaves out)
+pub fn folded_as_it_comes(show: &Show, row: &Row, node: &str) -> bool {
+    show.outlet(node).is_some() && matches!(row.cells.get(node), None | Some(Cell::Keep))
+}
+
+/// whether `node` stands folded in `row`
+pub fn is_folded(show: &Show, row: &Row, node: &str) -> bool {
+    row.weave.canvas.folded.as_ref().and_then(|f| f.get(node).copied()).unwrap_or_else(|| folded_as_it_comes(show, row, node))
+}
+
+/// the first free id `<stem>-<n>`
+fn free(stem: &str, taken: impl Fn(&str) -> bool) -> String {
+    (1..).map(|n| format!("{stem}-{n}")).find(|id| !taken(id)).unwrap_or_default()
+}
+
+/// Edit `e` on row `row` of `show`: the new document and what happened, in words.
+pub fn edit(show: &Show, row: &str, e: &Edit) -> Result<Edited, String> {
+    let mut next = show.clone();
+    let at = next.rows.iter().position(|r| r.id == row).ok_or_else(|| format!("no row '{row}'"))?;
+    let r = &next.rows[at].clone();
+    let c = &mut next.rows[at].weave.canvas;
+    let group_at = |c: &sp::Canvas, id: &str| c.groups.as_deref().unwrap_or(&[]).iter().position(|g| g.id == id).ok_or_else(|| format!("no group '{id}'"));
+    let said = match e {
+        Edit::Fold { node } => match node.strip_prefix(GROUP) {
+            Some(id) => {
+                let i = group_at(c, id)?;
+                let g = &mut c.groups.as_mut().unwrap()[i];
+                g.folded = Some(!g.folded.unwrap_or(false));
+                format!("group {} {}", g.label, if g.folded == Some(true) { "folded" } else { "opened" })
+            }
+            None => {
+                let to = !is_folded(show, r, node);
+                match to == folded_as_it_comes(show, r, node) {
+                    true => {
+                        if let Some(f) = c.folded.as_mut() {
+                            f.remove(node);
+                        }
+                    }
+                    false => {
+                        c.folded.get_or_insert_with(Default::default).insert(node.clone(), to);
+                    }
+                }
+                format!("{node} {}", if to { "folded" } else { "opened" })
+            }
+        },
+        Edit::Group { nodes } => {
+            if nodes.is_empty() {
+                return Err("no node selected to group".into());
+            }
+            let c_groups = c.groups.get_or_insert_with(Vec::new);
+            for g in c_groups.iter_mut() {
+                g.spores.retain(|n| !nodes.contains(n));
+            }
+            c_groups.retain(|g| !g.spores.is_empty());
+            let id = free("group", |id| c_groups.iter().any(|g| g.id == id));
+            let all = colours();
+            let colour = all.iter().find(|k| !c_groups.iter().any(|g| g.colour.as_deref() == Some(k.as_str()))).unwrap_or(&all[c_groups.len() % all.len()]).clone();
+            let label = format!("group {}", c_groups.len() + 1);
+            c_groups.push(sp::Group { id, label: label.clone(), colour: Some(colour), spores: nodes.clone(), folded: Some(false) });
+            format!("{label}: {} grouped", nodes.len())
+        }
+        Edit::GroupLabel { group, to } => {
+            let i = group_at(c, group)?;
+            match to.trim() {
+                "" => format!("{} ungrouped", c.groups.as_mut().unwrap().remove(i).label),
+                to => {
+                    c.groups.as_mut().unwrap()[i].label = to.into();
+                    format!("group named {to}")
+                }
+            }
+        }
+        Edit::GroupColour { group } => {
+            let i = group_at(c, group)?;
+            let g = &mut c.groups.as_mut().unwrap()[i];
+            let all = colours();
+            let k = g.colour.as_deref().and_then(|c| all.iter().position(|k| *k == c)).map_or(0, |k| (k + 1) % all.len());
+            g.colour = Some(all[k].clone());
+            format!("{} recoloured", g.label)
+        }
+        Edit::Note { node, author } => {
+            let id = free("note", |id| c.notes.as_deref().unwrap_or(&[]).iter().any(|n| n.id == id));
+            c.notes.get_or_insert_with(Vec::new).push(sp::Note { id, text: String::new(), author: (!author.is_empty()).then(|| author.clone()), near: node.clone() });
+            "note added".into()
+        }
+        Edit::NoteText { note, to } => {
+            let i = c.notes.as_deref().unwrap_or(&[]).iter().position(|n| n.id == *note).ok_or_else(|| format!("no note '{note}'"))?;
+            match to.trim() {
+                "" => {
+                    c.notes.as_mut().unwrap().remove(i);
+                    "note removed".into()
+                }
+                to => {
+                    c.notes.as_mut().unwrap()[i].text = to.into();
+                    "note written".into()
+                }
+            }
+        }
+    };
+    tidy(c);
+    // the reader it needs, written with the change: a row with a stored weave needs 3, an older deck refuses it
+    next.stamp();
+    Ok(Edited { show: next, said, row: Some(row.into()) })
+}
 
 /// the row node's event inlet ("on event"), the port the fire's events come in on
 const ON_EVENT: &str = "on event";
@@ -164,9 +349,9 @@ pub fn show_weave(show: &Show, row: usize) -> sp::Weave {
     }
     // the wires drawn by hand, each with its home in the document; the signal is the outlet's (the one owner of the
     // number), an end that no longer stands is not projected – the validator names it
-    for (i, t) in r.wires.iter().enumerate() {
+    for (i, t) in r.weave.threads.iter().enumerate() {
         let Some((_, _, signal)) = wiring::placed_at(show, r, t) else { continue };
-        threads.push(sp::Thread { signal, home: Some(sp::Home { doc: doc.clone(), path: format!("/rows/{row}/wires/{i}") }), ..t.clone() });
+        threads.push(sp::Thread { signal, home: Some(sp::Home { doc: doc.clone(), path: format!("/rows/{row}/weave/threads/{i}") }), ..t.clone() });
     }
     // the sends node: one address outlet per address the row sends to
     if !r.addresses.is_empty() {
@@ -182,7 +367,7 @@ pub fn show_weave(show: &Show, row: usize) -> sp::Weave {
         threads,
         stubs: Vec::new(),
         problems: Vec::new(),
-        canvas: (!canvas::is_empty(&r.nodes)).then(|| r.nodes.clone()),
+        canvas: (!canvas_is_empty(&r.weave.canvas)).then(|| r.weave.canvas.clone()),
         home: Some(sp::Home { doc, path: format!("/rows/{row}") }),
     }
 }
@@ -322,11 +507,11 @@ mod tests {
     #[test]
     fn a_hand_wire_is_a_thread_with_its_home_in_the_document() {
         let mut s = parse(WIRED).unwrap();
-        s.rows[0].wires.push(wiring::thread("wall", "ends", "floor", "fire", Signal::Event));
+        s.rows[0].weave.threads.push(wiring::thread("wall", "ends", "floor", "fire", Signal::Event));
         let w = show_weave(&s, 0);
         let t = w.threads.iter().find(|t| t.home.is_some()).expect("the hand wire as a thread");
         assert_eq!((t.from.spore.as_str(), t.from.port.as_str(), t.to.spore.as_str(), t.to.port.as_str(), t.signal), ("wall", "ends", "floor", "fire", Signal::Event));
-        assert_eq!(t.home, Some(sp::Home { doc: "show:w".into(), path: "/rows/0/wires/0".into() }));
+        assert_eq!(t.home, Some(sp::Home { doc: "show:w".into(), path: "/rows/0/weave/threads/0".into() }));
         // the row's own wires are derived: no home
         let own = w.threads.iter().filter(|t| t.home.is_none()).count();
         assert_eq!(own, w.threads.len() - 1);
@@ -374,22 +559,135 @@ mod tests {
         assert_eq!(protocol::spore_checks::check_thread(&w, &wiring::thread("ask", "ends", "stage", "fire", Signal::Event)), Ok(()), "the exact wire still goes");
     }
 
-    /// the canvas is the row's own: the contract's shape stored on the row, not a mapping; an empty canvas is not written
+    /// the canvas is the row's own: the contract's shape stored in its weave, not a mapping; an empty canvas is not written
     #[test]
     fn the_canvas_is_the_row_s_own_shape() {
         let s = parse(TOP_TOY).unwrap();
         let w = show_weave(&s, 0);
-        if canvas::is_empty(&s.rows[0].nodes) {
+        if s.rows[0].weave.canvas.groups.as_deref().unwrap_or(&[]).is_empty() {
             assert!(w.canvas.is_none());
         }
         let row = s.rows[0].id.clone();
-        let s = canvas::edit(&s, &row, &canvas::Edit::Group { nodes: vec![READER.into(), CLOCK.into()] }).unwrap().show;
-        let s = canvas::edit(&s, &row, &canvas::Edit::Note { node: Some(ROW.into()), author: "Tilman".into() }).unwrap().show;
-        let s = canvas::edit(&s, &s.rows[0].id.clone(), &canvas::Edit::NoteText { note: canvas::notes(&s.rows[0].nodes)[0].id.clone(), to: "louder here".into() }).unwrap().show;
-        let s = canvas::edit(&s, &row, &canvas::Edit::Fold { node: ROW.into() }).unwrap().show;
+        let s = edit(&s, &row, &Edit::Group { nodes: vec![READER.into(), CLOCK.into()] }).unwrap().show;
+        let s = edit(&s, &row, &Edit::Note { node: Some(ROW.into()), author: "Tilman".into() }).unwrap().show;
+        let s = edit(&s, &s.rows[0].id.clone(), &Edit::NoteText { note: s.rows[0].weave.notes()[0].id.clone(), to: "louder here".into() }).unwrap().show;
+        let s = edit(&s, &row, &Edit::Fold { node: ROW.into() }).unwrap().show;
         let w = show_weave(&s, 0);
-        assert_eq!(w.canvas, Some(s.rows[0].nodes.clone()), "the row's canvas, unchanged");
+        assert_eq!(w.canvas, Some(s.rows[0].weave.canvas.clone()), "the row's canvas, unchanged");
         assert!(w.canvas.as_ref().unwrap().placed.is_none(), "hand placement is not kept today");
+    }
+
+    /// a row's weave is saved as one document and read back as the same projection (#1207): the threads and the
+    /// canvas round-trip, the reader it needs is 3, and a row that holds nothing writes no weave
+    #[test]
+    fn a_row_s_weave_round_trips_and_its_projection_stands() {
+        let mut s = parse(WIRED).unwrap();
+        s.rows[0].weave.threads.push(wiring::thread("wall", "ends", "floor", "fire", Signal::Event));
+        let row = s.rows[0].id.clone();
+        let mut s = edit(&s, &row, &Edit::Group { nodes: vec![READER.into(), CLOCK.into()] }).unwrap().show;
+        s.stamp();
+        assert_eq!(s.reads, Some(3), "a row with a stored weave needs reader 3");
+        let before = show_weave(&s, 0);
+        let json = serde_json::to_string(&s).unwrap();
+        assert!(json.contains("\"weave\":{\"threads\":["), "{json}");
+        let back = parse(&json).unwrap();
+        assert_eq!(back, s, "read back the same");
+        assert_eq!(show_weave(&back, 0), before, "the same projection");
+        // a row that holds no weave writes none
+        let plain = parse(WIRED).unwrap();
+        assert!(!serde_json::to_string(&plain).unwrap().contains("\"weave\""), "an empty weave is not written");
+    }
+
+    /// the stored form moved (#1207): an old document's `wires` or `nodes` on a row is refused – the migration (unit
+    /// 2) rewrites them before this deck reads one
+    #[test]
+    fn an_old_document_s_wires_and_nodes_are_refused() {
+        let old = parse(WIRED).unwrap();
+        let mut json = serde_json::to_value(&old).unwrap();
+        json["rows"][0]["wires"] = serde_json::json!([{ "id": "wall.ends>floor.fire", "from": { "spore": "wall", "port": "ends" }, "to": { "spore": "floor", "port": "fire" }, "signal": "event" }]);
+        assert!(crate::document::open(&json.to_string()).unwrap_err().contains("unknown field"), "the old `wires` field is refused");
+        let mut json = serde_json::to_value(&old).unwrap();
+        json["rows"][0]["nodes"] = serde_json::json!({ "groups": [] });
+        assert!(crate::document::open(&json.to_string()).unwrap_err().contains("unknown field"), "the old `nodes` field is refused");
+    }
+
+    fn show() -> (Show, String) {
+        let s = parse(FAR_OUTLETS).unwrap();
+        let row = s.rows[0].id.clone();
+        (s, row)
+    }
+
+    #[test]
+    fn a_node_folds_and_opens_and_only_a_change_is_written() {
+        let (s, row) = show();
+        let kept = s.outlets.iter().find(|o| !s.rows[0].cells.contains_key(&o.id)).map(|o| o.id.clone());
+        let e = edit(&s, &row, &Edit::Fold { node: "row".into() }).unwrap();
+        assert_eq!(e.show.rows[0].weave.canvas.folded.as_ref().unwrap().get("row"), Some(&true));
+        let back = edit(&e.show, &row, &Edit::Fold { node: "row".into() }).unwrap();
+        assert!(canvas_is_empty(&back.show.rows[0].weave.canvas), "opened again: as it comes, nothing kept");
+        if let Some(k) = kept {
+            assert!(is_folded(&s, &s.rows[0], &k), "a kept cell comes folded");
+            let open = edit(&s, &row, &Edit::Fold { node: k.clone() }).unwrap();
+            assert_eq!(open.show.rows[0].weave.canvas.folded.as_ref().unwrap().get(&k), Some(&false));
+        }
+    }
+
+    #[test]
+    fn a_group_takes_its_nodes_from_another_and_a_colour_of_its_own() {
+        let (s, row) = show();
+        let a = edit(&s, &row, &Edit::Group { nodes: vec!["reader".into(), "clock".into()] }).unwrap();
+        let b = edit(&a.show, &row, &Edit::Group { nodes: vec!["clock".into(), "row".into()] }).unwrap();
+        let c = &b.show.rows[0].weave;
+        assert_eq!(c.groups().len(), 2);
+        assert_eq!(c.groups()[0].spores, ["reader"], "the clock left the first group");
+        assert_ne!(c.groups()[0].colour, c.groups()[1].colour);
+        assert_ne!(c.groups()[0].id, c.groups()[1].id);
+        let gone = edit(&b.show, &row, &Edit::Group { nodes: vec!["reader".into()] }).unwrap();
+        assert_eq!(gone.show.rows[0].weave.groups().len(), 2, "an emptied group goes");
+        assert!(edit(&s, &row, &Edit::Group { nodes: vec![] }).is_err());
+    }
+
+    #[test]
+    fn a_group_folds_is_named_recoloured_and_ungrouped_by_an_empty_name() {
+        let (s, row) = show();
+        let a = edit(&s, &row, &Edit::Group { nodes: vec!["reader".into()] }).unwrap().show;
+        let id = a.rows[0].weave.groups()[0].id.clone();
+        let f = edit(&a, &row, &Edit::Fold { node: format!("{GROUP}{id}") }).unwrap().show;
+        assert_eq!(f.rows[0].weave.groups()[0].folded, Some(true));
+        let n = edit(&f, &row, &Edit::GroupLabel { group: id.clone(), to: " sources ".into() }).unwrap().show;
+        assert_eq!(n.rows[0].weave.groups()[0].label, "sources");
+        let k = edit(&n, &row, &Edit::GroupColour { group: id.clone() }).unwrap().show;
+        assert_eq!(k.rows[0].weave.groups()[0].colour.as_deref(), Some(colours()[1].as_str()));
+        assert_eq!(colours()[0], "#5fb3ff", "the stored form stays the hex the documents hold");
+        let u = edit(&k, &row, &Edit::GroupLabel { group: id, to: "".into() }).unwrap().show;
+        assert!(canvas_is_empty(&u.rows[0].weave.canvas));
+    }
+
+    #[test]
+    fn a_note_keeps_its_author_and_goes_when_emptied() {
+        let (s, row) = show();
+        let a = edit(&s, &row, &Edit::Note { node: Some("row".into()), author: "Tilman".into() }).unwrap().show;
+        let id = a.rows[0].weave.notes()[0].id.clone();
+        let w = edit(&a, &row, &Edit::NoteText { note: id.clone(), to: "louder here".into() }).unwrap().show;
+        let n = &w.rows[0].weave.notes()[0];
+        assert_eq!((n.text.as_str(), n.author.as_deref(), n.near.as_deref()), ("louder here", Some("Tilman"), Some("row")));
+        let e = edit(&w, &row, &Edit::NoteText { note: id, to: " ".into() }).unwrap().show;
+        assert!(canvas_is_empty(&e.rows[0].weave.canvas));
+    }
+
+    #[test]
+    fn the_weave_is_stored_with_the_row() {
+        let (s, row) = show();
+        let a = edit(&s, &row, &Edit::Group { nodes: vec!["reader".into()] }).unwrap().show;
+        let a = edit(&a, &row, &Edit::Note { node: None, author: "me".into() }).unwrap().show;
+        let json = serde_json::to_string(&a).unwrap();
+        assert!(json.contains("\"weave\":{\"canvas\":{\"groups\""), "{json}");
+        assert_eq!(parse(&json).unwrap(), a, "read back the same");
+        assert!(!serde_json::to_string(&s).unwrap().contains("\"weave\""), "an empty weave is not written");
+        let bad = json.replacen("\"cells\"", "\"cels\"", 1);
+        assert!(parse(&bad).is_err(), "an unknown field on the row is refused");
+        let shared = json.replacen("\"folded\":false", "\"folded\":false,\"extra\":1", 1);
+        assert_eq!(parse(&shared).unwrap(), a, "the canvas keeps the contract's shared shape: an unknown field inside it is ignored, not refused");
     }
 
     /// a row without events has no reader; a row out of range is an empty weave of the show's scope

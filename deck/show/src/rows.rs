@@ -331,7 +331,7 @@ pub fn edit_with(show: &Show, e: &Edit, knobs: Option<&[Knob]>) -> Result<Edited
                 Some(a) => row_at(show, a)? + 1,
                 None => next.rows.len(),
             };
-            next.rows.insert(at, Row { id: id.clone(), fire: Default::default(), cells: Default::default(), addresses: vec![], r#where: Default::default(), wires: vec![], nodes: Default::default() });
+            next.rows.insert(at, Row { id: id.clone(), fire: Default::default(), cells: Default::default(), addresses: vec![], r#where: Default::default(), weave: Default::default() });
             (format!("row {} {id} added: manual, every column keeps", at + 1), Some(id))
         }
         Edit::Rename { id, to } => {
@@ -535,7 +535,7 @@ pub fn edit_with(show: &Show, e: &Edit, knobs: Option<&[Knob]>) -> Result<Edited
         }
         Edit::Wire { row, thread, replaces } => {
             let i = row_at(&next, row)?;
-            let wires = &mut next.rows[i].wires;
+            let wires = &mut next.rows[i].weave.threads;
             if let Some(old) = replaces {
                 wires.retain(|w| w.id != old.id);
             }
@@ -547,9 +547,9 @@ pub fn edit_with(show: &Show, e: &Edit, knobs: Option<&[Knob]>) -> Result<Edited
         }
         Edit::Unwire { row, thread } => {
             let i = row_at(&next, row)?;
-            let n = next.rows[i].wires.len();
-            next.rows[i].wires.retain(|w| w.id != thread.id);
-            if next.rows[i].wires.len() == n {
+            let n = next.rows[i].weave.threads.len();
+            next.rows[i].weave.threads.retain(|w| w.id != thread.id);
+            if next.rows[i].weave.threads.len() == n {
                 return Err(format!("not changed: {} is no wire of row {row}", crate::wiring::words(thread)));
             }
             (format!("row {} {row}: unwired {}", i + 1, crate::wiring::words(thread)), Some(row.clone()))

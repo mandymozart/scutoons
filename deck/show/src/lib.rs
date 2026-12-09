@@ -16,7 +16,6 @@
 /// a show one deck plays on its own, as its own conductor: Play's listing, the cells for its outlet
 pub mod alone;
 pub mod address;
-pub mod canvas;
 pub mod choose;
 pub mod conductor;
 pub mod dialog;
