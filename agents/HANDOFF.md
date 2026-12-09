@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T13:26+01:00 — main 95a225931, not pushed
+STATE 2026-12-09T14:33+01:00 — main 3616f31f8, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1222 — #1222 unit 5: the working floor and the core's key [list-20261209-claude-a-u5] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -19,7 +19,7 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral B: returned #1199 — out of allowance: #1199 u3 never started, goes to the next free Devin lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: returned #1208 — folder holds uncommitted work on chore/659, being edited at 04:40; do not touch; #1208 u1 goes to the next free lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
 - Devin A: dispatched #1224 — #1224 Ink unit 5: lean refusal and the full profile [list-20261209-devin-a-u5] → #1193 u2: one loop search
-- Devin B: dispatched #1208 — #1208 unit 2: not running here [list-20261209-devin-b-u2]
+- Devin B: dispatched #1208 — #1208 #1208 unit 2: merge main and repeat checks [list-20261209-devin-b-u2merge]
 - Devin C: dispatched #1214 — #1214 unit 7: merge main and repeat checks [list-20261209-devin-c-u7merge] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1208 — #1208 DeepSeek A, READ-ONLY: prep for #1208 [list-20261208-deepseek-a-prep]
 - DeepSeek B: dispatched #1209 — #1209 DeepSeek B, READ-ONLY: prep for #1209 [list-20261208-deepseek-b-prep]
@@ -42,7 +42,7 @@ Last merges on main:
 - ba97a0c87 Merge branch 'main' into feature/1222-u3
 - 07fb0a8ef Merge #1224: unit 4, the Ink picture on the stage. Refs #1224
 - 34ece2e41 Merge #1224: unit 3, the GPU passes behind the ink feature. Refs #1224
-Heavy lock: held by devin-a-1224u5 since 13:04 · waiting, in order: ·   1. claude-a-1222u5 ·   2. devin-b-1208u2
+Heavy lock: held by devin-a-1224u5 since 14:21 · waiting, in order: ·   1. claude-a-1222u5 ·   2. devin-c-1214u7merge
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
