@@ -1,0 +1,247 @@
+#!/usr/bin/env node
+// #1111 unit 7 — the proof, live on the local stack: a chapter's slices are placed and ordered in Story and read
+// the same in the reader. One chapter (default catpope 3, the seed's story scene 25): its draft gains the proof
+// from-slices Story places (a from-scene through its camera, a from-still, a from-script with nothing to serve),
+// saved through the API like the editor's Save and swept afterwards (creator-reader-check's restore pattern);
+// then the reader (the viewer's draft preview) is read slice by slice in headless Chrome and compared with the
+// page Story reads — the same rule the core's page()/from_picture pin (the shared vectors' `servedPage` case,
+// pinned by deck-story and StoryScenesTest):
+//   - the served form (GET /library/toons/<toon>/chapters/<n>?draft=1): per slice in reading order the resolved
+//     picture (a from-slice shows the file of what it names, never its own poster), its size, no `from` when
+//     resolved — the reading `servedPage` records;
+//   - the rendered reader: the group's flow (.renderer--vertical / a strip), the slices in order
+//     (`data-slice-index`), each slice's img src (the resolved file), the reserved box (data-w/data-h) and the
+//     lettering (the slice's dialog boxes);
+//   - a screenshot of the reader (READER_SHOTS=<dir>, the night picture).
+// The stack must be up (npm run dev): the viewer :8000, the API :9000 on the lane's own database
+// (SCUTOONS_DB_NAME), the cdn :8001; the sweep needs the MariaDB container (docker exec).
+//   SCUTOONS_STORY_TOON / SCUTOONS_STORY_CHAPTER (default catpope 3), SCUTOONS_STORY_SCENE (default story-25),
+//   SCUTOONS_STORY_WEBTOON (default scene-25), SCUTOONS_STORY_SHOT (default sb-25-1)
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { tempProfile } from './chrome-profile.mjs';
+import { local } from './ports.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const VIEWER = (process.env.SCUTOONS_VIEWER ?? local('viewer')).replace(/\/$/, '');
+const API = (process.env.SCUTOONS_API ?? local('api', '/api')).replace(/\/$/, '');
+for (const url of [VIEWER, API]) {
+	if (!['localhost', '127.0.0.1'].includes(new URL(url).hostname)) {
+		console.error(`story-reader-check: refusing ${url} – local dev stack only`);
+		process.exit(2);
+	}
+}
+const TOON = process.env.SCUTOONS_STORY_TOON ?? 'catpope';
+const CHAPTER = Number(process.env.SCUTOONS_STORY_CHAPTER ?? 3);
+const SCENE = process.env.SCUTOONS_STORY_SCENE ?? 'story-25';
+const WEBTOON = process.env.SCUTOONS_STORY_WEBTOON ?? 'scene-25';
+const SHOT = process.env.SCUTOONS_STORY_SHOT ?? 'sb-25-1';
+/** the files the proof slices name: the from-scene's shot still, the still's file, the slice's own poster (index by use) */
+const FILES = { shotAsset: 's1/c3/v2/s1c3-slice-01.webp', still: 's1/c3/v2/s1c3-slice-07.webp' };
+const { token } = JSON.parse(readFileSync(resolve(ROOT, 'logs/dev/test-user.json'), 'utf8'));
+const DB = process.env.SCUTOONS_DB_NAME ?? 'scutoons';
+const CONTAINER = process.env.SCUTOONS_DB_CONTAINER ?? 'scutoons-mariadb-1';
+const KEY = `chapter:${TOON}:${CHAPTER}`;
+const NOTE = 'story-reader-proof (removed again)';
+const SHOTS = process.env.READER_SHOTS;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const check = (ok, what, detail = '') => (results.push(!!ok), console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${!ok && detail ? `  — ${detail}` : ''}`));
+
+// ── API ──
+async function api(method, path, body) {
+	const res = await fetch(`${API}${path}`, {
+		method,
+		headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+		...(body ? { body: JSON.stringify(body) } : {})
+	});
+	const json = await res.json().catch(() => null);
+	if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${JSON.stringify(json)}`);
+	return json;
+}
+const sql = (query) =>
+	execFileSync('docker', ['exec', '-i', CONTAINER, 'sh', '-c', `mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -N -r ${DB}`], { input: query }).toString().trim();
+const quote = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+const sweep = () => {
+	const ids = sql(`SELECT id FROM entity_versions WHERE entity_key = ${quote(KEY)} AND message = ${quote(NOTE)}`).split('\n').filter(Boolean).map(Number);
+	if (ids.length) sql(`DELETE FROM entity_versions WHERE id IN (${ids.join(',')})`);
+	return ids.length;
+};
+
+/** the from-resolution as the core reads it (deck-story `StoryScene::from_picture`, the shared vectors' rule):
+ *  a still/sketch rep shows its `image:` file, a scene through `from.camera` the still of the first shot holding
+ *  that camera (its `asset` slot); anything else names nothing with a file to serve. */
+const fromPicture = (scene, slice) => {
+	const from = slice?.from;
+	if (!from?.rep) return null;
+	const rep = scene.representations.find((r) => r.id === from.rep);
+	const file = (reference) => (reference?.startsWith('image:') && reference.slice('image:'.length)) || null;
+	if (!rep) return null;
+	if (rep.kind === 'still' || rep.kind === 'sketch') return file(rep.ref);
+	if (rep.kind === 'scene' && from.camera) {
+		const shot = (scene.shots ?? []).find((s) => s.camera === from.camera);
+		return shot ? file(shot.asset) : null;
+	}
+	return null;
+};
+
+let restoreNeeded = false;
+let before = null;
+const proof = [];
+try {
+	// ── the proof draft: the chapter's slices placed as Story places them (its own picture, the from-slices) ──
+	before = await api('GET', `/entities/${KEY}?draft=1&wrap=1`);
+	const draft = structuredClone(before.content);
+	const scene = draft.scenes.find((s) => s.id === SCENE);
+	if (!scene) throw new Error(`${SCENE} is not a story scene of ${TOON} ch${CHAPTER}`);
+	const webtoon = scene.representations.find((r) => r.kind === 'webtoon' && r.id === WEBTOON);
+	const shot = (scene.shots ?? []).find((s) => s.id === SHOT);
+	if (!webtoon || !shot) throw new Error(`no webtoon scene ${WEBTOON} or shot ${SHOT} in ${SCENE}`);
+	// the shot's still (what a from-scene through its camera shows) and a still the slice can name
+	if (!shot.asset) shot.asset = `image:${FILES.shotAsset}`;
+	if (!scene.representations.some((r) => r.id === 'story-25-still'))
+		scene.representations.push({ kind: 'still', id: 'story-25-still', ref: `image:${FILES.still}` });
+	// the from-slices: keep their own poster (the proof shows the reader serves the resolved file, not it)
+	const froms = [
+		{ at: 1, from: { rep: scene.canon, camera: SHOT } },
+		{ at: 4, from: { rep: 'story-25-still' } },
+		{ at: webtoon.slices.length - 3, from: { rep: `${SCENE}-script` } }
+	];
+	for (const { at, from } of froms) {
+		if (!webtoon.slices[at]?.image) throw new Error(`slice ${at + 1} of ${WEBTOON} has no poster to keep`);
+		webtoon.slices[at].from = from;
+	}
+	const saved = await api('PUT', `/entities/${KEY}`, { content: draft, base: before.version.id, message: NOTE });
+	restoreNeeded = true;
+	check(saved?.version?.id > before.version.id, `the proof draft saved (v${before.version.id} → v${saved.version.id}), swept after the run`);
+
+	// ── the Story reading of the page (what the Page panel's cells show; page() per slice) ──
+	const flow = webtoon.renderer?.type === 'horizontal' ? 'horizontal' : 'vertical';
+	const page = webtoon.slices.map((slice, index) => {
+		const shown = fromPicture(scene, slice) ?? slice.image ?? null;
+		return { index, shown, own: slice.image ?? null, width: slice.width, height: slice.height, dialogs: (slice.dialog ?? []).length, from: slice.from ?? null };
+	});
+	for (const { at } of froms) {
+		check(!page[at].from || page[at].shown !== page[at].own || fromPicture(scene, webtoon.slices[at]) === null,
+			`slice ${at + 1} of ${WEBTOON}: a from-slice shows what it names (${page[at].shown}), not its own poster (${page[at].own})`,
+			JSON.stringify(page[at]));
+	}
+
+	// ── the served form: the reader is served the same reading (forReader, the `servedPage` vectors' rule) ──
+	const served = await (await fetch(`${API.replace(/\/api$/, '')}/api/library/toons/${TOON}/chapters/${CHAPTER}?draft=1`, { headers: { Authorization: `Bearer ${token}` } })).json();
+	const servedScene = served.scenes.find((s) => s.id === SCENE);
+	const servedWebtoon = (servedScene?.representations ?? []).find((r) => r.id === WEBTOON);
+	check(!!servedWebtoon, `the served chapter holds the webtoon scene ${WEBTOON} of ${SCENE}`);
+	const servedFlow = servedWebtoon.renderer?.type === 'horizontal' ? 'horizontal' : 'vertical';
+	check(servedFlow === flow, `the served flow is the flow Story reads (${servedFlow})`);
+	check((servedWebtoon.slices ?? []).length === page.length, `the served page carries all ${page.length} slices in order`);
+	page.forEach((want, i) => {
+		const slice = servedWebtoon.slices?.[i] ?? {};
+		check(slice.image === want.shown, `served slice ${i + 1} shows ${want.shown} (resolved, never the reader's own decoding)`, JSON.stringify(slice));
+		check((slice.width ?? null) === (want.width ?? null) && (slice.height ?? null) === (want.height ?? null), `served slice ${i + 1} keeps its box (${want.width}×${want.height})`);
+		if (want.from && fromPicture(scene, webtoon.slices[i]) !== null) check(!('from' in slice), `served slice ${i + 1} carries no from (the server resolved it)`);
+		if (want.from && fromPicture(scene, webtoon.slices[i]) === null) check('from' in slice, `served slice ${i + 1} keeps its inert from (nothing to serve)`);
+	});
+
+	// ── the rendered reader in headless Chrome ──
+	const CHROME = process.env.CHROME || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome'].find((p) => existsSync(p));
+	const port = 9750 + Math.floor(Math.random() * 150);
+	const profile = tempProfile('story-reader-'); // removed on exit (chrome-profile.mjs)
+	const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--disable-extensions', '--window-size=1440,1000', 'about:blank'], { stdio: 'ignore' });
+	let wsUrl;
+	for (let i = 0; i < 50 && !wsUrl; i++) {
+		try { wsUrl = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((x) => x.type === 'page')?.webSocketDebuggerUrl; } catch {}
+		if (!wsUrl) await sleep(200);
+	}
+	const ws = new WebSocket(wsUrl);
+	await new Promise((r) => ws.addEventListener('open', r));
+	let seq = 0;
+	const pending = new Map();
+	const errors = [];
+	ws.addEventListener('message', (e) => {
+		const m = JSON.parse(e.data);
+		if (m.id && pending.has(m.id)) return pending.get(m.id)(m), pending.delete(m.id);
+	});
+	const send = (method, params = {}) => new Promise((r) => { const i = ++seq; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+	async function js(expression) {
+		const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+		if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails.text);
+		if (r.error) throw new Error(r.error.message);
+		return r.result?.result?.value;
+	}
+	async function until(expression, ms = 20000) {
+		const end = Date.now() + ms;
+		while (Date.now() < end) {
+			const v = await js(expression).catch(() => null);
+			if (v) return v;
+			await sleep(150);
+		}
+		return null;
+	}
+	const snap = (name) => send('Page.captureScreenshot', { format: 'png' }).then((r) => writeFileSync(join(SHOTS, name), Buffer.from(r.result.data, 'base64')));
+
+	await send('Runtime.enable');
+	await send('Page.enable');
+	await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+	await js(`location.href = ${JSON.stringify(VIEWER)}, true`);
+	await until('document.readyState === "complete"');
+	await js(`localStorage.clear(); localStorage.setItem('scutoons_session', ${JSON.stringify(token)}); localStorage.setItem('scutoons.draft-preview', '1'); true`);
+	await js(`location.href = ${JSON.stringify(`${VIEWER}/${TOON}/chapter/${CHAPTER}?draft=1`)}, true`);
+	let ready = await until(`document.querySelectorAll('[data-group-id="${WEBTOON}"] [data-slice-index]').length >= ${page.length} ? true : null`, 60000);
+	if (!ready) {
+		// a cold dev page (the whole chapter compiles and loads on first visit) gets one reload before it fails
+		await js('location.reload(), true').catch(() => null);
+		ready = await until(`document.querySelectorAll('[data-group-id="${WEBTOON}"] [data-slice-index]').length >= ${page.length} ? true : null`, 60000);
+	}
+	check(!!ready, `the reader opens ${TOON} ch${CHAPTER} in the draft preview and shows ${WEBTOON}`,
+		ready ? '' : String(await js('document.body?.innerText?.slice(0, 200) ?? "no page"').catch(() => 'no page')));
+
+	// the rendered page: flow, order, src, box, lettering — slice by slice, the reading Story places
+	// (the img src carries the reader's quality variant of the served file, `<file>.2x.webp`; the flow's
+	// `data-group-id` sits on the renderer element itself)
+	const group = await js(`(() => { const g = document.querySelector('[data-group-id="${WEBTOON}"]'); if (!g) return null; return { vertical: !!(g.matches('.renderer--vertical') || g.querySelector('.renderer--vertical')), strip: !!(g.matches('.strip') || g.querySelector('.strip')), slices: [...g.querySelectorAll('[data-slice-index]')].map((el) => ({ index: Number(el.dataset.sliceIndex), src: el.querySelector('img')?.getAttribute('src') ?? null, w: Number(el.dataset.w), h: Number(el.dataset.h), dialogs: el.querySelectorAll('.dialog').length })), firstText: g.querySelector('.dialog')?.textContent?.trim() ?? null }; })()`);
+	check(!!group && (flow === 'vertical' ? group.vertical : group.strip), `the reader renders ${WEBTOON} in its flow (${flow})`, JSON.stringify(group?.slices?.length));
+	check((group?.slices?.length ?? 0) === page.length, `the reader renders all ${page.length} slices of ${WEBTOON}`, `${group?.slices?.length}`);
+	if (group) page.forEach((want, i) => {
+		const got = group.slices.find((s) => s.index === i);
+		check(!!got, `slice ${i + 1} reads at its place (data-slice-index ${i})`, JSON.stringify(got));
+		if (!got) return;
+		if (want.shown) {
+			// the src may carry the reader's quality variant of the same served file (`.2x`/`.3x` before the extension)
+			const served = (got.src ?? '').replace(/%\d+x(?=\.webp$)/, '').replace(/\.\d+x(?=\.webp$)/, '');
+			check(decodeURIComponent(served).endsWith(`/${TOON}/${want.shown}`), `slice ${i + 1}'s img is the served file ${want.shown}${want.own && want.own !== want.shown ? ' (not its own poster ' + want.own + ')' : ''}`, got.src);
+		} else check(got.src === null, `slice ${i + 1} has no picture to show`, got.src);
+		check(got.w === want.width && got.h === want.height, `slice ${i + 1} reserves its box (${want.width}×${want.height})`, `${got.w}×${got.h}`);
+		check(got.dialogs === want.dialogs, `slice ${i + 1} draws its lettering (${want.dialogs} text box${want.dialogs === 1 ? '' : 'es'})`, `${got.dialogs}`);
+	});
+	const sample = page.find((want, i) => want.dialogs > 0 && webtoon.slices[i].dialog?.[0]?.text);
+	if (sample && group) {
+		// the reader resolves the lettering for its locale: the text is one of the slice's translations
+		const said = (group.firstText ?? '').replace(/\s+/g, ' ').trim();
+		const texts = Object.values(webtoon.slices[page.indexOf(sample)].dialog[0].text).map((t) => String(t).replace(/\s+/g, ' ').trim());
+		check(texts.includes(said), `the first lettering reads the slice's text ("${said.slice(0, 40)}…")`, JSON.stringify(texts));
+	}
+
+	if (SHOTS) {
+		await until(`document.querySelectorAll('[data-group-id="${WEBTOON}"] img').length >= ${Math.max(1, page.filter((p) => p.shown).length - 2)}`, 15000);
+		await sleep(1500);
+		await snap(`u7-reader-${TOON}-ch${CHAPTER}.png`);
+		console.log(`     shot u7-reader-${TOON}-ch${CHAPTER}.png`);
+	}
+	if (errors.length) check(false, `page errors: ${errors.length}`, errors.slice(0, 3).join(' | '));
+	ws.close();
+	chrome.kill();
+} catch (e) {
+	check(false, 'run', e?.stack ?? String(e));
+} finally {
+	if (restoreNeeded) {
+		const removed = sweep();
+		const after = await api('GET', `/entities/${KEY}?draft=1&wrap=1`).catch(() => null);
+		check(removed >= 1 && after?.version?.id === before?.version?.id, `restored ${KEY}: ${removed} proof draft version(s) removed, newest v${after?.version?.id} (was v${before?.version?.id})`);
+	}
+}
+const passed = results.filter(Boolean).length;
+console.log(`\n${passed}/${results.length} passed`);
+process.exit(passed === results.length ? 0 : 1);

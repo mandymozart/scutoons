@@ -86,4 +86,45 @@ final class StoryScenesTest extends TestCase
         }
         self::assertGreaterThanOrEqual(1, $read);
     }
+
+    /**
+     * #1111 unit 7 — the proof: the page Story places and orders is the page the reader is served. The vectors'
+     * `servedPage` records the served form's reading of one chapter; `forReader` serves exactly that reading —
+     * per slice in order the resolved picture and the size (the flow is the stored renderer's, the same word the
+     * core's `page()` reads; deck-story `the_page_story_places_is_the_page_the_reader_is_served` pins that side,
+     * scripts/dev/story-reader-check.mjs reads it live on the local stack).
+     */
+    public function testTheServedPageAgreesPerSliceWithTheVectors(): void
+    {
+        $read = 0;
+        foreach (self::cases() as $c) {
+            if (!array_key_exists('servedPage', $c)) continue;
+            $reader = StoryScenes::forReader(json_decode((string) json_encode($c['chapter'])));
+            $served = [];
+            foreach (StoryScenes::webtoon($reader) as $rep) $served[$rep->id] = $rep;
+            $stored = [];
+            foreach (StoryScenes::webtoon(json_decode((string) json_encode($c['chapter']))) as $rep) $stored[$rep->id] = $rep;
+            foreach ($c['servedPage'] as $rep => $page) {
+                self::assertArrayHasKey($rep, $served, 'the reader form holds the webtoon scene');
+                $flow = isset($served[$rep]->renderer->type) && is_string($served[$rep]->renderer->type) ? $served[$rep]->renderer->type : 'vertical';
+                self::assertSame($page['flow'], $flow, 'the flow of ' . $rep);
+                self::assertSame(count($page['slices']), count($served[$rep]->slices ?? []), 'the slices of ' . $rep . ' in order');
+                foreach ($page['slices'] as $i => $want) {
+                    $slice = $served[$rep]->slices[$i];
+                    self::assertSame($want['image'] ?? null, $slice->image ?? null, 'slice ' . ($i + 1) . ' of ' . $rep . ' carries the served picture');
+                    self::assertSame($want['width'] ?? null, $slice->width ?? null, 'slice ' . ($i + 1) . ' of ' . $rep . ' keeps its width');
+                    self::assertSame($want['height'] ?? null, $slice->height ?? null, 'slice ' . ($i + 1) . ' of ' . $rep . ' keeps its height');
+                    // a resolved slice carries no `from` (the reader needs none); one served as stored keeps it, inert
+                    $hadFrom = property_exists($stored[$rep]->slices[$i], 'from');
+                    if ($hadFrom && ($c['fromPictures'][$rep][$i] ?? null) !== null) {
+                        self::assertFalse(property_exists($slice, 'from'), 'slice ' . ($i + 1) . ' of ' . $rep . ' is served resolved: no from');
+                    } elseif ($hadFrom) {
+                        self::assertTrue(property_exists($slice, 'from'), 'slice ' . ($i + 1) . ' of ' . $rep . ' is served as stored: its from rides along');
+                    }
+                }
+            }
+            $read++;
+        }
+        self::assertGreaterThanOrEqual(1, $read);
+    }
 }

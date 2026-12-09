@@ -36,6 +36,7 @@
 		"check:creator-reach": "node scripts/dev/creator-reach-check.mjs",
 		"check:creator-expr": "node scripts/dev/creator-expr-check.mjs",
 		"check:creator-reader": "node scripts/dev/creator-reader-check.mjs",
+		"check:story-reader": "node scripts/dev/story-reader-check.mjs",
 		"check:creator-collage": "node scripts/dev/creator-collage-check.mjs",
 		"check:creator-strip": "node scripts/dev/creator-strip-check.mjs",
 		"check:creator-stage-tools": "node --experimental-transform-types --no-warnings scripts/dev/creator-stage-tools-check.mjs",
