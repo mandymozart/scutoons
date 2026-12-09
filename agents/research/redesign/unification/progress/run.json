@@ -869,15 +869,15 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1225,
-   "task": "#1225 Ink video: Render from the stage",
+   "task": "#1225 Ink video units 2 and 3",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-09T11:10:51+01:00",
-   "dispatch_id": "list-20261209-claude-a-u1",
+   "recorded_at": "2026-12-09T11:23:06+01:00",
+   "dispatch_id": "list-20261209-claude-a-u2u3",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1183,7 +1183,7 @@
   {
    "n": 1225,
    "state": "running",
-   "title": "Ink video: Render from the stage",
+   "title": "Ink video units 2 and 3",
    "agent": "Claude A",
    "note": ""
   }
