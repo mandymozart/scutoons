@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1224,
+   "task": "#1224 Ink unit 7: Frame pixels",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-09T10:09:57+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-09T10:25:22+01:00",
+   "dispatch_id": "list-20261209-claude-a-u7",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1222,
+   "task": "#1222 finish #1222 unit 3, then #1199 unit 3",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-08T22:25:59+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-09T10:25:22+01:00",
+   "dispatch_id": "list-20261209-claude-b-u3finish",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1160,13 +1160,6 @@
    "note": ""
   },
   {
-   "n": 1222,
-   "state": "running",
-   "title": "unit 3 of your prep",
-   "agent": "Mistral A",
-   "note": ""
-  },
-  {
    "n": 1199,
    "state": "running",
    "title": "unit 3: the spore, the add list, the run gate",
@@ -1190,8 +1183,15 @@
   {
    "n": 1224,
    "state": "running",
-   "title": "Ink unit 5: lean refusal and the full profile",
-   "agent": "Devin A",
+   "title": "Ink unit 7: Frame pixels",
+   "agent": "Claude A",
+   "note": ""
+  },
+  {
+   "n": 1222,
+   "state": "running",
+   "title": "finish #1222 unit 3, then #1199 unit 3",
+   "agent": "Claude B",
    "note": ""
   }
  ],
