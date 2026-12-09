@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T13:06+01:00 — main 45b2de90c, not pushed
+STATE 2026-12-09T13:15+01:00 — main c8becb430, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1222 — #1222 unit 5: the working floor and the core's key [list-20261209-claude-a-u5] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1199 — #1199 unit 4 draft picture [list-20261209-claude-b-draft4] → #1204 startup context, when the Claude slot is free
