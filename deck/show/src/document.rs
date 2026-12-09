@@ -427,8 +427,8 @@ pub struct Row {
     /// the relay tests it); none = everyone in the column. Every fact holds (protocol `filter::passes`)
     #[serde(rename = "where", default, skip_serializing_if = "BTreeMap::is_empty")]
     pub r#where: BTreeMap<String, protocol::Filter>,
-    /// the row's stored weave (#1207): the spores added on the row (empty today, #1208 writes them), the threads drawn
-    /// by hand between its cells' ports and the node view's canvas (groups, notes, folds) – the shapes are the
+    /// the row's stored weave (#1207): the spores added on the row, the threads drawn
+    /// by hand between its cells' ports and the node view's canvas (groups, notes, folds, added spores' places) – the shapes are the
     /// contract's; the document move's migration runs with the deploy (unit 2)
     #[serde(default, skip_serializing_if = "crate::weave::Weave::is_empty")]
     pub weave: crate::weave::Weave,

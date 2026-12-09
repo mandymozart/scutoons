@@ -32,6 +32,8 @@ pub use deck_spores::Hit as NodeHit;
 pub struct NodeView {
     pub state: deck_spores::State,
     pub hand: Option<Hand>,
+    /// one canvas rem in logical pixels as drawn last (the stored places are rems)
+    pub unit: f32,
 }
 
 impl std::ops::Deref for NodeView {
@@ -160,6 +162,28 @@ impl Host {
         }
     }
 
+    /// the canvas place under a screen point, in the rems the row's canvas stores
+    pub(super) fn row_canvas_point(&self, x: f32, y: f32) -> protocol::spore_network::Point {
+        let local = self.nodes.local(x, y);
+        let world = self.nodes.view.to_world(local);
+        let unit = if self.nodes.unit.is_finite() && self.nodes.unit > 0.0 { self.nodes.unit } else { 16.0 };
+        protocol::spore_network::Point { x: f64::from(world.0 / unit), y: f64::from(world.1 / unit) }
+    }
+
+    /// One add row as the row edit the host applies: the same `SporeAddition` in as every canvas, one
+    /// `Command::Add`-shaped op out (`rows::Edit::AddSpore`: spore, place, optional join). deck-show checks it.
+    pub(super) fn row_spore_add(&self, addition: &protocol::spore_checks::SporeAddition, at: protocol::spore_network::Point) -> Result<deck_show::rows::Edit, String> {
+        let show = self.shown();
+        let Some(row) = show.rows.get(self.row).map(|r| r.id.clone()) else { return Err("no row selected".into()) };
+        let candidates = deck_spores::registry::candidates(&deck_spores::registry::Sources::default(), &deck_spores::registry::Place::Row);
+        let candidate = candidates.iter().find(|candidate| candidate.id == addition.spore_kind)
+            .ok_or_else(|| format!("{}: no such spore here", addition.spore_kind))?;
+        let id = deck_show::rows::free_spore_id(show, &row, &candidate.label)?;
+        let canvas = format!("show:{}/{}", show.id, row);
+        let spore = Box::new(deck_spores::builtin::candidate_spore(candidate, &id, &canvas));
+        Ok(deck_show::rows::Edit::AddSpore { row, spore, at, join: addition.wire.clone() })
+    }
+
     /// a check run: `ids` selected as shift + clicks would, then F over the canvas frames them
     pub(super) fn script_nodes(&mut self, ids: &[String], frame: bool) {
         for id in ids {
@@ -196,6 +220,7 @@ impl Host {
 /// input), the show's hand and drops over it, a group's label while it is typed.
 pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, (g, frames, w): (&Graph, &Frames, &Weave), a: Rect) {
     let (pad, small) = (t.size.pad, t.size.small);
+    host.nodes.unit = t.size.rem(1.0);
     let head = t.size.row;
     for (r, hit) in deck_spores::view::head(d, t, &host.nodes, (g, &w.levels), a, host.cursor) {
         host.hits.push((r, Hit::Nodes(hit)));
@@ -417,6 +442,37 @@ mod tests {
         let d = frame(&mut host);
         assert!(d.texts().contains(&"loud"));
         assert!(host.hits.iter().any(|(_, h)| *h == Hit::Nodes(NodeHit::NoteText(0))));
+    }
+
+    /// #1208 U1: the blank row canvas's right click opens the shared add offer; entering By hand makes the row's one
+    /// stored spore through the host's `SporeAddition` → `rows::Edit::AddSpore` path
+    #[test]
+    fn the_blank_row_canvas_adds_a_by_hand_spore() {
+        let mut host = toy();
+        frame(&mut host);
+        let c = host.nodes.canvas;
+        let mut blank = None;
+        'found: for ix in 1..12 {
+            for iy in 1..12 {
+                let at = (c.x + c.w * ix as f32 / 12.0, c.y + c.h * iy as f32 / 12.0);
+                if matches!(host.hit(at.0, at.1), Some(Hit::Nodes(NodeHit::Canvas))) {
+                    blank = Some(at);
+                    break 'found;
+                }
+            }
+        }
+        let (x, y) = blank.expect("a blank place on the row canvas");
+        assert!(host.context(x, y), "the right click opens the row's add offer");
+        let lines = host.context_lines();
+        assert!(lines.iter().any(|line| line == "By hand"), "{lines:?}");
+        host.context_key(&Key::Named(NamedKey::Enter));
+        let row = &host.shown().rows[host.row];
+        let added = row.weave.spores.iter().find(|spore| spore.kind == "event:hand").expect("the stored By hand spore");
+        assert_eq!(added.id, "by-hand");
+        assert!(row.weave.canvas.placed.as_ref().is_some_and(|placed| placed.contains_key("by-hand")), "its canvas place is stored");
+        let weave = deck_show::weave::show_weave(host.shown(), host.row);
+        let projected = weave.spores.iter().find(|spore| spore.id == "by-hand").expect("the add projected");
+        assert!(projected.home.is_some(), "the projection names its home in the row document");
     }
 
     #[test]
