@@ -231,6 +231,19 @@ impl Deck {
         self.host.core().ok_or_else(|| "no scene loaded".to_string()).map(|core| core.dmx_input_report(universe, ch, values))
     }
 
+    /// #1213: the one line the HUD / flash report says while a DMX spore's source has never connected (its level reads
+    /// as zero, this line is its flag). None once every source has been heard, when the scene has no DMX input, or
+    /// before a scene is loaded – an absent adapter is this status line, never a crash.
+    pub fn dmx_status_line(&mut self) -> Option<String> {
+        self.host.core().and_then(|core| core.dmx_status_line())
+    }
+
+    /// #1213: one DMX channel as a reader sees it – level zero before its source first connects, plus the connected
+    /// flag. None when the scene has no DMX input or no scene is loaded.
+    pub fn dmx_channel_state(&mut self, universe: Option<u16>, ch: u16) -> Option<deck_events::adapters::dmx::ChannelState> {
+        self.host.core().and_then(|core| core.dmx_channel_state(universe, ch))
+    }
+
     /// what the core heard last at `node.port` (an input) or `node.<output>` – the analysis frame's values
     pub fn heard(&self, path: &str) -> Result<f32, String> {
         let t = self.table.as_ref().ok_or("no scene loaded")?;
@@ -427,9 +440,14 @@ impl Deck {
             m.frame(f64::from(k) * 1000.0 / f64::from(fps.max(1.0)), 0.0, true);
         }
         let out = self.host.clock.state()[17] != 0.0;
+        let mut report = m.report(1000.0);
+        // #1213: with nothing connected the DMX spore says so – one line on the flash report / HUD, never a crash
+        if let Some(line) = self.dmx_status_line() {
+            report.lines.push(line);
+        }
         deck_ui::Status {
             scene: scene.into(),
-            report: m.report(1000.0),
+            report,
             audio: audio.then(|| deck_ui::Audio { name: "virtual".into(), rate: self.rate as u32, buffer: QUANTUM as u32, lead: self.lead, clock_rate: self.rate }),
             tempo: self.tempo_line(),
             source: deck_ui::Source { name: self.host.clock.controller().source.name().into(), status: self.line(), midi_out: out },

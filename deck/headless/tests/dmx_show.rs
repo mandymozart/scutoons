@@ -100,3 +100,32 @@ async fn an_artnet_packet_on_loopback_fires_the_dmx_show_row() {
     assert_eq!(conductor.current(), Some("dmx-row"));
     assert!(outs.iter().any(|out| out.envelope().is_some()), "the fired row sends its cell to the slot's outlet");
 }
+
+/// #1213 unit 7 (nothing connected is said): without any listener feeding the deck, the DMX spore's level reads as
+/// zero and one status line says its source never connected – on the deck and in the HUD's report lines. Once a frame
+/// arrives the line is gone, and a scene without a DMX spore has no line and no crash.
+#[test]
+fn without_a_listener_the_nothing_connected_line_is_shown() {
+    let mut deck = Deck::new(48_000.0, 2);
+    assert_eq!(deck.dmx_status_line(), None, "before a scene is loaded there is nothing to say – and no crash");
+    deck.load(SCENE).unwrap();
+    assert_eq!(deck.dmx_status_line().as_deref(), Some("dmx · ch 12 · nothing connected"));
+    let status = deck.hud_status("dmx", 60.0, false);
+    assert!(
+        status.report.lines.iter().any(|line| line == "dmx · ch 12 · nothing connected"),
+        "the flash report / HUD carries the one line: {:?}",
+        status.report.lines
+    );
+    // the absent source reads as zero + flag, never as a live zero
+    let state = deck.dmx_channel_state(Some(2), 12);
+    assert_eq!(state.map(|s| (s.value, s.connected)), Some((0, false)));
+
+    deck.dmx(2, 1, &[0; 12]).unwrap();
+    assert_eq!(deck.dmx_status_line(), None, "a first frame on the spore's universe connects its source");
+    let state = deck.dmx_channel_state(Some(2), 12);
+    assert_eq!(state.map(|s| (s.value, s.connected)), Some((0, true)), "a live zero is not nothing connected");
+
+    let mut plain = Deck::new(48_000.0, 2);
+    plain.load("[[node]]\nid = \"out\"\nkind = \"audio_out\"\n").unwrap();
+    assert_eq!(plain.dmx_status_line(), None, "a scene without a DMX spore says nothing – and does not crash");
+}
