@@ -943,15 +943,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1111,
-   "task": "#1111 unit 7: the proof",
+   "task": "#1111 retake the reader picture",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-09T00:53:33+01:00",
-   "dispatch_id": "list-20261209-mistral-b-u7",
+   "recorded_at": "2026-12-09T04:05:41+01:00",
+   "dispatch_id": "list-20261209-mistral-b-u7pic",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -964,15 +964,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1207,
-   "task": "#1207 unit 2: the migration",
+   "task": "#1207 unit 3: close-out",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-09T03:01:43+01:00",
-   "dispatch_id": "list-20261209-mistral-c-u2",
+   "recorded_at": "2026-12-09T04:05:41+01:00",
+   "dispatch_id": "list-20261209-mistral-c-u3",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1167,13 +1167,6 @@
    "note": ""
   },
   {
-   "n": 1111,
-   "state": "running",
-   "title": "unit 7: the proof",
-   "agent": "Mistral B",
-   "note": ""
-  },
-  {
    "n": 1227,
    "state": "running",
    "title": "the 3D stage fills the window",
@@ -1188,13 +1181,6 @@
    "note": ""
   },
   {
-   "n": 1207,
-   "state": "running",
-   "title": "unit 2: the migration",
-   "agent": "Mistral C",
-   "note": ""
-  },
-  {
    "n": 1222,
    "state": "running",
    "title": "unit 2 of your prep",
@@ -1206,6 +1192,20 @@
    "state": "running",
    "title": "unit 8",
    "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1111,
+   "state": "running",
+   "title": "retake the reader picture",
+   "agent": "Mistral B",
+   "note": ""
+  },
+  {
+   "n": 1207,
+   "state": "running",
+   "title": "unit 3: close-out",
+   "agent": "Mistral C",
    "note": ""
   }
  ],
