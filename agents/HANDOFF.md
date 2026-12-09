@@ -10,9 +10,9 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T01:06+01:00 — main 93fb2681e, not pushed
+STATE 2026-12-09T01:07+01:00 — main 434be35be, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude A: dispatched #1183 — #1183 scene 25: real blocking with figures, scenery and light [list-20261209-claude-a-blocking] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: idle #None —  [-]
@@ -42,7 +42,7 @@ Last merges on main:
 - b0582d564 Merge main into feature/1210-canvas-types: #1206 u3's also field and u4's contract Canvas arrive beside the generated gesture types; the schema and generated files carry both. Refs #1210
 - 7da1845ee Merge #1206: unit 4. Refs #1206
 - ce5cf4fa8 Merge #1111: unit 5, the reader reads the served picture. Refs #1111
-Heavy lock: held by mistral-b-1111u7-first since 01:02 · nobody waits
+Heavy lock: free · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

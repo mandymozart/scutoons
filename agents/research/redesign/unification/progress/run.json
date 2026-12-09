@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1183,
+   "task": "#1183 scene 25: real blocking with figures, scenery and light",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-09T00:18:55+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-09T01:07:22+01:00",
+   "dispatch_id": "list-20261209-claude-a-blocking",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1192,6 +1192,13 @@
    "state": "running",
    "title": "READ-ONLY: prep for #1207",
    "agent": "Mistral C",
+   "note": ""
+  },
+  {
+   "n": 1183,
+   "state": "running",
+   "title": "scene 25: real blocking with figures, scenery and light",
+   "agent": "Claude A",
    "note": ""
   }
  ],
