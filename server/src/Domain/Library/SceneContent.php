@@ -27,7 +27,9 @@ use stdClass;
  * - **Characters**: a registry id (`catpope`), an old VN id (`plf` → its character and persona, ContentTables::LEGACY_CHARACTER_IDS) or `<character>-<persona>`
  *   (`catpope-biker`, the deck's stand-ins) – that persona's (else `regular`'s) default look, its `portrait` per mood and
  *   (#495, a stage's card) its `full` view per mood; the look's `form` (`card` / `look`, null = the stage decides) and its
- *   3D `model` (the look's, else the persona's, `{ path, size }`; null = none – the deck draws its default character).
+ *   3D `model` (the look's, else the persona's, `{ path, size }`; null = none – the deck draws its default character); and
+ *   the persona's `body` preset (#1222, resolved: `two-legs` the default, `more-legs` or `wings` – the mannequin the deck's
+ *   blocking figure stands as when it has no model).
  * - **Items** (#495): `items.<id>.picture` – the catalog item's picture (its `icon`), what a stage shows as the item's card;
  *   null when it has none. An item the catalog and the rigs both do not know is in `missing.items`.
  * - **Rigs** (#258, agents/research/INSTRUMENTS.md §6): each character's `rig` – the persona's own
@@ -53,6 +55,8 @@ final class SceneContent
     private const SET_MEDIA = ['model' => 'model', 'video' => 'video', 'still' => 'image'];
     /** a look's form words (deck-space cast.rs `Form`) */
     private const FORMS = ['card', 'look'];
+    /** a persona's body preset words (deck-space cast.rs `Body`, #1222 – the mannequin of the blocking figure) */
+    private const BODIES = ['two-legs', 'more-legs', 'wings'];
 
     public function __construct(
         private readonly Library $library,
@@ -368,7 +372,7 @@ final class SceneContent
                 $out['missing']['characters'][] = $id;
                 continue;
             }
-            [$character, $persona, $look, $personaModel, $idle] = $found;
+            [$character, $persona, $look, $personaModel, $idle, $personaBody] = $found;
             // per view: mood → file (the heads' portraits; #495 a stage's card shows the full view)
             $views = ['portrait' => [], 'full' => []];
             foreach (is_array($look['images'] ?? null) ? $look['images'] : [] as $mood => $files) {
@@ -390,6 +394,8 @@ final class SceneContent
                 // #817: the persona's idle – a library animation (a file the deck fetches) or a clip of its own model by name
                 'idle' => self::model($idle['animation'] ?? null),
                 'clip' => is_string($idle['clip'] ?? null) && trim($idle['clip']) !== '' ? trim($idle['clip']) : null,
+                // #1222: the persona's body preset, resolved – the mannequin the deck's blocking figure stands as
+                'body' => is_string($personaBody) && in_array($personaBody, self::BODIES, true) ? $personaBody : 'two-legs',
             ];
         }
         return $out;
@@ -419,11 +425,12 @@ final class SceneContent
     }
 
     /**
-     * A deck's character name → [registry id, persona id, its default look, the persona's model, its idle]: the id itself, an old VN id, or
-     * `<character>-<persona>` (the first split whose left part is a character with that persona)
+     * A deck's character name → [registry id, persona id, its default look, the persona's model, its idle, its body
+     * preset (#1222)]: the id itself, an old VN id, or `<character>-<persona>` (the first split whose left part is a
+     * character with that persona)
      *
      * @param array<string, array<mixed>> $byId
-     * @return array{0: string, 1: string, 2: array<mixed>, 3: mixed, 4: array<mixed>}|null
+     * @return array{0: string, 1: string, 2: array<mixed>, 3: mixed, 4: array<mixed>, 5: mixed}|null
      */
     private static function resolve(string $id, array $byId): ?array
     {
@@ -442,7 +449,7 @@ final class SceneContent
                 $looks = array_values(array_filter(is_array($p['looks'] ?? null) ? $p['looks'] : [], 'is_array'));
                 $default = array_values(array_filter($looks, fn(array $l) => ($l['default'] ?? false) === true))[0] ?? $looks[0] ?? [];
                 $idle = is_array($p['animations'] ?? null) && is_array($p['animations']['idle'] ?? null) ? $p['animations']['idle'] : [];
-                return [$character, $persona, $default, $p['model'] ?? null, $idle];
+                return [$character, $persona, $default, $p['model'] ?? null, $idle, $p['body'] ?? null];
             }
         }
         return null;

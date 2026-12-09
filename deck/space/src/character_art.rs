@@ -95,16 +95,16 @@ pub fn apply(doc: &mut Value, op: &Op) -> Result<(), String> {
             Ok(())
         }
         Op::SetPersonaBody { persona, body } => {
-            let b = body.as_deref().filter(|b| !b.is_empty());
-            match b {
-                // `two-legs` is the default mannequin: the field goes (persona-model.svelte `setBody`)
-                Some("two-legs") | None => {
+            let word = body.as_deref().filter(|b| !b.is_empty());
+            match word.map(crate::cast::Body::parse) {
+                // `two-legs` (the default mannequin), none or "": the field goes (persona-model.svelte `setBody`)
+                None | Some(Some(crate::cast::Body::TwoLegs)) => {
                     if let Some(o) = persona_mut(doc, persona)?.as_object_mut() {
                         o.remove("body");
                     }
                 }
-                Some("more-legs" | "wings") => persona_mut(doc, persona)?["body"] = json!(b),
-                Some(other) => return Err(format!("persona '{persona}': the body '{other}' is none of two-legs, more-legs, wings")),
+                Some(Some(b @ (crate::cast::Body::MoreLegs | crate::cast::Body::Wings))) => persona_mut(doc, persona)?["body"] = json!(b.word()),
+                Some(None) => return Err(format!("persona '{persona}': the body '{}' is none of two-legs, more-legs, wings", word.unwrap_or_default())),
             }
             Ok(())
         }

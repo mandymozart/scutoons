@@ -991,7 +991,13 @@ fn stage_facts(r: &deck_space::scene_resolve::Resolved, content: &deck_space::pu
             // one set to Being draws its rig's being whatever its model (a card says so by its form)
             let model = body.is_some() || who.as_ref().is_some_and(|w| content.model_of(w.character()).is_some());
             let drawing = form.filter(|f| *f != Form::Card).map(|f| cast::drawing(f, model).word());
-            let fact = json!({ "holder": word(n, "holder"), "look": n.id, "character": character, "spot": word(n, "spot"), "who": word(n, "who"), "form": form.map(Form::word), "drawing": drawing, "picture": picture, "rig": placed, "body": body });
+            // #1222 U2: without a model the blocking figure stands – the mannequin of its persona's body preset, its
+            // file by the preset (two legs the default, more legs or wings)
+            let mannequin = match (&who, form, &body) {
+                (Some(w), Some(Form::Look), None) => content.mannequin_of(w.character()),
+                _ => None,
+            };
+            let fact = json!({ "holder": word(n, "holder"), "look": n.id, "character": character, "spot": word(n, "spot"), "who": word(n, "who"), "form": form.map(Form::word), "drawing": drawing, "picture": picture, "mannequin": mannequin, "rig": placed, "body": body });
             // what a member does not have is left out (a scenario's TOML has no null to expect)
             Value::Object(fact.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k.clone(), v.clone())).collect())
         })

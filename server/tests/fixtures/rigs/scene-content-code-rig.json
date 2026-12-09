@@ -17,6 +17,7 @@
             "model": null,
             "idle": null,
             "clip": null,
+            "body": "two-legs",
             "rig": {
                 "id": "character.catpope",
                 "version": "bc9707e5c4eacefd",
@@ -96,6 +97,7 @@
             "model": null,
             "idle": null,
             "clip": null,
+            "body": "two-legs",
             "rig": null
         }
     },
