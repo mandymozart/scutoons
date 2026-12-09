@@ -15,7 +15,7 @@ mod review;
 mod render;
 #[cfg(test)]
 mod tests;
-pub use render::{Files, Frame, Picture, Target};
+pub use render::{Files, Frame, Picture, Still, Target};
 #[cfg(not(target_arch = "wasm32"))]
 pub use render::{CompareView, PlayheadTime};
 

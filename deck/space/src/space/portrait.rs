@@ -306,6 +306,11 @@ impl Portraits {
         self.slots.get(slot).is_some_and(|s| s.state == State::Ready)
     }
 
+    /// a picture asked for has not come yet (neither decoded nor missing)
+    pub fn loading(&self) -> bool {
+        self.slots.iter().any(|s| s.state == State::Loading)
+    }
+
     /// The slot a head shows for mood `mood` of its `sprites`: that mood's when it is ready, else the nearest ready one
     /// toward the calm end, then toward the wild end; None = no face (yet). No allocation.
     pub fn pick(&self, sprites: &[usize], mood: usize) -> Option<usize> {
