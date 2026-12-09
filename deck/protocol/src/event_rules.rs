@@ -165,6 +165,11 @@ pub fn stopped_sentence<T: TrailEnd + PartialEq>(trail: &Trail<T>, end: &T) -> S
     )
 }
 
+/// The sentence shown on an end a condition spore kept the event from: its expression does not hold.
+pub fn condition_sentence(spore: &str, expression: &str) -> String {
+    format!("stopped, {spore} does not hold: {expression}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

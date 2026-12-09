@@ -11,7 +11,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use protocol::canvas_events;
-use protocol::event_rules;
 use protocol::spore_network::{self as sp, End, Point};
 
 use super::{authored, base, canvas, deliver, first_trail, frame, owner, parts, published, read, record_based, store, Slot};
@@ -453,7 +452,9 @@ pub(crate) fn inputs_for(doc: &Value, chapter: &str, scene: &str, representation
     };
     let fire = fire.cloned().unwrap_or_else(|| End { spore: BY_HAND.0.into(), port: BY_HAND.1.into() });
     let weave = authored(doc, chapter, scene, representation, &canvas, representation)?;
-    let ends = event_rules::ends_reached(&weave, &fire);
+    let slot = Slot::new(chapter, scene, representation);
+    let gate = super::condition::gate(doc, &slot, &weave, &fire, shot)?;
+    let ends = &gate.ends;
     let mut producers: Vec<String> = Vec::new();
     for end in ends.iter().filter(|end| end.port != pick::EVENT) {
         if !producers.contains(&end.spore) {
@@ -461,8 +462,8 @@ pub(crate) fn inputs_for(doc: &Value, chapter: &str, scene: &str, representation
         }
     }
     let producer = (producers.len() == 1).then(|| producers[0].clone());
-    let slot = Slot::new(chapter, scene, representation);
-    let mut refusals = Vec::new();
+    // a broken condition on the way refuses the run with its problem
+    let mut refusals = gate.refusals.clone();
     if one_run && producers.len() > 1 {
         refusals.push(format!(
             "The event starts more than one producer ({}); this driver seam cannot drive them as one run.",
@@ -474,8 +475,18 @@ pub(crate) fn inputs_for(doc: &Value, chapter: &str, scene: &str, representation
             refusals.push(problem);
         }
     }
-    if producers.is_empty() {
-        refusals.push("The event starts nothing on this canvas.".into());
+    if producers.is_empty() && gate.refusals.is_empty() {
+        // a condition that does not hold says so; with none, the event starts nothing
+        let mut stopped: Vec<String> = Vec::new();
+        for (_, sentence) in &gate.stops {
+            if !stopped.contains(sentence) {
+                stopped.push(sentence.clone());
+            }
+        }
+        if stopped.is_empty() {
+            refusals.push("The event starts nothing on this canvas.".into());
+        }
+        refusals.extend(stopped);
     }
     // a required input of a producer with nothing wired in refuses its run; an optional one runs empty (#1178)
     for producer in &producers {
@@ -576,7 +587,7 @@ pub fn drive(doc: &mut Value, chapter: &str, scene: &str, representation: &str, 
     }
     let near = weave.canvas.as_ref().and_then(|c| c.placed.as_ref()).and_then(|placed| placed.get(&producer)).cloned().unwrap_or(Point { x: 0.0, y: 0.0 });
     let slot = Slot::new(chapter, scene, representation);
-    let trail = first_trail(&slot, &event_rules::ends_reached(&weave, &inputs.fire));
+    let trail = first_trail(&slot, &super::condition::gate(doc, &slot, &weave, &inputs.fire, shot)?.ends);
     let level = slot.level();
     let mut results = read(doc, chapter, &level)?.unwrap_or_else(|| Results::new(owner(chapter, &level)));
     let spec = RunSpec { canvas: inputs.canvas.clone(), version: inputs.version, from: inputs.from, producer, near };
