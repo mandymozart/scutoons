@@ -868,16 +868,16 @@
    "role": "worker",
    "color": "#d97757",
    "state": "dispatched",
-   "current": 1224,
-   "task": "#1224 Ink unit 7: Frame pixels",
+   "current": 1225,
+   "task": "#1225 Ink video: Render from the stage",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-09T10:25:22+01:00",
-   "dispatch_id": "list-20261209-claude-a-u7",
+   "recorded_at": "2026-12-09T11:10:51+01:00",
+   "dispatch_id": "list-20261209-claude-a-u1",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1174,17 +1174,17 @@
    "note": ""
   },
   {
-   "n": 1224,
-   "state": "running",
-   "title": "Ink unit 7: Frame pixels",
-   "agent": "Claude A",
-   "note": ""
-  },
-  {
    "n": 1199,
    "state": "running",
    "title": "unit 3: the spine",
    "agent": "Claude B",
+   "note": ""
+  },
+  {
+   "n": 1225,
+   "state": "running",
+   "title": "Ink video: Render from the stage",
+   "agent": "Claude A",
    "note": ""
   }
  ],
