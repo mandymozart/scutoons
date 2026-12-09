@@ -4,21 +4,23 @@ use deck_kit::base::{
     tokens::Tokens,
 };
 use deck_kit::editor::controls;
-use deck_story::story::{Representation, SceneLook};
+use deck_story::story::{Look, Representation, SceneLook, INK, INK_NAME};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
+/// The looks a stage offers: the three built-in ones, then Ink from the Library.
 pub(super) fn look_pills(
     d: &mut DrawList,
     t: &Tokens,
     (x, y): (f32, f32),
-    current: SceneLook,
-    action: impl Fn(SceneLook) -> StageAction,
+    current: &Look,
+    action: impl Fn(Look) -> StageAction,
     hits: &mut StageHits,
 ) {
-    let values = [SceneLook::Blocking, SceneLook::Previs, SceneLook::Detail];
-    let names = ["Blocking", "Previs", "Detail"];
-    let on = values.iter().position(|&look| look == current).unwrap();
+    let ink = Look::parse(INK).expect("Ink's address");
+    let values = [SceneLook::Blocking.into(), SceneLook::Previs.into(), SceneLook::Detail.into(), ink];
+    let names = ["Blocking", "Previs", "Detail", INK_NAME];
+    let on = values.iter().position(|look| look == current).unwrap_or(usize::MAX);
     let rects = controls::pills(d, t, x, y, t.size.row, &names, on);
     hits.extend(rects.into_iter().zip(values.map(action)));
 }
@@ -51,7 +53,7 @@ impl Story {
             .picks
             .iter()
             .find(|p| p.by == by && p.rep == rep.id())
-            .and_then(|p| p.look.as_ref()?.builtin())
+            .and_then(|p| p.look.clone())
         {
             self.clear_stage_pick();
             self.view_look = Some(look);
@@ -96,10 +98,7 @@ impl Story {
                 let r = controls::button(d, t, (x, y, t.size.row), by, "quiet", "rest");
                 hits.push((r, StageAction::OpenPick(by.into())));
                 y += t.size.row;
-                // TODO(#1224): a Library look's pill after the three
-                if let Some(look) = look.builtin() {
-                    look_pills(d, t, (x, y), look, |v| StageAction::PickLook(by.into(), v), hits);
-                }
+                look_pills(d, t, (x, y), look, |v| StageAction::PickLook(by.into(), v), hits);
             } else {
                 let label = format!("Pick for {by}");
                 let r = controls::button(d, t, (x, y, t.size.row), &label, "quiet", "rest");

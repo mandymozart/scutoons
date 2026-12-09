@@ -1,5 +1,5 @@
 //! Scene 25's blocking signed in to a server (`--gesture story,blocking-live`, no fixture: `--api` and `SCUTOONS_TOKEN`):
-//! the Blocking slot's picked version on the stage in the look `SCUTOONS_LOOK` names (none: Blocking), and through the camera of the shot
+//! the Blocking slot's picked version on the stage in the look `SCUTOONS_LOOK` names (previs, detail, ink; none: Blocking), and through the camera of the shot
 //! `SCUTOONS_SHOT` names (none: the scene camera). Accepted once its seven cameras, both figures and the set's parts
 //! are on the stage.
 use super::{mid, App, ChapterKey, MouseButton, Pick, CHAPTER};
@@ -26,10 +26,11 @@ impl App {
             return Ok(());
         }
         let shot = std::env::var("SCUTOONS_SHOT").ok().filter(|s| !s.is_empty());
-        let look = match std::env::var("SCUTOONS_LOOK").as_deref() {
-            Ok("previs") => SceneLook::Previs,
-            Ok("detail") => SceneLook::Detail,
-            _ => SceneLook::Blocking,
+        let look: deck_story::story::Look = match std::env::var("SCUTOONS_LOOK").as_deref() {
+            Ok("previs") => SceneLook::Previs.into(),
+            Ok("detail") => SceneLook::Detail.into(),
+            Ok("ink") => deck_story::story::Look::parse(deck_story::story::INK).ok_or("Ink's address")?,
+            _ => SceneLook::Blocking.into(),
         };
         let tree = |app: &mut Self, pick: Pick| app.story_click(&pick, true, MouseButton::Left).is_ok();
         let press = |app: &mut Self, action: StageAction| {
@@ -42,7 +43,7 @@ impl App {
             2 => tree(self, Pick::Chapter(ChapterKey::parse(CHAPTER).unwrap())),
             3 => tree(self, Pick::Scene(SCENE.into())),
             4 => tree(self, Pick::Representation(REP.into())),
-            5 => self.story_editor.stage.scene.cameras().len() == 7 && press(self, StageAction::ViewLook(look)),
+            5 => self.story_editor.stage.scene.cameras().len() == 7 && press(self, StageAction::ViewLook(look.clone())),
             // the camera arrows until it is shown
             6 => match &shot {
                 Some(id) if self.story_editor.stage.scene.rendered_shot() == Some(id.as_str()) => true,

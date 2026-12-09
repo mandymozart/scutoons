@@ -97,11 +97,11 @@ mod gpu {
     use super::Plane;
 
     const SHADER: &str = r"
-struct F { view_proj: mat4x4<f32>, eye: vec4<f32> };
+struct F { view_proj: mat4x4<f32>, eye: vec4<f32>, look: vec4<f32>, fog: vec4<f32>, clay_key: vec4<f32>, clay_rim: vec4<f32>, screen: vec4<f32> };
 @group(0) @binding(0) var<uniform> f: F;
 @group(1) @binding(0) var tex: texture_2d<f32>;
 @group(1) @binding(1) var smp: sampler;
-struct V { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
+struct V { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) world: vec3<f32> };
 struct Q { world: vec3<f32>, uv: vec2<f32> };
 fn quad(i: u32, m: vec4<f32>, a: vec4<f32>, u: vec4<f32>, r: vec4<f32>) -> Q {
     let c = array<vec2<f32>, 6>(vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, 1.0), vec2(1.0, 0.0), vec2(1.0, 1.0));
@@ -113,11 +113,25 @@ fn quad(i: u32, m: vec4<f32>, a: vec4<f32>, u: vec4<f32>, r: vec4<f32>) -> Q {
     var o: V;
     o.pos = f.view_proj * vec4<f32>(q.world, 1.0);
     o.uv = q.uv;
+    o.world = q.world;
     return o;
 }
 @fragment fn fs(v: V) -> @location(0) vec4<f32> {
+    return plane_shade(v);
+}
+fn plane_shade(v: V) -> vec4<f32> {
     let c = textureSample(tex, smp, v.uv);
+    let d = cross(dpdx(v.world), dpdy(v.world));
     if c.a < 0.004 { discard; }
+    if f.screen.w == 2.0 {
+        // the clay (space.wgsl `clay`): the picture as the surface's colour, lit by the scene's key and rim
+        let n0 = d * inverseSqrt(max(dot(d, d), 1e-20));
+        let n = select(-n0, n0, dot(n0, f.eye.xyz - v.world) >= 0.0);
+        let key = max(dot(n, f.clay_key.xyz), 0.0) * f.clay_key.w;
+        let rim = max(dot(n, f.clay_rim.xyz), 0.0);
+        let grey = 0.36 * (0.08 + 0.24 * f.clay_rim.w + key + 0.55 * rim);
+        return vec4<f32>(pow(c.rgb * grey, vec3<f32>(1.0 / 2.2)), c.a);
+    }
     return vec4<f32>(pow(c.rgb, vec3<f32>(1.0 / 2.2)), c.a);
 }
 ";
@@ -135,6 +149,17 @@ struct P { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @locat
     if textureSample(tex, smp, v.uv).a < 0.5 { discard; }
     let c = cross(dpdx(v.world), dpdy(v.world));
     return passes_out(c * inverseSqrt(max(dot(c, c), 1e-20)), v.world, f.eye.xyz, v.object);
+}
+";
+
+    /// A layer or a picture part in the lit pass (prepass.rs), after `SHADER`: `fs` where its picture covers at least half,
+    /// opaque.
+    #[cfg(feature = "ink")]
+    const LIT: &str = r"
+@fragment fn fs_lit(v: V) -> @location(0) vec4<f32> {
+    let c = plane_shade(v);
+    if c.a < 0.5 { discard; }
+    return vec4<f32>(c.rgb, 1.0);
 }
 ";
 
@@ -204,6 +229,41 @@ struct P { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @locat
             let attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Uint32];
             let buffers = [Some(wgpu::VertexBufferLayout { array_stride: STRIDE as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &attrs })];
             crate::space::prepass::pipeline(device, "layers passes", &module, layout, ("vs_pass", "fs_pass"), &buffers, wgpu::CompareFunction::LessEqual)
+        }
+
+        /// the quads' pipeline in the lit pass (prepass.rs): opaque where the picture covers at least half, depth written
+        #[cfg(feature = "ink")]
+        pub fn lit_pipe(device: &wgpu::Device, layout: &wgpu::PipelineLayout, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+            let source = [SHADER, LIT].concat();
+            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("layers lit"), source: wgpu::ShaderSource::Wgsl(source.into()) });
+            let attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4];
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("layers lit"),
+                layout: Some(layout),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("vs"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout { array_stride: STRIDE as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &attrs })],
+                },
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: wgpu::TextureFormat::Depth32Float,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some("fs_lit"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
         }
 
         pub fn reserve(&mut self, device: &wgpu::Device, count: usize) {

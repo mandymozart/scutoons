@@ -111,7 +111,8 @@ impl NativeStage {
             self.request(path, paint.api);
         }
         let layout = story.compare_layout(t, room);
-        let view = CompareView { through: story.compare_through(animatic), look: story.stage_look(), playhead: playhead(animatic) };
+        let look = story.stage_look();
+        let view = CompareView { through: story.compare_through(animatic), look: &look, playhead: playhead(animatic) };
         let cache = crate::cache_dir();
         let mut status = [None, None];
         for (side, (rep, place)) in reps.into_iter().zip(layout.pictures).enumerate() {

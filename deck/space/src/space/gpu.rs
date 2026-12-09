@@ -90,6 +90,9 @@ const SHADER: &str = include_str!("../shaders/space.wgsl");
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// how fast the fog closes in (per metre); its colour is the background's
 const FOG_DENSITY: f32 = 0.045;
+/// where Ink's far begins (its key fading: the far floor's dots): this many times the camera's distance to its aim
+#[cfg(feature = "ink")]
+const NEAR: f32 = 1.0;
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -217,6 +220,14 @@ pub struct SpaceGpu {
     layouts: super::prepass::Layouts,
     #[cfg(feature = "ink")]
     color: wgpu::TextureFormat,
+    /// Ink's picture module while the look is Ink, and the things' frames of the frame it draws
+    #[cfg(feature = "ink")]
+    ink: Option<super::ink::InkGpu>,
+    #[cfg(feature = "ink")]
+    ink_frames: super::ink::Frames,
+    /// the frame as the key light sees it (its shadow pass), and its bind group
+    #[cfg(feature = "ink")]
+    key_frame: (wgpu::Buffer, wgpu::BindGroup),
 }
 
 impl SpaceGpu {
@@ -514,6 +525,16 @@ impl SpaceGpu {
             #[cfg(feature = "ink")]
             passes: None,
             #[cfg(feature = "ink")]
+            ink: None,
+            #[cfg(feature = "ink")]
+            ink_frames: super::ink::Frames::default(),
+            #[cfg(feature = "ink")]
+            key_frame: {
+                let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some("space key frame"), size: std::mem::size_of::<FrameUniform>() as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+                let bind = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("space key frame"), layout: &frame_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: buf.as_entire_binding() }] });
+                (buf, bind)
+            },
+            #[cfg(feature = "ink")]
             layouts: super::prepass::Layouts { being: being_layout, room: room_layout, figure: figure_pipe_layout },
             #[cfg(feature = "ink")]
             color,
@@ -626,9 +647,21 @@ impl SpaceGpu {
         #[cfg(feature = "ink")]
         if !plan.passes {
             self.passes = None;
-        } else if self.passes.is_none() {
-            let pipes = self.passes_pipes(device);
-            self.passes = Some(super::prepass::Passes::new(device, pipes, self.color, self.render));
+            self.ink = None;
+        } else {
+            if self.passes.is_none() {
+                let pipes = self.passes_pipes(device);
+                self.passes = Some(super::prepass::Passes::new(device, pipes, self.color, self.render));
+            }
+            if space.ink.is_some() {
+                let color = self.color;
+                let ink = self.ink.get_or_insert_with(|| super::ink::InkGpu::new(device, color));
+                if let Some(Ok(t)) = self.passes.as_ref().map(|p| p.targets.as_ref()) {
+                    ink.bind(device, t);
+                }
+            } else {
+                self.ink = None;
+            }
         }
         #[cfg(not(feature = "ink"))]
         let _ = plan;
@@ -792,6 +825,9 @@ impl SpaceGpu {
         #[cfg(feature = "ink")]
         if let Some(p) = self.passes.as_mut() {
             p.resize(device, size);
+            if let (Some(ink), Ok(t)) = (self.ink.as_mut(), p.targets.as_ref()) {
+                ink.bind(device, t);
+            }
         }
     }
 
@@ -831,6 +867,9 @@ impl SpaceGpu {
     /// picture module's; passes this GPU refused (`refused`) draw nothing.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_with(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, size: (u32, u32), space: &Space, time: f32, draw: Plan) {
+        // Ink holds line and tone on the show clock: the frame drawn at the start of the held stretch (look.rs `held`)
+        let time = space.ink.filter(|_| draw.passes).map_or(time, |c| c.held(f64::from(time)) as f32);
+        let target_size = size;
         // the size the scene is drawn at: the target's, or its passes'
         let size = if draw.passes {
             #[cfg(feature = "ink")]
@@ -885,8 +924,18 @@ impl SpaceGpu {
         #[cfg(feature = "ink")]
         if draw.passes {
             self.draw_passes(queue, enc, space, &draw, (solid, all), clear);
+            if let Some(controls) = space.ink {
+                let key = super::ink::Key::of(glam::Vec3::from_slice(&light.key[..3]), cam.target, cam.eye().distance(cam.target));
+                let seen = FrameUniform { view_proj: key.view_proj.to_cols_array_2d(), eye: key.eye.extend(1.0).to_array(), ..u };
+                queue.write_buffer(&self.key_frame.0, 0, bytemuck::bytes_of(&seen));
+                if let Some(s) = self.ink.as_ref().map(super::ink::InkGpu::shadow) {
+                    self.draw_semantic(enc, &self.key_frame.1, (&s.normal, &s.depth_object, &s.depth), &draw, solid);
+                }
+                self.draw_ink(queue, enc, target, (target_size, size), space, controls, u.view_proj, light.rim[3], &key);
+            }
             return;
         }
+        let _ = target_size;
         // the post stack (#204): the space into its first texture when a pass runs this frame, else into the target
         let plan = draw.post;
         let post = self.post.as_ref().filter(|_| !plan.is_empty()).and_then(|p| p.scene().map(|s| (p, s)));
@@ -927,8 +976,13 @@ impl SpaceGpu {
         self.draw_heads(rp, &self.head_pipe);
         // #495: the cards, far to near, each with its picture (or the blank: a standee)
         self.draw_cards(rp, &self.card_pipe);
+        // the planes as they are; in the lit pass opaque where they cover, a sheet without a picture plain paper there
+        #[cfg(feature = "ink")]
+        if let Some(passes) = self.passes.as_ref().filter(|_| draw.passes) {
+            self.planes_gpu.draw_with(rp, &passes.pipes.plane_lit, self.planes.iter().map(|p| self.plane_picture(p, draw)));
+        }
         if !draw.clay {
-            self.planes_gpu.draw(rp, self.planes.iter().map(|p| p.picture.and_then(|s| self.sprites.get(s)).and_then(Option::as_ref)));
+            self.planes_gpu.draw(rp, self.planes.iter().map(|p| self.plane_picture(p, draw)));
         }
         rp.set_pipeline(&self.tube_pipe);
         rp.set_vertex_buffer(0, self.tube_vb.slice(..));
@@ -946,6 +1000,14 @@ impl SpaceGpu {
             rp.set_bind_group(1, &self.atlas_bind, &[]);
             rp.set_vertex_buffer(0, self.label_buf.slice(..));
             rp.draw(0..6, 0..self.glyphs.len() as u32);
+        }
+    }
+
+    /// a plane's picture as drawn: its own once here; with the passes a sheet that has none is plain paper
+    fn plane_picture(&self, p: &super::layers::Plane, draw: &Plan) -> Option<&wgpu::BindGroup> {
+        match p.picture {
+            Some(slot) => self.sprites.get(slot).and_then(Option::as_ref),
+            None => draw.passes.then_some(&self.blank),
         }
     }
 
@@ -1053,13 +1115,24 @@ impl SpaceGpu {
         let mut rp = space_pass(enc, &t.lit_view, &t.depth, clear);
         self.forward(&mut rp, draw, solid, all);
         drop(rp);
+        self.draw_semantic(enc, &self.frame_bind, (&t.normal_view, &t.depth_object_view, &t.depth), draw, solid);
+        if let Some((slot, rect)) = space.backdrop.image(&space.portraits, t.size).filter(|_| !draw.clay) {
+            if let Some(Some(bind)) = self.sprites.get(slot) {
+                self.backdrop.draw(queue, enc, &t.lit_view, bind, rect);
+            }
+        }
+    }
+
+    /// every thing that writes depth into the semantic targets (normal, depth + object), seen as `frame` says
+    fn draw_semantic(&self, enc: &mut wgpu::CommandEncoder, frame: &wgpu::BindGroup, (normal, depth_object, depth): (&wgpu::TextureView, &wgpu::TextureView, &wgpu::TextureView), draw: &Plan, solid: u32) {
+        let Some(passes) = self.passes.as_ref() else { return };
         let target = |view| Some(wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store } });
         let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             multiview_mask: None,
             label: Some("space passes"),
-            color_attachments: &[target(&t.normal_view), target(&t.depth_object_view)],
+            color_attachments: &[target(normal), target(depth_object)],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &t.depth,
+                view: depth,
                 depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }),
                 stencil_ops: None,
             }),
@@ -1067,7 +1140,7 @@ impl SpaceGpu {
             occlusion_query_set: None,
         });
         let pipes = &passes.pipes;
-        rp.set_bind_group(0, &self.frame_bind, &[]);
+        rp.set_bind_group(0, frame, &[]);
         if let Some(room) = &self.room {
             rp.set_pipeline(&pipes.room);
             rp.set_vertex_buffer(0, room.vb.slice(..));
@@ -1085,14 +1158,35 @@ impl SpaceGpu {
         rp.draw_indexed(0..self.unit_count, 0, 0..solid);
         self.draw_heads(&mut rp, &pipes.head);
         self.draw_cards(&mut rp, &pipes.card);
-        if !draw.clay {
-            self.planes_gpu.draw_with(&mut rp, &pipes.plane, self.planes.iter().map(|p| p.picture.and_then(|s| self.sprites.get(s)).and_then(Option::as_ref)));
+        self.planes_gpu.draw_with(&mut rp, &pipes.plane, self.planes.iter().map(|p| self.plane_picture(p, draw)));
+    }
+
+    /// Ink's picture from the passes into `target`: the things' frames at the held time (figures, cards, planes), then
+    /// the module (space/ink.rs)
+    #[allow(clippy::too_many_arguments)]
+    fn draw_ink(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, (size, pass): ((u32, u32), (u32, u32)), space: &Space, controls: crate::look::ink::Controls, view_proj: [[f32; 4]; 4], fill: f32, key: &super::ink::Key) {
+        let frames = &mut self.ink_frames;
+        frames.clear();
+        for d in &self.figure_draws {
+            frames.push(d.object, d.world);
         }
-        drop(rp);
-        if let Some((slot, rect)) = space.backdrop.image(&space.portraits, t.size).filter(|_| !draw.clay) {
-            if let Some(Some(bind)) = self.sprites.get(slot) {
-                self.backdrop.draw(queue, enc, &t.lit_view, bind, rect);
-            }
+        for c in &self.cards {
+            frames.push_plane(c.object, c.feet, c.right, c.up);
+        }
+        for p in &self.planes {
+            frames.push_plane(p.object, p.middle, p.across, p.up);
+        }
+        let cam = &space.camera;
+        let frame = super::ink::Frame {
+            view_proj: glam::Mat4::from_cols_array_2d(&view_proj),
+            eye: cam.eye(),
+            near: cam.eye().distance(cam.target) * NEAR,
+            fill: 0.08 + 0.24 * fill,
+            controls,
+            key: *key,
+        };
+        if let Some(ink) = self.ink.as_mut() {
+            ink.draw(queue, enc, target, (size, pass), &frame, &self.ink_frames);
         }
     }
 
@@ -1132,6 +1226,7 @@ impl SpaceGpu {
             head: pipeline(device, "space head passes", &module, &l.room, ("vs_head_pass", "fs_head_pass"), &head, wgpu::CompareFunction::LessEqual),
             card: pipeline(device, "space card passes", &module, &l.room, ("vs_card_pass", "fs_card_pass"), &card, less),
             plane: super::layers::PlanesGpu::passes_pipe(device, &l.room),
+            plane_lit: super::layers::PlanesGpu::lit_pipe(device, &l.room, self.color),
         }
     }
 }

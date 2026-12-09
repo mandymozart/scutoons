@@ -52,6 +52,11 @@ impl Space {
             post: post::Plan::default(),
             passes: false,
         };
+        // Ink: the scene in the clay of its own light objects into the lit pass (where the key reaches), the clips
+        // playing, then the passes and the picture module (space/ink.rs); no glow, no shader nodes, no post
+        if self.ink.is_some() {
+            return Plan { clay: true, fog: false, passes: true, ..plain };
+        }
         match self.scene_look {
             SceneLook::Blocking => Plan {
                 clay: true,

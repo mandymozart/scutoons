@@ -121,7 +121,7 @@ fn a_front_without_a_pick_here_takes_the_look_on_the_stage_and_a_still_has_none(
         scene["representations"].as_array_mut().unwrap().push(json!({"kind": "script", "id": "words", "ref": "season-script:catpope:1", "scene": 1}));
         scene["picks"] = json!([{"by": "show:matinee", "rep": "words"}]);
     });
-    story.stage_action(StageAction::ViewLook(SceneLook::Detail), &[]);
+    story.stage_action(StageAction::ViewLook(SceneLook::Detail.into()), &[]);
     let compare = |a: &str, b: &str| CompareAction::Show(Compare { scene: "story-fixture".into(), reps: [a.into(), b.into()] });
     act(&mut story, compare("alternate", "drawn"));
     let picks = |request| match request { Some(StageRequest::Save(save)) => { let save: SaveCamera = save; save.content["scenes"][0]["picks"].clone() } _ => panic!("no pick to save") };
