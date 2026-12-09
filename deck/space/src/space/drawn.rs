@@ -385,6 +385,19 @@ mod gpu {
             gpu
         }
 
+        /// the shapes' pipeline in the scene's passes: `module` the space's with its passes (`vs_drawn_pass`,
+        /// `fs_shape_pass`), `layout` as `new`'s
+        #[cfg(feature = "ink")]
+        pub fn passes_pipe(device: &wgpu::Device, module: &wgpu::ShaderModule, layout: &wgpu::PipelineLayout) -> wgpu::RenderPipeline {
+            let shape_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
+            let inst_attrs = wgpu::vertex_attr_array![2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Uint32];
+            let buffers = [
+                Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<ShapeVertex>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &shape_attrs }),
+                Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<DrawnInst>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &inst_attrs }),
+            ];
+            crate::space::prepass::pipeline(device, "space drawn passes", module, layout, ("vs_drawn_pass", "fs_shape_pass"), &buffers, wgpu::CompareFunction::Less)
+        }
+
         /// the tables' models on the GPU, once they changed (a scene's start)
         pub fn models(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, drawn: &super::Drawn) {
             if drawn.version != self.version {
@@ -419,10 +432,15 @@ mod gpu {
 
         /// a draw per shape, inside the space's pass (the frame's bind group set)
         pub fn draw(&self, rp: &mut wgpu::RenderPass<'_>) {
+            self.draw_with(rp, &self.pipe);
+        }
+
+        /// a draw per shape with `pipe` (the forward pass's or the passes')
+        pub fn draw_with(&self, rp: &mut wgpu::RenderPass<'_>, pipe: &wgpu::RenderPipeline) {
             if self.inst.is_empty() {
                 return;
             }
-            rp.set_pipeline(&self.pipe);
+            rp.set_pipeline(pipe);
             rp.set_vertex_buffer(0, self.vb.slice(..));
             rp.set_vertex_buffer(1, self.buf.slice(..));
             let n = self.inst.len() as u32;

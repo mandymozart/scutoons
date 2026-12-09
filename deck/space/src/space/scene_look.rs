@@ -12,6 +12,8 @@ pub struct Plan {
     pub lights: usize,
     pub shaders: bool,
     pub post: post::Plan,
+    /// the scene's passes for a look's picture module (look.rs `Pass`, space/prepass.rs); none of the built-in three
+    pub passes: bool,
 }
 
 impl Space {
@@ -48,6 +50,7 @@ impl Space {
             lights: 0,
             shaders: false,
             post: post::Plan::default(),
+            passes: false,
         };
         match self.scene_look {
             SceneLook::Blocking => Plan {

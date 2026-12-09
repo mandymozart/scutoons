@@ -41,6 +41,8 @@ pub mod place;
 pub mod portrait;
 mod parts;
 pub mod post;
+#[cfg(feature = "ink")]
+pub mod prepass;
 #[cfg(feature = "gpu")]
 pub mod post_gpu;
 pub mod sing;
