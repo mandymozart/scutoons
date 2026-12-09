@@ -12,7 +12,6 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 mod compare;
 
-const SCENE: &str = "story-scene";
 const CAMERA: &str = "story-camera";
 
 pub(crate) struct Paint<'a> {
@@ -103,7 +102,7 @@ impl NativeStage {
         story: &mut Story,
         d: &mut Ui,
         t: &Tokens,
-        (area, panels): (Rect, &Floats),
+        (area, backdrop, panels): (Rect, Rect, &Floats),
         mut paint: Paint<'_>,
         animatic: Option<&AnimaticFrame>,
     ) {
@@ -122,7 +121,7 @@ impl NativeStage {
         }
         let has_scene = reference.is_some();
         story.receive_stage_curves(self.scene.curves());
-        let room = StageLayout::new(t, area, panels);
+        let room = StageLayout::new(t, backdrop, area, panels);
         if self.draw_compare(story, d, t, room, &mut paint, animatic) {
             return;
         }
@@ -144,15 +143,15 @@ impl NativeStage {
             let picture = frame.draw(&mut target(&mut paint, t, &cache.join("sets")), (Some(layout.scene), layout.camera), through, story.stage_look(), |files| {
                 crate::part_files::loaders_for(&cache, cdn, files)
             });
-            let put = |d: &mut Ui, id, rect: Rect, (texture, fresh)| {
-                d.set_card(paint.device, id, texture, fresh);
-                d.card(id, rect.x, rect.y, rect.w, rect.h);
-            };
-            if let Some(overview) = picture.overview {
-                put(d, SCENE, layout.scene, overview);
+            // the same mechanism as the Scene workspace: the stage texture under the whole window,
+            // with the bar, timeline and floating panels in the UI layer over it
+            if let Some((texture, _)) = picture.overview {
+                d.set_stage(paint.device, texture);
+                d.stage(layout.scene.x, layout.scene.y, layout.scene.w, layout.scene.h);
             }
-            if let Some(camera) = picture.camera {
-                put(d, CAMERA, layout.camera, camera);
+            if let Some((texture, fresh)) = picture.camera {
+                d.set_card(paint.device, CAMERA, texture, fresh);
+                d.card(CAMERA, layout.camera.x, layout.camera.y, layout.camera.w, layout.camera.h);
             }
             marks = picture.marks;
         }

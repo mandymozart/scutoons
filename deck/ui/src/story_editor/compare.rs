@@ -131,7 +131,8 @@ impl Story {
         let Some(compare) = self.to_compare(animatic) else { return };
         let (label, row) = ("Compare", t.size.row);
         let w = controls::button_width(d, t, label);
-        let r = Rect { x: stage.scene.x + stage.scene.w - t.size.pad - w, y: stage.scene.y + t.size.pad, w, h: row };
+        let room = stage.whole();
+        let r = Rect { x: room.x + room.w - t.size.pad - w, y: room.y + t.size.pad, w, h: row };
         let state = if r.has(pointer.0, pointer.1) { "hover" } else { "rest" };
         controls::button(d, t, (r.x, r.y, row), label, "button_plain", state);
         hits.push((r, StageAction::Compare(CompareAction::Show(compare))));

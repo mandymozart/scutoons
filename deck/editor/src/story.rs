@@ -247,7 +247,8 @@ impl Native {
         if paint.dark {
             self.stage.hits.clear();
         } else {
-            self.stage.draw(&mut self.story, d, t, (stage, &self.panels.floats), paint, animatic.as_ref());
+            let backdrop = Rect { x: 0.0, y: 0.0, w, h };
+            self.stage.draw(&mut self.story, d, t, (stage, backdrop, &self.panels.floats), paint, animatic.as_ref());
         }
         self.animatic_frame = animatic;
         if self.script_seen != self.story.script_serial() {

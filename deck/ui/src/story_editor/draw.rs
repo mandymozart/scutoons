@@ -229,7 +229,7 @@ impl BrowserView {
         self.panels.measure_names(|name| d.sans_width(t.size.font, name));
         let stage = self.controls.draw_timeline(story, d, t, area, pointer);
         self.panels.layout(stage, &[], &story.panels(d, t), metrics);
-        (stage, story.stage_scene().and_then(|_| StageLayout::new(t, stage, &self.panels)))
+        (stage, story.stage_scene().and_then(|_| StageLayout::new(t, area, stage, &self.panels)))
     }
 
     pub fn draw_scene(&mut self, story: &Story, d: &mut DrawList, t: &Tokens, layout: StageLayout, picture: StagePicture<'_>, pointer: (f32, f32)) {

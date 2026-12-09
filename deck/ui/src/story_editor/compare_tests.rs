@@ -23,7 +23,8 @@ fn act(story: &mut Story, action: CompareAction) -> Option<StageRequest> { story
 fn shown(story: &Story) -> Option<[&str; 2]> { Some(story.comparing(None)?.1.map(|rep| rep.id())) }
 
 fn stage(t: &Tokens) -> StageLayout {
-    StageLayout::new(t, Rect { x: 0.0, y: 0.0, w: 1200.0, h: 700.0 }, &deck_kit::editor::floats::Floats::new(&[])).unwrap()
+    let area = Rect { x: 0.0, y: 0.0, w: 1200.0, h: 700.0 };
+    StageLayout::new(t, area, area, &deck_kit::editor::floats::Floats::new(&[])).unwrap()
 }
 
 /// the stage's controls as they are drawn, compare's when it is open
