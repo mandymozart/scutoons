@@ -10,9 +10,9 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T07:34+01:00 — main a03407b10, not pushed
+STATE 2026-12-09T08:27+01:00 — main 1f42ac6c1, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: dispatched #1224 — #1224 Ink unit 1: the contract [list-20261209-claude-a-u1] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: dispatched #1222 — #1222 unit 3 of your prep [list-20261209-mistral-a-u3]
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 1f42ac6c1 Merge #1224: unit 1, the look contract and the Ink interface. Refs #1224
 - a03407b10 Merge #1199: unit 2, the walker through a condition spore. Refs #1199
 - 57eaa29df Merge #1214: unit 5, motion readings reach the controls. Refs #1214
 - 582a04434 Merge #1222: unit 2, the persona's body preset in scene-content. Refs #1222
@@ -41,7 +42,6 @@ Last merges on main:
 - 2b53e56c2 Merge #1111: the reader proof picture and check fix. Refs #1111
 - a5bc74acb Merge #1213: unit 8, the rig proof. Refs #1213
 - 8d6bc97ab Merge #1227: the 3D stage fills the window in Story. Refs #1227
-- fef97ba46 Merge #1214: unit 4, motion mappings bound to controls. Refs #1214
 Heavy lock: free · nobody waits
 <!-- STATE END -->
 

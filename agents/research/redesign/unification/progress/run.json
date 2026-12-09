@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1224,
-   "task": "#1224 Ink unit 1: the contract",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-09T07:34:21+01:00",
-   "dispatch_id": "list-20261209-claude-a-u1",
+   "recorded_at": "2026-12-09T08:27:48+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1178,13 +1178,6 @@
    "state": "running",
    "title": "unit 6",
    "agent": "Devin C",
-   "note": ""
-  },
-  {
-   "n": 1224,
-   "state": "running",
-   "title": "Ink unit 1: the contract",
-   "agent": "Claude A",
    "note": ""
   },
   {
