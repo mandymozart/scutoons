@@ -925,12 +925,12 @@
    "name": "Mistral A",
    "role": "worker",
    "color": "#fa520f",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1222,
+   "task": "#1222 READ-ONLY: prep for #1222",
    "queue": [],
-   "recorded_at": "2026-12-09T01:06:30+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-09T02:31:43+01:00",
+   "dispatch_id": "list-20261209-mistral-a-prep",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1199,6 +1199,13 @@
    "state": "running",
    "title": "unit 1 of your prep",
    "agent": "Mistral C",
+   "note": ""
+  },
+  {
+   "n": 1222,
+   "state": "running",
+   "title": "READ-ONLY: prep for #1222",
+   "agent": "Mistral A",
    "note": ""
   }
  ],
