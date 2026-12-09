@@ -1,4 +1,4 @@
-Status: draft 2, awaiting the owner, #1221 (2026-12-09). A rethink of draft 1 (80752a2a1) from the ground up, on the owner's word ("rethink with fable. these big decisions are fable work"). Nothing is built. Drawn in `draft.html` beside this file, screens D1 to D12, night and day. Decisions below are the agent's proposals until the owner answers; five questions are left for him (section 9).
+Status: answered by the owner 2026-12-09 ("Accept them"): the five recommendations of section 9 are decided. #1221, draft 2. Nothing is built. Drawn in `draft.html` beside this file, screens D1 to D12, night and day.
 
 # The default scene and its looks
 

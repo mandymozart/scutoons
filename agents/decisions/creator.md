@@ -286,3 +286,4 @@ Keys here: `[creator]` 176 the creator app · `[text-boxes]` 9 text boxes · `[t
 ## 2026-09
 - 2026-09-30 · creator · [creator] The creator is a hierarchy Creator → toon → season → chapter → group → slice · → DESIGN "Creator navigation"
 - 2026-09-30 · creator · [creator] No version numbers anywhere in the UI – state words and dates · → DESIGN "Creator navigation"
+- 2026-12-09 · creator · [default-scene] A character without a model stands as the blocking figure (the being only where asked); a new scene is a copy of a Library starter (floor, backdrop, block, one light, camera, two open holders); the look Ink is built for the full tier, still and video, dots on the thing; the prototype scene is the crows rave ("Accept them") · → research/redesign/default-scene/DEFAULT-SCENE.md #1221
