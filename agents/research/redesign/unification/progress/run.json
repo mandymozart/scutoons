@@ -927,10 +927,10 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1222,
-   "task": "#1222 unit 1 of your prep",
+   "task": "#1222 unit 2 of your prep",
    "queue": [],
-   "recorded_at": "2026-12-09T02:44:06+01:00",
-   "dispatch_id": "list-20261209-mistral-a-core-u1",
+   "recorded_at": "2026-12-09T03:52:28+01:00",
+   "dispatch_id": "list-20261209-mistral-a-core-u2",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1213,
-   "task": "#1213 unit 7: nothing connected is said",
+   "task": "#1213 unit 8",
    "queue": [],
-   "recorded_at": "2026-12-09T00:20:48+01:00",
-   "dispatch_id": "list-20261209-devin-b-u7",
+   "recorded_at": "2026-12-09T03:52:29+01:00",
+   "dispatch_id": "list-20261209-devin-b-u8",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1167,13 +1167,6 @@
    "note": ""
   },
   {
-   "n": 1213,
-   "state": "running",
-   "title": "unit 7: nothing connected is said",
-   "agent": "Devin B",
-   "note": ""
-  },
-  {
    "n": 1111,
    "state": "running",
    "title": "unit 7: the proof",
@@ -1195,17 +1188,24 @@
    "note": ""
   },
   {
-   "n": 1222,
-   "state": "running",
-   "title": "unit 1 of your prep",
-   "agent": "Mistral A",
-   "note": ""
-  },
-  {
    "n": 1207,
    "state": "running",
    "title": "unit 2: the migration",
    "agent": "Mistral C",
+   "note": ""
+  },
+  {
+   "n": 1222,
+   "state": "running",
+   "title": "unit 2 of your prep",
+   "agent": "Mistral A",
+   "note": ""
+  },
+  {
+   "n": 1213,
+   "state": "running",
+   "title": "unit 8",
+   "agent": "Devin B",
    "note": ""
   }
  ],
