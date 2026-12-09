@@ -327,6 +327,50 @@
 			"problems": [],
 			"webtoon": ["scene-31"],
 			"fromPictures": { "scene-31": ["catpope/4/31-1-still.webp", "winter-still", null, null] }
+		},
+		{
+			"name": "the proof chapter (#1111 u7): the page Story places and orders is the page the reader is served — per slice in reading order the flow, the from-resolution and the size agree (`servedPage`), pinned live on the seed's catpope ch3 story scene 25 by scripts/dev/story-reader-check.mjs",
+			"chapter": {
+				"number": 3,
+				"scenes": [
+					{
+						"id": "story-25",
+						"canon": "story-25-blocking",
+						"representations": [
+							{ "kind": "script", "id": "story-25-script", "ref": "season-script:catpope:1", "scene": 25 },
+							{ "kind": "scene", "id": "story-25-blocking", "ref": "scene:catpope-3-25-blocking" },
+							{
+								"kind": "webtoon",
+								"id": "scene-25",
+								"renderer": { "type": "horizontal" },
+								"slices": [
+									{ "image": "catpope/3/25-1.webp", "width": 390, "height": 624 },
+									{ "from": { "rep": "story-25-blocking", "camera": "sb-25-1" }, "shot": "sb-25-1", "image": "catpope/3/25-2.webp", "imageVariants": { "low": "catpope/3/25-2.webp" }, "width": 390, "height": 624 },
+									{ "from": { "rep": "story-25-still" }, "width": 390, "height": 624 },
+									{ "from": { "rep": "story-25-script" }, "image": "catpope/3/25-4.webp", "width": 390, "height": 624 }
+								]
+							},
+							{ "kind": "still", "id": "story-25-still", "ref": "image:winter-still" }
+						],
+						"picks": [{ "by": "webtoon", "rep": "scene-25" }],
+						"shots": [{ "id": "sb-25-1", "camera": "sb-25-1", "asset": "image:catpope/3/25-blocking.webp" }]
+					}
+				]
+			},
+			"problems": [],
+			"webtoon": ["scene-25"],
+			"fromPictures": { "scene-25": [null, "catpope/3/25-blocking.webp", "winter-still", null] },
+			"servedPage": {
+				"scene-25": {
+					"flow": "horizontal",
+					"slices": [
+						{ "image": "catpope/3/25-1.webp", "width": 390, "height": 624 },
+						{ "image": "catpope/3/25-blocking.webp", "width": 390, "height": 624 },
+						{ "image": "winter-still", "width": 390, "height": 624 },
+						{ "image": "catpope/3/25-4.webp", "width": 390, "height": 624 }
+					]
+				}
+			}
 		}
 	]
 }

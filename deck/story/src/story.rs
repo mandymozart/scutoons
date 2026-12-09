@@ -1161,4 +1161,51 @@ mod tests {
         }
         assert!(read >= 1, "a vector case pins the serve-time resolution");
     }
+
+    /// #1111 unit 7 — the proof: the page Story places and orders is the page the reader is served. The shared
+    /// vectors' `servedPage` records the served form's reading of one chapter (what `StoryScenes::forReader`
+    /// serves, pinned by StoryScenesTest; read live by scripts/dev/story-reader-check.mjs): per slice in reading
+    /// order the flow, the place, the from-resolution and the size agree with `StoryScene::page` — Story's
+    /// Page panel and the reader read the same slices the same way.
+    #[test]
+    fn the_page_story_places_is_the_page_the_reader_is_served() {
+        let mut read = 0;
+        for case in vectors().into_iter().filter(|c| c.get("servedPage").is_some()) {
+            let story = StoryChapter::read(&case["chapter"]).unwrap();
+            for (rep, served) in case["servedPage"].as_object().unwrap() {
+                let scene = story
+                    .scenes
+                    .iter()
+                    .find(|s| s.representations.iter().any(|r| r.id() == rep))
+                    .unwrap_or_else(|| panic!("the scene holding {rep}"));
+                let page = scene.page(rep).expect("the webtoon scene's page");
+                assert_eq!(page.flow.word(), served["flow"].as_str().unwrap(), "the flow of {rep}");
+                let want = served["slices"].as_array().unwrap();
+                assert_eq!(page.slices.len(), want.len(), "{rep} reads its slices in order");
+                for (i, want) in want.iter().enumerate() {
+                    let slice = &page.slices[i];
+                    assert_eq!(slice.index, i, "slice {} of {rep} reads at its place", i + 1);
+                    // what the slice shows is what the reader is served: the from-resolution (unit 3), else its own picture
+                    let shown = scene.from_picture(slice.value).or_else(|| slice.image.map(str::to_string));
+                    match want.get("image").and_then(Value::as_str) {
+                        Some(served_image) => assert_eq!(
+                            shown.as_deref(),
+                            Some(served_image),
+                            "slice {} of {rep} shows what the reader is served",
+                            i + 1
+                        ),
+                        None => assert!(
+                            scene.from_picture(slice.value).is_none() && slice.image.is_none(),
+                            "slice {} of {rep} is served with no picture, as Story reads it",
+                            i + 1
+                        ),
+                    }
+                    assert_eq!(slice.value.get("width"), want.get("width"), "slice {} of {rep} keeps its width", i + 1);
+                    assert_eq!(slice.value.get("height"), want.get("height"), "slice {} of {rep} keeps its height", i + 1);
+                }
+            }
+            read += 1;
+        }
+        assert!(read >= 1, "a vector case pins the served page");
+    }
 }
