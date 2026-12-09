@@ -72,7 +72,7 @@ pub fn framed(doc: &Value, chapter: &str, scene: &str, shot: &str) -> Result<Fra
 /// a look this build does not carry among the reasons.
 pub(crate) fn made(doc: &Value, chapter: &str, scene: &str, representation: &str, weave: &sp::Weave, spore: &str) -> Option<Result<String, String>> {
     let frame = weave.spores.iter().find(|s| s.id == spore && s.kind == builtin::FRAME)?;
-    if let Err(why) = builtin::frame_look(frame).and_then(|look| deck_space::look::carried(&look)) {
+    if let Err(why) = builtin::frame_look(frame).and_then(|look| deck_space::look::carried(&look, builtin::ink_controls(frame))) {
         return Some(Err(why));
     }
     let fed = inputs::inputs(weave, spore)
@@ -92,14 +92,103 @@ pub(crate) fn made(doc: &Value, chapter: &str, scene: &str, representation: &str
     })
 }
 
-/// The takes a run of `producer` makes in the app: a Frame's still (`None` for any other producer – a driver's result
-/// comes by hand, a stub's run is marked as one).
-pub(crate) fn takes(doc: &Value, chapter: &str, scene: &str, representation: &str, weave: &sp::Weave, producer: &str) -> Option<Vec<Take>> {
-    let made = made(doc, chapter, scene, representation, weave, producer)?;
-    Some(vec![match made {
-        Ok(work) => Take::Passed(super::super::Artifact { work, preview: None }),
+/// A Frame's run waiting for its still: the run, the scene and the camera it looks through, the look it draws in with
+/// the canvas's Line and Hold, and the slot's shot when the slot is a shot's picture. The host's stage draws it
+/// (deck-space `story_stage::Frame::still`) and hands it back with `land`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Wanted {
+    pub run: u32,
+    pub scene: String,
+    pub camera: String,
+    pub look: deck_space::story::Look,
+    pub controls: deck_space::look::ink::Controls,
+    pub shot: Option<String>,
+}
+
+/// The run of the slot's Frame that waits for its still, if one does.
+pub fn waiting(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Result<Option<u32>, String> {
+    let Some(results) = super::read(doc, chapter, &super::level(scene, representation))? else {
+        return Ok(None);
+    };
+    let (Some(ticket), Some(spec)) = (results.running(), results.running_spec()) else {
+        return Ok(None);
+    };
+    let weave = super::authored(doc, chapter, scene, representation, &spec.canvas, representation)?;
+    Ok(made_here(&weave, &spec.producer).then(|| ticket.number()))
+}
+
+/// The still the slot's running Frame waits for, if one does. What it frames is read again from the draft as it is now;
+/// a Frame that can no longer frame is an error with why (`land` it as a failure).
+pub fn wanted(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Result<Option<Wanted>, String> {
+    let Some(results) = super::read(doc, chapter, &super::level(scene, representation))? else {
+        return Ok(None);
+    };
+    let (Some(ticket), Some(spec)) = (results.running(), results.running_spec()) else {
+        return Ok(None);
+    };
+    let weave = super::authored(doc, chapter, scene, representation, &spec.canvas, representation)?;
+    let Some(spore) = weave.spores.iter().find(|s| s.id == spec.producer && s.kind == builtin::FRAME) else {
+        return Ok(None);
+    };
+    let look = builtin::frame_look(spore)?;
+    let address = made(doc, chapter, scene, representation, &weave, &spec.producer).unwrap_or_else(|| Err("Frame: it is gone from the canvas.".into()))?;
+    let (framed, camera) = address
+        .split_once(&format!(" > {}:", deck_space::rig::address::SHOT))
+        .ok_or_else(|| format!("Frame: {address} names no camera."))?;
+    Ok(Some(Wanted {
+        run: ticket.number(),
+        scene: framed.to_string(),
+        camera: camera.to_string(),
+        look,
+        controls: builtin::ink_controls(spore),
+        shot: super::shot_slot(representation).map(str::to_string),
+    }))
+}
+
+/// The name a still of run `run` is stored under in the Library: the slot's shot (else its representation) and the run.
+pub fn file_name(representation: &str, run: u32) -> String {
+    let name = super::shot_slot(representation).unwrap_or(representation);
+    let name: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' }).collect();
+    format!("{name}-frame-{run}.png")
+}
+
+/// The still of Frame's run `run` lands: `Ok` the Library file it was stored as (`image:<path>`), the slot's new
+/// version and the canvas's pick spore picks by its rule; `Err` why it could not be made, a failed version that says
+/// so. The canvas's events (succeeded, picked, failed) reach their listeners with the trail that started the run. Refused,
+/// the document unchanged, when the slot no longer waits for that run (a newer run took its place). `true` = landed.
+pub fn land(doc: &mut Value, chapter: &str, scene: &str, representation: &str, run: u32, still: Result<String, String>) -> Result<bool, String> {
+    let level = super::level(scene, representation);
+    let Some(mut results) = super::read(doc, chapter, &level)? else {
+        return Ok(false);
+    };
+    let Some(ticket) = results.running().filter(|ticket| ticket.number() == run).cloned() else {
+        return Ok(false);
+    };
+    let spec = results.running_spec().cloned().ok_or("Frame: the run holds no spec.")?;
+    let take = match still {
+        Ok(file) if file.strip_prefix("image:").is_some_and(|path| !path.is_empty()) => Take::Passed(super::super::Artifact { work: file.clone(), preview: Some(file) }),
+        Ok(file) => return Err(format!("Frame: {file} is no picture of the Library.")),
         Err(why) => Take::Failed(why),
-    }])
+    };
+    let trail = results.running_trail().cloned().unwrap_or_default();
+    let weave = super::authored(doc, chapter, scene, representation, &spec.canvas, representation)?;
+    let picker = super::PickSpore::in_weave(&weave, "pick", super::Rule::Latest).unwrap_or_default();
+    let finished = results.finish(&ticket, vec![take], &picker);
+    super::record_based(doc, scene, representation, &results)?;
+    super::store(doc, &level, &results)?;
+    let mut events = Vec::new();
+    match finished {
+        super::Finish::Finished { picked, .. } => {
+            events.push(protocol::canvas_events::SUCCEEDED);
+            if picked.is_some() {
+                events.push(protocol::canvas_events::PICKED);
+            }
+        }
+        _ => events.push(protocol::canvas_events::FAILED),
+    }
+    let slot = super::Slot::new(chapter, scene, representation);
+    super::deliver(doc, super::published(&slot, events, &trail))?;
+    Ok(true)
 }
 
 /// Whether `producer` is a spore the app makes its own result with (the built-in Frame): a driver hands no takes for it.

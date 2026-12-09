@@ -509,6 +509,11 @@ impl Figures {
         self.slots.get(slot).is_some_and(|s| s.state == State::Ready)
     }
 
+    /// a figure asked for has not come yet (neither read nor missing)
+    pub fn loading(&self) -> bool {
+        self.slots.iter().any(|s| s.state == State::Loading)
+    }
+
     pub fn get(&self, slot: usize) -> Option<&Figure> {
         self.slots.get(slot).and_then(|s| s.figure.as_ref())
     }

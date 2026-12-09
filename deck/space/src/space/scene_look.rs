@@ -12,6 +12,8 @@ pub struct Plan {
     pub lights: usize,
     pub shaders: bool,
     pub post: post::Plan,
+    /// the scene's passes for a look's picture module (look.rs `Pass`, space/prepass.rs); none of the built-in three
+    pub passes: bool,
 }
 
 impl Space {
@@ -48,7 +50,13 @@ impl Space {
             lights: 0,
             shaders: false,
             post: post::Plan::default(),
+            passes: false,
         };
+        // Ink: the scene in the clay of its own light objects into the lit pass (where the key reaches), the clips
+        // playing, then the passes and the picture module (space/ink.rs); no glow, no shader nodes, no post
+        if self.ink.is_some() {
+            return Plan { clay: true, fog: false, passes: true, ..plain };
+        }
         match self.scene_look {
             SceneLook::Blocking => Plan {
                 clay: true,

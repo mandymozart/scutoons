@@ -164,7 +164,7 @@ pub(super) fn rig_weave_with_language(view: &View, language: Language) -> sp::We
                 "hand" => language_word(language, "Here · GUI", "Hier · GUI").into(),
                 "far" => format!("{} · {}", language_word(language, "Network · no live relay input in this editor", "Netzwerk · kein Live-Relay-Eingang in diesem Editor"), world.listen.join(", ")),
                 _ => format!("{} · {}", language_word(language, "Here", "Hier"), world.source),
-            }), picture: None, interface, faces: view.authored_faces.get(&super::spore_face::face_key(view, node)).map(sp::Faces::from) }
+            }), picture: None, interface, faces: view.authored_faces.get(&super::spore_face::face_key(view, node)).map(sp::Faces::from), home: None }
     }).collect();
     let end = |i: usize, port: &str| Some(sp::End { spore: view.nodes.get(i)?.id.clone(), port: port.into() });
     let home = |id| view.authored_homes.get(id).cloned().flatten();

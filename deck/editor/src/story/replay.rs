@@ -42,6 +42,7 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("looks", 29) => "native-blocking.png",
         ("looks", 39) => "native-previs.png",
         ("looks", 49) => "native-detail.png",
+        ("looks", 69) => "native-ink.png",
         ("compare", 9) => "native-before-compare.png",
         ("compare", 39) => "native-compare.png",
         ("compare", 45) => "native-compare-picked.png",

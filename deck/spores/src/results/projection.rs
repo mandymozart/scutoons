@@ -180,6 +180,7 @@ fn card(
         ports: Vec::new(),
         enter: None,
         can_open_editor: None,
+        home: None,
     }
 }
 

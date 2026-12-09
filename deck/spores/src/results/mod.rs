@@ -15,6 +15,8 @@ mod tests;
 #[cfg(test)]
 mod tests_prompt;
 #[cfg(test)]
+mod tests_condition;
+#[cfg(test)]
 mod tests_by_hand;
 #[cfg(test)]
 mod tests_part;
@@ -282,6 +284,11 @@ impl Results {
 
     pub fn running(&self) -> Option<&RunTicket> {
         self.running.as_ref().map(|run| &run.ticket)
+    }
+
+    /// What the run still in flight was started with.
+    pub fn running_spec(&self) -> Option<&RunSpec> {
+        self.running.as_ref().map(|run| &run.spec)
     }
 
     /// The event trail stored with the run still in flight, when an event started it.

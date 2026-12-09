@@ -341,6 +341,10 @@
 				"picture": {
 					"type": "string",
 					"description": "An asset reference for the spore's image (a world spore's origin, a preview)."
+				},
+				"home": {
+					"$ref": "#/definitions/Home",
+					"description": "The document field that stores this spore; none: derived by the projector."
 				}
 			},
 			"required": [

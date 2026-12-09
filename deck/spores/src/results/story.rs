@@ -41,6 +41,8 @@ pub mod start;
 pub mod shelf;
 /// the chain from the blocking: a shot through its camera, the built-in Frame
 pub mod frame;
+/// the run gate of the condition spores (#1199)
+mod condition;
 
 use pinned::{held, master, master_of};
 
@@ -648,11 +650,19 @@ pub fn run_for(
         return Err("The slot has no canvas to run.".into());
     };
     let weave = authored(doc, chapter, scene, representation, &canvas, representation)?;
-    let ends = event_rules::ends_reached(&weave, fire);
-    if ends.is_empty() {
-        return Err("The event starts nothing on this canvas.".to_string());
-    }
     let slot = Slot::new(chapter, scene, representation);
+    // a broken condition on the way refuses the run before it starts; one that does not hold keeps its ends unreached
+    let gate = condition::gate(doc, &slot, &weave, fire, shot)?;
+    if !gate.refusals.is_empty() {
+        return Err(gate.refusals.join(" "));
+    }
+    for (end, sentence) in &gate.stops {
+        record_stop(doc, &slot, end, sentence.clone())?;
+    }
+    let ends = gate.ends;
+    if ends.is_empty() {
+        return if gate.stops.is_empty() { Err("The event starts nothing on this canvas.".to_string()) } else { Ok(false) };
+    }
     let trail = first_trail(&slot, &ends);
     let firing = Firing { slot: &slot, canvas: &canvas, weave: &weave, trail: &trail };
     let produced = fire_many(doc, firing, &ends, near, shot)?;
@@ -880,7 +890,13 @@ fn fire_many(
                 .cloned()
                 .unwrap_or_else(|| near.clone())
         };
-        produced.extend(run_once(doc, firing, producer, at, shot)?);
+        let made = run_once(doc, firing, producer, at, shot)?;
+        // a Frame waiting for its still ends the firing: a run after it would take its place
+        let waits = made == [canvas_events::STARTED];
+        produced.extend(made);
+        if waits {
+            break;
+        }
     }
     Ok(produced)
 }
@@ -914,7 +930,7 @@ fn run_once(
         && prompts_in(doc, slot, weave, shot)?.problems.is_empty()
         && inputs::missing(weave, &producer).is_empty();
     let version = canvas_version(doc, &slot.scene, &slot.representation)?;
-    let made_here = frame::takes(doc, &slot.chapter, &slot.scene, &slot.representation, weave, &producer);
+    let made_here = frame::made(doc, &slot.chapter, &slot.scene, &slot.representation, weave, &producer);
     let started = results
         .restart_for_trail(
             resolved.then(|| RunSpec {
@@ -934,9 +950,17 @@ fn run_once(
         store(doc, &level, &results)?;
         return Ok(vec![canvas_events::REFUSED]);
     };
+    // the built-in Frame's still is drawn by the host's stage and lands later (`frame::land`): the run waits for it
+    if let Some(Ok(_)) = made_here {
+        store(doc, &level, &results)?;
+        return Ok(vec![canvas_events::STARTED]);
+    }
     let picker = PickSpore::in_weave(weave, "pick", Rule::Latest).unwrap_or_default();
-    // the built-in Frame makes its still here; every other producer's run is the stub's, honestly marked
-    let takes = made_here.unwrap_or_else(|| vec![Take::Failed(builtin::NOT_WIRED.into())]);
+    // a Frame that cannot frame fails with why; every other producer's run is the stub's, honestly marked
+    let takes = vec![Take::Failed(match made_here {
+        Some(Err(why)) => why,
+        _ => builtin::NOT_WIRED.into(),
+    })];
     let finished = results.finish(&started, takes, &picker);
     record_based(doc, &slot.scene, &slot.representation, &results)?;
     store(doc, &level, &results)?;
@@ -953,10 +977,12 @@ fn run_once(
     Ok(produced)
 }
 
-/// One wire end a listener fires: the listener's event outlet and the inlet its thread ends at.
+/// One wire end a listener fires: the listener's event outlet and the inlet its thread ends at. `stop` = a condition
+/// on the way keeps the event from it, with the sentence the end keeps.
 struct Wired {
     fire: End,
     to: End,
+    stop: Option<String>,
 }
 
 /// One wire end a published event reaches: the listening use, its canvas and authored weave, the
@@ -967,27 +993,21 @@ struct Target {
     weave: Weave,
     fire: End,
     to: End,
+    stop: Option<String>,
 }
 
-/// The wire ends the listeners of `spores` fire: each listener's event outlet and the threads that
-/// leave it.
-fn wired<'a>(weave: &'a Weave, listens: impl Fn(&sp::Spore) -> bool + 'a) -> impl Iterator<Item = Wired> + 'a {
-    weave
-        .spores
-        .iter()
-        .filter(move |spore| listens(spore))
-        .filter_map(|spore| {
-            crate::weave::event_outlet(spore).map(|port| End {
-                spore: spore.id.clone(),
-                port: port.id.clone(),
-            })
-        })
-        .flat_map(move |fire| {
-            let fired = fire.clone();
-            event_rules::ends_reached(weave, &fire)
-                .into_iter()
-                .map(move |to| Wired { fire: fired.clone(), to })
-        })
+/// The wire ends the listeners of `spores` on `slot`'s canvas fire: each listener's event outlet and the ends it
+/// reaches through the threads that leave it, the conditions on the way read for the whole output (`condition::gate`).
+fn wired(doc: &Value, slot: &Slot, weave: &Weave, listens: impl Fn(&sp::Spore) -> bool) -> Result<Vec<Wired>, String> {
+    let mut found = Vec::new();
+    for spore in weave.spores.iter().filter(|spore| listens(spore)) {
+        let Some(port) = crate::weave::event_outlet(spore) else { continue };
+        let fire = End { spore: spore.id.clone(), port: port.id.clone() };
+        let gate = condition::gate(doc, slot, weave, &fire, None)?;
+        found.extend(gate.ends.into_iter().map(|to| Wired { fire: fire.clone(), to, stop: None }));
+        found.extend(gate.stops.into_iter().map(|(to, sentence)| Wired { fire: fire.clone(), to, stop: Some(sentence) }));
+    }
+    Ok(found)
 }
 
 /// Who hears `event` (TRANSFORMS §7, #1151): on the publishing use's own canvas its Here start
@@ -1001,13 +1021,14 @@ fn targets(doc: &Value, event: &Published) -> Result<Vec<Target>, String> {
     let mut found = Vec::new();
     if let Some(canvas) = canvas(doc, &by.scene, &by.representation).map(str::to_string) {
         let weave = authored(doc, &by.chapter, &by.scene, &by.representation, &canvas, &by.representation)?;
-        let ends: Vec<Wired> = wired(&weave, |spore| spore.kind == kind).collect();
+        let ends = wired(doc, by, &weave, |spore| spore.kind == kind)?;
         found.extend(ends.into_iter().map(|wired| Target {
             slot: by.clone(),
             canvas: canvas.clone(),
             weave: weave.clone(),
             fire: wired.fire,
             to: wired.to,
+            stop: wired.stop,
         }));
     }
     found.extend(addressed(doc, &by.chapter, &address, Some(by))?);
@@ -1028,6 +1049,7 @@ fn addressed(doc: &Value, chapter: &str, address: &str, publisher: Option<&Slot>
                 weave: weave.clone(),
                 fire: wired.fire,
                 to: wired.to,
+                stop: wired.stop,
             });
         }
     };
@@ -1040,18 +1062,15 @@ fn addressed(doc: &Value, chapter: &str, address: &str, publisher: Option<&Slot>
             .filter(|spore| spore.kind == "event:address" && spore.address == address)
             .map(|spore| listener_on(doc, chapter, &scene, &representation, spore).map(|on| (spore.id.clone(), on)))
             .collect::<Result<Vec<_>, _>>()?.into_iter().filter_map(|(id, on)| on.then_some(id)).collect();
-        let ends: Vec<Wired> = wired(&weave, |spore| {
-            enabled.contains(&spore.id)
-        })
-        .collect();
-        if ends.is_empty() {
-            continue;
-        }
         // the publisher's own `from` stays with its own listeners: the same base, the same version
         let slot = match publisher {
             Some(by) if (scene.as_str(), representation.as_str()) == (by.scene.as_str(), by.representation.as_str()) => by.clone(),
             _ => Slot::new(chapter, &scene, &representation),
         };
+        let ends = wired(doc, &slot, &weave, |spore| enabled.contains(&spore.id))?;
+        if ends.is_empty() {
+            continue;
+        }
         add(slot, canvas, weave, ends);
     }
     Ok(found)
@@ -1100,6 +1119,11 @@ fn fire_targets(doc: &mut Value, targets: Vec<Target>, source_trail: &StoryTrail
         for index in &group {
             let end = targets[*index].to.clone();
             if fresh.iter().any(|(_, fired)| *fired == end) {
+                continue;
+            }
+            // a condition kept the event from this end: it keeps the condition's sentence and does not fire
+            if let Some(sentence) = &targets[*index].stop {
+                record_stop(doc, &target.slot, &end, sentence.clone())?;
                 continue;
             }
             let entry = trail_entry(&target.slot, &end);
@@ -1189,7 +1213,7 @@ pub fn changes_due(
             continue;
         };
         let weave = authored(doc, chapter, &scene, &representation, canvas, &representation)?;
-        if wired(&weave, |spore| spore.kind == kind).next().is_none() {
+        if wired(doc, &Slot::new(chapter, &scene, &representation), &weave, |spore| spore.kind == kind)?.is_empty() {
             continue;
         }
         due.push((scene, representation, current));
@@ -1985,21 +2009,7 @@ fn prompts_in(doc: &Value, slot: &Slot, weave: &Weave, only: Option<&str>) -> Re
     }
     let own = own_values(doc, &slot.scene, &slot.representation)?;
     let declared = declared(doc, &slot.scene, &slot.representation)?;
-    let languages: Vec<String> = doc
-        .get("languages")
-        .and_then(Value::as_array)
-        .map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect())
-        .unwrap_or_default();
-    let here = wildcard::Context::slot(&slot.chapter, &slot.scene, &slot.representation);
-    let shots = parts(doc, &slot.scene, &slot.representation);
-    let parts: Vec<(Option<String>, variables::ContextValues)> = if shots.is_empty() {
-        vec![(None, here.variables(doc, &languages))]
-    } else {
-        shots.into_iter().filter(|shot| only.is_none_or(|only| shot.as_str() == only)).map(|shot| {
-            let context = here.clone().for_shot(&shot).variables(doc, &languages);
-            (Some(shot), context)
-        }).collect()
-    };
+    let parts = part_contexts(doc, slot, only);
     for (spore, text) in texts {
         for (part, context) in &parts {
             match variables::evaluate(text, context, &own, &declared, part.as_deref()) {
@@ -2013,6 +2023,25 @@ fn prompts_in(doc: &Value, slot: &Slot, weave: &Weave, only: Option<&str>) -> Re
         }
     }
     Ok(found)
+}
+
+/// The context values each part of the slot's output reads: one per shot of its story scene (`only` = that shot
+/// alone), else one for the whole output.
+fn part_contexts(doc: &Value, slot: &Slot, only: Option<&str>) -> Vec<(Option<String>, variables::ContextValues)> {
+    let languages: Vec<String> = doc
+        .get("languages")
+        .and_then(Value::as_array)
+        .map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default();
+    let here = wildcard::Context::slot(&slot.chapter, &slot.scene, &slot.representation);
+    let shots = parts(doc, &slot.scene, &slot.representation);
+    if shots.is_empty() {
+        return vec![(None, here.variables(doc, &languages))];
+    }
+    shots.into_iter().filter(|shot| only.is_none_or(|only| shot.as_str() == only)).map(|shot| {
+        let context = here.clone().for_shot(&shot).variables(doc, &languages);
+        (Some(shot), context)
+    }).collect()
 }
 
 /// What the Inspector beside a canvas shows on a prompt spore (MASTERS.md rules 6, 12): the declared names its text

@@ -25,6 +25,7 @@ use super::glb::{Image, Model, RoomVertex};
 use super::post::Effect;
 use super::post_gpu::{Pipes, PostGpu};
 use crate::quality::Rung;
+use super::scene_look::Plan;
 use super::{Space, MAX_LIGHTS};
 use glam::Vec3;
 
@@ -35,7 +36,7 @@ const BULGE: f32 = 0.32;
 
 /// one face-plate layer for the GPU (96 bytes): centre + half width, right + bulge, up + alpha, forward + layer
 /// (0 = the machine behind, 1 = the portrait), extra = (glow, hue, energy, has a face), more = (strain – the red
-/// flush of an overloaded output, #188 –, 0, 0, 0)
+/// flush of an overloaded output, #188 –, 0, 0, 0), its being's object id (the forward pass reads none of it)
 #[repr(C)]
 #[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct HeadLayer {
@@ -49,10 +50,11 @@ struct HeadLayer {
     layer: f32,
     extra: [f32; 4],
     more: [f32; 4],
+    object: u32,
 }
 
-/// one card for the GPU (64 bytes, #495): its feet + glow, half its width across + hue, its height up + pulse, more =
-/// (has a picture, 0, 0, 0)
+/// one card for the GPU (#495): its feet + glow, half its width across + hue, its height up + pulse, more = (has a
+/// picture, 0, 0, 0), its member's object id
 #[repr(C)]
 #[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct CardInst {
@@ -63,14 +65,17 @@ struct CardInst {
     up: [f32; 3],
     pulse: f32,
     more: [f32; 4],
+    object: u32,
 }
 
-/// a member's figure for the GPU: its palette (model → world per joint) and its look's light (glow, hue, pulse, 0)
+/// a member's figure for the GPU: its palette (model → world per joint), its look's light (glow, hue, pulse, 0) and its
+/// object id (x)
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct FigureUniform {
     joints: [[f32; 16]; MAX_JOINTS],
     look: [f32; 4],
+    object: [u32; 4],
 }
 
 /// a figure's mesh on the GPU: its vertices and indices, a draw per texture
@@ -85,6 +90,9 @@ const SHADER: &str = include_str!("../shaders/space.wgsl");
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// how fast the fog closes in (per metre); its colour is the background's
 const FOG_DENSITY: f32 = 0.045;
+/// where Ink's far begins (its key fading: the far floor's dots): this many times the camera's distance to its aim
+#[cfg(feature = "ink")]
+const NEAR: f32 = 1.0;
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -205,6 +213,21 @@ pub struct SpaceGpu {
     figure_uniform: Box<FigureUniform>,
     /// what modules draw (drawn.rs)
     drawn: super::drawn::DrawnGpu,
+    /// the scene's passes while the look asks for them (prepass.rs), the layouts and format they are made with
+    #[cfg(feature = "ink")]
+    passes: Option<super::prepass::Passes>,
+    #[cfg(feature = "ink")]
+    layouts: super::prepass::Layouts,
+    #[cfg(feature = "ink")]
+    color: wgpu::TextureFormat,
+    /// Ink's picture module while the look is Ink, and the things' frames of the frame it draws
+    #[cfg(feature = "ink")]
+    ink: Option<super::ink::InkGpu>,
+    #[cfg(feature = "ink")]
+    ink_frames: super::ink::Frames,
+    /// the frame as the key light sees it (its shadow pass), and its bind group
+    #[cfg(feature = "ink")]
+    key_frame: (wgpu::Buffer, wgpu::BindGroup),
 }
 
 impl SpaceGpu {
@@ -499,6 +522,22 @@ impl SpaceGpu {
             figure_nodes: Vec::new(),
             figure_uniform: Box::new(bytemuck::Zeroable::zeroed()),
             drawn,
+            #[cfg(feature = "ink")]
+            passes: None,
+            #[cfg(feature = "ink")]
+            ink: None,
+            #[cfg(feature = "ink")]
+            ink_frames: super::ink::Frames::default(),
+            #[cfg(feature = "ink")]
+            key_frame: {
+                let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some("space key frame"), size: std::mem::size_of::<FrameUniform>() as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+                let bind = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("space key frame"), layout: &frame_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: buf.as_entire_binding() }] });
+                (buf, bind)
+            },
+            #[cfg(feature = "ink")]
+            layouts: super::prepass::Layouts { being: being_layout, room: room_layout, figure: figure_pipe_layout },
+            #[cfg(feature = "ink")]
+            color,
         };
         gpu.size_figures(device, space.figures_drawn());
         gpu
@@ -599,6 +638,33 @@ impl SpaceGpu {
     /// Before a frame: the room once it arrived, the sprites the loader finished, and buffers sized anew when beings
     /// came or went (a join – not a frame's work).
     pub fn sync(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, space: &mut Space) {
+        let plan = space.render_plan(self.quality);
+        self.sync_with(device, queue, space, plan);
+    }
+
+    /// `sync` for the plan `draw_with` will draw: the scene's passes made when it asks for them, dropped when not.
+    pub fn sync_with(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, space: &mut Space, plan: Plan) {
+        #[cfg(feature = "ink")]
+        if !plan.passes {
+            self.passes = None;
+            self.ink = None;
+        } else {
+            if self.passes.is_none() {
+                let pipes = self.passes_pipes(device);
+                self.passes = Some(super::prepass::Passes::new(device, pipes, self.color, self.render));
+            }
+            if space.ink.is_some() {
+                let color = self.color;
+                let ink = self.ink.get_or_insert_with(|| super::ink::InkGpu::new(device, color));
+                if let Some(Ok(t)) = self.passes.as_ref().map(|p| p.targets.as_ref()) {
+                    ink.bind(device, t);
+                }
+            } else {
+                self.ink = None;
+            }
+        }
+        #[cfg(not(feature = "ink"))]
+        let _ = plan;
         if let Some(room) = space.take_set() {
             #[cfg(not(target_arch = "wasm32"))]
             let t = std::time::Instant::now();
@@ -676,6 +742,7 @@ impl SpaceGpu {
             let u = &mut *self.figure_uniform;
             f.pose_clip(d.clip, time, d.world, &mut self.figure_nodes[..n], &mut u.joints);
             u.look = [d.glow, d.hue, d.pulse, 0.0];
+            u.object = [d.object.0, 0, 0, 0];
             queue.write_buffer(buf, 0, bytemuck::bytes_of(u));
         }
     }
@@ -695,6 +762,7 @@ impl SpaceGpu {
                 up: c.up.into(),
                 pulse: c.pulse,
                 more: [if shown.is_some() { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0],
+                object: c.object.0,
             });
         }
     }
@@ -728,6 +796,7 @@ impl SpaceGpu {
                 layer,
                 extra: [b.glow, b.hue, h.walk.energy, if face { 1.0 } else { 0.0 }],
                 more: [b.strain, 0.0, 0.0, 0.0],
+                object: b.object.0,
             };
             // the machine behind (the silhouette of the face it carries), then the portrait: the old mood under the new
             self.layers.push(layer(1.0, 0.0, now.is_some()));
@@ -752,6 +821,13 @@ impl SpaceGpu {
         self.depth = depth_view(device, size);
         if let Some(p) = self.post.as_mut() {
             p.resize(device, size);
+        }
+        #[cfg(feature = "ink")]
+        if let Some(p) = self.passes.as_mut() {
+            p.resize(device, size);
+            if let (Some(ink), Ok(t)) = (self.ink.as_mut(), p.targets.as_ref()) {
+                ink.bind(device, t);
+            }
         }
     }
 
@@ -782,7 +858,31 @@ impl SpaceGpu {
 
     /// One frame of the space into `target` (the node's texture, `size` = its size). `time` drives the shimmer.
     pub fn draw(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, size: (u32, u32), space: &Space, time: f32) {
-        let draw = space.render_plan(self.quality);
+        let plan = space.render_plan(self.quality);
+        self.draw_with(queue, enc, target, size, space, time, plan);
+    }
+
+    /// `draw` in the render plan `draw` (the look's, `sync_with` saw it). With `draw.passes` the scene goes into the
+    /// passes (`passes`, at `look::SCALE` times the render size, the post stack not run) and `target` is the look's
+    /// picture module's; passes this GPU refused (`refused`) draw nothing.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_with(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, size: (u32, u32), space: &Space, time: f32, draw: Plan) {
+        // Ink holds line and tone on the show clock: the frame drawn at the start of the held stretch (look.rs `held`)
+        let time = space.ink.filter(|_| draw.passes).map_or(time, |c| c.held(f64::from(time)) as f32);
+        let target_size = size;
+        // the size the scene is drawn at: the target's, or its passes'
+        let size = if draw.passes {
+            #[cfg(feature = "ink")]
+            match self.passes.as_ref().map(|p| p.targets.as_ref()) {
+                Some(Ok(t)) => t.size,
+                _ => return,
+            }
+            // a build without a look that has passes never plans them: look.rs `carried` refuses the look by its name
+            #[cfg(not(feature = "ink"))]
+            return;
+        } else {
+            size
+        };
         let solid = space.write(&mut self.spheres, &mut self.tubes) as u32;
         // the background's colour is what the space clears to and fades into (display values; the fog's are linear)
         let clear = if draw.clay { space.backdrop.ground } else { space.backdrop.clear() };
@@ -821,30 +921,41 @@ impl SpaceGpu {
             lights,
         };
         queue.write_buffer(&self.frame_buf, 0, bytemuck::bytes_of(&u));
+        #[cfg(feature = "ink")]
+        if draw.passes {
+            self.draw_passes(queue, enc, space, &draw, (solid, all), clear);
+            if let Some(controls) = space.ink {
+                let key = super::ink::Key::of(glam::Vec3::from_slice(&light.key[..3]), cam.target, cam.eye().distance(cam.target));
+                let seen = FrameUniform { view_proj: key.view_proj.to_cols_array_2d(), eye: key.eye.extend(1.0).to_array(), ..u };
+                queue.write_buffer(&self.key_frame.0, 0, bytemuck::bytes_of(&seen));
+                if let Some(s) = self.ink.as_ref().map(super::ink::InkGpu::shadow) {
+                    self.draw_semantic(enc, &self.key_frame.1, (&s.normal, &s.depth_object, &s.depth), &draw, solid);
+                }
+                self.draw_ink(queue, enc, target, (target_size, size), space, controls, u.view_proj, light.rim[3], &key);
+            }
+            return;
+        }
+        let _ = target_size;
         // the post stack (#204): the space into its first texture when a pass runs this frame, else into the target
         let plan = draw.post;
         let post = self.post.as_ref().filter(|_| !plan.is_empty()).and_then(|p| p.scene().map(|s| (p, s)));
         let final_target = target;
         let target = post.map_or(target, |(_, s)| s);
-        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-            multiview_mask: None,
-            label: Some("space"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: target, depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color { r: f64::from(clear[0]), g: f64::from(clear[1]), b: f64::from(clear[2]), a: 1.0 }),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &self.depth,
-                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }),
-                stencil_ops: None,
-            }),
-            timestamp_writes: None,
-            occlusion_query_set: None,
-        });
+        let mut rp = space_pass(enc, target, &self.depth, clear);
+        self.forward(&mut rp, &draw, solid, all);
+        drop(rp);
+        if let Some((p, _)) = post {
+            p.run(queue, enc, &plan, &space.post_knobs, &space.post, final_target);
+        }
+        if let Some((slot, rect)) = space.backdrop.image(&space.portraits, size).filter(|_| !draw.clay) {
+            if let Some(Some(bind)) = self.sprites.get(slot) {
+                self.backdrop.draw(queue, enc, final_target, bind, rect);
+            }
+        }
+    }
+
+    /// the forward pass's draws: the opaque 3D, the heads, the cards, the planes, then what glows and the labels
+    fn forward(&self, rp: &mut wgpu::RenderPass<'_>, draw: &Plan, solid: u32, all: u32) {
         rp.set_bind_group(0, &self.frame_bind, &[]);
         if let Some(room) = &self.room {
             rp.set_pipeline(&self.room_pipe);
@@ -855,46 +966,23 @@ impl SpaceGpu {
                 rp.draw_indexed(first..first + count, 0, 0..1);
             }
         }
-        if !self.figure_draws.is_empty() {
-            rp.set_pipeline(&self.figure_pipe);
-            for (d, (_, inst)) in self.figure_draws.iter().zip(&self.figure_insts) {
-                let Some(Some(mesh)) = self.figure_meshes.get(d.slot) else { continue };
-                rp.set_bind_group(2, inst, &[]);
-                rp.set_vertex_buffer(0, mesh.vb.slice(..));
-                rp.set_index_buffer(mesh.ib.slice(..), wgpu::IndexFormat::Uint32);
-                for &(first, count, bind) in &mesh.draws {
-                    rp.set_bind_group(1, &mesh.binds[bind], &[]);
-                    rp.draw_indexed(first..first + count, 0, 0..1);
-                }
-            }
-        }
-        self.drawn.draw(&mut rp);
+        self.draw_figures(rp, &self.figure_pipe);
+        self.drawn.draw(rp);
         rp.set_pipeline(&self.solid_pipe);
         rp.set_vertex_buffer(0, self.unit_vb.slice(..));
         rp.set_vertex_buffer(1, self.inst_buf.slice(..));
         rp.set_index_buffer(self.unit_ib.slice(..), wgpu::IndexFormat::Uint32);
         rp.draw_indexed(0..self.unit_count, 0, 0..solid);
-        rp.set_pipeline(&self.head_pipe);
-        rp.set_vertex_buffer(0, self.plate_vb.slice(..));
-        rp.set_vertex_buffer(1, self.head_buf.slice(..));
-        rp.set_index_buffer(self.plate_ib.slice(..), wgpu::IndexFormat::Uint32);
-        for (i, tex) in self.layer_tex.iter().enumerate() {
-            let bind = tex.and_then(|s| self.sprites[s].as_ref()).unwrap_or(&self.blank);
-            rp.set_bind_group(1, bind, &[]);
-            rp.draw_indexed(0..self.plate_count, 0, i as u32..i as u32 + 1);
-        }
+        self.draw_heads(rp, &self.head_pipe);
         // #495: the cards, far to near, each with its picture (or the blank: a standee)
-        rp.set_pipeline(&self.card_pipe);
-        rp.set_vertex_buffer(0, self.plate_vb.slice(..));
-        rp.set_vertex_buffer(1, self.card_buf.slice(..));
-        rp.set_index_buffer(self.plate_ib.slice(..), wgpu::IndexFormat::Uint32);
-        for (i, c) in self.cards.iter().enumerate() {
-            let bind = c.picture.and_then(|s| self.sprites.get(s)).and_then(Option::as_ref).unwrap_or(&self.blank);
-            rp.set_bind_group(1, bind, &[]);
-            rp.draw_indexed(0..self.plate_count, 0, i as u32..i as u32 + 1);
+        self.draw_cards(rp, &self.card_pipe);
+        // the planes as they are; in the lit pass opaque where they cover, a sheet without a picture plain paper there
+        #[cfg(feature = "ink")]
+        if let Some(passes) = self.passes.as_ref().filter(|_| draw.passes) {
+            self.planes_gpu.draw_with(rp, &passes.pipes.plane_lit, self.planes.iter().map(|p| self.plane_picture(p, draw)));
         }
         if !draw.clay {
-            self.planes_gpu.draw(&mut rp, self.planes.iter().map(|p| p.picture.and_then(|s| self.sprites.get(s)).and_then(Option::as_ref)));
+            self.planes_gpu.draw(rp, self.planes.iter().map(|p| self.plane_picture(p, draw)));
         }
         rp.set_pipeline(&self.tube_pipe);
         rp.set_vertex_buffer(0, self.tube_vb.slice(..));
@@ -913,14 +1001,232 @@ impl SpaceGpu {
             rp.set_vertex_buffer(0, self.label_buf.slice(..));
             rp.draw(0..6, 0..self.glyphs.len() as u32);
         }
-        drop(rp);
-        if let Some((p, _)) = post {
-            p.run(queue, enc, &plan, &space.post_knobs, &space.post, final_target);
+    }
+
+    /// a plane's picture as drawn: its own once here; with the passes a sheet that has none is plain paper
+    fn plane_picture(&self, p: &super::layers::Plane, draw: &Plan) -> Option<&wgpu::BindGroup> {
+        match p.picture {
+            Some(slot) => self.sprites.get(slot).and_then(Option::as_ref),
+            None => draw.passes.then_some(&self.blank),
         }
-        if let Some((slot, rect)) = space.backdrop.image(&space.portraits, size).filter(|_| !draw.clay) {
-            if let Some(Some(bind)) = self.sprites.get(slot) {
-                self.backdrop.draw(queue, enc, final_target, bind, rect);
+    }
+
+    fn draw_figures(&self, rp: &mut wgpu::RenderPass<'_>, pipe: &wgpu::RenderPipeline) {
+        if self.figure_draws.is_empty() {
+            return;
+        }
+        rp.set_pipeline(pipe);
+        for (d, (_, inst)) in self.figure_draws.iter().zip(&self.figure_insts) {
+            let Some(Some(mesh)) = self.figure_meshes.get(d.slot) else { continue };
+            rp.set_bind_group(2, inst, &[]);
+            rp.set_vertex_buffer(0, mesh.vb.slice(..));
+            rp.set_index_buffer(mesh.ib.slice(..), wgpu::IndexFormat::Uint32);
+            for &(first, count, bind) in &mesh.draws {
+                rp.set_bind_group(1, &mesh.binds[bind], &[]);
+                rp.draw_indexed(first..first + count, 0, 0..1);
             }
+        }
+    }
+
+    fn draw_heads(&self, rp: &mut wgpu::RenderPass<'_>, pipe: &wgpu::RenderPipeline) {
+        rp.set_pipeline(pipe);
+        rp.set_vertex_buffer(0, self.plate_vb.slice(..));
+        rp.set_vertex_buffer(1, self.head_buf.slice(..));
+        rp.set_index_buffer(self.plate_ib.slice(..), wgpu::IndexFormat::Uint32);
+        for (i, tex) in self.layer_tex.iter().enumerate() {
+            let bind = tex.and_then(|s| self.sprites[s].as_ref()).unwrap_or(&self.blank);
+            rp.set_bind_group(1, bind, &[]);
+            rp.draw_indexed(0..self.plate_count, 0, i as u32..i as u32 + 1);
+        }
+    }
+
+    fn draw_cards(&self, rp: &mut wgpu::RenderPass<'_>, pipe: &wgpu::RenderPipeline) {
+        rp.set_pipeline(pipe);
+        rp.set_vertex_buffer(0, self.plate_vb.slice(..));
+        rp.set_vertex_buffer(1, self.card_buf.slice(..));
+        rp.set_index_buffer(self.plate_ib.slice(..), wgpu::IndexFormat::Uint32);
+        for (i, c) in self.cards.iter().enumerate() {
+            let bind = c.picture.and_then(|s| self.sprites.get(s)).and_then(Option::as_ref).unwrap_or(&self.blank);
+            rp.set_bind_group(1, bind, &[]);
+            rp.draw_indexed(0..self.plate_count, 0, i as u32..i as u32 + 1);
+        }
+    }
+}
+
+/// the space's pass into `target` over `depth`, both cleared
+fn space_pass<'e>(enc: &'e mut wgpu::CommandEncoder, target: &wgpu::TextureView, depth: &wgpu::TextureView, clear: [f32; 3]) -> wgpu::RenderPass<'e> {
+    enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+        multiview_mask: None,
+        label: Some("space"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: target,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color { r: f64::from(clear[0]), g: f64::from(clear[1]), b: f64::from(clear[2]), a: 1.0 }),
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: depth,
+            depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }),
+            stencil_ops: None,
+        }),
+        timestamp_writes: None,
+        occlusion_query_set: None,
+    })
+}
+
+/// The scene's passes (prepass.rs): the views a look's picture module samples, at `size`.
+#[cfg(feature = "ink")]
+pub struct PassViews<'a> {
+    pub size: (u32, u32),
+    /// `Pass::Lit`, the target's format
+    pub lit: &'a wgpu::TextureView,
+    /// `Pass::Normal`, `prepass::NORMAL`
+    pub normal: &'a wgpu::TextureView,
+    /// `Pass::Depth` and `Pass::Object`, `prepass::DEPTH_OBJECT`
+    pub depth_object: &'a wgpu::TextureView,
+}
+
+#[cfg(feature = "ink")]
+impl SpaceGpu {
+    /// the scene's passes as the last `draw_with` left them, while the look asks for them and this GPU holds them
+    pub fn passes(&self) -> Option<PassViews<'_>> {
+        let t = self.passes.as_ref()?.targets.as_ref().ok()?;
+        Some(PassViews { size: t.size, lit: &t.lit_view, normal: &t.normal_view, depth_object: &t.depth_object_view })
+    }
+
+    /// the passes' textures, for a copy (a still, a test)
+    pub fn pass_textures(&self) -> Option<&super::prepass::Targets> {
+        self.passes.as_ref()?.targets.as_ref().ok()
+    }
+
+    /// why this GPU does not draw the passes the look asks for (`prepass::fits`), with its numbers
+    pub fn refused(&self) -> Option<&str> {
+        self.passes.as_ref()?.targets.as_ref().err().map(String::as_str)
+    }
+
+    /// the frame in the passes: the forward pass into `lit`, then every thing that writes depth into the semantic
+    /// targets, over one depth buffer cleared for each; the background picture over `lit`
+    fn draw_passes(&self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, space: &Space, draw: &Plan, (solid, all): (u32, u32), clear: [f32; 3]) {
+        let Some(passes) = self.passes.as_ref() else { return };
+        let Ok(t) = passes.targets.as_ref() else { return };
+        let mut rp = space_pass(enc, &t.lit_view, &t.depth, clear);
+        self.forward(&mut rp, draw, solid, all);
+        drop(rp);
+        self.draw_semantic(enc, &self.frame_bind, (&t.normal_view, &t.depth_object_view, &t.depth), draw, solid);
+        if let Some((slot, rect)) = space.backdrop.image(&space.portraits, t.size).filter(|_| !draw.clay) {
+            if let Some(Some(bind)) = self.sprites.get(slot) {
+                self.backdrop.draw(queue, enc, &t.lit_view, bind, rect);
+            }
+        }
+    }
+
+    /// every thing that writes depth into the semantic targets (normal, depth + object), seen as `frame` says
+    fn draw_semantic(&self, enc: &mut wgpu::CommandEncoder, frame: &wgpu::BindGroup, (normal, depth_object, depth): (&wgpu::TextureView, &wgpu::TextureView, &wgpu::TextureView), draw: &Plan, solid: u32) {
+        let Some(passes) = self.passes.as_ref() else { return };
+        let target = |view| Some(wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store } });
+        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            multiview_mask: None,
+            label: Some("space passes"),
+            color_attachments: &[target(normal), target(depth_object)],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: depth,
+                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+        });
+        let pipes = &passes.pipes;
+        rp.set_bind_group(0, frame, &[]);
+        if let Some(room) = &self.room {
+            rp.set_pipeline(&pipes.room);
+            rp.set_vertex_buffer(0, room.vb.slice(..));
+            rp.set_index_buffer(room.ib.slice(..), wgpu::IndexFormat::Uint32);
+            for &(first, count, _) in &room.draws {
+                rp.draw_indexed(first..first + count, 0, 0..1);
+            }
+        }
+        self.draw_figures(&mut rp, &pipes.figure);
+        self.drawn.draw_with(&mut rp, &pipes.drawn);
+        rp.set_pipeline(&pipes.solid);
+        rp.set_vertex_buffer(0, self.unit_vb.slice(..));
+        rp.set_vertex_buffer(1, self.inst_buf.slice(..));
+        rp.set_index_buffer(self.unit_ib.slice(..), wgpu::IndexFormat::Uint32);
+        rp.draw_indexed(0..self.unit_count, 0, 0..solid);
+        self.draw_heads(&mut rp, &pipes.head);
+        self.draw_cards(&mut rp, &pipes.card);
+        self.planes_gpu.draw_with(&mut rp, &pipes.plane, self.planes.iter().map(|p| self.plane_picture(p, draw)));
+    }
+
+    /// Ink's picture from the passes into `target`: the things' frames at the held time (figures, cards, planes), then
+    /// the module (space/ink.rs)
+    #[allow(clippy::too_many_arguments)]
+    fn draw_ink(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, (size, pass): ((u32, u32), (u32, u32)), space: &Space, controls: crate::look::ink::Controls, view_proj: [[f32; 4]; 4], fill: f32, key: &super::ink::Key) {
+        let frames = &mut self.ink_frames;
+        frames.clear();
+        for d in &self.figure_draws {
+            frames.push(d.object, d.world);
+        }
+        for c in &self.cards {
+            frames.push_plane(c.object, c.feet, c.right, c.up);
+        }
+        for p in &self.planes {
+            frames.push_plane(p.object, p.middle, p.across, p.up);
+        }
+        let cam = &space.camera;
+        let frame = super::ink::Frame {
+            view_proj: glam::Mat4::from_cols_array_2d(&view_proj),
+            eye: cam.eye(),
+            near: cam.eye().distance(cam.target) * NEAR,
+            fill: 0.08 + 0.24 * fill,
+            controls,
+            key: *key,
+        };
+        if let Some(ink) = self.ink.as_mut() {
+            ink.draw(queue, enc, target, (size, pass), &frame, &self.ink_frames);
+        }
+    }
+
+    /// the semantic pass's pipelines: each kind's forward vertex and coverage with its object id (shaders/passes)
+    fn passes_pipes(&self, device: &wgpu::Device) -> super::prepass::Pipes {
+        use super::prepass::{pipeline, OUT, SPACE};
+        let source = [SHADER, OUT, SPACE].concat();
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("space passes"), source: wgpu::ShaderSource::Wgsl(source.into()) });
+        let l = &self.layouts;
+        let less = wgpu::CompareFunction::Less;
+        let room_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Unorm8x4, 2 => Float32x2, 3 => Uint32];
+        let room = [Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<RoomVertex>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &room_attrs })];
+        let figure_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Uint8x4, 4 => Unorm8x4, 5 => Unorm8x4];
+        let figure = [Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<FigureVertex>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &figure_attrs })];
+        let unit_attrs = wgpu::vertex_attr_array![0 => Float32x3];
+        let sphere_attrs = wgpu::vertex_attr_array![1 => Float32x3, 2 => Float32, 3 => Float32x4, 4 => Float32x4, 5 => Uint32];
+        let sphere = [
+            Some(wgpu::VertexBufferLayout { array_stride: 12, step_mode: wgpu::VertexStepMode::Vertex, attributes: &unit_attrs }),
+            Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<Sphere>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &sphere_attrs }),
+        ];
+        let plate_attrs = wgpu::vertex_attr_array![0 => Float32x2];
+        let head_attrs = wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Uint32];
+        let head = [
+            Some(wgpu::VertexBufferLayout { array_stride: 8, step_mode: wgpu::VertexStepMode::Vertex, attributes: &plate_attrs }),
+            Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<HeadLayer>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &head_attrs }),
+        ];
+        let card_attrs = wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Uint32];
+        let card = [
+            Some(wgpu::VertexBufferLayout { array_stride: 8, step_mode: wgpu::VertexStepMode::Vertex, attributes: &plate_attrs }),
+            Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<CardInst>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &card_attrs }),
+        ];
+        super::prepass::Pipes {
+            room: pipeline(device, "space room passes", &module, &l.being, ("vs_room_pass", "fs_room_pass"), &room, less),
+            figure: pipeline(device, "space figure passes", &module, &l.figure, ("vs_figure", "fs_figure_pass"), &figure, less),
+            drawn: super::drawn::DrawnGpu::passes_pipe(device, &module, &l.being),
+            solid: pipeline(device, "space solid passes", &module, &l.being, ("vs_sphere_pass", "fs_shape_pass"), &sphere, less),
+            head: pipeline(device, "space head passes", &module, &l.room, ("vs_head_pass", "fs_head_pass"), &head, wgpu::CompareFunction::LessEqual),
+            card: pipeline(device, "space card passes", &module, &l.room, ("vs_card_pass", "fs_card_pass"), &card, less),
+            plane: super::layers::PlanesGpu::passes_pipe(device, &l.room),
+            plane_lit: super::layers::PlanesGpu::lit_pipe(device, &l.room, self.color),
         }
     }
 }

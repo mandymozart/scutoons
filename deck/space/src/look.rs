@@ -3,18 +3,57 @@
 //! canvas with the same values, so a still is one frame of the video. What a build carries is decided here once.
 use crate::story::{Look, SceneLook};
 
-/// The look a deck draws `look` in: a built-in look as it is. A Library look this build does not carry is refused by its
-/// name (RULES L3, `Look::refusal`), never drawn in another look and never by a second pipeline.
-// TODO(#1224): Ink on the full tier, as its own render plan beside the built-in three
-pub fn carried(look: &Look) -> Result<SceneLook, String> {
-    look.builtin().ok_or_else(|| look.refusal())
+/// How a deck draws a look: a built-in look by its fixed plan, or Ink, its picture module over the scene's passes with
+/// its controls.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Drawing {
+    Builtin(SceneLook),
+    Ink(ink::Controls),
 }
 
+impl Drawing {
+    /// the look as stored
+    pub fn look(&self) -> Look {
+        match self {
+            Self::Builtin(look) => Look::Builtin(*look),
+            Self::Ink(_) => Look::Library(crate::story::INK.into()),
+        }
+    }
+
+    /// The show-clock time the picture at `seconds` is drawn from: Ink's held stretch's start (`ink::Controls::held`),
+    /// for a built-in look `seconds` itself.
+    pub fn held(&self, seconds: f64) -> f64 {
+        match self {
+            Self::Builtin(_) => seconds,
+            Self::Ink(controls) => controls.held(seconds),
+        }
+    }
+}
+
+/// The drawing a deck draws `look` with, `controls` its canvas's values (Frame's and Render's Line and Hold, the
+/// defaults where no canvas sets them): a built-in look as it is; Ink where this build carries it (the `ink` feature,
+/// the full tier). A Library look this build does not carry is refused by its name (RULES L3, `Look::refusal`), never
+/// drawn in another look and never by a second pipeline.
+pub fn carried(look: &Look, controls: ink::Controls) -> Result<Drawing, String> {
+    if let Some(builtin) = look.builtin() {
+        return Ok(Drawing::Builtin(builtin));
+    }
+    if cfg!(feature = "ink") && look.word() == crate::story::INK {
+        return Ok(Drawing::Ink(controls));
+    }
+    Err(look.refusal())
+}
+
+/// How many times the target's size, each way, the passes are drawn at (space/prepass.rs); the picture module brings its
+/// picture down once, so no line is thinner than a pixel. The same on the stage and in Frame.
+pub const SCALE: u32 = 2;
+
 /// A pass of the scene the core hands a look's picture module (RULES L5: one prepass, built once in the core). Every pass
-/// is drawn above the target's size and brought down once, so no line is thinner than a pixel.
+/// is drawn at `SCALE` times the target's size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pass {
-    /// the scene lit by its light objects: where the key reaches (linear colour, as the forward pass draws it)
+    /// the scene lit by its light objects: where the key reaches (the forward pass's colour as it draws it, display values
+    /// in the target's format)
     Lit,
     /// the distance from the eye along the pixel's ray, in metres; where nothing is, none
     Depth,
@@ -100,9 +139,21 @@ mod tests {
     use crate::story::INK;
 
     #[test]
-    fn a_build_draws_the_built_in_looks_and_refuses_a_library_look_by_its_name() {
-        assert_eq!(carried(&SceneLook::Previs.into()), Ok(SceneLook::Previs));
-        assert_eq!(carried(&Look::parse(INK).unwrap()), Err("The look Ink is not built into this deck.".into()));
+    fn a_build_draws_the_built_in_looks_and_ink_only_where_it_carries_it() {
+        let set = ink::Controls::new(4.0, 2);
+        assert_eq!(carried(&SceneLook::Previs.into(), set), Ok(Drawing::Builtin(SceneLook::Previs)));
+        assert_eq!(Drawing::Builtin(SceneLook::Previs).held(0.07), 0.07, "a built-in look holds nothing");
+        let ink = Look::parse(INK).unwrap();
+        if cfg!(feature = "ink") {
+            assert_eq!(carried(&ink, ink::Controls::default()), Ok(Drawing::Ink(ink::Controls::default())));
+            assert_eq!(carried(&ink, set), Ok(Drawing::Ink(set)), "the canvas's Line and Hold reach the drawing");
+            assert_eq!(carried(&ink, set).unwrap().look(), ink);
+            assert_eq!(carried(&ink, set).unwrap().held(3.0 / ink::RATE), 2.0 / ink::RATE);
+        } else {
+            assert_eq!(carried(&ink, set), Err("The look Ink is not built into this deck.".into()));
+        }
+        let other = Look::parse("generator:sumi").unwrap();
+        assert_eq!(carried(&other, set), Err("The look generator:sumi is not built into this deck.".into()));
     }
 
     #[test]

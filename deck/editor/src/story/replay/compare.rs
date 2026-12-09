@@ -26,7 +26,7 @@ impl App {
             10 => click(self, "compare", &|a| matches!(a, CompareAction::Show(_)))?,
             12 => {
                 // two stills have no look to choose
-                let blocking = StageAction::ViewLook(SceneLook::Blocking);
+                let blocking = StageAction::ViewLook(SceneLook::Blocking.into());
                 if let Some((r, _)) = self.story_editor.stage.hits.iter().find(|(_, action)| *action == blocking) {
                     self.replay_story_click(mid(*r), MouseButton::Left);
                 }
@@ -35,7 +35,7 @@ impl App {
                 let host = &self.story_editor;
                 let (_, reps) = host.story.comparing(None).ok_or("Story does not compare")?;
                 if reps.iter().all(|rep| rep.kind() == "scene") {
-                    if host.story.stage_look() != SceneLook::Blocking {
+                    if host.story.stage_look() != SceneLook::Blocking.into() {
                         return Err(format!("Compare's look did not change: {:?}", host.story.stage_look()));
                     }
                     let [left, right] = host.stage.scene.compared_shots();

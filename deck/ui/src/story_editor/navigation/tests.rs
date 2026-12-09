@@ -166,3 +166,41 @@ fn chapter_scene_shot_and_back_with_enter_and_escape() {
     assert_eq!(story.level(), &Level::Scenes);
     assert_eq!(controls.key(&mut story, Key::Escape, false), None);
 }
+
+/// the keys fixture with three shots: 4 s through wide, 2.5 s through close at its own 90 bpm, then the still length
+#[cfg(not(target_arch = "wasm32"))]
+fn three_shots() -> Story {
+    let mut fixture: serde_json::Value = serde_json::from_str(include_str!("../fixtures/keys.json")).unwrap();
+    fixture["chapters"]["chapter:catpope:3"]["scenes"][0]["shots"] = serde_json::json!([
+        { "id": "first", "camera": "wide", "length": 4 },
+        { "id": "second", "camera": "close", "length": 2.5, "timing": { "tempo": 90 } },
+        { "id": "third", "camera": "wide" }
+    ]);
+    let mut story = Story::default();
+    story.load_native_fixture(&fixture.to_string()).unwrap();
+    story.open_chapter(ChapterKey::parse("chapter:catpope:3").unwrap());
+    story
+}
+
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn a_story_scene_times_its_shots_as_the_animatic_plays_them() {
+    let story = three_shots();
+    let times = story.scene_times(SCENE).unwrap();
+    let starts: Vec<(&str, Option<&str>, f64)> =
+        times.shots.iter().map(|s| (s.shot.as_str(), s.camera.as_deref(), s.at)).collect();
+    assert_eq!(starts, [("first", Some("wide"), 0.0), ("second", Some("close"), 4.0), ("third", Some("wide"), 6.5)]);
+    assert_eq!(times.until, 11.5);
+    assert_eq!(times.shots[1].bpm, 90.0);
+    assert_ne!(times.shots[0].bpm, 90.0);
+    // Frame's moment for a shot is its start in these times, at its own tempo
+    for shot in &times.shots {
+        assert_eq!(story.shot_moment(SCENE, &shot.shot), Some((shot.at, shot.bpm, times.per_bar)));
+    }
+    // the animatic plays each shot from its start up to the next one's
+    let scene = story.scene_by_id(SCENE).unwrap();
+    for (at, shot) in [(0.0, "first"), (3.99, "first"), (4.0, "second"), (6.49, "second"), (6.5, "third"), (99.0, "third")] {
+        assert_eq!(crate::story_editor::timeline::origin_shot(&story, scene, at).map(|s| s.id.as_str()), Some(shot), "at {at}");
+    }
+    assert_eq!(story.scene_times("no-such-scene"), None);
+}

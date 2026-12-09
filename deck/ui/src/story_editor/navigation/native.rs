@@ -1,5 +1,5 @@
 use super::{hit, Controls, DrawList, Pick, Read, Rect, Story, Tokens};
-use crate::story_editor::timeline::{origin_shot, StoryLine};
+use crate::story_editor::timeline::{origin_shot, shot_spans, StoryLine};
 use deck_core::tempo::{clamp_bpm, Config};
 use deck_kit::editor::timeline::Event;
 use deck_sequence::playhead::Playhead;
@@ -63,6 +63,52 @@ impl NativeTimeline {
             head.frame(now, &widget.ranges);
             widget.line.set_playhead(head.seconds());
         }
+    }
+}
+
+/// One shot of a story scene as the animatic plays it: from `at` (scene seconds) on, through `camera`, at `bpm`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShotTime {
+    pub shot: String,
+    pub camera: Option<String>,
+    pub at: f64,
+    pub bpm: f64,
+}
+
+/// A story scene's stretch as the animatic plays it: its shots in order from 0 s up to `until`, `per_bar` beats a bar.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SceneTimes {
+    pub shots: Vec<ShotTime>,
+    pub until: f64,
+    pub per_bar: u32,
+}
+
+impl Story {
+    /// Story scene `scene`'s shots, starts and tempi, the numbers the animatic plays (its lengths, its per-shot tempo).
+    pub fn scene_times(&self, scene: &str) -> Option<SceneTimes> {
+        let scene = self.scene_by_id(scene)?;
+        let chapter = self.current_chapter()?;
+        let config = Config::default();
+        let spans = shot_spans(self, scene)?;
+        let until = spans.last().map_or(0.0, |(_, start, length)| start + length);
+        let shots = spans
+            .into_iter()
+            .map(|(shot, at, _)| {
+                let bpm = chapter
+                    .timing(&scene.id, Some(&shot.id), Some(&scene.canon), &|id, version| self.historical_representation(id, version))
+                    .and_then(|timing| timing.tempo);
+                ShotTime { shot: shot.id.clone(), camera: shot.camera.clone(), at, bpm: clamp_bpm(bpm.unwrap_or(config.bpm)) }
+            })
+            .collect();
+        Some(SceneTimes { shots, until, per_bar: config.per_bar })
+    }
+
+    /// The moment `shot` starts in story scene `scene` as the animatic plays it: (scene seconds, tempo, beats per bar).
+    /// Frame draws a shot's still there, so the animatic paused at the shot's start shows the same picture.
+    pub fn shot_moment(&self, scene: &str, shot: &str) -> Option<(f64, f64, u32)> {
+        let times = self.scene_times(scene)?;
+        let shot = times.shots.iter().find(|each| each.shot == shot)?;
+        Some((shot.at, shot.bpm, times.per_bar))
     }
 }
 

@@ -10,17 +10,17 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T09:02+01:00 — main 58d6ca2b0, not pushed
+STATE 2026-12-09T14:33+01:00 — main 3616f31f8, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: dispatched #1224 — #1224 Ink unit 3: the GPU prepass [list-20261209-claude-a-u3] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude A: dispatched #1222 — #1222 unit 5: the working floor and the core's key [list-20261209-claude-a-u5] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
-- Mistral A: dispatched #1222 — #1222 unit 3 of your prep [list-20261209-mistral-a-u3]
-- Mistral B: dispatched #1199 — #1199 unit 3: the spore, the add list, the run gate [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
+- Mistral A: returned #1222 — out of allowance: #1222 u3 has one commit 8ed2136fc on feature/1222-u3 in this folder, unreturned; a Devin lane finishes it from there [list-20261209-mistral-a-u3]
+- Mistral B: returned #1199 — out of allowance: #1199 u3 never started, goes to the next free Devin lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: returned #1208 — folder holds uncommitted work on chore/659, being edited at 04:40; do not touch; #1208 u1 goes to the next free lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
-- Devin A: idle #None —  [-] → #1193 u2: one loop search
-- Devin B: dispatched #1208 — #1208 unit 1: merge main and repeat checks [list-20261209-devin-b-u1merge]
-- Devin C: dispatched #1214 — #1214 unit 7 [list-20261209-devin-c-u7] → #1206 u1: the show row as a weave, after #1203
+- Devin A: dispatched #1224 — #1224 Ink unit 5: lean refusal and the full profile [list-20261209-devin-a-u5] → #1193 u2: one loop search
+- Devin B: dispatched #1208 — #1208 #1208 unit 2: merge main and repeat checks [list-20261209-devin-b-u2merge]
+- Devin C: dispatched #1214 — #1214 unit 7: merge main and repeat checks [list-20261209-devin-c-u7merge] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1208 — #1208 DeepSeek A, READ-ONLY: prep for #1208 [list-20261208-deepseek-a-prep]
 - DeepSeek B: dispatched #1209 — #1209 DeepSeek B, READ-ONLY: prep for #1209 [list-20261208-deepseek-b-prep]
 - DeepSeek C: idle #None —  [-]
@@ -34,15 +34,15 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
-- 58d6ca2b0 Merge #1214: unit 6, the world side of the sensors. Refs #1214
-- e4f654292 Merge #1224: unit 2, stable object identity. Refs #1224
-- 1f42ac6c1 Merge #1224: unit 1, the look contract and the Ink interface. Refs #1224
-- a03407b10 Merge #1199: unit 2, the walker through a condition spore. Refs #1199
-- 57eaa29df Merge #1214: unit 5, motion readings reach the controls. Refs #1214
-- 582a04434 Merge #1222: unit 2, the persona's body preset in scene-content. Refs #1222
-- 929f88be3 Merge #1199: unit 1, the condition's language entry. Refs #1199
-- 2b53e56c2 Merge #1111: the reader proof picture and check fix. Refs #1111
-Heavy lock: held by devin-b-1208u1merge since 08:55 · waiting, in order: ·   1. claude-a-1224
+- 45b2de90c Merge #1199: unit 3, the condition spore and its run gate. Refs #1199
+- 515b50e40 Merge #1225: units 2 and 3, the clip from the story, Line and Hold. Refs #1225
+- 5e2d9598d Merge #1225: unit 1, the clip in the core. Refs #1225
+- 26344d946 Merge #1224: unit 7, Frame's still is the stage's Ink picture. Refs #1224
+- 160055aa8 Merge #1222: unit 3, the mannequin table lives in the core alone. Refs #1222
+- ba97a0c87 Merge branch 'main' into feature/1222-u3
+- 07fb0a8ef Merge #1224: unit 4, the Ink picture on the stage. Refs #1224
+- 34ece2e41 Merge #1224: unit 3, the GPU passes behind the ink feature. Refs #1224
+Heavy lock: held by devin-a-1224u5 since 14:21 · waiting, in order: ·   1. claude-a-1222u5 ·   2. devin-c-1214u7merge
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

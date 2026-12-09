@@ -290,7 +290,7 @@ pub struct StageSettings {
     /// Runtime selection carried through the played scene TOML.
     #[cfg_attr(feature = "schema", schemars(skip))]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub pick_look: Option<crate::story::SceneLook>,
+    pub pick_look: Option<crate::story::Look>,
     #[cfg_attr(feature = "schema", schemars(skip))]
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub keys: std::collections::BTreeMap<String, deck_core::curve::Curve>,

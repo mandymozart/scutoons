@@ -193,23 +193,55 @@ fn frame_alone_to_the_pick_gives_a_picture_with_no_driver() {
     let slot = frame_alone(&mut doc, "sb-25-5");
     let unblocked = unblocked(doc.clone());
 
+    // pressed, the Frame's run waits for its still, drawn by the host's stage: no version yet
     let press = json!({ "op": "press", "scene": SCENE, "representation": slot });
     let pressed = driver::request(&mut doc, CHAPTER, serde_json::from_value(press.clone()).unwrap()).unwrap();
-    let frame = format!("{BLOCKED} > shot:sb-25-5");
     assert_eq!(pressed["refusals"], json!([]));
-    assert_eq!((pressed["picked"].as_str(), pressed["shown"].as_str()), (Some("result.1"), Some(frame.as_str())));
-    let results = story::results(&doc, CHAPTER, SCENE, &slot).unwrap().unwrap();
-    assert!(matches!(&results.items()[0].take, Take::Passed(a) if a.work == frame));
-    assert_eq!(results.items()[0].producer, "frame");
+    assert_eq!(pressed["picked"], Value::Null);
+    let wanted = story::frame::wanted(&doc, CHAPTER, SCENE, &slot).unwrap().expect("the run waits for its still");
+    assert_eq!(wanted, story::frame::Wanted {
+        run: 1,
+        scene: BLOCKED.into(),
+        camera: "sb-25-5".into(),
+        look: deck_space::story::SceneLook::Blocking.into(),
+        controls: Default::default(),
+        shot: Some("sb-25-5".into()),
+    });
+    assert_eq!(story::frame::file_name(&slot, wanted.run), "sb-25-5-frame-1.png");
     // the frame is made here: a driver hands nothing for it
     let why = driver::drive(&mut doc, CHAPTER, SCENE, &slot, None, None, vec![passed("image:x.webp")]).unwrap_err();
     assert!(why.contains("makes its still in the app"), "{why}");
+
+    // the still lands as a Library picture: the slot's version, picked, shown
+    let still = "image:catpope/3/sb-25-5-frame-1.png";
+    assert!(story::frame::land(&mut doc, CHAPTER, SCENE, &slot, 1, Ok(still.into())).unwrap());
+    assert_eq!(story::frame::wanted(&doc, CHAPTER, SCENE, &slot).unwrap(), None);
+    let results = story::results(&doc, CHAPTER, SCENE, &slot).unwrap().unwrap();
+    assert!(matches!(&results.items()[0].take, Take::Passed(a) if a.work == still && a.preview.as_deref() == Some(still)));
+    assert_eq!(results.items()[0].producer, "frame");
+    assert_eq!(story::shown(&doc, CHAPTER, SCENE, &slot).unwrap().as_deref(), Some(still));
+    assert!(!story::frame::land(&mut doc, CHAPTER, SCENE, &slot, 1, Ok(still.into())).unwrap(), "landed once");
+    assert!(story::frame::land(&mut doc, CHAPTER, SCENE, &slot, 1, Ok("scene:x".into())).is_ok_and(|landed| !landed));
+
+    // a still that cannot be made is a failed version that says why; the pick stays
+    driver::request(&mut doc, CHAPTER, serde_json::from_value(press.clone()).unwrap()).unwrap();
+    assert!(story::frame::land(&mut doc, CHAPTER, SCENE, &slot, 2, Err("Frame: the upload was refused.".into())).unwrap());
+    let results = story::results(&doc, CHAPTER, SCENE, &slot).unwrap().unwrap();
+    assert!(matches!(&results.items()[1].take, Take::Failed(why) if why == "Frame: the upload was refused."));
+    assert_eq!(story::shown(&doc, CHAPTER, SCENE, &slot).unwrap().as_deref(), Some(still));
+
+    // a newer press takes the waiting run's place: the older still lands nowhere
+    driver::request(&mut doc, CHAPTER, serde_json::from_value(press.clone()).unwrap()).unwrap();
+    driver::request(&mut doc, CHAPTER, serde_json::from_value(press.clone()).unwrap()).unwrap();
+    assert_eq!(story::frame::wanted(&doc, CHAPTER, SCENE, &slot).unwrap().map(|w| w.run), Some(4));
+    assert!(!story::frame::land(&mut doc, CHAPTER, SCENE, &slot, 3, Ok(still.into())).unwrap());
 
     // not blocked, the Frame refuses before it runs
     let mut unblocked = unblocked;
     let pressed = driver::request(&mut unblocked, CHAPTER, serde_json::from_value(press).unwrap()).unwrap();
     assert_eq!(pressed["refusals"], json!(["shot: Nothing to frame yet: shot sb-25-5 is not blocked. Make the Blocking first."]));
     assert_eq!(pressed["picked"], Value::Null);
+    assert_eq!(story::frame::wanted(&unblocked, CHAPTER, SCENE, &slot).unwrap(), None);
 }
 
 #[test]
@@ -228,8 +260,24 @@ fn a_frame_draws_in_its_look_and_refuses_a_look_this_build_lacks_by_its_name() {
     assert_eq!(builtin::frame_look(&frame(None)), blocking, "a Frame stored before its look draws in the blocking");
     assert_eq!(builtin::frame_look(&frame(Some("blocking"))), blocking, "the shipped Frame's look");
     assert!(builtin::frame_look(&frame(Some("toon"))).unwrap_err().contains("\"toon\" is no look"));
+    // Line and Hold: the shipped Frame's and one stored before them draw the defaults; a value set is read
+    use deck_space::look::ink::Controls;
+    assert_eq!(builtin::ink_controls(&frame(Some("blocking"))), Controls::default());
+    let mut old = frame(Some("blocking"));
+    old.interface.as_mut().unwrap().items.retain(|i| i.id != "line" && i.id != "hold");
+    assert_eq!(builtin::ink_controls(&old), Controls::default());
+    let mut set = frame(Some(deck_space::story::INK));
+    for item in &mut set.interface.as_mut().unwrap().items {
+        match item.id.as_str() {
+            "line" => item.value = Some(3.0),
+            "hold" => item.value = Some(2.0),
+            _ => {}
+        }
+    }
+    assert_eq!(builtin::ink_controls(&set), Controls::new(3.0, 2));
+    assert!(set.ports.iter().any(|p| p.id == "hold"), "Hold is an inlet like any module's control");
 
-    // the look Ink on the Frame of shot sb-25-5's canvas: its run is refused by the look's name, no still
+    // the look Ink on the Frame of shot sb-25-5's canvas: a build without Ink refuses its run by the look's name, no still
     let mut doc = blocked();
     let slot = frame_alone(&mut doc, "sb-25-5");
     let mut weave = story::project(&doc, CHAPTER, SCENE, &slot, "picture").unwrap();
@@ -238,7 +286,11 @@ fn a_frame_draws_in_its_look_and_refuses_a_look_this_build_lacks_by_its_name() {
         .and_then(|i| i.items.iter_mut().find(|i| i.id == builtin::FRAME_LOOK)).expect("the Frame holds a look item");
     look.text = Some(deck_space::story::INK.into());
     let made = story::frame::made(&doc, CHAPTER, SCENE, &slot, &weave, "frame").unwrap();
-    assert_eq!(made, Err("The look Ink is not built into this deck.".into()));
+    let ink = deck_space::story::Look::parse(deck_space::story::INK).unwrap();
+    match deck_space::look::carried(&ink, Default::default()) {
+        Ok(_) => assert_eq!(made, Ok(format!("{BLOCKED} > shot:sb-25-5"))),
+        Err(_) => assert_eq!(made, Err("The look Ink is not built into this deck.".into())),
+    }
 }
 
 /// The editor's check runs (deck-editor `--gesture story,shot-picture`, `shot-frame`, `shot-unblocked`) open these
@@ -258,6 +310,7 @@ fn the_editor_fixture_is_this_proof() {
     let alone = frame_alone(&mut doc, "sb-25-5");
     let press = json!({ "op": "press", "scene": SCENE, "representation": alone });
     driver::request(&mut doc, CHAPTER, serde_json::from_value(press).unwrap()).unwrap();
+    story::frame::land(&mut doc, CHAPTER, SCENE, &alone, 1, Ok("image:catpope/3/sb-25-5-frame-1.png".into())).unwrap();
     doc["scenes"].as_array_mut().unwrap().push(json!({ "id": "story-26", "canon": "script",
         "representations": [{ "kind": "script", "id": "script", "ref": "season-script:catpope:1", "scene": 26 }],
         "shots": [{ "id": "sb-26-1", "action": { "de": "Schnee auf dem Dach." } }] }));

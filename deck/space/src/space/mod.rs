@@ -41,6 +41,10 @@ pub mod place;
 pub mod portrait;
 mod parts;
 pub mod post;
+#[cfg(feature = "ink")]
+pub mod prepass;
+#[cfg(feature = "ink")]
+pub mod ink;
 #[cfg(feature = "gpu")]
 pub mod post_gpu;
 pub mod sing;
@@ -293,6 +297,8 @@ mod scene_curves;
 
 pub struct Space {
     pub scene_look: crate::story::SceneLook,
+    /// Ink's controls while the look drawn is Ink (look.rs `Drawing`): its picture module over the scene's passes
+    pub ink: Option<crate::look::ink::Controls>,
     pub(crate) light_camera: Option<String>,
     curves: Vec<scene_curves::Binding>,
     clip_time: f32,
@@ -538,6 +544,7 @@ impl Space {
             light: 1.0,
             post,
             scene_look: crate::story::SceneLook::Detail,
+            ink: None,
             light_camera: None,
             curves: Vec::new(),
             clip_time: 0.0,
@@ -778,10 +785,33 @@ impl Space {
         self.layers.planes(&shot, self.view.0 / self.view.1.max(1.0), &self.portraits, self.camera.eye(), empty, out);
     }
 
+    /// the look drawn from the next frame on: a built-in look's plan, or Ink over the scene's passes (`render_plan`)
+    pub fn set_drawing(&mut self, drawing: crate::look::Drawing) {
+        match drawing {
+            crate::look::Drawing::Builtin(look) => {
+                self.scene_look = look;
+                self.ink = None;
+            }
+            crate::look::Drawing::Ink(controls) => {
+                self.scene_look = crate::story::SceneLook::Detail;
+                self.ink = Some(controls);
+            }
+        }
+    }
+
+    /// the look drawn, as stored
+    pub fn drawn_look(&self) -> crate::story::Look {
+        match self.ink {
+            Some(controls) => crate::look::Drawing::Ink(controls).look(),
+            None => self.scene_look.into(),
+        }
+    }
+
     /// what a played scene's stage shows around the 3D: its background and its layers
     pub fn set_stage(&mut self, stage: &crate::scene::StageSettings) {
         self.set_curves(stage);
-        self.scene_look = stage.pick_look.unwrap_or(crate::story::SceneLook::Detail);
+        let drawing = stage.pick_look.as_ref().and_then(|look| crate::look::carried(look, Default::default()).ok());
+        self.set_drawing(drawing.unwrap_or(crate::look::Drawing::Builtin(crate::story::SceneLook::Detail)));
         self.set_background(stage.background.clone());
         self.set_layers(&stage.layers);
     }
