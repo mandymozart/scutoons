@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1224,
+   "task": "#1224 Ink unit 1: the contract",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-09T02:38:00+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-09T07:34:21+01:00",
+   "dispatch_id": "list-20261209-claude-a-u1",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -943,15 +943,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1199,
-   "task": "#1199 unit 2: the walker",
+   "task": "#1199 unit 3: the spore, the add list, the run gate",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-09T06:44:13+01:00",
-   "dispatch_id": "list-20261209-mistral-b-u2",
+   "recorded_at": "2026-12-09T07:34:21+01:00",
+   "dispatch_id": "list-20261209-mistral-b-u3",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -983,17 +983,17 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
-   "current": 1224,
-   "task": "#1224 READ-ONLY: prep for #1224",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-09T05:41:12+01:00",
-   "dispatch_id": "list-20261209-devin-a-prep",
+   "recorded_at": "2026-12-09T07:34:21+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1167,20 +1167,6 @@
    "note": ""
   },
   {
-   "n": 1224,
-   "state": "running",
-   "title": "READ-ONLY: prep for #1224",
-   "agent": "Devin A",
-   "note": ""
-  },
-  {
-   "n": 1199,
-   "state": "running",
-   "title": "unit 2: the walker",
-   "agent": "Mistral B",
-   "note": ""
-  },
-  {
    "n": 1222,
    "state": "running",
    "title": "unit 3 of your prep",
@@ -1192,6 +1178,20 @@
    "state": "running",
    "title": "unit 6",
    "agent": "Devin C",
+   "note": ""
+  },
+  {
+   "n": 1224,
+   "state": "running",
+   "title": "Ink unit 1: the contract",
+   "agent": "Claude A",
+   "note": ""
+  },
+  {
+   "n": 1199,
+   "state": "running",
+   "title": "unit 3: the spore, the add list, the run gate",
+   "agent": "Mistral B",
    "note": ""
   }
  ],

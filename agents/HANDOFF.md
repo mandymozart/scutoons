@@ -10,15 +10,15 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T07:13+01:00 — main 57eaa29df, not pushed
+STATE 2026-12-09T07:34+01:00 — main a03407b10, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude A: dispatched #1224 — #1224 Ink unit 1: the contract [list-20261209-claude-a-u1] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: dispatched #1222 — #1222 unit 3 of your prep [list-20261209-mistral-a-u3]
-- Mistral B: dispatched #1199 — #1199 unit 2: the walker [list-20261209-mistral-b-u2] → #1178 optional sketch input, after #1202
+- Mistral B: dispatched #1199 — #1199 unit 3: the spore, the add list, the run gate [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: returned #1208 — folder holds uncommitted work on chore/659, being edited at 04:40; do not touch; #1208 u1 goes to the next free lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
-- Devin A: dispatched #1224 — #1224 READ-ONLY: prep for #1224 [list-20261209-devin-a-prep] → #1193 u2: one loop search
+- Devin A: idle #None —  [-] → #1193 u2: one loop search
 - Devin B: dispatched #1208 — #1208 unit 1: the row's one add [list-20261209-devin-b-u1]
 - Devin C: dispatched #1214 — #1214 unit 6 [list-20261209-devin-c-u6] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1208 — #1208 DeepSeek A, READ-ONLY: prep for #1208 [list-20261208-deepseek-a-prep]
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- a03407b10 Merge #1199: unit 2, the walker through a condition spore. Refs #1199
 - 57eaa29df Merge #1214: unit 5, motion readings reach the controls. Refs #1214
 - 582a04434 Merge #1222: unit 2, the persona's body preset in scene-content. Refs #1222
 - 929f88be3 Merge #1199: unit 1, the condition's language entry. Refs #1199
@@ -41,8 +42,7 @@ Last merges on main:
 - a5bc74acb Merge #1213: unit 8, the rig proof. Refs #1213
 - 8d6bc97ab Merge #1227: the 3D stage fills the window in Story. Refs #1227
 - fef97ba46 Merge #1214: unit 4, motion mappings bound to controls. Refs #1214
-- a528ee810 Merge #1207: unit 3, close-out. Refs #1207
-Heavy lock: held by mistral-a-1222u3 since 06:59 · waiting, in order: ·   1. mistral-b-1199u2
+Heavy lock: free · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
