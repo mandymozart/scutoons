@@ -178,6 +178,10 @@ scope.onmessage = async (ev) => {
 				if (!engine) throw new Error('The sound engine is stopped.');
 				post({ type: 'sporeFired', id: m.id, count: engine.core.fireSpore(m.slot) });
 				break;
+			case 'motion':
+				engine?.core.x.lc_motion_input(m.sample.accel[0], m.sample.accel[1], m.sample.accel[2], m.sample.rotation[0], m.sample.rotation[1], m.sample.rotation[2],
+					m.sample.orientation[0], m.sample.orientation[1], m.sample.orientation[2], m.sample.orientation[3], m.sample.atMs);
+				break;
 			case 'records':
 				engine?.applyBytes(new Uint8Array(m.bytes));
 				break;

@@ -182,7 +182,7 @@ impl ModuleInstance for Fake {
 }
 
 /// the stand-in modules by name: descriptor JSON (ABI v2) and behaviour
-const MODULES: [(&str, &str, Plays); 7] = [
+const MODULES: [(&str, &str, Plays); 8] = [
     (
         "t_wide",
         r#"{"abi":2,"name":"t_wide","version":"1","params":[{"name":"p","min":0,"max":1,"default":0.5}],"ports":[
@@ -215,6 +215,12 @@ const MODULES: [(&str, &str, Plays); 7] = [
         "t_dmx_listener",
         r#"{"abi":2,"name":"t_dmx_listener","version":"1","params":[],"ports":[
             {"name":"cross","dir":"in","type":"event","names":["dmx.cross"],"props":["universe","ch","value","threshold"]}]}"#,
+        Plays::Listener,
+    ),
+    (
+        "t_motion_listener",
+        r#"{"abi":2,"name":"t_motion_listener","version":"1","params":[],"ports":[
+            {"name":"shake","dir":"in","type":"event","names":["motion.shake"],"capacity":16}]}"#,
         Plays::Listener,
     ),
     (
@@ -684,6 +690,36 @@ to=\"li.cross\"
         let seen = seen.lock().unwrap();
         let got: Vec<[f32; 4]> = seen.events.iter().map(|(_, ev)| [ev.v[0], ev.v[1], ev.v[2], ev.v[3]]).collect();
         assert_eq!(got, [[2.0, 12.0, 255.0, 128.0], [2.0, 12.0, 100.0, 128.0]], "only universe 2's two crossings");
+    }
+
+    /// #1214: the motion input adapter's rate-capped shake is a routed deck event; the world node's cable carries it
+    /// into the module input like any other device event.
+    #[test]
+    fn a_motion_sample_burst_reaches_the_motion_world_nodes_cable_once() {
+        use deck_core::sensors::{MotionSample, GRAVITY};
+        use deck_events::adapters::motion::Motion;
+        let text = "[[node]]\nid=\"w\"\nkind=\"world\"\nsource=\"motion\"\nlisten=[\"motion.shake\"]\n\
+                    [[node]]\nid=\"li\"\nkind=\"module:t_motion_listener\"\n[[link]]\nfrom=\"w.events\"\nto=\"li.shake\"\n";
+        let (mut e, mut h, src) = build(text, 2);
+        let routing = h.events.take_routing();
+        let mut outlets = routing.outlets;
+        let mut motion = Motion::new(&mut h.events.names, None);
+        let spike = |at_ms| MotionSample::new([0.0, 0.0, GRAVITY + 9.0], [0.0; 3], [0.0, 0.0, 0.0, 1.0], at_ms);
+        let mut out = Vec::new();
+        assert!(motion.feed(&spike(100.0), &mut out));
+        assert!(!motion.feed(&spike(200.0), &mut out), "inside the cap: no second event");
+        assert_eq!(out.len(), 1);
+        for ev in out {
+            for &t in routing.table.targets(ev.name) {
+                outlets[t as usize].push(ev.clone()).unwrap();
+            }
+        }
+        quantum(&mut e, 2);
+        let seen = src.seen(0);
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.events.len(), 1, "one shake reaches the cabled module input");
+        assert_eq!(seen.events[0].1.kind(), Some(EvKind::Event));
+        assert_eq!(seen.events[0].1.frame, 0, "a trigger plays on the next block");
     }
 
     #[test]

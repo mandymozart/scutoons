@@ -284,7 +284,7 @@ impl SporeWireChecks<'_> {
         spore_checks::check_pair(output, input).map_err(says)?;
         if to.port == "start" && self.view.nodes.iter().any(|n| n.id == to.spore && n.kind == "events")
             && !self.local_note(&from) {
-            return Err(language_word(language, "This patch start takes By hand, local MIDI or a sound canvas event.", "Dieser Start braucht Hand, lokales MIDI oder ein Canvas-Ereignis.").into());
+            return Err(language_word(language, "This patch start takes By hand, local MIDI, a motion shake or a sound canvas event.", "Dieser Start braucht Hand, lokales MIDI, einen Motion-Shake oder ein Canvas-Ereignis.").into());
         }
         let source = wire_endpoint(&self.view, &from, false)?;
         let target = wire_endpoint(&self.view, &to, true)?;

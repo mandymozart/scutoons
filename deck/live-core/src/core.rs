@@ -7,12 +7,14 @@ use crate::signals::{Outputs, Slot};
 use crate::wire::{self, Mode, FRAME, LIMITER_BAR, MAX_OUTPUTS, MAX_FRAME_VALUES, OUTPUT_COUNT, PEAKS, POSITIONS, REDUCTION, VALUES_AT, VALUE_COUNT, ZONES};
 use deck_core::analysis::{Analyzer, SPECTRUM};
 use deck_core::meters::Meters;
+use deck_core::sensors::MotionSample;
 use deck_core::tempo::{Config, Now, Shared};
 use std::sync::Arc;
 use deck_engine::control::{Context, Controls};
 use deck_engine::dispatch::Routing;
 use deck_engine::{tempo_config, Build, DeckConfig, Engine, Handles, Seams, Sequencing, QUANTUM};
 use deck_events::adapters::dmx::{ChannelState, Dmx};
+use deck_events::adapters::motion::Motion;
 use deck_events::{Event, Stats};
 use deck_space::graph::{Graph, Kind, PortType};
 use deck_core::stage::carries_node;
@@ -28,15 +30,17 @@ struct Row {
     at: usize,
 }
 
-/// The live deck's DMX input path: latest values and crossings in deck-events' adapter, then the engine's routing rings.
-/// There is no dispatcher thread in the worker; `dmx_input` fans the events out synchronously before the next quantum.
-struct DmxInput {
-    adapter: Dmx,
+/// The live deck's device input path: latest values and event triggers in deck-events' adapters, then the engine's
+/// routing rings. There is no dispatcher thread in the worker; the input methods fan events out synchronously before
+/// the next quantum.
+struct DeviceInput {
+    dmx: Option<Dmx>,
+    motion: Option<Motion>,
     routing: Routing,
     events: Vec<Event>,
     stats: Stats,
     /// the scene's DMX world spores as (suggested universe, channel), for the nothing-connected line (#1213)
-    worlds: Vec<(Option<u16>, u16)>,
+    dmx_worlds: Vec<(Option<u16>, u16)>,
 }
 
 /// What one DMX input frame did inside the core: the control inlet writes and the threshold crossings it caused.
@@ -73,8 +77,8 @@ pub struct Core {
     signals_out: Vec<u8>,
     /// #1213: the DMX world nodes' control inlet rings (suggested universe, channel, producer), filled by `dmx_input`
     dmx_values: Vec<(Option<u16>, u16, rtrb::Producer<f32>)>,
-    /// the DMX input adapter and event routing, present when the scene has a DMX world node
-    dmx: Option<DmxInput>,
+    /// the device input adapters and event routing, present when the scene has a device world node
+    devices: Option<DeviceInput>,
 }
 
 /// room for the device messages of one analysis frame before a push would allocate
@@ -117,27 +121,39 @@ impl Core {
             .collect();
         let outputs = Self::outputs_of(&scene, &graph)?;
         let mut dmx_worlds = Vec::new();
+        let mut motion_world = false;
         for node in graph.nodes.iter().filter(|n| n.kind == Kind::World) {
             let world = deck_space::world::World::of(node).map_err(|e| format!("{e:#}"))?;
-            if let deck_space::world::Source::Dmx { channel, universe, threshold } = world.source {
-                dmx_worlds.push((world.listen, channel, universe, threshold));
+            match world.source {
+                deck_space::world::Source::Dmx { channel, universe, threshold } => {
+                    dmx_worlds.push((world.listen, channel, universe, threshold));
+                }
+                deck_space::world::Source::Motion => motion_world = true,
+                _ => {}
             }
         }
-        let dmx = if dmx_worlds.is_empty() {
+        let devices = if dmx_worlds.is_empty() && !motion_world {
             None
         } else {
-            let mut adapter = Dmx::new(&mut handles.events.names, None);
-            for (listen, channel, universe, threshold) in &dmx_worlds {
-                if listen.iter().any(|name| name == deck_events::adapters::dmx::CROSS) {
-                    adapter.watch_routed(*universe, *channel, *threshold).map_err(|e| e.to_string())?;
+            let dmx = if dmx_worlds.is_empty() {
+                None
+            } else {
+                let mut adapter = Dmx::new(&mut handles.events.names, None);
+                for (listen, channel, universe, threshold) in &dmx_worlds {
+                    if listen.iter().any(|name| name == deck_events::adapters::dmx::CROSS) {
+                        adapter.watch_routed(*universe, *channel, *threshold).map_err(|e| e.to_string())?;
+                    }
                 }
-            }
-            Some(DmxInput {
-                adapter,
+                Some(adapter)
+            };
+            let motion = motion_world.then(|| Motion::new(&mut handles.events.names, None));
+            Some(DeviceInput {
+                dmx,
+                motion,
                 routing: handles.events.take_routing(),
                 events: Vec::with_capacity(deck_events::graph::INJECT_CAP),
                 stats: Stats::default(),
-                worlds: dmx_worlds.iter().map(|(_, channel, universe, _)| (*universe, *channel)).collect(),
+                dmx_worlds: dmx_worlds.iter().map(|(_, channel, universe, _)| (*universe, *channel)).collect(),
             })
         };
         let dmx_values = handles.events.take_dmx_values();
@@ -157,7 +173,7 @@ impl Core {
             signals: Vec::with_capacity(SIGNALS),
             signals_out: Vec::with_capacity(SIGNALS),
             dmx_values,
-            dmx,
+            devices,
             graph,
         })
     }
@@ -212,15 +228,16 @@ impl Core {
     /// `dmx_input` with the crossings counted for the host. A crossing is one physical `dmx.cross` even when several
     /// watches overlap; the show conductor hears the event by its name, while the engine's receivers filter its props.
     pub fn dmx_input_report(&mut self, universe: u16, ch: u16, values: &[u8]) -> DmxInputReport {
-        let Some(dmx) = self.dmx.as_mut() else { return DmxInputReport::default() };
-        dmx.events.clear();
-        if dmx.adapter.feed_range(universe, u64::from(ch), values, &mut dmx.events).is_err() {
+        let Some(devices) = self.devices.as_mut() else { return DmxInputReport::default() };
+        let Some(adapter) = devices.dmx.as_mut() else { return DmxInputReport::default() };
+        devices.events.clear();
+        if adapter.feed_range(universe, u64::from(ch), values, &mut devices.events).is_err() {
             return DmxInputReport::default();
         }
-        let events = dmx.events.len();
-        for event in dmx.events.drain(..) {
-            let outlets = &mut dmx.routing.outlets;
-            dmx.routing.table.route(event, &mut dmx.stats, |o, e| outlets.get_mut(o).is_some_and(|ring| ring.push(e).is_ok()));
+        let events = devices.events.len();
+        for event in devices.events.drain(..) {
+            let outlets = &mut devices.routing.outlets;
+            devices.routing.table.route(event, &mut devices.stats, |o, e| outlets.get_mut(o).is_some_and(|ring| ring.push(e).is_ok()));
         }
         let mut written = 0;
         for (suggested, channel, tx) in &mut self.dmx_values {
@@ -229,7 +246,7 @@ impl Core {
             }
             let at = usize::from(*channel - ch);
             if values.get(at).is_none() { continue };
-            let Some(level) = dmx.adapter.value(universe, *channel) else { continue };
+            let Some(level) = adapter.value(universe, *channel) else { continue };
             if tx.push(f32::from(level) / 255.0).is_ok() {
                 written += 1;
             }
@@ -237,10 +254,28 @@ impl Core {
         DmxInputReport { written, events }
     }
 
+    /// #1214: one motion sample in deck-core's channel semantics. deck-events' motion adapter owns the rate-capped
+    /// shake decision; a shake is routed synchronously into every world/event inlet that listens for `motion.shake`.
+    /// Returns how many physical shake events the sample caused (0 or 1), whether or not a listener is wired.
+    pub fn motion_input(&mut self, sample: &MotionSample) -> usize {
+        let Some(devices) = self.devices.as_mut() else { return 0 };
+        let Some(adapter) = devices.motion.as_mut() else { return 0 };
+        devices.events.clear();
+        if !adapter.feed(sample, &mut devices.events) {
+            return 0;
+        }
+        let events = devices.events.len();
+        for event in devices.events.drain(..) {
+            let outlets = &mut devices.routing.outlets;
+            devices.routing.table.route(event, &mut devices.stats, |o, e| outlets.get_mut(o).is_some_and(|ring| ring.push(e).is_ok()));
+        }
+        events
+    }
+
     /// #1213: one channel as a reader sees it – the latest level (zero before its source first connects) and the
     /// connected flag that keeps an absent source from looking like a live zero. None when the scene has no DMX input.
     pub fn dmx_channel_state(&self, universe: Option<u16>, ch: u16) -> Option<ChannelState> {
-        self.dmx.as_ref()?.adapter.channel_state(universe, ch)
+        self.devices.as_ref()?.dmx.as_ref()?.channel_state(universe, ch)
     }
 
     /// #1213 (nothing connected is said): the one line the flash report / HUD shows while a DMX world spore's source
@@ -248,10 +283,11 @@ impl Core {
     /// source has been heard, and None when the scene has no DMX input at all (an absent adapter is a status line,
     /// never a crash).
     pub fn dmx_status_line(&self) -> Option<String> {
-        let dmx = self.dmx.as_ref()?;
+        let devices = self.devices.as_ref()?;
+        let adapter = devices.dmx.as_ref()?;
         let mut missing: Vec<u16> = Vec::new();
-        for &(universe, channel) in &dmx.worlds {
-            let connected = dmx.adapter.channel_state(universe, channel).is_some_and(|s| s.connected);
+        for &(universe, channel) in &devices.dmx_worlds {
+            let connected = adapter.channel_state(universe, channel).is_some_and(|s| s.connected);
             if !connected && !missing.contains(&channel) {
                 missing.push(channel);
             }

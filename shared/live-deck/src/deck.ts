@@ -14,6 +14,7 @@ import type { Spec } from './scene.ts';
 import type { MoodStep, RigPlayed, RigSlider, RigTurn } from './rig.ts';
 import type { DeckStateView } from './space.ts';
 import type { RigWiring } from './wiring.ts';
+import type { MotionSample } from './motion.ts';
 
 /** a character's portraits by mood (scene-content's `characters.<id>.portraits`) */
 export type Portraits = Record<string, { path: string }>;
@@ -163,6 +164,9 @@ export class Deck {
 		// active sensing never reach the worker
 		if (CLOCK_MESSAGES.has(data[0])) this.core?.clockOp({ op: 'midi', bytes: [data[0], data[1] ?? 0, data[2] ?? 0], at: performance.timeOrigin + timeStamp });
 	}
+
+	/** #1214: one browser motion sample into the worker core's device input path (the core's detector fires `motion.shake`). */
+	motionIn(sample: MotionSample): void { this.core?.motionInput(sample); }
 
 	/** #367, #368: the core's deck state – the character's portraits go in, what it plays (no rig yet: the silent scene) is loaded */
 	useState(s: DeckStateView): void {
@@ -349,12 +353,9 @@ export class Deck {
 		return this.core.fireSpore(slot);
 	}
 
-	close() {
-		this.link?.close();
-	}
+	close() { this.link?.close(); }
 }
 
-/** an analysis of nothing (before the sound starts, after it stops) */
 /** an analysis frame of silence: all zeros, no outputs, no values (the codec reads it like any frame) */
 const silence = (): Analysis => analysisOf(new Float32Array(FRAME));
 
