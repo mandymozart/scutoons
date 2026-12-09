@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1225,
+   "task": "#1225 #1225 unit 4: ffmpeg adapter encode",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-09T13:26:44+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-09T17:29:56+01:00",
+   "dispatch_id": "list-20261209-claude-b-u4",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1178,6 +1178,13 @@
    "state": "running",
    "title": "#1222 unit 5: merge main and repeat checks",
    "agent": "Claude A",
+   "note": ""
+  },
+  {
+   "n": 1225,
+   "state": "running",
+   "title": "#1225 unit 4: ffmpeg adapter encode",
+   "agent": "Claude B",
    "note": ""
   }
  ],

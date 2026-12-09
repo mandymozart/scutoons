@@ -10,10 +10,10 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T16:17+01:00 — main 2ac7f7ff7, not pushed
+STATE 2026-12-09T17:30+01:00 — main 513170d11, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1222 — #1222 #1222 unit 5: merge main and repeat checks [list-20261209-claude-a-u5merge] → #1183 with #1179 u4 and u5: the proof on scene 25
-- Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
+- Claude B: dispatched #1225 — #1225 #1225 unit 4: ffmpeg adapter encode [list-20261209-claude-b-u4] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: returned #1222 — out of allowance: #1222 u3 has one commit 8ed2136fc on feature/1222-u3 in this folder, unreturned; a Devin lane finishes it from there [list-20261209-mistral-a-u3]
 - Mistral B: returned #1199 — out of allowance: #1199 u3 never started, goes to the next free Devin lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
@@ -42,7 +42,7 @@ Last merges on main:
 - 26344d946 Merge #1224: unit 7, Frame's still is the stage's Ink picture. Refs #1224
 - 160055aa8 Merge #1222: unit 3, the mannequin table lives in the core alone. Refs #1222
 - ba97a0c87 Merge branch 'main' into feature/1222-u3
-Heavy lock: free · nobody waits
+Heavy lock: held by devin-a-1224u5 since 16:18 · waiting, in order: ·   1. claude-a-1222u5merge ·   2. devin-b-1208u2merge
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
