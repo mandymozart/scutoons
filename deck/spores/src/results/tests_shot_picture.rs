@@ -204,6 +204,7 @@ fn frame_alone_to_the_pick_gives_a_picture_with_no_driver() {
         scene: BLOCKED.into(),
         camera: "sb-25-5".into(),
         look: deck_space::story::SceneLook::Blocking.into(),
+        controls: Default::default(),
         shot: Some("sb-25-5".into()),
     });
     assert_eq!(story::frame::file_name(&slot, wanted.run), "sb-25-5-frame-1.png");
@@ -259,6 +260,22 @@ fn a_frame_draws_in_its_look_and_refuses_a_look_this_build_lacks_by_its_name() {
     assert_eq!(builtin::frame_look(&frame(None)), blocking, "a Frame stored before its look draws in the blocking");
     assert_eq!(builtin::frame_look(&frame(Some("blocking"))), blocking, "the shipped Frame's look");
     assert!(builtin::frame_look(&frame(Some("toon"))).unwrap_err().contains("\"toon\" is no look"));
+    // Line and Hold: the shipped Frame's and one stored before them draw the defaults; a value set is read
+    use deck_space::look::ink::Controls;
+    assert_eq!(builtin::ink_controls(&frame(Some("blocking"))), Controls::default());
+    let mut old = frame(Some("blocking"));
+    old.interface.as_mut().unwrap().items.retain(|i| i.id != "line" && i.id != "hold");
+    assert_eq!(builtin::ink_controls(&old), Controls::default());
+    let mut set = frame(Some(deck_space::story::INK));
+    for item in &mut set.interface.as_mut().unwrap().items {
+        match item.id.as_str() {
+            "line" => item.value = Some(3.0),
+            "hold" => item.value = Some(2.0),
+            _ => {}
+        }
+    }
+    assert_eq!(builtin::ink_controls(&set), Controls::new(3.0, 2));
+    assert!(set.ports.iter().any(|p| p.id == "hold"), "Hold is an inlet like any module's control");
 
     // the look Ink on the Frame of shot sb-25-5's canvas: a build without Ink refuses its run by the look's name, no still
     let mut doc = blocked();
@@ -270,7 +287,7 @@ fn a_frame_draws_in_its_look_and_refuses_a_look_this_build_lacks_by_its_name() {
     look.text = Some(deck_space::story::INK.into());
     let made = story::frame::made(&doc, CHAPTER, SCENE, &slot, &weave, "frame").unwrap();
     let ink = deck_space::story::Look::parse(deck_space::story::INK).unwrap();
-    match deck_space::look::carried(&ink) {
+    match deck_space::look::carried(&ink, Default::default()) {
         Ok(_) => assert_eq!(made, Ok(format!("{BLOCKED} > shot:sb-25-5"))),
         Err(_) => assert_eq!(made, Err("The look Ink is not built into this deck.".into())),
     }

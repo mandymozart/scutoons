@@ -19,17 +19,27 @@ impl Drawing {
             Self::Ink(_) => Look::Library(crate::story::INK.into()),
         }
     }
+
+    /// The show-clock time the picture at `seconds` is drawn from: Ink's held stretch's start (`ink::Controls::held`),
+    /// for a built-in look `seconds` itself.
+    pub fn held(&self, seconds: f64) -> f64 {
+        match self {
+            Self::Builtin(_) => seconds,
+            Self::Ink(controls) => controls.held(seconds),
+        }
+    }
 }
 
-/// The drawing a deck draws `look` with: a built-in look as it is; Ink where this build carries it (the `ink` feature,
+/// The drawing a deck draws `look` with, `controls` its canvas's values (Frame's and Render's Line and Hold, the
+/// defaults where no canvas sets them): a built-in look as it is; Ink where this build carries it (the `ink` feature,
 /// the full tier). A Library look this build does not carry is refused by its name (RULES L3, `Look::refusal`), never
 /// drawn in another look and never by a second pipeline.
-pub fn carried(look: &Look) -> Result<Drawing, String> {
+pub fn carried(look: &Look, controls: ink::Controls) -> Result<Drawing, String> {
     if let Some(builtin) = look.builtin() {
         return Ok(Drawing::Builtin(builtin));
     }
     if cfg!(feature = "ink") && look.word() == crate::story::INK {
-        return Ok(Drawing::Ink(ink::Controls::default()));
+        return Ok(Drawing::Ink(controls));
     }
     Err(look.refusal())
 }
@@ -130,16 +140,20 @@ mod tests {
 
     #[test]
     fn a_build_draws_the_built_in_looks_and_ink_only_where_it_carries_it() {
-        assert_eq!(carried(&SceneLook::Previs.into()), Ok(Drawing::Builtin(SceneLook::Previs)));
+        let set = ink::Controls::new(4.0, 2);
+        assert_eq!(carried(&SceneLook::Previs.into(), set), Ok(Drawing::Builtin(SceneLook::Previs)));
+        assert_eq!(Drawing::Builtin(SceneLook::Previs).held(0.07), 0.07, "a built-in look holds nothing");
         let ink = Look::parse(INK).unwrap();
         if cfg!(feature = "ink") {
-            assert_eq!(carried(&ink), Ok(Drawing::Ink(ink::Controls::default())));
-            assert_eq!(carried(&ink).unwrap().look(), ink);
+            assert_eq!(carried(&ink, ink::Controls::default()), Ok(Drawing::Ink(ink::Controls::default())));
+            assert_eq!(carried(&ink, set), Ok(Drawing::Ink(set)), "the canvas's Line and Hold reach the drawing");
+            assert_eq!(carried(&ink, set).unwrap().look(), ink);
+            assert_eq!(carried(&ink, set).unwrap().held(3.0 / ink::RATE), 2.0 / ink::RATE);
         } else {
-            assert_eq!(carried(&ink), Err("The look Ink is not built into this deck.".into()));
+            assert_eq!(carried(&ink, set), Err("The look Ink is not built into this deck.".into()));
         }
         let other = Look::parse("generator:sumi").unwrap();
-        assert_eq!(carried(&other), Err("The look generator:sumi is not built into this deck.".into()));
+        assert_eq!(carried(&other, set), Err("The look generator:sumi is not built into this deck.".into()));
     }
 
     #[test]

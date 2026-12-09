@@ -72,7 +72,7 @@ pub fn framed(doc: &Value, chapter: &str, scene: &str, shot: &str) -> Result<Fra
 /// a look this build does not carry among the reasons.
 pub(crate) fn made(doc: &Value, chapter: &str, scene: &str, representation: &str, weave: &sp::Weave, spore: &str) -> Option<Result<String, String>> {
     let frame = weave.spores.iter().find(|s| s.id == spore && s.kind == builtin::FRAME)?;
-    if let Err(why) = builtin::frame_look(frame).and_then(|look| deck_space::look::carried(&look)) {
+    if let Err(why) = builtin::frame_look(frame).and_then(|look| deck_space::look::carried(&look, builtin::ink_controls(frame))) {
         return Some(Err(why));
     }
     let fed = inputs::inputs(weave, spore)
@@ -92,15 +92,16 @@ pub(crate) fn made(doc: &Value, chapter: &str, scene: &str, representation: &str
     })
 }
 
-/// A Frame's run waiting for its still: the run, the scene and the camera it looks through, the look it draws in, and
-/// the slot's shot when the slot is a shot's picture. The host's stage draws it (deck-space `story_stage::Frame::still`)
-/// and hands it back with `land`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A Frame's run waiting for its still: the run, the scene and the camera it looks through, the look it draws in with
+/// the canvas's Line and Hold, and the slot's shot when the slot is a shot's picture. The host's stage draws it
+/// (deck-space `story_stage::Frame::still`) and hands it back with `land`.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Wanted {
     pub run: u32,
     pub scene: String,
     pub camera: String,
     pub look: deck_space::story::Look,
+    pub controls: deck_space::look::ink::Controls,
     pub shot: Option<String>,
 }
 
@@ -139,6 +140,7 @@ pub fn wanted(doc: &Value, chapter: &str, scene: &str, representation: &str) -> 
         scene: framed.to_string(),
         camera: camera.to_string(),
         look,
+        controls: builtin::ink_controls(spore),
         shot: super::shot_slot(representation).map(str::to_string),
     }))
 }

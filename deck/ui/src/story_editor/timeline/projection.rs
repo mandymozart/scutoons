@@ -310,28 +310,22 @@ fn shot_lengths<'a>(
 pub(in crate::story_editor) fn origin_shot<'a>(
     story: &'a Story, scene: &'a StoryScene, seconds: f64,
 ) -> Option<&'a deck_story::story::Shot> {
-    let mut end = 0.0;
-    let lengths = shot_lengths(story, story.current_chapter()?, scene, origin(scene));
-    for (shot, length) in scene.shots.iter().zip(lengths) {
-        end += length;
-        if seconds < end {
-            return Some(shot);
-        }
-    }
-    scene.shots.last()
+    let spans = shot_spans(story, scene)?;
+    spans.iter().find(|(_, start, length)| seconds < start + length).or(spans.last()).map(|(shot, ..)| *shot)
 }
 
-/// Where `shot` starts in its story scene as the animatic plays it (`origin_shot`'s lengths, summed in the same order).
+/// Each shot of story scene `scene` with its start and length (s) as the animatic plays it, in order from 0 s.
 #[cfg(not(target_arch = "wasm32"))]
-pub(in crate::story_editor) fn shot_start(story: &Story, scene: &StoryScene, shot: &str) -> Option<f64> {
+pub(in crate::story_editor) fn shot_spans<'a>(
+    story: &'a Story, scene: &'a StoryScene,
+) -> Option<Vec<(&'a deck_story::story::Shot, f64, f64)>> {
     let mut at = 0.0;
-    for (each, length) in scene.shots.iter().zip(shot_lengths(story, story.current_chapter()?, scene, origin(scene))) {
-        if each.id == shot {
-            return Some(at);
-        }
+    let lengths = shot_lengths(story, story.current_chapter()?, scene, origin(scene));
+    Some(scene.shots.iter().zip(lengths).map(|(shot, length)| {
+        let start = at;
         at += length;
-    }
-    None
+        (shot, start, length)
+    }).collect())
 }
 
 pub(super) fn ranges(story: &Story, items: &[(String, Pick)]) -> Vec<(f64, f64)> {

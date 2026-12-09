@@ -48,6 +48,8 @@ pub enum Command {
     SetText { spore: String, text: String },
     /// one of the master's own prompt variables declared or taken back (#1177): the names each use sets a value for
     Declare { name: String, declared: bool },
+    /// a control item's value set inside its range (Frame's and Render's Line and Hold)
+    SetValue { spore: String, item: String, value: f64 },
 }
 
 /// What a command is to an instance (MASTERS.md rule 7, classical inheritance): a changed parameter or place is an
@@ -63,7 +65,9 @@ pub enum Change {
 impl Command {
     pub fn change(&self) -> Change {
         match self {
-            Command::Move { .. } | Command::SetText { .. } | Command::Declare { .. } => Change::Overwrite,
+            Command::Move { .. } | Command::SetText { .. } | Command::Declare { .. } | Command::SetValue { .. } => {
+                Change::Overwrite
+            }
             Command::Add { .. } => Change::Addition,
             Command::Remove { .. } | Command::Connect { .. } | Command::Cut { .. } | Command::Reconnect { .. } => {
                 Change::Weave
@@ -81,6 +85,7 @@ impl Command {
                 vec![path(&["spores", spore, "interface", "items", builtin::PROMPT_ITEM, "text"])]
             }
             Command::Declare { .. } => vec![path(&["variables"])],
+            Command::SetValue { spore, item, .. } => vec![path(&["spores", spore, "interface", "items", item, "value"])],
             _ => Vec::new(),
         }
     }
@@ -396,6 +401,25 @@ impl CanvasDoc {
                     return Err(problem.text);
                 }
                 item.text = Some(text.clone());
+                true
+            }
+            Command::SetValue { spore, item, value } => {
+                let item = self
+                    .spores
+                    .iter_mut()
+                    .find(|known| known.id == *spore)
+                    .and_then(|known| known.interface.as_mut())
+                    .and_then(|interface| interface.items.iter_mut().find(|known| known.id == *item))
+                    .filter(|item| item.signal == sp::Signal::Control && item.dir == sp::Direction::In)
+                    .ok_or("This spore holds no such value.")?;
+                let (min, max) = (item.min.unwrap_or(f64::MIN), item.max.unwrap_or(f64::MAX));
+                if !(value.is_finite() && (min..=max).contains(value)) {
+                    return Err(format!("{} takes {min} to {max}.", item.label));
+                }
+                if item.value == Some(*value) {
+                    return Ok(false);
+                }
+                item.value = Some(*value);
                 true
             }
             Command::Declare { name, declared } => {
