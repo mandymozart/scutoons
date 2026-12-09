@@ -7,6 +7,8 @@
 //! - `hand` – the GUI play control, with no address or subscription
 //! - `midi` – the MIDI adapter's events through the dispatcher, `listen = ["midi.note"]` (a live note's `midi.note_off`
 //!   rides with it); `port` (the input, 1 …) and `channel` (1–16, or `"omni"`) say what it hears, both open when unset
+//! - `motion` – the motion adapter's rate-capped device shake as `motion.shake`; the continuous values stay control
+//!   sources (`motion:tilt.x` and its kin), not events
 //! - `dmx` – a DMX input channel (1–512): its newest level on `value`, crossings of `threshold` as `dmx.cross` on
 //!   `events`; `universe` is only the spore's suggestion to the device layer's routing, never address grammar
 //! - `generator` – the deck-events patch in its `patch` table run by the node itself (the engine's `Host`), its notes
@@ -58,6 +60,8 @@ pub enum Source {
     /// A sound canvas in this loaded rig. Its notifications never enter a relay table.
     Canvas(String),
     Midi,
+    /// the motion adapter's events; U6 fixes the node's vocabulary, the device feed is the later half
+    Motion,
     Generator,
     /// a DMX input channel: `channel` 1…512, `universe` the device-layer routing this spore suggests (never address
     /// grammar, owner 2026-12-08), `threshold` the DMX level whose crossings are `dmx.cross` events
@@ -111,6 +115,8 @@ pub struct World {
 
 /// what a sound canvas can publish of `canvas_events`: it makes no result and has no pick
 pub const SOUND_LIFECYCLE: [&str; 2] = [canvas_events::STARTED, canvas_events::REFUSED];
+/// the one event a motion world node sends
+pub const MOTION_EVENTS: [&str; 1] = [deck_events::adapters::motion::SHAKE];
 /// Set by the rig compiler from track membership, including tracks with underscores.
 pub const CANVAS_TRACK: &str = "_canvas_track";
 
@@ -118,6 +124,8 @@ pub const CANVAS_TRACK: &str = "_canvas_track";
 pub fn sound_events(kind: &str, params: &toml::Table) -> &'static [&'static str] {
     if kind == "events" && params.get("start").and_then(|v| v.as_str()).is_some() {
         &SOUND_LIFECYCLE
+    } else if kind == "world" && params.get("source").and_then(|v| v.as_str()) == Some("motion") {
+        &MOTION_EVENTS
     } else if kind == "world" && matches!(params.get("source").and_then(|v| v.as_str()), Some("hand" | "midi" | "canvas")) {
         &[canvas_events::REFUSED]
     } else {
@@ -149,6 +157,7 @@ impl World {
                 Source::Canvas(track.into())
             }
             Some("midi") => Source::Midi,
+            Some("motion") => Source::Motion,
             Some("dmx") => {
                 let channel = integer(params, "channel", 1, 512).map_err(at)?
                     .ok_or_else(|| at("a DMX source needs its `channel` (1…512)".into()))? as u16;
@@ -167,8 +176,8 @@ impl World {
                 }
                 None => return Err(at("a far source needs an `address` (character:<id>/<track>:<node>.<port>, /deck:<id>/scene:<id>/…)".into())),
             },
-            Some(other) => return Err(at(format!("unknown source '{other}' (hand, midi, dmx, generator, far, canvas)"))),
-            None => return Err(at("it needs a `source` (hand, midi, dmx, generator, far, canvas)".into())),
+            Some(other) => return Err(at(format!("unknown source '{other}' (hand, midi, motion, dmx, generator, far, canvas)"))),
+            None => return Err(at("it needs a `source` (hand, midi, motion, dmx, generator, far, canvas)".into())),
         };
         let listen: Vec<String> = match params.get("listen") {
             Some(toml::Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect(),
@@ -212,6 +221,11 @@ impl World {
             Source::Midi => {
                 if let Some(n) = listen.iter().find(|n| !n.starts_with("midi.")) {
                     bail!("world node '{id}': MIDI sends midi.* names, not '{n}'");
+                }
+            }
+            Source::Motion => {
+                if listen != [deck_events::adapters::motion::SHAKE] {
+                    bail!("world node '{id}': motion sends {}, not {}", deck_events::adapters::motion::SHAKE, listen.join(", "));
                 }
             }
             Source::Dmx { .. } => {
@@ -270,6 +284,21 @@ mod tests {
         let g = build("[[node]]\nid=\"keys\"\nkind=\"world\"\nsource=\"midi\"\nlisten=[\"midi.note\"]\n").unwrap();
         assert_eq!(g.nodes[0].kind.outputs().iter().map(|p| (p.name, p.ty)).collect::<Vec<_>>(), [("events", crate::graph::PortType::Event), ("value", crate::graph::PortType::Control)]);
         assert_eq!(World::of(&g.nodes[0]).unwrap(), World { source: Source::Midi, listen: vec!["midi.note".to_string()], filter: Filter::default() });
+    }
+
+    /// #1214 U6: a motion world node is the shake event's vocabulary; continuous tilt stays a control source.
+    #[test]
+    fn a_motion_world_node_sends_motion_shake_only() {
+        let g = build("[[node]]\nid=\"move\"\nkind=\"world\"\nsource=\"motion\"\nlisten=[\"motion.shake\"]\n").unwrap();
+        let w = World::of(&g.nodes[0]).unwrap();
+        assert_eq!(w.source, Source::Motion);
+        assert_eq!(w.listen, ["motion.shake"]);
+        assert_eq!(sound_events("world", &g.nodes[0].params), [deck_events::adapters::motion::SHAKE]);
+        for name in ["motion.tilt", "motion.turn", "midi.note"] {
+            let bad = format!("[[node]]\nid=\"move\"\nkind=\"world\"\nsource=\"motion\"\nlisten=[\"{name}\"]\n");
+            let e = build(&bad).unwrap_err().to_string();
+            assert!(e.contains("motion sends motion.shake"), "{e}");
+        }
     }
 
     #[test]
