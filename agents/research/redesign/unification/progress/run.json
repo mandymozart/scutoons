@@ -964,15 +964,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1207,
-   "task": "#1207 unit 1 of your prep",
+   "task": "#1207 unit 2: the migration",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-09T01:23:40+01:00",
-   "dispatch_id": "list-20261209-mistral-c-u1",
+   "recorded_at": "2026-12-09T03:01:43+01:00",
+   "dispatch_id": "list-20261209-mistral-c-u2",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1181,13 +1181,6 @@
    "note": ""
   },
   {
-   "n": 1207,
-   "state": "running",
-   "title": "unit 1 of your prep",
-   "agent": "Mistral C",
-   "note": ""
-  },
-  {
    "n": 1227,
    "state": "running",
    "title": "the 3D stage fills the window",
@@ -1206,6 +1199,13 @@
    "state": "running",
    "title": "unit 1 of your prep",
    "agent": "Mistral A",
+   "note": ""
+  },
+  {
+   "n": 1207,
+   "state": "running",
+   "title": "unit 2: the migration",
+   "agent": "Mistral C",
    "note": ""
   }
  ],
