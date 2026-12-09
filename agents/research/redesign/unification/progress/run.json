@@ -964,15 +964,15 @@
    "color": "#fa520f",
    "state": "dispatched",
    "current": 1207,
-   "task": "#1207 READ-ONLY: prep for #1207",
+   "task": "#1207 unit 1 of your prep",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-09T01:06:55+01:00",
-   "dispatch_id": "list-20261209-mistral-c-prep",
+   "recorded_at": "2026-12-09T01:23:40+01:00",
+   "dispatch_id": "list-20261209-mistral-c-u1",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1188,17 +1188,17 @@
    "note": ""
   },
   {
-   "n": 1207,
-   "state": "running",
-   "title": "READ-ONLY: prep for #1207",
-   "agent": "Mistral C",
-   "note": ""
-  },
-  {
    "n": 1183,
    "state": "running",
    "title": "scene 25: real blocking with figures, scenery and light",
    "agent": "Claude A",
+   "note": ""
+  },
+  {
+   "n": 1207,
+   "state": "running",
+   "title": "unit 1 of your prep",
+   "agent": "Mistral C",
    "note": ""
   }
  ],
