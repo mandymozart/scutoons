@@ -225,8 +225,25 @@ try {
 	}
 
 	if (SHOTS) {
+		// the picture shows the chapter's slices: bring the group into the viewport (the chapter's earlier scenes
+		// may sit above it) and let its pictures load
+		await js(`document.querySelector('[data-group-id="${WEBTOON}"]')?.scrollIntoView({ block: 'start' }), true`).catch(() => null);
 		await until(`document.querySelectorAll('[data-group-id="${WEBTOON}"] img').length >= ${Math.max(1, page.filter((p) => p.shown).length - 2)}`, 15000);
-		await sleep(1500);
+		// reading the chapter can open the map overlay over the slices (a place unlocked by the story's events,
+		// map-reveal.ts): a picture taken under the open overlay proves nothing about them — close it (the ✕ ends
+		// a reveal at once) and keep it closed until the shot; a queued reveal may open it again
+		const overlayHidden = `(() => { const o = document.querySelector('[data-testid="map-overlay"]'); return !o || !o.classList.contains('visible') ? true : null; })()`;
+		const closeOverlay = async () => {
+			for (let i = 0; i < 10 && !(await js(overlayHidden).catch(() => null)); i++) {
+				await js(`document.querySelector('[data-testid="map-close"]')?.click()`, true).catch(() => null);
+				await until(overlayHidden, 8000);
+				await sleep(300);
+			}
+			return !!(await js(overlayHidden).catch(() => null));
+		};
+		check(await closeOverlay(), 'the night picture shows the slices: no map overlay open over the reader');
+		await sleep(1200);
+		check(await closeOverlay(), 'the overlay stays closed until the shot is taken');
 		await snap(`u7-reader-${TOON}-ch${CHAPTER}.png`);
 		console.log(`     shot u7-reader-${TOON}-ch${CHAPTER}.png`);
 	}
