@@ -869,15 +869,15 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1224,
-   "task": "#1224 Ink unit 2: stable object identity",
+   "task": "#1224 Ink unit 3: the GPU prepass",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-09T08:28:01+01:00",
-   "dispatch_id": "list-20261209-claude-a-u2",
+   "recorded_at": "2026-12-09T08:44:51+01:00",
+   "dispatch_id": "list-20261209-claude-a-u3",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1181,17 +1181,17 @@
    "note": ""
   },
   {
-   "n": 1224,
-   "state": "running",
-   "title": "Ink unit 2: stable object identity",
-   "agent": "Claude A",
-   "note": ""
-  },
-  {
    "n": 1208,
    "state": "running",
    "title": "unit 1: merge main and repeat checks",
    "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1224,
+   "state": "running",
+   "title": "Ink unit 3: the GPU prepass",
+   "agent": "Claude A",
    "note": ""
   }
  ],
