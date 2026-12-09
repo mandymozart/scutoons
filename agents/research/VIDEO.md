@@ -1,4 +1,4 @@
-Status 2026-12-09: draft, awaiting the owner, #1228 (refs #1225 unit 4, #1069). Nothing built. Written by an agent from the code at 7be37bec8, from probes on the owner's PC and from the web. Each claim is marked **[code]** (read here, with file and line), **[measured]** (run on this PC today), **[web]** (source in section 10) or **[memory]** (the agent's knowledge, not checked today). Not legal advice: section 7 says which points need a lawyer or the licensors' own terms.
+Status: answered by the owner 2026-12-09 (#1228): the eight recommendations stand ("the other recommendations are good for this moment"); the final cut is DaVinci Resolve; an exporter is its own epic, not before the February 2027 shows. Nothing built yet; #1225 unit 4 is the first unit.
 
 # VIDEO: one mechanism for decode, encode and hardware acceleration
 
