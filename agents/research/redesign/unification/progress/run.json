@@ -983,17 +983,17 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
-   "current": 1227,
-   "task": "#1227 the 3D stage fills the window",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-09T02:34:54+01:00",
-   "dispatch_id": "list-20261209-devin-a-u1",
+   "recorded_at": "2026-12-09T05:40:55+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1004,12 +1004,12 @@
    "name": "Devin B",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
-   "current": 1213,
-   "task": "#1213 unit 8",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-09T03:52:29+01:00",
-   "dispatch_id": "list-20261209-devin-b-u8",
+   "recorded_at": "2026-12-09T05:40:55+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1160,24 +1160,10 @@
    "note": ""
   },
   {
-   "n": 1227,
-   "state": "running",
-   "title": "the 3D stage fills the window",
-   "agent": "Devin A",
-   "note": ""
-  },
-  {
    "n": 1222,
    "state": "running",
    "title": "unit 2 of your prep",
    "agent": "Mistral A",
-   "note": ""
-  },
-  {
-   "n": 1213,
-   "state": "running",
-   "title": "unit 8",
-   "agent": "Devin B",
    "note": ""
   },
   {
