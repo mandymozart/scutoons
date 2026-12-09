@@ -7,6 +7,7 @@ import type { FlowOptions } from '../src/flow-types.ts';
 import { stuckPoints, stuckMessage } from '../src/stuck.ts';
 import { kanonProblems } from '../src/kanon.ts';
 import { collageProblems } from '../src/collage.ts';
+import { personaModelSource, type RegistryCharacter } from '../src/characters.ts';
 import { core, installCore } from '../src/core.ts';
 
 await loadContentCore({ bytes: readFileSync(new URL('../../live-deck/wasm/space_web_bg.wasm', import.meta.url)) });
@@ -109,4 +110,26 @@ test('creator chapter flow keeps localized text and group names without changing
 	assert.equal(got.nodes.find((n) => n.kind === 'group' && n.group === 0)?.name, '0: a');
 	assert.equal(got.edges.find((e) => e.kind === 'choice')?.label, 'Next');
 	assert.equal(JSON.stringify(groups), before);
+});
+
+test('personaModelSource asks the core for the mannequin of a body preset', () => {
+	// the one table is the core's (deck-space cast::Body::mannequin): every preset answers its CDN file, the default
+	// two legs for none and for an unknown word – the same resolve scene-content answers
+	assert.equal(core().persona_mannequin('two-legs'), 'scutoons/3d/mannequin.glb');
+	assert.equal(core().persona_mannequin('more-legs'), 'scutoons/3d/mannequin-more-legs.glb');
+	assert.equal(core().persona_mannequin('wings'), 'scutoons/3d/mannequin-wings.glb');
+	assert.equal(core().persona_mannequin(''), 'scutoons/3d/mannequin.glb');
+	assert.equal(core().persona_mannequin('tails'), 'scutoons/3d/mannequin.glb');
+	// the preview's source reads it: the look's model, else the persona's, else the core's mannequin of the preset
+	const figure = (persona: { body?: 'more-legs' | 'wings'; model?: string }): RegistryCharacter => ({
+		id: 'figure',
+		name: {},
+		color: '',
+		personas: [{ id: 'regular', looks: [{ id: 'default', default: true, images: {} }], ...persona }]
+	});
+	assert.deepEqual(personaModelSource(figure({})), { path: 'scutoons/3d/mannequin.glb', fallback: true });
+	assert.deepEqual(personaModelSource(figure({ body: 'more-legs' })), { path: 'scutoons/3d/mannequin-more-legs.glb', fallback: true });
+	assert.deepEqual(personaModelSource(figure({ body: 'wings' })), { path: 'scutoons/3d/mannequin-wings.glb', fallback: true });
+	assert.deepEqual(personaModelSource(figure({ model: 'characters/figure/figure-regular.glb' })), { path: 'characters/figure/figure-regular.glb', fallback: false });
+	assert.deepEqual(personaModelSource(null), { path: '', fallback: false });
 });
