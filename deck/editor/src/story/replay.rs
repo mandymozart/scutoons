@@ -12,6 +12,7 @@ mod timeline;
 mod animatic;
 mod bundles;
 mod proof;
+mod blocking;
 mod by_hand;
 mod canvas;
 mod copy;

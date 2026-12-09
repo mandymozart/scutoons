@@ -18,6 +18,8 @@ const CAMERA: &str = "story-camera";
 pub(crate) struct Paint<'a> {
     pub pointer: (f32, f32),
     pub api: &'a str,
+    /// the Library's CDN: the shown scene's model files that are not in the cache come from there
+    pub cdn: &'a str,
     pub device: &'a wgpu::Device,
     pub queue: &'a wgpu::Queue,
     pub encoder: &'a mut wgpu::CommandEncoder,
@@ -138,10 +140,9 @@ impl NativeStage {
         if let Some(frame) = self.scene.frame() {
             let cache = crate::cache_dir();
             frame.set_playhead(playhead(animatic));
-            let picture = frame.draw(&mut target(&mut paint, t, &cache.join("sets")), (Some(layout.scene), layout.camera), through, story.stage_look(), || {
-                let (portraits, _, figures) =
-                    deck_native::space::figures::local(&cache.join("portraits"));
-                (portraits, figures)
+            let cdn = paint.cdn;
+            let picture = frame.draw(&mut target(&mut paint, t, &cache.join("sets")), (Some(layout.scene), layout.camera), through, story.stage_look(), |files| {
+                crate::part_files::loaders_for(&cache, cdn, files)
             });
             let put = |d: &mut Ui, id, rect: Rect, (texture, fresh)| {
                 d.set_card(paint.device, id, texture, fresh);

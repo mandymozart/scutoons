@@ -62,7 +62,7 @@ impl Stage {
         }
     }
 
-    pub fn draw_compared(&mut self, side: usize, target: &mut Target<'_>, rect: Rect, view: CompareView<'_>, assets: impl Fn() -> (Portraits, Figures)) -> Option<(&wgpu::TextureView, bool)> {
+    pub fn draw_compared(&mut self, side: usize, target: &mut Target<'_>, rect: Rect, view: CompareView<'_>, assets: impl Fn(&super::Files) -> (Portraits, Figures)) -> Option<(&wgpu::TextureView, bool)> {
         let start = *self.compared.start.get_or_insert(target.time);
         let (_, frame) = self.compared.sides[side].as_mut()?;
         let frame = frame.as_mut().ok()?;
@@ -140,7 +140,7 @@ mod tests {
                 let mut target = Target { device: &device, queue: &queue, encoder: &mut encoder, scale: 1.0, time, ground: [0.0; 3], sets: Path::new("") };
                 let view = CompareView { through: Through::Shot("wide"), look: SceneLook::Blocking, playhead };
                 let rect = Rect { x: 0.0, y: 0.0, w: 64.0, h: 64.0 };
-                stage.draw_compared(side, &mut target, rect, view, || (Portraits::manual(), Figures::manual()));
+                stage.draw_compared(side, &mut target, rect, view, |_| (Portraits::manual(), Figures::manual()));
             }
             queue.submit([encoder.finish()]);
         };

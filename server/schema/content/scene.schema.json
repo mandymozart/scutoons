@@ -491,6 +491,10 @@
           ],
           "description": "the rig its filler plays; none = the filler's own (`character:catpope` → `rig:character.catpope`). Without a\nfiller and a `fill` it is a placed rig: the rig stands there as its body, like a 3D model – not replaceable from\noutside"
         },
+        "silent": {
+          "description": "its member stands without a rig: no sound and no instruments of its own on the stage, only its figure (a blocking)",
+          "type": "boolean"
+        },
         "spot": {
           "description": "the spot of the set where it stands and enters (`spot_left`); none = the scene's spot",
           "type": [

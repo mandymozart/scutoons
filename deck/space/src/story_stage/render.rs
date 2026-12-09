@@ -47,6 +47,22 @@ pub struct Picture<'a> {
     pub marks: Vec<CameraMark>,
 }
 
+/// The model files a shown scene draws, by their CDN paths: its parts' and, by character, its cast's.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Files {
+    pub parts: Vec<String>,
+    pub models: Vec<(String, String)>,
+}
+
+impl Files {
+    fn of(scene: &Scene, content: &Content) -> Self {
+        Self {
+            parts: scene.parts.iter().filter_map(|p| p.content.file().map(str::to_owned)).collect(),
+            models: content.characters.iter().filter_map(|(id, c)| Some((id.clone(), c.model.as_ref()?.path.clone()))).collect(),
+        }
+    }
+}
+
 pub struct Frame {
     #[cfg(not(target_arch = "wasm32"))]
     start_time: Option<f32>,
@@ -199,7 +215,7 @@ impl Frame {
         (scene_place, camera_place): (Option<Rect>, Rect),
         camera: Through<'_>,
         scene_look: SceneLook,
-        assets: impl Fn() -> (Portraits, Figures),
+        assets: impl Fn(&Files) -> (Portraits, Figures),
     ) -> Picture<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         let distance = match (self.playhead, camera) {
@@ -213,8 +229,9 @@ impl Frame {
         let distance = None;
         let overview_size = scene_place.map(|place| size(place, target.scale));
         let camera_size = size(camera_place, target.scale);
+        let files = Files::of(&self.scene, &self.content);
         let setup = |preview: bool, size: (u32, u32)| {
-            let (portraits, figures) = assets();
+            let (portraits, figures) = assets(&files);
             let mut space = Space::new(
                 &self.graph,
                 self.node,
@@ -226,6 +243,7 @@ impl Frame {
             space.camera.free = true;
             space.camera.auto = false;
             space.set_stage(&self.scene.stage);
+            space.set_parts(&self.scene.parts);
             space.set_looks(&self.content);
             space.set_camera(Some(&self.place), self.scene.camera.clone());
             space.set_motions(&self.scene);
@@ -313,7 +331,11 @@ fn camera_marks(space: &Space, (width, height): (u32, u32)) -> Vec<CameraMark> {
         .collect()
 }
 
+/// the overview looks down on the blocking from above, as a floor plan with height
+const OVERVIEW_PITCH: f32 = 0.95;
+
 fn frame_overview(space: &mut Space, (width, height): (u32, u32)) {
+    space.camera.pitch = OVERVIEW_PITCH;
     space.frame_all();
     space.camera.land();
     let eyes: Vec<_> = space

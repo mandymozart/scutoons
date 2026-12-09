@@ -141,6 +141,8 @@ export type Holder = {
 	ref?: string | null;
 	/** the rig its filler plays; none = the filler's own (`character:catpope` → `rig:character.catpope`). Without a filler and a `fill` it is a placed rig: the rig stands there as its body, like a 3D model – not replaceable from outside */
 	rig?: RigPin | null;
+	/** its member stands without a rig: no sound and no instruments of its own on the stage, only its figure (a blocking) */
+	silent?: boolean;
 	/** the spot of the set where it stands and enters (`spot_left`); none = the scene's spot */
 	spot?: string | null;
 	/** `one` filler (the default) or `many`: a spawn zone (owner 2026-11-12 [scenes]) – a placeholder only */
