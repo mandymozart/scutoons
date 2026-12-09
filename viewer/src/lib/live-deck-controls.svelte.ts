@@ -1,13 +1,15 @@
 // The browser deck's controls as page state (#209): the selection (the sticks follow it), MIDI learn and Web MIDI, the
 // mappings per deck – a thin layer over @scutoons/live-deck's Hands (which bridges deck-space's controls, wasm). The
 // route (/live/deck) and its panel read these runes; the logic stays in Rust (DECISIONS 2026-10-31).
-import { Hands, MotionGate, connectMidi, midiSupported, pollPad, type MidiLink, type MotionCoreSource, type PadSink, type Spec } from '@scutoons/live-deck';
+import { Hands, MotionGate, connectMidi, midiSupported, pollPad, type MidiLink, type MotionCoreSource, type MotionSample, type PadSink, type Spec } from '@scutoons/live-deck';
 import { m } from '$lib/paraglide/messages.js';
 
 export class DeckControlsState {
 	hands: Hands | null = $state.raw(null);
 	/** the being rings what the panel selects (SpaceView.select) */
 	onSelect: (name: string) => void = () => {};
+	/** #1214: one motion sample for the sound engine's device bus (the page wires it when the deck exists) */
+	onMotionSample?: (sample: MotionSample) => void;
 	selection = $state('');
 	learn = $state(false);
 	learning = $state('');
@@ -24,12 +26,11 @@ export class DeckControlsState {
 		stickUp: (side) => this.hands?.stickUp(side),
 		selected: () => this.choose(this.hands?.c.selection() ?? '', true)
 	};
-
 	/** once a frame (the page's loop): the motion samples since the last frame, then the connected pad */
 	poll() {
 		const hands = this.hands;
 		if (!hands) return;
-		for (const reading of this.motion.takeReadings()) hands.motion(reading.sample);
+		for (const reading of this.motion.takeReadings()) { hands.motion(reading.sample); this.onMotionSample?.(reading.sample); }
 		pollPad(hands.c, typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [], this.pad);
 	}
 
