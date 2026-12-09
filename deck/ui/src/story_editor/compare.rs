@@ -115,7 +115,7 @@ impl Story {
         }
         let is_scene = matches!(scene.representations.iter().find(|r| r.id() == rep)?, Representation::Scene { .. });
         let moved = scene.picks.iter().position(|p| p.by == by && p.rep == other);
-        let look = is_scene.then(|| moved.and_then(|i| scene.picks[i].look).unwrap_or(self.stage_look()));
+        let look = is_scene.then(|| moved.and_then(|i| scene.picks[i].look.clone()).unwrap_or_else(|| self.stage_look().into()));
         let pick = serde_json::to_value(Pick { by: by.into(), rep: rep.into(), look }).ok()?;
         self.pick_save(&scene.id, |picks: &mut Vec<Value>| {
             match moved {

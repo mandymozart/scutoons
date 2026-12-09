@@ -32,7 +32,7 @@ fn saved_blocking_pick_draws_set_and_posed_mesh() -> Result<()> {
     let mut scene = resolve(&doc, &Default::default(), true, &core_rigs, &no_sets)
         .map_err(|why| anyhow!(why.join("\n")))?
         .scene;
-    pick.apply(&mut scene);
+    pick.apply(&mut scene).map_err(anyhow::Error::msg)?;
     deck_native::modules::check(&scene)?;
     let graph = Graph::build(&scene)?;
     let node = graph.first(Kind::Space).context("space")?;

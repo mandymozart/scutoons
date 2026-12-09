@@ -4,7 +4,7 @@ import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import type { Representation, SceneLook, StoryChapter, StoryScene } from '../src/story.ts';
+import type { Look, Representation, StoryChapter, StoryScene } from '../src/story.ts';
 import { sliceImage, webtoonScenes, type WebtoonScene } from '../src/index.ts';
 
 type Case = { name: string; chapter: StoryChapter | { groups: unknown[] }; problems: string[] };
@@ -13,21 +13,25 @@ const read = (url: string) => JSON.parse(readFileSync(new URL(url, import.meta.u
 const { cases } = read('../../../server/tests/fixtures/story/story.json') as { cases: Case[] };
 const schema = read('../schema/story.schema.json');
 
-const defs = schema.definitions as Record<string, { oneOf?: { properties: { kind: { const: string } } }[]; enum?: string[] }>;
+const defs = schema.definitions as Record<string, { oneOf?: { properties: { kind: { const: string } } }[]; anyOf?: { pattern?: string }[]; enum?: string[] }>;
 const kinds = new Set(defs.Representation.oneOf!.map((v) => v.properties.kind.const));
 const looks = new Set(defs.SceneLook.enum);
+// a Library look: its canvas's address, as the schema's pattern reads it
+const libraryLook = new RegExp(defs.Look.anyOf!.find((v) => v.pattern)!.pattern!);
+const isLook = (look: Look) => looks.has(look) || libraryLook.test(look);
 
 const scenesOf = (c: Case): StoryScene[] => ('scenes' in c.chapter ? c.chapter.scenes : []);
 
 test('the valid vectors parse as StoryChapter: every kind and look is one the schema names', () => {
 	const valid = cases.filter((c) => c.problems.length === 0);
 	assert.ok(valid.some((c) => scenesOf(c).length > 0), 'a valid story with scenes');
+	assert.ok(valid.some((c) => scenesOf(c).some((s) => s.picks?.some((p) => p.look && libraryLook.test(p.look)))), 'a pick in a Library look');
 	for (const c of valid) {
 		for (const scene of scenesOf(c)) {
 			const reps: Representation[] = scene.representations;
 			for (const r of reps) assert.ok(kinds.has(r.kind), `${c.name}: ${r.kind}`);
 			assert.ok(reps.some((r) => r.id === scene.canon), `${c.name}: ${scene.id} canon`);
-			for (const p of scene.picks ?? []) if (p.look) assert.ok(looks.has(p.look satisfies SceneLook), `${c.name}: ${p.look}`);
+			for (const p of scene.picks ?? []) if (p.look) assert.ok(isLook(p.look), `${c.name}: ${p.look}`);
 		}
 	}
 });

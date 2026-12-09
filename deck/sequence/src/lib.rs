@@ -54,14 +54,14 @@ pub struct Step {
 #[serde(deny_unknown_fields)]
 pub struct ScenePick {
     pub reference: String,
-    pub look: deck_story::story::SceneLook,
+    pub look: deck_story::story::Look,
 }
 
 impl ScenePick {
     pub fn of(scene: &deck_story::story::StoryScene, pick: &deck_story::story::Pick) -> Option<Self> {
         let rep = scene.representations.iter().find(|rep| rep.id() == pick.rep)?;
         let deck_story::story::Representation::Scene { reference, .. } = rep else { return None };
-        Some(Self { reference: reference.clone(), look: pick.look? })
+        Some(Self { reference: reference.clone(), look: pick.look.clone()? })
     }
 }
 

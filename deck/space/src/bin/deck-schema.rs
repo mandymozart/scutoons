@@ -191,9 +191,17 @@ fn ts(s: &Value, ctx: &str) -> String {
     }
 }
 
+/// an address's prefix (`generator:`) when a string's pattern starts with one: it reads as a template literal type
+fn address_prefix(o: &Map<String, Value>) -> Option<&str> {
+    let rest = o.get("pattern")?.as_str()?.strip_prefix('^')?;
+    let end = rest.find(|c: char| !(c.is_ascii_lowercase() || c == '-' || c == ':'))?;
+    let prefix = &rest[..end];
+    (prefix.len() > 1 && prefix.ends_with(':') && prefix.matches(':').count() == 1).then_some(prefix)
+}
+
 fn ts_type(t: &str, o: &Map<String, Value>, ctx: &str) -> String {
     match t {
-        "string" => "string".into(),
+        "string" => address_prefix(o).map_or_else(|| "string".into(), |prefix| format!("`{prefix}${{string}}`")),
         "integer" | "number" => "number".into(),
         "boolean" => "boolean".into(),
         "null" => "null".into(),

@@ -221,7 +221,7 @@
 					}
 				]
 			},
-			"problems": ["story-25: the pick by show:feilchen-live of \"story-25-blocking\": a pick of a scene needs its look (blocking, previs or detail)", "story-25: the pick by webtoon of \"scene-25\": only a pick of a scene has a look, this is a webtoon"]
+			"problems": ["story-25: the pick by show:feilchen-live of \"story-25-blocking\": a pick of a scene needs its look (blocking, previs, detail or a Library look)", "story-25: the pick by webtoon of \"scene-25\": only a pick of a scene has a look, this is a webtoon"]
 		},
 		{
 			"name": "a look that does not exist",
@@ -235,7 +235,35 @@
 					}
 				]
 			},
-			"problems": ["unknown variant `toon`, expected one of `blocking`, `previs`, `detail`"]
+			"problems": ["the look \"toon\" is neither blocking, previs, detail nor a Library look's generator:<id>"]
+		},
+		{
+			"name": "a pick of a scene in a Library look",
+			"chapter": {
+				"scenes": [
+					{
+						"id": "story-25",
+						"canon": "story-25-blocking",
+						"representations": [{ "kind": "scene", "id": "story-25-blocking", "ref": "scene:catpope-3-25-blocking" }],
+						"picks": [{ "by": "show:feilchen-live", "rep": "story-25-blocking", "look": "generator:ink" }]
+					}
+				]
+			},
+			"problems": []
+		},
+		{
+			"name": "a Library look without its canvas's id",
+			"chapter": {
+				"scenes": [
+					{
+						"id": "story-25",
+						"canon": "story-25-blocking",
+						"representations": [{ "kind": "scene", "id": "story-25-blocking", "ref": "scene:catpope-3-25-blocking" }],
+						"picks": [{ "by": "show:feilchen-live", "rep": "story-25-blocking", "look": "generator:Ink" }]
+					}
+				]
+			},
+			"problems": ["the look \"generator:Ink\" is neither blocking, previs, detail nor a Library look's generator:<id>"]
 		},
 		{
 			"name": "the webtoon picking a scene, and a base that is a story scene",
