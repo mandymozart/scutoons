@@ -369,6 +369,50 @@ pub fn prompt_text(spore: &sp::Spore) -> Option<&str> {
         .as_deref()
 }
 
+/// The condition spore's kind (#1199): an expression, OSCT's `when`, read through the core's text engine in its
+/// `CONDITION` dialect (`deck_story::variables::holds`); an event passes through it while the expression holds.
+pub const CONDITION: &str = protocol::event_rules::CONDITION;
+
+/// the condition spore's inlet: the event it decides on
+pub const CONDITION_IN: &str = "event";
+
+/// the condition spore's outlet, which holds the expression as its `text`: the event, when it holds
+pub const CONDITION_ITEM: &str = "when";
+
+/// The condition spore's items: an event in, the same event out while `text` holds.
+pub(crate) fn condition_items(text: &str) -> Vec<sp::InterfaceItem> {
+    use sp::{Direction::*, InterfaceAccepts::*};
+    let mut when = item(CONDITION_ITEM, "When", sp::Signal::Event, Out, None, Many);
+    when.text = Some(text.into());
+    vec![item(CONDITION_IN, "Event", sp::Signal::Event, In, None, Many), when]
+}
+
+/// A condition spore with the expression `text`, under `id` on the canvas `canvas`.
+pub fn condition(id: &str, canvas: &str, text: &str) -> sp::Spore {
+    spore(
+        id,
+        CONDITION,
+        sp::Family::Rule,
+        ("Condition", None),
+        format!("{canvas}/{id}"),
+        sp::Driver::Deck,
+        condition_items(text),
+    )
+}
+
+/// The expression a spore holds: a condition spore's outlet text (`None` for any other spore, or one without it).
+pub fn condition_text(spore: &sp::Spore) -> Option<&str> {
+    (spore.kind == CONDITION).then_some(())?;
+    spore
+        .interface
+        .as_ref()?
+        .items
+        .iter()
+        .find(|item| item.id == CONDITION_ITEM)?
+        .text
+        .as_deref()
+}
+
 /// The candidate id prefix of an addressed event (#1151): `event:address:<address>` makes an
 /// `event:address` spore whose `address` is the listened one (as the source spore's is its base's).
 pub const ADDRESSED: &str = "event:address:";
@@ -420,6 +464,7 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
         INSTRUCTIONS | STILL_INSTRUCTIONS => Some("a designer makes it; the upload lands as a version"),
         FRAME => Some("one frame through the shot's camera, made here"),
         PROMPT => Some("its text takes variables in braces: {action} and {view} from the slot, the master's own from each use"),
+        CONDITION => Some("passes the event on while its expression holds"),
         _ => None,
     };
     spore(

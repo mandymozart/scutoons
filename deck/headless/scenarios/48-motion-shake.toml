@@ -1,0 +1,62 @@
+name = "a motion sample shake starts its cabled event spore"
+about = "#1214: the headless device feed injects timestamped motion samples; deck-core's rate cap emits one motion.shake, routed synchronously into the patch start"
+
+[[step]]
+do = "load"
+toml = """
+[[node]]
+id = "move"
+kind = "world"
+source = "motion"
+listen = ["motion.shake"]
+
+[[node]]
+id = "patch"
+kind = "events"
+start = "notes.notes"
+out = "notes.notes"
+generator = [{ id = "notes", kind = "arp", rate = 8.0 }]
+
+[[node]]
+id = "voice"
+kind = "fm"
+gain = 0.2
+
+[[node]]
+id = "out"
+kind = "audio_out"
+
+[[link]]
+from = "move.events"
+to = "patch.start"
+
+[[link]]
+from = "patch.cv"
+to = "voice.cv"
+
+[[link]]
+from = "voice"
+to = "out.in"
+"""
+
+[[step]]
+do = "run"
+ms = 100
+expect = { sound = false }
+
+[[step]]
+do = "motion"
+accel = [0.0, 0.0, 18.81]
+at = 100.0
+expect = { events = 1 }
+
+[[step]]
+do = "motion"
+accel = [0.0, 0.0, 18.81]
+at = 200.0
+expect = { events = 0 }
+
+[[step]]
+do = "run"
+ms = 250
+expect = { sound = true }

@@ -4,7 +4,6 @@
 // audio chunks and analysis frames travel as transferred ArrayBuffers – the same bytes as in the rings.
 import type { Table } from './engine.ts';
 import type { RingBuffers } from './ring.ts';
-
 export type Transport = 'shared' | 'transfer';
 
 export interface SharedSetup {
@@ -21,6 +20,8 @@ export type ToWorker =
 	 *  `device`: the device class for the core's lead (#365, deck-core `DeviceClass`: 0 phone, 1 desktop) */
 	| { type: 'init'; wasm: string; rate: number; channels: number; device: number; shared: SharedSetup | null; audioPort: MessagePort | null }
 	| { type: 'fireSpore'; id: number; slot: string }
+	/** #1214: one browser motion sample into the deck's device input path (not a control record: it carries 10 values) */
+	| { type: 'motion'; sample: { accel: [number, number, number]; rotation: [number, number, number]; orientation: [number, number, number, number]; atMs: number } }
 	| { type: 'load'; id: number; scene: string }
 	| { type: 'records'; bytes: ArrayBuffer }
 	/** #321: something for the core's tempo clock (clock.ts) */

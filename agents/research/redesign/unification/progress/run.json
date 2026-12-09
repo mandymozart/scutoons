@@ -869,15 +869,15 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1222,
-   "task": "#1222 unit 5: the working floor and the core's key",
+   "task": "#1222 #1222 unit 5: merge main and repeat checks",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-09T12:51:45+01:00",
-   "dispatch_id": "list-20261209-claude-a-u5",
+   "recorded_at": "2026-12-09T16:17:42+01:00",
+   "dispatch_id": "list-20261209-claude-a-u5merge",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1199,
-   "task": "#1199 unit 3: the spine",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-09T11:10:21+01:00",
-   "dispatch_id": "list-20261209-claude-b-u3",
+   "recorded_at": "2026-12-09T13:26:44+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1208,
-   "task": "#1208 unit 2: not running here",
+   "task": "#1208 #1208 unit 2: merge main and repeat checks",
    "queue": [],
-   "recorded_at": "2026-12-09T09:14:46+01:00",
-   "dispatch_id": "list-20261209-devin-b-u2",
+   "recorded_at": "2026-12-09T14:33:31+01:00",
+   "dispatch_id": "list-20261209-devin-b-u2merge",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1020,17 +1020,17 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
-   "current": 1214,
-   "task": "#1214 unit 7: merge main and repeat checks",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-09T11:26:24+01:00",
-   "dispatch_id": "list-20261209-devin-c-u7merge",
+   "recorded_at": "2026-12-09T16:17:27+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1160,30 +1160,23 @@
    "note": ""
   },
   {
-   "n": 1208,
-   "state": "running",
-   "title": "unit 2: not running here",
-   "agent": "Devin B",
-   "note": ""
-  },
-  {
    "n": 1199,
    "state": "running",
-   "title": "unit 3: the spine",
+   "title": "unit 4 draft picture",
    "agent": "Claude B",
    "note": ""
   },
   {
-   "n": 1214,
+   "n": 1208,
    "state": "running",
-   "title": "unit 7: merge main and repeat checks",
-   "agent": "Devin C",
+   "title": "#1208 unit 2: merge main and repeat checks",
+   "agent": "Devin B",
    "note": ""
   },
   {
    "n": 1222,
    "state": "running",
-   "title": "unit 5: the working floor and the core's key",
+   "title": "#1222 unit 5: merge main and repeat checks",
    "agent": "Claude A",
    "note": ""
   }

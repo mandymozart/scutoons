@@ -55,13 +55,15 @@ struct Provider {
     fits: fn(&Place, &Candidate) -> bool,
 }
 
-const PROVIDERS: [Provider; 10] = [
+const PROVIDERS: [Provider; 11] = [
     Provider { offers: |_| vec![event(HAND, "By hand")], fits: |place, _| !matches!(place, Place::Rig { track: false }) },
     Provider { offers: own_events, fits: |place, candidate| place.makes_versions() || (matches!(place, Place::Row) && candidate.id.starts_with(canvas_events::KIND)) },
     Provider { offers: midi, fits: |place, _| place.plays_sound() },
     Provider { offers: dmx, fits: |place, _| place.plays_sound() },
     Provider { offers: track_events, fits: |place, _| place.plays_sound() },
     Provider { offers: generators, fits: |place, _| place.makes_versions() },
+    // offered with every event; only a story canvas's run reads its expression, so it is relevant where versions are made
+    Provider { offers: |_| vec![Candidate::new(builtin::CONDITION, "Condition", sp::Family::Rule, builtin::condition_items(""))], fits: |place, _| place.makes_versions() },
     Provider { offers: |_| Wildcard::ALL.map(Wildcard::candidate).into(), fits: |place, _| place.makes_versions() },
     Provider { offers: modules, fits: |place, _| place.plays_sound() },
     Provider { offers: chapter_events, fits: of_another_use },
@@ -203,7 +205,7 @@ mod tests {
         }
         for id in [
             "event:hand", "event:changed", "event:canvas:failed", "event:midi:16", "event:canvas:drone:canvas.started",
-            "render", "pick", "prompt", "wildcard:canon", "mixer", "events",
+            "render", "pick", "prompt", "condition", "wildcard:canon", "mixer", "events",
             "event:address:story:chapter:catpope:3/story-25/render#canvas.failed",
             "event:address:story:chapter:catpope:3/story-26/render#canvas.failed",
             "event:address:story:chapter:catpope:3/story-25/wall/targets/catpope#target.found",
@@ -233,7 +235,7 @@ mod tests {
         let shipped = [
             "event:hand", "event:changed", "event:canvas:started", "event:canvas:succeeded", "event:canvas:failed",
             "event:canvas:refused", "event:canvas:picked", "render", "driver", "instructions", "frame", "driver:still", "instructions:still", "pick",
-            "prompt", "wildcard:slot", "wildcard:shot",
+            "prompt", "condition", "wildcard:slot", "wildcard:shot",
             "wildcard:canon", "wildcard:sketches",
         ];
         assert_eq!(here(&candidates(&sources, &Place::Master)), shipped);

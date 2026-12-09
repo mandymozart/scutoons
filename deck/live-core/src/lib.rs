@@ -37,7 +37,7 @@ pub use crate::clock::Clock;
 pub use crate::core::{Core, DmxInputReport};
 use deck_core::lead::{AdaptiveLead, DeviceClass};
 use deck_core::monitor::AudioWindow;
-use deck_core::sensors::{fold_motion_parts, orientation_quat, ShakeDetector, MOTION_VALUE_ORDER};
+use deck_core::sensors::{fold_motion_parts, orientation_quat, MotionSample, ShakeDetector, MOTION_VALUE_ORDER};
 use deck_core::tempo::Anchor;
 use deck_engine::control::Context;
 
@@ -295,6 +295,12 @@ impl Host {
     pub fn motion_shake_reset(&mut self) {
         self.motion_shake.reset();
     }
+
+    /// #1214: one raw motion sample into the loaded deck's device input path; the answer is how many shake events it
+    /// caused (0 or 1). A stopped engine has no bus and answers 0.
+    pub fn motion_input(&mut self, sample: MotionSample) -> u32 {
+        self.core.as_mut().map_or(0, |core| core.motion_input(&sample) as u32)
+    }
 }
 
 thread_local! {
@@ -425,6 +431,13 @@ pub extern "C" fn lc_motion_shake(accel: f32, at_ms: f64) -> u32 {
 #[no_mangle]
 pub extern "C" fn lc_motion_shake_reset() {
     with(|h| h.motion_shake_reset())
+}
+
+/// #1214: one raw motion sample (accel x/y/z, rotation x/y/z, orientation x/y/z/w, adapter ms) into the loaded deck's
+/// device input path. The answer is how many rate-capped `motion.shake` events it caused (0 or 1).
+#[no_mangle]
+pub extern "C" fn lc_motion_input(ax: f32, ay: f32, az: f32, rx: f32, ry: f32, rz: f32, qx: f32, qy: f32, qz: f32, qw: f32, at_ms: f64) -> u32 {
+    with(|h| h.motion_input(MotionSample::new([ax, ay, az], [rx, ry, rz], [qx, qy, qz, qw], at_ms)))
 }
 
 /// #365: the adaptive lead for the page's device class (0 phone, 1 desktop – deck-core `DeviceClass`) → its first value

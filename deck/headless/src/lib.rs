@@ -17,6 +17,7 @@
 //! | `run` | `ms`; `mark` (keep the audio hash); `trace` (#467: a line per clock frame) | audio (hash), peak, frames, the clock state (+ the transport's `epoch`), line, clock_out, anchors, pings, signals, piece, crossfade, gliding |
 //! | `send` | `path`, `value`, `mode` (force / blend / base), `amount` | applied |
 //! | `dmx` | `universe`, `ch` (its first 1-based channel), `value` or `values` | written (control inlet writes), events (threshold crossings); a crossing also fires a show row listening to `dmx.cross` |
+//! | `motion` | `accel` (x/y/z), optional `rotation` (x/y/z), `orientation` (x/y/z/w), `at` ms | events (rate-capped shakes); a shake also fires a show row listening to `motion.shake` |
 //! | `heard` | `path` | value (the analysis frame's) |
 //! | `choose` | `source`, `lead` | the clock state |
 //! | `mode` | `mode` (show, own, lead, midi – the page's picker, #370; the next `run` shows it) | – |
@@ -48,6 +49,7 @@ pub mod deck;
 pub mod stage;
 
 use deck::{round, Deck, T0};
+use deck_core::sensors::MotionSample;
 use deck_show::conductor::{Conductor, Now, Out};
 use deck_space::piece::{Found, What};
 use deck_space::rig::address::Place;
@@ -253,6 +255,21 @@ pub fn dmx_input(deck: &mut Deck, conductor: Option<&mut Conductor>, universe: u
         Vec::new()
     };
     Ok((report, outs))
+}
+
+/// One motion sample from a device adapter into this deck. live-core decides the rate-capped shake; when one happened
+/// the host hands the one event name to the show conductor, which alone decides whether a row fires. The conductor's
+/// outs are returned for the host to deliver like a hand-fired row's.
+pub fn motion_input(deck: &mut Deck, conductor: Option<&mut Conductor>, sample: &MotionSample) -> Result<(usize, Vec<Out>), String> {
+    let events = deck.motion(sample)?;
+    let outs = if events > 0 {
+        conductor
+            .map(|c| c.on_event(deck_events::adapters::motion::SHAKE, Now::at((deck.now - T0).max(0.0) as u64)))
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    Ok((events, outs))
 }
 
 impl Run<'_> {
@@ -748,6 +765,29 @@ impl Run<'_> {
                 let mut out = if fired { self.deliver(outs)? } else { json!({}) };
                 out["written"] = json!(report.written);
                 out["events"] = json!(report.events);
+                if fired {
+                    out["row"] = json!(self.show.as_ref().and_then(|on| on.conductor.current()));
+                }
+                out
+            }
+            "motion" => {
+                let vector = |key: &str, len: usize, default: &[f32]| -> Vec<f32> {
+                    let mut v: Vec<f32> = step.get(key).and_then(|v| v.as_array())
+                        .map(|a| a.iter().filter_map(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64))).map(|n| n as f32).collect())
+                        .unwrap_or_else(|| default.to_vec());
+                    v.resize(len, 0.0);
+                    v.truncate(len);
+                    v
+                };
+                let accel: [f32; 3] = vector("accel", 3, &[0.0, 0.0, deck_core::sensors::GRAVITY]).try_into().expect("three acceleration parts");
+                let rotation: [f32; 3] = vector("rotation", 3, &[0.0; 3]).try_into().expect("three rotation parts");
+                let orientation: [f32; 4] = vector("orientation", 4, &[0.0, 0.0, 0.0, 1.0]).try_into().expect("four orientation parts");
+                let sample = MotionSample::new(accel, rotation, orientation, num("at", 0.0));
+                let conductor = self.show.as_mut().map(|on| &mut on.conductor);
+                let (events, outs) = motion_input(&mut self.deck, conductor, &sample).map_err(Fault::Error)?;
+                let fired = !outs.is_empty();
+                let mut out = if fired { self.deliver(outs)? } else { json!({}) };
+                out["events"] = json!(events);
                 if fired {
                     out["row"] = json!(self.show.as_ref().and_then(|on| on.conductor.current()));
                 }
