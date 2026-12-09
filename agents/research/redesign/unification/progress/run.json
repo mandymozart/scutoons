@@ -889,16 +889,16 @@
    "role": "worker",
    "color": "#d97757",
    "state": "dispatched",
-   "current": 1222,
-   "task": "#1222 finish #1222 unit 3, then #1199 unit 3",
+   "current": 1199,
+   "task": "#1199 unit 3: the spine",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-09T10:25:22+01:00",
-   "dispatch_id": "list-20261209-claude-b-u3finish",
+   "recorded_at": "2026-12-09T11:10:21+01:00",
+   "dispatch_id": "list-20261209-claude-b-u3",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1160,13 +1160,6 @@
    "note": ""
   },
   {
-   "n": 1199,
-   "state": "running",
-   "title": "unit 3: the spore, the add list, the run gate",
-   "agent": "Mistral B",
-   "note": ""
-  },
-  {
    "n": 1214,
    "state": "running",
    "title": "unit 7",
@@ -1188,9 +1181,9 @@
    "note": ""
   },
   {
-   "n": 1222,
+   "n": 1199,
    "state": "running",
-   "title": "finish #1222 unit 3, then #1199 unit 3",
+   "title": "unit 3: the spine",
    "agent": "Claude B",
    "note": ""
   }

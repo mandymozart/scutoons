@@ -10,10 +10,10 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T10:25+01:00 — main ad4bf5c79, not pushed
+STATE 2026-12-09T11:10+01:00 — main 160055aa8, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1224 — #1224 Ink unit 7: Frame pixels [list-20261209-claude-a-u7] → #1183 with #1179 u4 and u5: the proof on scene 25
-- Claude B: dispatched #1222 — #1222 finish #1222 unit 3, then #1199 unit 3 [list-20261209-claude-b-u3finish] → #1204 startup context, when the Claude slot is free
+- Claude B: dispatched #1199 — #1199 unit 3: the spine [list-20261209-claude-b-u3] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: returned #1222 — out of allowance: #1222 u3 has one commit 8ed2136fc on feature/1222-u3 in this folder, unreturned; a Devin lane finishes it from there [list-20261209-mistral-a-u3]
 - Mistral B: returned #1199 — out of allowance: #1199 u3 never started, goes to the next free Devin lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
@@ -34,14 +34,14 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 160055aa8 Merge #1222: unit 3, the mannequin table lives in the core alone. Refs #1222
+- ba97a0c87 Merge branch 'main' into feature/1222-u3
 - 07fb0a8ef Merge #1224: unit 4, the Ink picture on the stage. Refs #1224
 - 34ece2e41 Merge #1224: unit 3, the GPU passes behind the ink feature. Refs #1224
 - ed14cc495 Merge #1208: unit 1, the row's one add. Refs #1208
 - 58d6ca2b0 Merge #1214: unit 6, the world side of the sensors. Refs #1214
 - f7fe5fcd6 Merge main into feature/1208-u1: bring #1199's condition-spore walker and #1224's Frame look beside the row-add weave. Refs #1208
 - e4f654292 Merge #1224: unit 2, stable object identity. Refs #1224
-- 1f42ac6c1 Merge #1224: unit 1, the look contract and the Ink interface. Refs #1224
-- a03407b10 Merge #1199: unit 2, the walker through a condition spore. Refs #1199
 Heavy lock: free · nobody waits
 <!-- STATE END -->
 
