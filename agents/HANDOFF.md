@@ -10,14 +10,14 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T00:53+01:00 — main eb024bfbe, not pushed
+STATE 2026-12-09T01:06+01:00 — main 93fb2681e, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
-- Mistral A: dispatched #1210 — #1210 merge main (#1206 u3 changed the same protocol files) and regenerate [list-20261209-mistral-a-u1merge]
+- Mistral A: idle #None —  [-]
 - Mistral B: dispatched #1111 — #1111 unit 7: the proof [list-20261209-mistral-b-u7] → #1178 optional sketch input, after #1202
-- Mistral C: dispatched #1206 — #1206 unit 5 [list-20261209-mistral-c-u5] → #1210 generated canvas types
+- Mistral C: dispatched #1207 — #1207 READ-ONLY: prep for #1207 [list-20261209-mistral-c-prep] → #1210 generated canvas types
 - Devin A: idle #None —  [-] → #1193 u2: one loop search
 - Devin B: dispatched #1213 — #1213 unit 7: nothing connected is said [list-20261209-devin-b-u7]
 - Devin C: dispatched #1214 — #1214 unit 3 [list-20261208-devin-c-u3] → #1206 u1: the show row as a weave, after #1203
@@ -34,15 +34,15 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 93fb2681e Merge #1206: unit 5, the node view from the weave alone. Refs #1206
+- 281a1b18b Merge #1210: generated canvas gesture types. Refs #1210
 - eb024bfbe Merge #1111: unit 6, live pictures in the page cells. Refs #1111
 - 8c1684518 Merge #1213: unit 6, DMX moves a show row. Refs #1213
 - 42f297839 Merge #1183: the real driver pass and the live editor proof. Refs #1183
+- b0582d564 Merge main into feature/1210-canvas-types: #1206 u3's also field and u4's contract Canvas arrive beside the generated gesture types; the schema and generated files carry both. Refs #1210
 - 7da1845ee Merge #1206: unit 4. Refs #1206
 - ce5cf4fa8 Merge #1111: unit 5, the reader reads the served picture. Refs #1111
-- 58b45afe9 Merge #1214: unit 2, one fold for motion sensors. Refs #1214
-- ae2e3ad2b Merge main into feature/1213-u6. Refs #1213
-- f79f7379e Merge #1206: unit 3, show row wiring over the canvas. Refs #1206
-Heavy lock: held by mistral-a-1210u1m since 00:51 · waiting, in order: ·   1. devin-c-1214u3
+Heavy lock: held by mistral-b-1111u7-first since 01:02 · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

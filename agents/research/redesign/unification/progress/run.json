@@ -925,12 +925,12 @@
    "name": "Mistral A",
    "role": "worker",
    "color": "#fa520f",
-   "state": "dispatched",
-   "current": 1210,
-   "task": "#1210 merge main (#1206 u3 changed the same protocol files) and regenerate",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-09T00:07:23+01:00",
-   "dispatch_id": "list-20261209-mistral-a-u1merge",
+   "recorded_at": "2026-12-09T01:06:30+01:00",
+   "dispatch_id": "",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -963,16 +963,16 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "dispatched",
-   "current": 1206,
-   "task": "#1206 unit 5",
+   "current": 1207,
+   "task": "#1207 READ-ONLY: prep for #1207",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-09T00:07:23+01:00",
-   "dispatch_id": "list-20261209-mistral-c-u5",
+   "recorded_at": "2026-12-09T01:06:55+01:00",
+   "dispatch_id": "list-20261209-mistral-c-prep",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1174,20 +1174,6 @@
    "note": ""
   },
   {
-   "n": 1206,
-   "state": "running",
-   "title": "unit 5",
-   "agent": "Mistral C",
-   "note": ""
-  },
-  {
-   "n": 1210,
-   "state": "running",
-   "title": "merge main (#1206 u3 changed the same protocol files) and regenerate",
-   "agent": "Mistral A",
-   "note": ""
-  },
-  {
    "n": 1213,
    "state": "running",
    "title": "unit 7: nothing connected is said",
@@ -1199,6 +1185,13 @@
    "state": "running",
    "title": "unit 7: the proof",
    "agent": "Mistral B",
+   "note": ""
+  },
+  {
+   "n": 1207,
+   "state": "running",
+   "title": "READ-ONLY: prep for #1207",
+   "agent": "Mistral C",
    "note": ""
   }
  ],
