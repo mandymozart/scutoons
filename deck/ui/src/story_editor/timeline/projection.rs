@@ -321,6 +321,19 @@ pub(in crate::story_editor) fn origin_shot<'a>(
     scene.shots.last()
 }
 
+/// Where `shot` starts in its story scene as the animatic plays it (`origin_shot`'s lengths, summed in the same order).
+#[cfg(not(target_arch = "wasm32"))]
+pub(in crate::story_editor) fn shot_start(story: &Story, scene: &StoryScene, shot: &str) -> Option<f64> {
+    let mut at = 0.0;
+    for (each, length) in scene.shots.iter().zip(shot_lengths(story, story.current_chapter()?, scene, origin(scene))) {
+        if each.id == shot {
+            return Some(at);
+        }
+        at += length;
+    }
+    None
+}
+
 pub(super) fn ranges(story: &Story, items: &[(String, Pick)]) -> Vec<(f64, f64)> {
     let Some(chapter) = story.current_chapter() else {
         return Vec::new();
