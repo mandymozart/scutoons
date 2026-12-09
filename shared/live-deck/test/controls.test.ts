@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Hands, arcPoint, deflection, mappingKey, type Store } from '../src/controls.ts';
 import { connectMidi, midiSupported, type MidiAccessLike, type MidiInputLike, type MidiOutputLike } from '../src/midi.ts';
+import type { MotionSample } from '../src/motion.ts';
 import { answer, controlsOf } from './controls-core.ts';
 import { OWN_PARAMS } from './own.ts';
 
@@ -85,6 +86,28 @@ test('Hands: MIDI learn saves the deck\'s mappings at once, a bad stored line is
 	h.unmap(path);
 	assert.equal(saved.get(mappingKey('plf')), '');
 	assert.equal(mappingKey(''), 'scutoons.live-deck.midi.guest');
+});
+
+test('Hands: every motion sample reaches the controls and sets its mapped paths', () => {
+	const c = controlsOf();
+	const deck = fakeDeck();
+	const h = new Hands(c, deck, OWN_PARAMS);
+	const path = Object.keys(OWN_PARAMS).find((p) => answer('value_at', p, 1) !== undefined)!;
+	c.motionHits.push([path, 1]);
+	const sample = (z: number, atMs: number): MotionSample => ({ accel: [0, 0, z], rotation: [0, 0, 0], orientation: [0, 0, 0, 1], atMs });
+	const a = sample(1, 10);
+	const b = sample(2, 30);
+	h.motion(a);
+	h.motion(b);
+	assert.deepEqual(
+		c.calls.filter((call) => call[0] === 'motion'),
+		[
+			['motion', a.accel, a.rotation, a.orientation, a.atMs],
+			['motion', b.accel, b.rotation, b.orientation, b.atMs]
+		],
+		'the stub view records every sample'
+	);
+	assert.equal(deck.value[path], answer('value_at', path, 1), 'the motion control\'s 0..1 on the knob\'s range – the core\'s');
 });
 
 test('Web MIDI: every input\'s messages, inputs plugged in later, closed cleanly', async () => {

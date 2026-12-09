@@ -6,7 +6,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { WasmCore } from '../../live-core/src/engine.ts';
 import { MotionSensors } from '../../live-core/src/motion.ts';
 import { wasmPath } from '../../live-core/scripts/wasm.ts';
+import { Hands } from '../src/controls.ts';
 import { MotionGate, browserMotionAsk, motionWanted, startMotionIfWanted } from '../src/motion-start.ts';
+import { controlsOf } from './controls-core.ts';
 import {
 	connectMotion,
 	motionSupported,
@@ -149,6 +151,21 @@ test('U3: the gate starts once at the tap, and a close with the deck closes even
 	assert.equal(await pending, 'started');
 	assert.deepEqual(fake.calls.filter((c) => c.startsWith('-')), ['-deviceorientation', '-devicemotion'], 'the pending start closes with the deck');
 	assert.equal(await gate.start(text, stillCore(), () => {}, { env: fake.env, supported: true }), 'unneeded', 'a closed gate does not start again');
+});
+
+test('U5: the frame tick feeds every buffered reading to the controls', async () => {
+	const fake = fakeEnv();
+	const gate = new MotionGate();
+	const view = controlsOf();
+	const hands = new Hands(view, { value: {}, touch: 0, setParam() {} }, {});
+	assert.equal(await gate.start('motion tilt.x voice.cutoff', stillCore(), undefined, { env: fake.env, supported: true }), 'started');
+	fake.motion({ accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, timeStamp: 10 });
+	fake.motion({ accelerationIncludingGravity: { x: 0, y: 0, z: 9.82 }, timeStamp: 20 });
+	assert.equal(view.calls.filter((call) => call[0] === 'motion').length, 0, 'nothing before the frame');
+	for (const reading of gate.takeReadings()) hands.motion(reading.sample);
+	assert.equal(view.calls.filter((call) => call[0] === 'motion').length, 2, 'the stub view records every sample');
+	assert.equal(gate.takeReadings().length, 0, 'taken once');
+	gate.close();
 });
 
 test('a fake env at 30° produces U1’s motion values from deck-core wasm, and a spike burst is one rate-capped shake', { skip }, async () => {

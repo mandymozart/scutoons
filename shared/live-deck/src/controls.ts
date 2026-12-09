@@ -4,6 +4,7 @@
 // turn and key steps, the panel's line. Here: the deck's values in and out (`setParam`), the knobs handed on as the core
 // answered them (`DeckState.sliders`), the mappings per deck in localStorage until a preset (#191) carries them.
 import type { Deck } from './deck.ts';
+import type { MotionSample } from './motion-sensors.ts';
 import type { Spec } from './scene.ts';
 
 /** the wasm-bindgen API of deck/space-web's `DeckControls` */
@@ -34,6 +35,8 @@ export interface DeckControlsView {
 	learn(path: string): void;
 	learning(): string;
 	midi(msg: Uint8Array): string;
+	/** one motion sample (deck-core's arrays and ms) → `[path, 0..1]` per mapping it drives */
+	motion(accel: Float32Array | number[], rotation: Float32Array | number[], orientation: Float32Array | number[], atMs: number): [string, number][];
 	value(): number;
 	learned(): boolean;
 	mapped(path: string): string;
@@ -109,14 +112,10 @@ export class Hands {
 		this.problems = this.c.load_text(this.store.get(this.key) ?? '');
 	}
 
-	private save() {
-		if (this.key) this.store.set(this.key, this.c.to_text());
-	}
+	private save() { if (this.key) this.store.set(this.key, this.c.to_text()); }
 
 	/** where knob `path`'s value sits, 0..1 (the core's) */
-	norm(path: string): number {
-		return this.c.norm(path, this.deck.value[path] ?? NaN);
-	}
+	norm(path: string): number { return this.c.norm(path, this.deck.value[path] ?? NaN); }
 
 	/** knob `path` to `norm` (0..1) */
 	set(path: string, norm: number) {
@@ -138,9 +137,7 @@ export class Hands {
 	}
 
 	/** the [x, y] paths stick `side` drives now ("" none) */
-	sticks(side: number): string[] {
-		return [...this.c.stick_paths(side)];
-	}
+	sticks(side: number): string[] { return [...this.c.stick_paths(side)]; }
 
 	stickDown(side: number) {
 		const [x, y] = this.c.stick_paths(side);
@@ -162,9 +159,7 @@ export class Hands {
 	}
 
 	/** arm MIDI learn for `path` ("" disarms) */
-	learn(path: string) {
-		this.c.learn(path);
-	}
+	learn(path: string) { this.c.learn(path); }
 
 	get learning(): string {
 		return this.c.learning();
@@ -180,6 +175,11 @@ export class Hands {
 		}
 		this.set(path, this.c.value());
 		return { path, learned: false };
+	}
+
+	/** one motion sample: every path a mapping drives, set like a MIDI control */
+	motion(sample: MotionSample) {
+		for (const [path, norm] of this.c.motion(sample.accel, sample.rotation, sample.orientation, sample.atMs)) this.set(path, norm);
 	}
 
 	/** what drives `path` ("CC 7 · 1", "" none) */
