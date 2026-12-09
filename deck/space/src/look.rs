@@ -3,11 +3,35 @@
 //! canvas with the same values, so a still is one frame of the video. What a build carries is decided here once.
 use crate::story::{Look, SceneLook};
 
-/// The look a deck draws `look` in: a built-in look as it is. A Library look this build does not carry is refused by its
-/// name (RULES L3, `Look::refusal`), never drawn in another look and never by a second pipeline.
-// TODO(#1224): Ink on the full tier, as its own render plan beside the built-in three
-pub fn carried(look: &Look) -> Result<SceneLook, String> {
-    look.builtin().ok_or_else(|| look.refusal())
+/// How a deck draws a look: a built-in look by its fixed plan, or Ink, its picture module over the scene's passes with
+/// its controls.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Drawing {
+    Builtin(SceneLook),
+    Ink(ink::Controls),
+}
+
+impl Drawing {
+    /// the look as stored
+    pub fn look(&self) -> Look {
+        match self {
+            Self::Builtin(look) => Look::Builtin(*look),
+            Self::Ink(_) => Look::Library(crate::story::INK.into()),
+        }
+    }
+}
+
+/// The drawing a deck draws `look` with: a built-in look as it is; Ink where this build carries it (the `ink` feature,
+/// the full tier). A Library look this build does not carry is refused by its name (RULES L3, `Look::refusal`), never
+/// drawn in another look and never by a second pipeline.
+pub fn carried(look: &Look) -> Result<Drawing, String> {
+    if let Some(builtin) = look.builtin() {
+        return Ok(Drawing::Builtin(builtin));
+    }
+    if cfg!(feature = "ink") && look.word() == crate::story::INK {
+        return Ok(Drawing::Ink(ink::Controls::default()));
+    }
+    Err(look.refusal())
 }
 
 /// How many times the target's size, each way, the passes are drawn at (space/prepass.rs); the picture module brings its
@@ -105,9 +129,17 @@ mod tests {
     use crate::story::INK;
 
     #[test]
-    fn a_build_draws_the_built_in_looks_and_refuses_a_library_look_by_its_name() {
-        assert_eq!(carried(&SceneLook::Previs.into()), Ok(SceneLook::Previs));
-        assert_eq!(carried(&Look::parse(INK).unwrap()), Err("The look Ink is not built into this deck.".into()));
+    fn a_build_draws_the_built_in_looks_and_ink_only_where_it_carries_it() {
+        assert_eq!(carried(&SceneLook::Previs.into()), Ok(Drawing::Builtin(SceneLook::Previs)));
+        let ink = Look::parse(INK).unwrap();
+        if cfg!(feature = "ink") {
+            assert_eq!(carried(&ink), Ok(Drawing::Ink(ink::Controls::default())));
+            assert_eq!(carried(&ink).unwrap().look(), ink);
+        } else {
+            assert_eq!(carried(&ink), Err("The look Ink is not built into this deck.".into()));
+        }
+        let other = Look::parse("generator:sumi").unwrap();
+        assert_eq!(carried(&other), Err("The look generator:sumi is not built into this deck.".into()));
     }
 
     #[test]

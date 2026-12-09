@@ -154,12 +154,13 @@ impl Story {
             }
         }
         #[cfg(not(target_arch = "wasm32"))]
-        super::look::look_pills(d, t, (layout.free.x + t.size.pad, layout.free.y + t.size.pad), self.stage_look(), StageAction::ViewLook, hits);
+        super::look::look_pills(d, t, (layout.free.x + t.size.pad, layout.free.y + t.size.pad), &self.stage_look(), StageAction::ViewLook, hits);
         d.clip(clip);
         if editing {
             let looks = deck_story::story::SceneLook::ALL;
             let labels: Vec<_> = looks.iter().map(|look| look.label()).collect();
-            let active = looks.iter().position(|look| *look == self.stage_look()).unwrap();
+            let current = self.stage_look();
+            let active = looks.iter().position(|look| current.builtin() == Some(*look)).unwrap_or(usize::MAX);
             for (r, look) in controls::pills(d, t, layout.free.x + t.size.pad, layout.free.y + t.size.pad,
                 t.size.row, &labels, active).into_iter().zip(looks) {
                 hits.push((r, StageAction::Look(look)));

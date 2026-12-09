@@ -356,8 +356,7 @@ impl SceneView {
 
     /// The look of the space that has finished loading on this deck.
     pub fn playing_look(&self) -> Option<String> {
-        let look = self.show.space.as_ref()?.scene_look;
-        serde_json::to_value(look).ok()?.as_str().map(str::to_owned)
+        Some(self.show.space.as_ref()?.drawn_look().word().to_owned())
     }
 
     pub fn play_pick(&mut self, chapter: &str, by: &str, representation: &str) -> Result<(), JsValue> {

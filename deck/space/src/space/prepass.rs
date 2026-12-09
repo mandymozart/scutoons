@@ -85,6 +85,8 @@ pub(super) struct Pipes {
     pub head: wgpu::RenderPipeline,
     pub card: wgpu::RenderPipeline,
     pub plane: wgpu::RenderPipeline,
+    /// the planes in the lit pass: opaque where their picture covers half, writing depth like every other thing there
+    pub plane_lit: wgpu::RenderPipeline,
 }
 
 /// the space's pipeline layouts the passes' pipelines share

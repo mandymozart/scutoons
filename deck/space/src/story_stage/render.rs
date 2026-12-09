@@ -8,7 +8,7 @@ use crate::space::values::Knobs;
 use crate::space::{camera::GLIDE_S, figure::Figures, portrait::Portraits, values::Table, Space};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::stage::{Over, Stage as Renderer, Tick};
-use crate::story::SceneLook;
+use crate::story::Look;
 use deck_kit::base::draw::Rect;
 use deck_ui::story_editor::{CameraMark, Through};
 #[cfg(not(target_arch = "wasm32"))]
@@ -167,10 +167,10 @@ impl Frame {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn rendered_look(&self) -> Option<SceneLook> {
+    pub(super) fn rendered_look(&self) -> Option<Look> {
         let overview = self.overview.as_ref()?;
         overview.renderer.as_ref()?;
-        Some(overview.space.scene_look)
+        Some(overview.space.drawn_look())
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -178,7 +178,7 @@ impl Frame {
         self.overview
             .iter()
             .chain(&self.preview)
-            .find_map(|v| v.error.as_deref())
+            .find_map(|v| v.refused.as_deref().or(v.error.as_deref()))
     }
 
     /// Sample the two painted views for the native animatic replay.
@@ -189,7 +189,7 @@ impl Frame {
             let space = &view.space;
             let light = space.clay_light();
             Some(serde_json::json!({
-                "look": space.scene_look, "eye": space.camera.eye().to_array(),
+                "look": space.drawn_look(), "eye": space.camera.eye().to_array(),
                 "distance": space.camera.distance, "key": light.key, "rim": light.rim,
             }))
         }
@@ -214,7 +214,7 @@ impl Frame {
         target: &mut Target<'_>,
         (scene_place, camera_place): (Option<Rect>, Rect),
         camera: Through<'_>,
-        scene_look: SceneLook,
+        scene_look: &Look,
         assets: impl Fn(&Files) -> (Portraits, Figures),
     ) -> Picture<'_> {
         #[cfg(not(target_arch = "wasm32"))]
@@ -358,7 +358,7 @@ struct ViewPaint<'a> {
     graph: &'a Graph,
     tempo: &'a deck_core::tempo::Config,
     playhead: Option<PlayheadTime>,
-    look: SceneLook,
+    look: &'a Look,
     lighting_camera: Option<Through<'a>>,
 }
 
@@ -373,6 +373,9 @@ struct View {
     loading: Option<Pin<Box<dyn Future<Output = anyhow::Result<Renderer>>>>>,
     #[cfg(not(target_arch = "wasm32"))]
     error: Option<String>,
+    /// why the look asked for is not drawn (look.rs `carried`)
+    #[cfg(not(target_arch = "wasm32"))]
+    refused: Option<String>,
     last_time: Option<f32>,
     texture: wgpu::TextureView,
     size: (u32, u32),
@@ -398,6 +401,8 @@ impl View {
             })),
             #[cfg(not(target_arch = "wasm32"))]
             error: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            refused: None,
             last_time: None,
             texture: texture(target.device, size),
             #[cfg(target_arch = "wasm32")]
@@ -439,7 +444,25 @@ impl View {
             .replace(time)
             .map_or(0.0, |last| (time - last).clamp(0.0, 0.1));
         let space = &mut self.space;
-        space.scene_look = paint.look;
+        // a look this build does not carry is refused by its name, never drawn in another look (look.rs `carried`)
+        match crate::look::carried(paint.look) {
+            Ok(drawing) => {
+                space.set_drawing(drawing);
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    self.refused = None;
+                }
+            }
+            Err(why) => {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    self.refused = Some(why);
+                }
+                #[cfg(target_arch = "wasm32")]
+                tracing::warn!("{why}");
+                return std::mem::take(&mut self.fresh);
+            }
+        }
         if let Some(Through::Shot(id)) = paint.lighting_camera {
             if space.light_camera.as_deref() != Some(id) {
                 space.light_camera = Some(id.into());

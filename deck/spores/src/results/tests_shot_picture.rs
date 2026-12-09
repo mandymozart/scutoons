@@ -229,7 +229,7 @@ fn a_frame_draws_in_its_look_and_refuses_a_look_this_build_lacks_by_its_name() {
     assert_eq!(builtin::frame_look(&frame(Some("blocking"))), blocking, "the shipped Frame's look");
     assert!(builtin::frame_look(&frame(Some("toon"))).unwrap_err().contains("\"toon\" is no look"));
 
-    // the look Ink on the Frame of shot sb-25-5's canvas: its run is refused by the look's name, no still
+    // the look Ink on the Frame of shot sb-25-5's canvas: a build without Ink refuses its run by the look's name, no still
     let mut doc = blocked();
     let slot = frame_alone(&mut doc, "sb-25-5");
     let mut weave = story::project(&doc, CHAPTER, SCENE, &slot, "picture").unwrap();
@@ -238,7 +238,11 @@ fn a_frame_draws_in_its_look_and_refuses_a_look_this_build_lacks_by_its_name() {
         .and_then(|i| i.items.iter_mut().find(|i| i.id == builtin::FRAME_LOOK)).expect("the Frame holds a look item");
     look.text = Some(deck_space::story::INK.into());
     let made = story::frame::made(&doc, CHAPTER, SCENE, &slot, &weave, "frame").unwrap();
-    assert_eq!(made, Err("The look Ink is not built into this deck.".into()));
+    let ink = deck_space::story::Look::parse(deck_space::story::INK).unwrap();
+    match deck_space::look::carried(&ink) {
+        Ok(_) => assert_eq!(made, Ok(format!("{BLOCKED} > shot:sb-25-5"))),
+        Err(_) => assert_eq!(made, Err("The look Ink is not built into this deck.".into())),
+    }
 }
 
 /// The editor's check runs (deck-editor `--gesture story,shot-picture`, `shot-frame`, `shot-unblocked`) open these

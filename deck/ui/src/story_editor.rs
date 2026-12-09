@@ -221,7 +221,7 @@ pub struct Story {
     representation: Option<String>,
     shots: bool,
     #[cfg(not(target_arch = "wasm32"))]
-    view_look: Option<deck_story::story::SceneLook>,
+    view_look: Option<deck_story::story::Look>,
     level: Level,
     focused: Option<Pick>,
     binding: binding::Bindings,
