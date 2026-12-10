@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1225,
-   "task": "#1225 #1225 unit 5: Clip and the Render spore use the encoder",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-10T06:14:18+01:00",
-   "dispatch_id": "list-20261210-claude-b-u5",
+   "recorded_at": "2026-12-10T06:45:07+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1185,13 +1185,6 @@
    "state": "running",
    "title": "#1222 unit 6: close-out",
    "agent": "Claude A",
-   "note": ""
-  },
-  {
-   "n": 1225,
-   "state": "running",
-   "title": "#1225 unit 5: Clip and the Render spore use the encoder",
-   "agent": "Claude B",
    "note": ""
   }
  ],

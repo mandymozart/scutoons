@@ -10,10 +10,10 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-10T06:40+01:00 — main 8453baa5b, not pushed
+STATE 2026-12-10T06:45+01:00 — main 4519d29f0, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: returned #1222 — u6 vectors green, open-holder row and D10 pictures left for the owner's call (shepherd-learnings) [list-20261210-claude-a-u6] → #1183 with #1179 u4 and u5: the proof on scene 25
-- Claude B: dispatched #1225 — #1225 #1225 unit 5: Clip and the Render spore use the encoder [list-20261210-claude-b-u5] → #1204 startup context, when the Claude slot is free
+- Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: returned #1222 — out of allowance: #1222 u3 has one commit 8ed2136fc on feature/1222-u3 in this folder, unreturned; a Devin lane finishes it from there [list-20261209-mistral-a-u3]
 - Mistral B: returned #1199 — out of allowance: #1199 u3 never started, goes to the next free Devin lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 4519d29f0 Merge #1225: unit 5, the Render spore runs on a native deck. Refs #1225
 - 726cb103b Merge #1222: unit 5, the working floor and the core's key light. Refs #1222
 - 08acb940e Merge #1225: unit 4, the ffmpeg adapter encode (deck-video crate). Refs #1225
 - 0c2d81d93 Merge branch 'main' into feature/1222-u5
@@ -41,7 +42,6 @@ Last merges on main:
 - feee2a840 Merge main into feature/1214-u7
 - 45b2de90c Merge #1199: unit 3, the condition spore and its run gate. Refs #1199
 - 515b50e40 Merge #1225: units 2 and 3, the clip from the story, Line and Hold. Refs #1225
-- 5e2d9598d Merge #1225: unit 1, the clip in the core. Refs #1225
 Heavy lock: free · nobody waits
 <!-- STATE END -->
 
