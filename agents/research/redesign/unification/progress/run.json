@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "returned",
-   "current": 1194,
-   "task": "stale u1 return of #1197 (marker reused); lane works #1194 u1",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-10T12:33:44+01:00",
-   "dispatch_id": "list-20261210-claude-b-u1",
+   "recorded_at": "2026-12-10T12:48:36+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -983,20 +983,20 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "working",
+   "state": "returned",
    "current": 1224,
-   "task": "#1224 unit 5: merge main (conflicts) and repeat checks",
+   "task": "#1224 u5merge returned @ 511be6fba; validated main 4f1d0f627, newer main not included",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-10T12:27:52+01:00",
+   "recorded_at": "2026-12-10T12:48:04+01:00",
    "dispatch_id": "list-20261210-devin-a-u5merge",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "SWE 2.1 only (free); heavy validation running"
+   "note": "SWE 2.1 only (free); shepherd must account for post-validation main movement"
   },
   {
    "id": "devin-b",
@@ -1029,7 +1029,7 @@
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-10T12:27:52+01:00",
+   "recorded_at": "2026-12-10T12:48:04+01:00",
    "dispatch_id": "list-20261210-devin-c-u6",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
@@ -1176,22 +1176,15 @@
   {
    "n": 1224,
    "state": "running",
-   "title": "#1224 unit 5: merge main (conflicts) and repeat checks",
-   "agent": "Devin A",
-   "note": "u5merge validating; u6 also dispatched on Devin C"
+   "title": "#1224 unit 6: stage/pick UI and Library look pill",
+   "agent": "Devin C",
+   "note": "u5merge returned @ 511be6fba green; u6 implementation in progress"
   },
   {
    "n": 1222,
    "state": "running",
    "title": "#1222 unit 6: close-out",
    "agent": "Claude A",
-   "note": ""
-  },
-  {
-   "n": 1194,
-   "state": "running",
-   "title": "#1194 far spores: first unit",
-   "agent": "Claude B",
    "note": ""
   },
   {
