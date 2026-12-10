@@ -128,12 +128,7 @@
 		background: transparent;
 	}
 	.pin-triangle {
-		width: 0;
-		height: 0;
-		border-top: 0.32rem solid transparent;
-		border-bottom: 0.32rem solid transparent;
-		border-left: 0.56rem solid var(--pin-color, currentColor);
-		background: transparent;
+		clip-path: polygon(0 0, 100% 50%, 0 100%);
 	}
 	.muted,
 	.kit-menu-item:disabled {
