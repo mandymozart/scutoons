@@ -48,7 +48,7 @@ pub use binding::{SaveCamera, StageAction, StageRequest, Through, SAVE_CAMERA_ME
 #[cfg(not(target_arch = "wasm32"))]
 pub use compare::{Compare, CompareAction, CompareLayout};
 pub use edits::{DraftTarget, ReviewAction, ReviewEdit, ReviewFate, ReviewRow, ReviewSaid, SceneReview, TimelineSave, TimelineSaveError};
-pub use beside::{words, Beside, BesideLookup, BesideView, CanvasCore, OwnLine, OwnName, OwnWrite, SporeValues, Typing, VersionView};
+pub use beside::{words, Beside, BesideLookup, BesideView, CanvasCore, OwnLine, OwnName, OwnWrite, SporeValues, TextWrite, Typing, VersionView};
 pub use canvas::CanvasSlot;
 pub use draw::CANVAS_PANEL;
 #[cfg(not(target_arch = "wasm32"))]
@@ -267,6 +267,8 @@ pub struct Story {
     canvas_review_asked: Vec<ReviewAction>,
     /// the own value being typed beside the canvas
     own_edit: Option<beside::OwnEdit>,
+    /// the condition's expression being typed on its card (#1199)
+    expr_edit: Option<beside::ExprEdit>,
     inspector_review: Option<inspector::ReviewLookup>,
     /// the slice text boxes' cached Parley layouts (#1112): set in Story, read the same in the reader
     lettering: deck_story::lettering::Lettering,

@@ -222,6 +222,46 @@ pub fn border(d: &mut DrawList, t: &Tokens, border: &crate::view::Border, cam: &
     hits
 }
 
+/// A condition's expression as a field on its card (#1199): the text in mono, the caret where it is typed, the field
+/// outlined in the error colour while the expression is wrong. A text wider than the field ends in an ellipsis, or while
+/// it is typed shows the part that holds the caret.
+pub fn expression(d: &mut DrawList, t: &Tokens, rect: Rect, z: f32, text: &str, caret: Option<usize>, wrong: bool) {
+    let (small, pad) = (t.size.small * z, t.size.pad * z);
+    let field = Rect { y: rect.y + rect.h * 0.1, h: rect.h * 0.8, ..rect };
+    d.round_rect(field.x, field.y, field.w, field.h, t.size.radius * z, t.color.control);
+    controls::field_frame(d, t, field, if wrong { "error" } else if caret.is_some() { "on" } else { "rest" });
+    if z < 0.45 {
+        return;
+    }
+    let advance = d.advance(small).max(1.0);
+    let room = ((field.w - 2.0 * pad) / advance).floor().max(1.0) as usize;
+    let chars: Vec<char> = text.chars().collect();
+    let at = caret.map(|byte| text.get(..byte.min(text.len())).map_or(chars.len(), |before| before.chars().count()));
+    let start = match at {
+        Some(at) if chars.len() >= room => (at + 1).saturating_sub(room),
+        _ => 0,
+    };
+    let shown: String = if chars.len() <= room || caret.is_some() {
+        chars.iter().skip(start).take(room).collect()
+    } else {
+        controls::fit(text, room)
+    };
+    let (x, y) = (field.x + pad, field.y + (field.h - small * 1.25) * 0.5);
+    d.text(x, y, small, &shown, t.color.text);
+    if wrong {
+        // the part of the text the engine cannot read is underlined: the first problem's place
+        if let Some(bad) = crate::builtin::condition_wrong_span(text) {
+            let (from, to) = (bad.0.saturating_sub(start), bad.1.saturating_sub(start).min(room));
+            if to > from && from < room {
+                d.rect(x + from as f32 * advance, y + small * 1.2, (to - from) as f32 * advance, (1.0 * z).max(1.0), t.color.stop);
+            }
+        }
+    }
+    if let Some(at) = at {
+        d.rect(x + at.saturating_sub(start) as f32 * advance, y, (1.0 * z).max(1.0), small * 1.25, t.color.text);
+    }
+}
+
 /// the picture of what it plays, under its pins
 fn preview(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, h): ((f32, f32), f32, f32), z: f32, v: &dyn Seen) {
     let (true, false, Some(key)) = (v.previews(), n.collapsed, n.picture.as_deref()) else { return };
@@ -449,5 +489,24 @@ mod tests {
         let texts = d.texts();
         assert!(texts[0].ends_with('…') && texts[0].starts_with("ch3."), "{texts:?}");
         assert_eq!(texts[1], "event");
+    }
+
+    #[test]
+    fn a_condition_expression_is_a_field_with_its_caret_and_the_wrong_part_underlined() {
+        let t = Tokens::new(Theme::Night, 16.0);
+        let rect = Rect { x: 0.0, y: 0.0, w: 320.0, h: 32.0 };
+        let paint = |text: &str, caret: Option<usize>, wrong: bool| {
+            let mut d = DrawList::new(0.6);
+            expression(&mut d, &t, rect, 1.0, text, caret, wrong);
+            d
+        };
+        let text = "view = \"wide\"";
+        let (rest, typing, wrong) = (paint(text, None, false), paint(text, Some(text.len()), false), paint(text, None, true));
+        assert_eq!(rest.texts(), [text]);
+        assert_eq!(typing.prims().len(), rest.prims().len() + 1, "the caret is one shape");
+        assert_eq!(wrong.prims().len(), rest.prims().len() + 1, "the underline is one shape");
+        let long = "view == \"wide\" && mood != \"calm\" && extra != \"\" && night == \"yes\"";
+        assert!(paint(long, None, false).texts()[0].ends_with('…'));
+        assert!(!paint(long, Some(long.len()), false).texts()[0].ends_with('…'), "typed, the part with the caret shows");
     }
 }

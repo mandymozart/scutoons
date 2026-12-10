@@ -73,6 +73,10 @@ impl Results {
                 (super::LoopPhase::Stopped, _) => format!("stopped by hand after {} rounds", run.round),
             });
         }
+        for run in self.conditions() {
+            let Some(spore) = weave.spores.iter_mut().find(|spore| spore.id == run.spore && spore.kind == crate::builtin::CONDITION) else { continue };
+            spore.detail = Some(if run.holds { "holds" } else { "does not hold" }.into());
+        }
         if owned.is_empty() && self.event_stops().is_empty() {
             return Ok(());
         }

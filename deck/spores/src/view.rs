@@ -206,6 +206,8 @@ pub struct Laid<'a> {
     pub hidden_counts: Vec<usize>,
     pub faces: Vec<Vec<FaceRow<'a>>>,
     pub problems: Vec<Vec<&'a protocol::spore_network::Problem>>,
+    /// a condition spore's expression, in the graph's order (#1199)
+    pub expressions: Vec<Option<&'a str>>,
     broken: Vec<bool>,
 }
 
@@ -239,6 +241,10 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
     let problems: Vec<Vec<_>> = g.nodes.iter().map(|node| {
         weave.into_iter().flat_map(|w| &w.problems).filter(|problem| problem.at == node.id).collect()
     }).collect();
+    let expressions: Vec<Option<&str>> = g.nodes.iter().map(|node| {
+        let spore = weave?.spores.iter().find(|spore| spore.id == node.id)?;
+        crate::builtin::condition_text(spore).filter(|_| !node.collapsed)
+    }).collect();
     let footers: Vec<_> = g.nodes.iter().zip(&faces).zip(&hidden_counts).map(|((node, face), count)| {
         let footer = if *count > 0 { 2.0 * unit } else { 0.0 };
         let card_rows = face.len();
@@ -248,7 +254,9 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
             (card_rows + unlisted).saturating_sub(node.ins.len().max(node.outs.len()))
         } else { card_rows };
         footer + (additional as f32 * metrics.line / unit).ceil() * unit
-    }).zip(&problems).map(|(footer, problems)| footer + problems.len() as f32 * 2.0 * unit).collect();
+    }).zip(&problems).zip(&expressions).map(|((footer, problems), expression)| {
+        footer + (problems.len() + usize::from(expression.is_some())) as f32 * 2.0 * unit
+    }).collect();
     let mut placed = crate::results::projection::layout(g, dir, &metrics, &footers, doc);
     if dir == Direction::Lr {
         for ((p, face), node) in placed.iter_mut().zip(&faces).zip(&g.nodes) {
@@ -329,7 +337,7 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
     s.blob = Some(s.blob.map_or(world, |b| (b.0 + (world.0 - b.0) * 0.12, b.1 + (world.1 - b.1) * 0.12)));
     let (on, now) = (s.motion.reveal, s.secs);
     paint::follow(&mut s.reveals, hover.filter(|_| on), now);
-    Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces, problems, broken }
+    Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces, problems, expressions, broken }
 }
 
 /// what the host lends a frame of `paint`: the flowing beads' clock (none: still), the thread its hand lifted (not
@@ -380,7 +388,8 @@ pub fn paint_border_targets(
 /// cards, the groups' labels, the notes, the pinned values, a hovered thread's value, the box. The clip stays on the
 /// canvas for the host's overlays (it clears it). What can be pressed, the canvas first.
 pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Graph, &Laid<'_>, &Canvas), lent: Lent<'_>, cursor: (f32, f32)) -> Vec<(Rect, Hit)> {
-    let Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces, problems, broken } = laid;
+    let Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces, problems, expressions, broken } = laid;
+    s.expressions.clear();
     let canvas = *canvas;
     let mut hits = vec![(canvas, Hit::Canvas)];
     d.rect(canvas.x, canvas.y, canvas.w, 1.0, t.color.line);
@@ -437,8 +446,9 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         let openable = spore.is_some_and(|spore| spore.can_open_editor == Some(true));
         let has_footer = hidden_counts[i] > 0 && !node.collapsed;
         let playable = spore.and_then(weave::event_outlet).is_some();
-        let worded = spore.is_some_and(|spore| crate::wildcard::Wildcard::of(spore).is_some());
-        let card = crate::card::Card { node, placed: p, tint, playable, enterable, openable, worded, problem_rows: if node.collapsed { 0 } else { problems[i].len() }, has_footer, face: &faces[i] };
+        let worded = spore.is_some_and(|spore| crate::wildcard::Wildcard::of(spore).is_some() || (spore.kind == crate::builtin::CONDITION && spore.detail.is_some()));
+        let stacked = if node.collapsed { 0 } else { problems[i].len() + usize::from(expressions[i].is_some()) };
+        let card = crate::card::Card { node, placed: p, tint, playable, enterable, openable, worded, problem_rows: stacked, has_footer, face: &faces[i] };
         let r = crate::card::card(d, t, card, cam, &*s);
         if !node.collapsed {
             let z = cam.view.zoom;
@@ -449,6 +459,13 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
             for (line, problem) in problems[i].iter().enumerate() {
                 let rect = Rect { x: r.body.x + pad, y: top + line as f32 * row, w: (r.body.w - 2.0 * pad).max(0.0), h: row };
                 controls::status_chip(d, t, rect, z, &problem.text, problem.severity == protocol::spore_network::Severity::Error);
+            }
+            if let Some(text) = expressions[i] {
+                let rect = Rect { x: r.body.x + pad, y: top - row, w: (r.body.w - 2.0 * pad).max(0.0), h: row };
+                let typing = s.typing.as_ref().filter(|(id, _)| *id == node.id).map(|(_, caret)| *caret);
+                let bad = problems[i].iter().any(|problem| problem.severity == protocol::spore_network::Severity::Error);
+                crate::card::expression(d, t, rect, z, text, typing, bad);
+                s.expressions.push((rect, node.id.clone()));
             }
         }
         hits.push((r.body, Hit::Node(i)));

@@ -557,6 +557,7 @@ impl App {
                 "copy" => self.replay_story_copy(frames),
                 "wildcards" => self.replay_story_wildcards(frames),
                 "by-hand" => self.replay_story_by_hand(frames),
+                "condition" => self.replay_story_condition(frames),
                 "shot-picture" | "shot-frame" | "shot-unblocked" => self.replay_story_picture(frames, &representation),
                 _ => self.replay_story_gesture(frames, &representation),
             };

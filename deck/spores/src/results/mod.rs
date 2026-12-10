@@ -191,6 +191,13 @@ pub struct LoopRun {
     pub phase: LoopPhase,
 }
 
+/// What a condition spore (#1199) decided on this use's last run: whether its expression held for every shot read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConditionRun {
+    pub spore: String,
+    pub holds: bool,
+}
+
 /// One stable use owns this document. The shared weave has its own lifecycle.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Results {
@@ -215,6 +222,9 @@ pub struct Results {
     /// what each loop spore (#1198) on the canvas has done for this use: its round, and whether it still runs
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     loops: Vec<LoopRun>,
+    /// what each condition spore (#1199) on the canvas decided on this use's last run
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    conditions: Vec<ConditionRun>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     switched: std::collections::BTreeSet<String>,
     /// what this use, an instance, lays over its master (MASTERS.md rule 7): its overwrites and its additions, kept
@@ -248,6 +258,7 @@ impl Results {
             heard: None,
             event_stops: Vec::new(),
             loops: Vec::new(),
+            conditions: Vec::new(),
             switched: Default::default(),
             over: None,
         }
@@ -288,6 +299,21 @@ impl Results {
     pub(crate) fn set_loop(&mut self, spore: &str, round: u32, phase: LoopPhase) {
         self.loops.retain(|run| run.spore != spore);
         self.loops.push(LoopRun { spore: spore.into(), round, phase });
+    }
+
+    /// What the condition spores decided on this use's last run (#1199).
+    pub fn conditions(&self) -> &[ConditionRun] {
+        &self.conditions
+    }
+
+    /// A condition spore decided; true when that changes what was recorded.
+    pub(crate) fn set_condition(&mut self, spore: &str, holds: bool) -> bool {
+        match self.conditions.iter_mut().find(|run| run.spore == spore) {
+            Some(run) if run.holds == holds => return false,
+            Some(run) => run.holds = holds,
+            None => self.conditions.push(ConditionRun { spore: spore.into(), holds }),
+        }
+        true
     }
 
     /// The loops the event trail stopped on this use.

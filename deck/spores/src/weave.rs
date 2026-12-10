@@ -33,6 +33,13 @@ pub fn problems(w: &Weave) -> Vec<sp::Problem> {
 
 fn problems_with_language(w: &Weave, language: Language) -> Vec<sp::Problem> {
     let mut problems: Vec<_> = w.spores.iter().flat_map(protocol::spore_checks::interface_problems).collect();
+    // a condition's wrong expression says what is wrong on its card: what the engine refuses whatever the values
+    for spore in &w.spores {
+        let Some(text) = crate::builtin::condition_text(spore).filter(|text| !text.trim().is_empty()) else { continue };
+        for problem in deck_space::variables::condition_syntax_problems(text).into_iter().take(1) {
+            problems.push(sp::Problem { at: spore.id.clone(), severity: sp::Severity::Error, text: problem.text });
+        }
+    }
     for stub in &w.stubs {
         let mut report = |text: &str| problems.push(sp::Problem {
             at: stub.thread.clone(),

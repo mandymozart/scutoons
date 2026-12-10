@@ -77,17 +77,27 @@ impl Command {
 
     /// Where in the canvas document an overwrite of this command lands: the paths of `scene_based::Overwrite`,
     /// field names from the top and a spore by its id. Empty for any other change.
-    pub fn overwrite_paths(&self) -> Vec<Vec<String>> {
+    pub fn overwrite_paths(&self, doc: &CanvasDoc) -> Vec<Vec<String>> {
         let path = |parts: &[&str]| parts.iter().map(|part| part.to_string()).collect::<Vec<_>>();
         match self {
             Command::Move { at } => at.iter().map(|(id, _)| path(&["layout", "placed", id])).collect(),
             Command::SetText { spore, .. } => {
-                vec![path(&["spores", spore, "interface", "items", builtin::PROMPT_ITEM, "text"])]
+                let item = doc.spores.iter().find(|known| known.id == *spore).map_or(builtin::PROMPT_ITEM, |known| text_item(&known.kind));
+                vec![path(&["spores", spore, "interface", "items", item, "text"])]
             }
             Command::Declare { .. } => vec![path(&["variables"])],
             Command::SetValue { spore, item, .. } => vec![path(&["spores", spore, "interface", "items", item, "value"])],
             _ => Vec::new(),
         }
+    }
+}
+
+/// the item that holds the text of a spore of this kind: a prompt's, or a condition's expression
+fn text_item(kind: &str) -> &'static str {
+    if kind == builtin::CONDITION {
+        builtin::CONDITION_ITEM
+    } else {
+        builtin::PROMPT_ITEM
     }
 }
 
@@ -206,7 +216,7 @@ impl CanvasDoc {
             Ok(())
         };
         if change == Change::Overwrite {
-            for at in command.overwrite_paths() {
+            for at in command.overwrite_paths(self) {
                 overwrite(&mut next, at)?;
             }
         } else {
@@ -389,16 +399,21 @@ impl CanvasDoc {
                 let item = self
                     .spores
                     .iter_mut()
-                    .find(|known| known.id == *spore && known.kind == builtin::PROMPT)
-                    .and_then(|known| known.interface.as_mut())
-                    .and_then(|interface| interface.items.iter_mut().find(|item| item.id == builtin::PROMPT_ITEM))
-                    .ok_or("This spore holds no prompt.")?;
+                    .find(|known| known.id == *spore && (known.kind == builtin::PROMPT || known.kind == builtin::CONDITION))
+                    .and_then(|known| {
+                        let item = text_item(&known.kind);
+                        known.interface.as_mut().and_then(|interface| interface.items.iter_mut().find(|known| known.id == item))
+                    })
+                    .ok_or("This spore holds no text.")?;
                 if item.text.as_deref() == Some(text.as_str()) {
                     return Ok(false);
                 }
-                // what the engine cannot read is refused here, not at the run: a broken brace, a function, a list
-                if let Some(problem) = deck_space::variables::syntax_problems(text).into_iter().next() {
-                    return Err(problem.text);
+                // what the engine cannot read is refused here, not at the run: a broken brace, a function, a list; a
+                // condition's wrong expression is kept and says what is wrong on its card, where it was typed
+                if item.id == builtin::PROMPT_ITEM {
+                    if let Some(problem) = deck_space::variables::syntax_problems(text).into_iter().next() {
+                        return Err(problem.text);
+                    }
                 }
                 item.text = Some(text.clone());
                 true

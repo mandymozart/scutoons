@@ -14,6 +14,7 @@ mod bundles;
 mod proof;
 mod blocking;
 mod by_hand;
+mod condition;
 mod canvas;
 mod copy;
 mod keys;
@@ -73,6 +74,9 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("wildcards", wildcards::W_MASTER_SHOT) => "native-wildcards-master.png",
         ("by-hand", 13) => "native-by-hand-shot.png",
         ("by-hand", 19) => "native-by-hand-all.png",
+        ("condition", condition::K_STOP_SHOT) => "native-condition-stops.png",
+        ("condition", condition::K_PASS_SHOT) => "native-condition-passes.png",
+        ("condition", condition::K_WRONG_SHOT) => "native-condition-wrong.png",
         ("shot-picture", picture::L_SHOT) => "native-shot-picture-instance.png",
         ("shot-frame", picture::L_SHOT) => "native-shot-picture-frame.png",
         ("shot-unblocked", picture::L_SHOT) => "native-shot-picture-unblocked.png",

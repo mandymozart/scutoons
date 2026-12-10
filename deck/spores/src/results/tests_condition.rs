@@ -127,7 +127,7 @@ fn an_event_stops_by_its_condition_and_passes_once_it_holds() {
     assert!(story::set_own(&mut doc, "story-26", "film", "go", None, "no").unwrap());
     assert!(!run(&mut doc).unwrap(), "the end is not reached: nothing runs");
     assert_eq!(versions(&doc), 0, "no run, so no trail of one");
-    let sentence = "stopped, when does not hold: go == \"yes\"";
+    let sentence = "stopped, Condition does not hold: go == \"yes\"";
     assert_eq!(stops(&doc), [("render".to_string(), "start".to_string(), sentence.to_string())]);
     let inputs = story::driver::inputs(&doc, CHAPTER, "story-26", "film", None, None).unwrap();
     assert_eq!(inputs.refusals, [sentence]);
@@ -169,4 +169,72 @@ fn a_wrong_expression_refuses_the_run_and_says_what_is_wrong() {
     let mut doc = gated("go == \"yes\"");
     let why = run(&mut doc).unwrap_err();
     assert!(why.starts_with("when: ") && why.contains("go"), "{why}");
+}
+
+/// the canvas of the slot as the editor draws it: the slot's canvas with what the use's results say on it, and the
+/// problems the weave finds on its own
+fn drawn(doc: &serde_json::Value) -> sp::Weave {
+    crate::weave::graph(&story::project(doc, CHAPTER, "story-26", "film", "film").unwrap()).weave
+}
+
+#[test]
+fn the_canvas_says_what_the_condition_decided() {
+    let mut doc = gated("go == \"yes\"");
+    let detail = |doc: &serde_json::Value| drawn(doc).spores.iter().find(|s| s.id == "when").and_then(|s| s.detail.clone());
+    assert_eq!(detail(&doc), None, "before any run it says nothing");
+    assert!(story::set_own(&mut doc, "story-26", "film", "go", None, "no").unwrap());
+    assert!(!run(&mut doc).unwrap());
+    assert_eq!(detail(&doc).as_deref(), Some("does not hold"));
+    let stopped = drawn(&doc).problems.into_iter().find(|p| p.at == "render").map(|p| p.text);
+    assert_eq!(stopped.as_deref(), Some("stopped, Condition does not hold: go == \"yes\""), "the end it kept the event from says it");
+    assert!(story::set_own(&mut doc, "story-26", "film", "go", None, "yes").unwrap());
+    assert!(run(&mut doc).unwrap());
+    assert_eq!(detail(&doc).as_deref(), Some("holds"));
+    assert!(drawn(&doc).problems.iter().all(|p| p.at != "render"), "the stop cleared when the end ran");
+}
+
+#[test]
+fn a_wrong_expression_says_what_is_wrong_on_its_card_and_is_kept() {
+    let mut doc = gated("go == \"yes\"");
+    let on_card = |doc: &serde_json::Value| drawn(doc).problems.into_iter().filter(|p| p.at == "when").map(|p| p.text).collect::<Vec<_>>();
+    assert!(on_card(&doc).is_empty());
+    // typed through the canvas's own edit: a wrong expression is stored, the card says what is wrong
+    let set = |text: &str| authoring::edit::Command::SetText { spore: "when".into(), text: text.into() };
+    assert!(story::canvas_edit(&mut doc, CHAPTER, "story-26", "film", &set("go = \"yes\"")).unwrap());
+    let said = on_card(&doc);
+    let weave = drawn(&doc);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("=="), "{}", said[0]);
+    assert_eq!(builtin::condition_text(weave.spores.iter().find(|s| s.id == "when").unwrap()), Some("go = \"yes\""));
+    assert_eq!(builtin::condition_wrong_span("go = \"yes\""), Some((3, 4)));
+    // the same press on By hand is refused with the card's sentence
+    assert!(story::set_own(&mut doc, "story-26", "film", "go", None, "yes").unwrap());
+    let why = run(&mut doc).unwrap_err();
+    assert!(why.contains(&said[0]), "{why}");
+    // mended, it is clean again; a prompt's text and a spore without text are not this edit's
+    assert!(story::canvas_edit(&mut doc, CHAPTER, "story-26", "film", &set("go == \"yes\"")).unwrap());
+    assert!(on_card(&doc).is_empty());
+    assert!(story::canvas_edit(&mut doc, CHAPTER, "story-26", "film", &authoring::edit::Command::SetText { spore: "render".into(), text: "x".into() }).is_err());
+}
+
+#[test]
+fn the_inspector_reads_the_names_a_condition_reads_with_their_values_and_its_verdict() {
+    let mut doc = gated("go == \"yes\" && view != \"real\"");
+    doc["scenes"][1]["shots"][0]["view"] = serde_json::json!("belief");
+    assert!(story::set_own(&mut doc, "story-26", "film", "go", None, "yes").unwrap());
+    let read = story::spore_values(&doc, CHAPTER, "story-26", "film", "when").unwrap().unwrap();
+    assert_eq!(read.label, "Condition");
+    assert_eq!(read.names, ["go"], "the master's own name, typed in the Inspector");
+    assert_eq!(read.given.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["view"], "the slot's, read only");
+    assert_eq!(read.own.value("go", None), Some("yes"));
+    assert_eq!(read.holds.len(), read.parts.len());
+    assert!(read.problems.is_empty(), "{:?}", read.problems);
+    let slot = story::spore_values(&doc, CHAPTER, "story-26", "film", "render").unwrap();
+    assert!(slot.is_none(), "a spore without values shows nothing");
+    // a wrong expression: no verdict, its sentence
+    let set = authoring::edit::Command::SetText { spore: "when".into(), text: "go = \"yes\"".into() };
+    story::canvas_edit(&mut doc, CHAPTER, "story-26", "film", &set).unwrap();
+    let read = story::spore_values(&doc, CHAPTER, "story-26", "film", "when").unwrap().unwrap();
+    assert!(read.holds.iter().all(|(_, held)| held.is_none()));
+    assert!(read.problems.iter().any(|p| p.problem.text.contains("==")), "{:?}", read.problems);
 }

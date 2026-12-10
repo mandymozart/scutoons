@@ -26,6 +26,8 @@ pub struct OwnLine {
 pub struct OwnName {
     pub name: String,
     pub lines: Vec<OwnLine>,
+    /// the slot gives the value: its lines are read, not typed
+    pub given: bool,
 }
 
 /// A prompt spore beside the canvas: its label, its names' lines, and the core's words for each problem.
@@ -35,6 +37,8 @@ pub struct SporeValues {
     pub label: String,
     pub names: Vec<OwnName>,
     pub problems: Vec<String>,
+    /// a condition's verdict over the parts a run reads: "holds", "does not hold"; none for a prompt
+    pub verdict: Option<String>,
 }
 
 /// A version beside the canvas: what its card is called, its result and how it came about as (label, value)
@@ -59,11 +63,15 @@ pub type BesideLookup = fn(&Value, &str, &CanvasSlot, &str) -> Result<Option<Bes
 /// The host's write of one own value on the slot's use: (chapter draft, slot, name, part, text); `None` takes it back.
 pub type OwnWrite = fn(&mut Value, &CanvasSlot, &str, Option<&str>, Option<&str>) -> Result<bool, String>;
 
+/// The host's write of a condition's expression on the slot's canvas: (chapter draft, chapter address, slot, spore, text).
+pub type TextWrite = fn(&mut Value, &str, &CanvasSlot, &str, &str) -> Result<bool, String>;
+
 /// The core's reads and writes the Inspector beside a canvas needs, supplied by the host (no UI → spores cycle).
 #[derive(Clone, Copy)]
 pub struct CanvasCore {
     pub beside: BesideLookup,
     pub own: OwnWrite,
+    pub text: TextWrite,
 }
 
 /// The line being typed: which use, name and part, and the field.
@@ -71,6 +79,13 @@ pub(super) struct OwnEdit {
     slot: CanvasSlot,
     name: String,
     part: Option<String>,
+    field: Field,
+}
+
+/// A condition's expression being typed on its card: which spore, and the field.
+pub(super) struct ExprEdit {
+    slot: CanvasSlot,
+    spore: String,
     field: Field,
 }
 
@@ -139,6 +154,7 @@ impl Story {
         };
         if self.canvas_pick.as_ref() != Some(&one) {
             self.own_edit = None;
+            self.expr_edit = None;
         }
         self.canvas_pick = Some(one);
     }
@@ -152,6 +168,72 @@ impl Story {
     pub fn leave_canvas_selection(&mut self) {
         self.canvas_pick = None;
         self.own_edit = None;
+        self.expr_edit = None;
+    }
+
+    /// A double press on a condition's expression: it is typed in place, the caret at its end. `text` is what the
+    /// canvas holds now.
+    pub fn begin_expression(&mut self, spore: &str, text: &str) {
+        let Some(slot) = self.canvas_slot.clone() else { return };
+        self.blur_script_text();
+        self.action_edit = None;
+        self.own_edit = None;
+        let mut field = Field::with(text);
+        field.end(false);
+        self.expr_edit = Some(ExprEdit { slot, spore: spore.into(), field });
+    }
+
+    /// The condition whose expression is being typed and the caret, a byte of its text.
+    pub fn expression_typing(&self) -> Option<(&str, usize)> {
+        let edit = self.expr_edit.as_ref().filter(|edit| self.canvas_slot.as_ref() == Some(&edit.slot))?;
+        Some((edit.spore.as_str(), edit.field.cursor))
+    }
+
+    pub(super) fn expr_field(&self) -> Option<&Field> {
+        self.expr_edit.as_ref().map(|edit| &edit.field)
+    }
+
+    /// The host's key on the expression being typed: a changed text is the canvas's at once, a wrong one too (its card
+    /// says what is wrong); Enter ends the typing.
+    pub(super) fn edit_expr_field(&mut self, edit: impl FnOnce(&mut Field)) -> InspectorAnswer {
+        let Some(mut typing) = self.expr_edit.take() else { return InspectorAnswer::Ignored };
+        if self.canvas_slot.as_ref() != Some(&typing.slot) {
+            return InspectorAnswer::Ignored;
+        }
+        let before = typing.field.text.clone();
+        edit(&mut typing.field);
+        let done = typing.field.text.contains('\n');
+        if done {
+            let text = typing.field.text.replace('\n', "");
+            typing.field = Field::with(&text);
+        }
+        if typing.field.text == before {
+            if !done {
+                self.expr_edit = Some(typing);
+            }
+            return InspectorAnswer::Ignored;
+        }
+        let (Some(core), Some(chapter)) = (self.canvas_core, self.chapter_key().map(|key| key.address())) else { return InspectorAnswer::Ignored };
+        let (slot, spore, text) = (typing.slot.clone(), typing.spore.clone(), typing.field.text.clone());
+        let mut why = None;
+        let saved = self.edit_chapter("Edit the expression", |doc| match (core.text)(doc, &chapter, &slot, &spore, &text) {
+            Ok(changed) => changed.then_some(()),
+            Err(refused) => {
+                why = Some(refused);
+                None
+            }
+        });
+        if let Some(why) = why {
+            self.status = Some(why);
+        }
+        if saved && !done {
+            self.expr_edit = Some(typing);
+        }
+        if saved {
+            InspectorAnswer::Edited
+        } else {
+            InspectorAnswer::Ignored
+        }
     }
 
     /// The Inspector beside the canvas; `None` while it shows the tree's or the timeline's selection.
@@ -305,13 +387,23 @@ impl BesideView {
     }
 
     fn draw_values(&self, values: &SporeValues, d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, hits: &mut Vec<(Rect, InspectorPress)>) {
+        let head = *y;
         *y += controls::section(d, t, area.x, *y, area.w, &values.label.to_uppercase(), true);
+        if let Some(verdict) = &values.verdict {
+            let w = d.sans_width(t.size.small, verdict);
+            d.sans(area.x + area.w - w - t.size.pad, head + t.size.pad, t.size.small, verdict, if verdict == "holds" { t.color.go } else { t.color.stop });
+        }
         let gap = t.size.pad * 0.5;
         let part_w = t.size.rem(3.6);
         let clear_w = t.size.tree_row;
         for name in &values.names {
             let each = name.lines.iter().any(|l| l.part.is_some());
-            let head = if each { format!("{}, for each shot", name.name) } else { name.name.clone() };
+            let head = match (name.given, each) {
+                (true, true) => format!("{}, from the slot, for each shot", name.name),
+                (true, false) => format!("{}, from the slot", name.name),
+                (false, true) => format!("{}, for each shot", name.name),
+                (false, false) => name.name.clone(),
+            };
             line(d, t, Rect { y: *y, ..area }, &head, t.color.muted);
             *y += t.size.tree_row;
             for own in &name.lines {
@@ -321,6 +413,12 @@ impl BesideView {
                     let shown = controls::fit_sans(d, t.size.font, part, part_w - gap);
                     d.sans(x + t.size.pad, *y + (r.h - t.size.font * 1.25) * 0.5, t.size.font, &shown, t.color.muted);
                     x += part_w;
+                }
+                if name.given {
+                    let shown = controls::fit_sans(d, t.size.font, own.value.as_deref().map_or("none".into(), |value| format!("\"{value}\"")).as_str(), area.x + area.w - x - 2.0 * t.size.pad);
+                    d.sans(x + t.size.pad, *y + (r.h - t.size.font * 1.25) * 0.5, t.size.font, &shown, t.color.text);
+                    *y += t.size.tree_row;
+                    continue;
                 }
                 let typing = self.typing.as_ref().filter(|typing| typing.name == name.name && typing.part == own.part);
                 let field = Rect { x, y: *y + 1.0, w: (area.x + area.w - x - clear_w - gap).max(0.0), h: r.h - 2.0 };

@@ -408,6 +408,26 @@ pub fn condition(id: &str, canvas: &str, text: &str) -> sp::Spore {
     )
 }
 
+/// Where the engine first stops on a wrong expression, as a range of characters of `text` (the problem's own place,
+/// counted in the editor's UTF-16 units there): `None` for a text that reads.
+pub fn condition_wrong_span(text: &str) -> Option<(usize, usize)> {
+    let problem = deck_space::variables::condition_syntax_problems(text).into_iter().next()?;
+    let (mut units, mut chars, mut found) = (0usize, 0usize, (None, None));
+    for (index, c) in text.chars().enumerate() {
+        if found.0.is_none() && units >= problem.span.start {
+            found.0 = Some(index);
+        }
+        if found.1.is_none() && units >= problem.span.end {
+            found.1 = Some(index);
+        }
+        units += c.len_utf16();
+        chars = index + 1;
+    }
+    let from = found.0.unwrap_or(chars);
+    let to = found.1.unwrap_or(chars).max(from + usize::from(from < chars));
+    Some((from, to.min(chars.max(from))))
+}
+
 /// The expression a spore holds: a condition spore's outlet text (`None` for any other spore, or one without it).
 pub fn condition_text(spore: &sp::Spore) -> Option<&str> {
     (spore.kind == CONDITION).then_some(())?;
