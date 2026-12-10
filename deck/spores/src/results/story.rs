@@ -19,7 +19,7 @@ use protocol::spore_network::{End, Level, Point, Scope, Weave};
 use serde_json::Value;
 
 use super::pick::{PickSpore, Rule};
-use super::{edit::Command, Finish, Results, RunSpec, Take, TrailEntry};
+use super::{edit::Command, Finish, LoopPhase, Results, RunSpec, Take, TrailEntry};
 use crate::authoring::{self, Use};
 use crate::builtin;
 use crate::inputs;
@@ -665,6 +665,7 @@ pub fn run_for(
         return if gate.stops.is_empty() { Err("The event starts nothing on this canvas.".to_string()) } else { Ok(false) };
     }
     let trail = first_trail(&slot, &ends, &gate.via);
+    restart_loops(doc, &slot, &gate.via)?;
     let firing = Firing { slot: &slot, canvas: &canvas, weave: &weave, trail: &trail };
     let produced = fire_many(doc, firing, &ends, near, shot)?;
     deliver(doc, published(&slot, produced, &trail)).map(|_| true)
@@ -695,6 +696,13 @@ fn published(by: &Slot, names: Vec<&'static str>, trail: &StoryTrail) -> Vec<Pub
         .collect()
 }
 
+/// A later arrival of the use's failed run, as the host delivers one when a generation ends (tests of #1198).
+#[cfg(test)]
+pub(super) fn hear_failed(doc: &mut Value, chapter: &str, scene: &str, representation: &str) -> Result<(), String> {
+    let by = Slot::new(chapter, scene, representation);
+    deliver(doc, published(&by, vec![canvas_events::FAILED], &StoryTrail::new()))
+}
+
 fn trail_entry(slot: &Slot, end: &End) -> TrailEntry {
     TrailEntry {
         slot: owner(&slot.chapter, &slot.level()),
@@ -719,6 +727,60 @@ fn first_trail(slot: &Slot, ends: &[End], via: &[(End, String)]) -> StoryTrail {
     let mut trail = trail_with(slot, StoryTrail::new(), ends);
     count_rounds(slot, &mut trail, via.iter().map(|(_, id)| id.as_str()));
     trail
+}
+
+/// A play by hand through a loop spore (#1198) starts it afresh: round one, running, whatever stopped it before.
+fn restart_loops(doc: &mut Value, slot: &Slot, via: &[(End, String)]) -> Result<(), String> {
+    let mut ids: Vec<&str> = via.iter().map(|(_, id)| id.as_str()).collect();
+    ids.dedup();
+    for id in ids {
+        note_loop(doc, slot, id, 1, LoopPhase::Running)?;
+    }
+    Ok(())
+}
+
+fn note_loop(doc: &mut Value, slot: &Slot, id: &str, round: u32, phase: LoopPhase) -> Result<(), String> {
+    let level = slot.level();
+    let mut results = read(doc, &slot.chapter, &level)?.unwrap_or_else(|| Results::new(owner(&slot.chapter, &level)));
+    results.set_loop(id, round, phase);
+    store(doc, &level, &results)
+}
+
+fn loop_phase(doc: &Value, slot: &Slot, id: &str) -> Result<Option<LoopPhase>, String> {
+    Ok(read(doc, &slot.chapter, &slot.level())?.and_then(|results| results.loop_run(id).map(|run| run.phase)))
+}
+
+/// Stop a loop spore by hand (#1198, the Stop control): the next delivery through it is kept out with a sentence on
+/// its end, and it shows stopped until a play by hand starts it again. `false` = the use has no such loop running.
+pub fn stop_loop(doc: &mut Value, chapter: &str, scene: &str, representation: &str, id: &str) -> Result<bool, String> {
+    let slot = Slot::new(chapter, scene, representation);
+    let Some(run) = read(doc, chapter, &slot.level())?.and_then(|results| results.loop_run(id).cloned()) else {
+        return Ok(false);
+    };
+    if run.phase != LoopPhase::Running {
+        return Ok(false);
+    }
+    note_loop(doc, &slot, id, run.round, LoopPhase::Stopped)?;
+    Ok(true)
+}
+
+/// A condition kept an event from an end on `slot`: the loops of its canvas still running end there (#1198).
+fn end_loops(doc: &mut Value, slot: &Slot, weave: &Weave) -> Result<(), String> {
+    let level = slot.level();
+    let Some(mut results) = read(doc, &slot.chapter, &level)? else { return Ok(()) };
+    let running: Vec<(String, u32)> = results
+        .loops()
+        .iter()
+        .filter(|run| run.phase == LoopPhase::Running && weave.spores.iter().any(|spore| spore.id == run.spore))
+        .map(|run| (run.spore.clone(), run.round))
+        .collect();
+    for (id, round) in &running {
+        results.set_loop(id, *round, LoopPhase::Done);
+    }
+    if !running.is_empty() {
+        store(doc, &level, &results)?;
+    }
+    Ok(())
 }
 
 /// The rounds a loop spore sets (#1198): `None` = without an end.
@@ -1155,15 +1217,19 @@ fn fire_targets(doc: &mut Value, targets: Vec<Target>, source_trail: &StoryTrail
             // a condition kept the event from this end: it keeps the condition's sentence and does not fire
             if let Some(sentence) = &targets[*index].stop {
                 record_stop(doc, &target.slot, &end, sentence.clone())?;
+                end_loops(doc, &target.slot, &target.weave)?;
                 continue;
             }
             let entry = trail_entry(&target.slot, &end);
             if let Some(id) = &targets[*index].via {
                 // through a loop spore (#1198) the trail does not stop the chain: the loop counts its own rounds
                 let rounds = loop_limit(&target.weave, id);
-                if rounds.is_some_and(|rounds| source_trail.rounds(&loop_key(&target.slot, id)) >= rounds) {
+                if loop_phase(doc, &target.slot, id)? == Some(LoopPhase::Stopped) {
+                    record_stop(doc, &target.slot, &end, event_rules::loop_stopped_sentence(id))?;
+                } else if rounds.is_some_and(|rounds| source_trail.rounds(&loop_key(&target.slot, id)) >= rounds) {
                     let sentence = event_rules::loop_sentence(id, rounds.unwrap_or_default());
                     record_stop(doc, &target.slot, &end, sentence)?;
+                    note_loop(doc, &target.slot, id, rounds.unwrap_or_default(), LoopPhase::Done)?;
                 } else {
                     fresh.push((*index, end));
                 }
@@ -1182,7 +1248,11 @@ fn fire_targets(doc: &mut Value, targets: Vec<Target>, source_trail: &StoryTrail
         }
         let ends: Vec<End> = fresh.iter().map(|(_, end)| end.clone()).collect();
         let mut trail = trail_with(&target.slot, source_trail.clone(), &ends);
-        count_rounds(&target.slot, &mut trail, fresh.iter().filter_map(|(index, _)| targets[*index].via.as_deref()));
+        let loops: Vec<&str> = fresh.iter().filter_map(|(index, _)| targets[*index].via.as_deref()).collect();
+        count_rounds(&target.slot, &mut trail, loops.iter().copied());
+        for id in &loops {
+            note_loop(doc, &target.slot, id, trail.rounds(&loop_key(&target.slot, id)), LoopPhase::Running)?;
+        }
         let near = target_near(&targets[fresh[0].0]);
         let firing = Firing { slot: &target.slot, canvas: &target.canvas, weave: &target.weave, trail: &trail };
         let produced = fire_many(doc, firing, &ends, near, None)?;

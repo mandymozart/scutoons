@@ -589,6 +589,7 @@ pub fn drive(doc: &mut Value, chapter: &str, scene: &str, representation: &str, 
     let slot = Slot::new(chapter, scene, representation);
     let gate = super::condition::gate(doc, &slot, &weave, &inputs.fire, shot)?;
     let trail = first_trail(&slot, &gate.ends, &gate.via);
+    super::restart_loops(doc, &slot, &gate.via)?;
     let level = slot.level();
     let mut results = read(doc, chapter, &level)?.unwrap_or_else(|| Results::new(owner(chapter, &level)));
     let spec = RunSpec { canvas: inputs.canvas.clone(), version: inputs.version, from: inputs.from, producer, near };

@@ -125,3 +125,55 @@ fn a_condition_in_the_loop_decides_each_round() {
     run(&mut doc);
     assert_eq!(versions(&doc), 0, "the condition stops the first round");
 }
+
+fn phase(doc: &serde_json::Value) -> Option<(u32, super::LoopPhase)> {
+    story::results(doc, CHAPTER, "story-26", "film").unwrap().and_then(|r| r.loop_run("around").map(|run| (run.round, run.phase)))
+}
+
+#[test]
+fn a_loop_of_no_rounds_lets_nothing_through_by_hand() {
+    let mut doc = looped(Some("0"), None);
+    run(&mut doc);
+    assert_eq!(versions(&doc), 0);
+    assert_eq!(stops(&doc), vec!["stopped, around ran its 0 rounds".to_string()]);
+}
+
+#[test]
+fn a_loop_shows_its_round_and_ends_done_at_its_rounds() {
+    let mut doc = looped(Some("3"), None);
+    run(&mut doc);
+    assert_eq!(phase(&doc), Some((3, super::LoopPhase::Done)));
+    let mut weave = sp::Weave { scope: sp::Scope::Creator, context: MASTER.into(), levels: Vec::new(), spores: Vec::new(), threads: Vec::new(), stubs: Vec::new(), problems: Vec::new(), canvas: None, home: None };
+    weave.spores.push(builtin::loop_spore("around", MASTER, "3"));
+    story::results(&doc, CHAPTER, "story-26", "film").unwrap().unwrap().project(&mut weave).unwrap();
+    assert_eq!(weave.spores[0].detail.as_deref(), Some("ran 3 rounds"));
+}
+
+#[test]
+fn a_loop_without_an_end_runs_until_the_cap_and_is_stopped_by_hand() {
+    let mut doc = looped(Some(""), None);
+    run(&mut doc);
+    let (round, running) = phase(&doc).unwrap();
+    assert_eq!(running, super::LoopPhase::Running);
+    assert!(round > 3, "it ran past what a finite loop would: {round}");
+    let before = versions(&doc);
+    assert_eq!(story::stop_loop(&mut doc, CHAPTER, "story-26", "film", "around"), Ok(true));
+    assert_eq!(story::stop_loop(&mut doc, CHAPTER, "story-26", "film", "around"), Ok(false), "already stopped");
+    assert_eq!(phase(&doc), Some((round, super::LoopPhase::Stopped)));
+    story::hear_failed(&mut doc, CHAPTER, "story-26", "film").unwrap();
+    assert_eq!(versions(&doc), before, "the next arrival is kept out");
+    assert_eq!(stops(&doc), vec!["stopped, around was stopped by hand".to_string()]);
+    run(&mut doc);
+    assert_eq!(phase(&doc).unwrap().1, super::LoopPhase::Running, "a play by hand starts it again");
+}
+
+#[test]
+fn a_condition_ends_a_running_loop() {
+    let mut doc = looped(Some(""), Some("go == \"yes\""));
+    story::set_own(&mut doc, "story-26", "film", "go", None, "yes").unwrap();
+    run(&mut doc);
+    assert_eq!(phase(&doc).unwrap().1, super::LoopPhase::Running);
+    story::set_own(&mut doc, "story-26", "film", "go", None, "no").unwrap();
+    story::hear_failed(&mut doc, CHAPTER, "story-26", "film").unwrap();
+    assert_eq!(phase(&doc).unwrap().1, super::LoopPhase::Done);
+}

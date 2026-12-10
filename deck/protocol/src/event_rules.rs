@@ -205,6 +205,11 @@ pub fn loop_sentence(spore: &str, rounds: u32) -> String {
     format!("stopped, {spore} ran its {rounds} rounds")
 }
 
+/// The sentence shown on an end a loop spore kept the chain from because it was stopped by hand.
+pub fn loop_stopped_sentence(spore: &str) -> String {
+    format!("stopped, {spore} was stopped by hand")
+}
+
 /// The rounds a loop spore's outlet text sets: a number, or `None` for a loop without an end.
 pub fn loop_rounds(text: &str) -> Option<u32> {
     text.trim().parse().ok()

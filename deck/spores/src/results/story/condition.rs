@@ -33,6 +33,20 @@ enum Verdict {
 /// The gate `fire` passes on the slot's canvas. `only` = one shot of the slot's story scene: a condition is read for
 /// that shot alone; `None` reads it for every shot, and it holds only when it holds for each of them.
 pub(super) fn gate(doc: &Value, slot: &Slot, weave: &Weave, fire: &End, only: Option<&str>) -> Result<Gate, String> {
+    let mut gate = decide(doc, slot, weave, fire, only)?;
+    // a loop of no rounds lets nothing through, not even the first pass by hand
+    for (end, id) in std::mem::take(&mut gate.via) {
+        if super::loop_limit(weave, &id) == Some(0) {
+            gate.ends.retain(|reached| *reached != end);
+            gate.stops.push((end, event_rules::loop_sentence(&id, 0)));
+        } else {
+            gate.via.push((end, id));
+        }
+    }
+    Ok(gate)
+}
+
+fn decide(doc: &Value, slot: &Slot, weave: &Weave, fire: &End, only: Option<&str>) -> Result<Gate, String> {
     let verdicts = verdicts(doc, slot, weave, only)?;
     if verdicts.is_empty() {
         return Ok(split(event_rules::reached_with(weave, fire, |_| true)));
