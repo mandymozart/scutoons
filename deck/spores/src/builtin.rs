@@ -2,7 +2,7 @@
 //! projects into a slot's canvas until stored canvas documents arrive (TRANSFORMS §6a). "Scene to video"
 //! (`generator:render`) is the built-in Render canvas: the slot's base spore feeds Render, whose takes the pick
 //! spore sends on to the output the slot is locked to; a "by hand" event spore carries the run's play. The render
-//! backend is not wired yet – a run leaves a failed, honestly marked version (`results::story::run`).
+//! backend is deck-video's ffmpeg adapter, run by the native editor (`results::story::render`).
 use crate::results::pick;
 use protocol::spore_checks::{self, WireKind};
 use protocol::spore_network as sp;

@@ -21,6 +21,24 @@ const SIZE: (u32, u32) = super::still::SIZE;
 /// how often a frame is asked again while the scene's models and pictures load, before the clip gives up
 const LOADING_TRIES: usize = 600;
 
+/// how long one UI frame may go on drawing frames of the clip before it hands the screen back
+const BUDGET: std::time::Duration = std::time::Duration::from_millis(40);
+
+/// Runs `one` again and again within `budget` for as long as it makes progress (`at` moves) and has no next state to
+/// give: a clip's frames are drawn many to a UI frame, not one. A scene read, a load wait or a hand-over ends the turn.
+fn spend<D, S>(budget: std::time::Duration, d: &mut D, at: impl Fn(&D) -> usize, mut one: impl FnMut(&mut D) -> Option<S>) -> Option<S> {
+    let started = std::time::Instant::now();
+    loop {
+        let before = at(d);
+        if let Some(next) = one(d) {
+            return Some(next);
+        }
+        if at(d) == before || started.elapsed() >= budget {
+            return None;
+        }
+    }
+}
+
 /// the clip being drawn: the encoder takes frame `k` next
 struct Drawing {
     wanted: Wanted,
@@ -60,7 +78,10 @@ impl Job {
         }
         let Some(running) = &mut self.running else { return };
         let next = match &mut running.state {
-            State::Drawing(drawing) => draw(&running.slot, running.run, drawing, t, paint),
+            State::Drawing(drawing) => {
+                let (slot, run) = (&running.slot, running.run);
+                spend(BUDGET, drawing, |d| d.k, |d| draw(slot, run, d, t, paint))
+            }
             State::Uploading(receive, made) => match receive.try_recv() {
                 Ok(Ok(path)) => {
                     story.status = Some(format!("Render: {made}."));
@@ -244,4 +265,44 @@ fn draw(slot: &Slot, run: u32, d: &mut Drawing, t: &Tokens, paint: &mut Paint<'_
     });
     let note = format!("{} frames at {} fps by {} ({}), preset {}", made.frames, made.fps, made.encoder, made.ffmpeg, made.preset);
     Some(State::Uploading(receive, note))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn a_turn_draws_frames_until_its_budget_is_spent() {
+        let mut k = 0usize;
+        let out: Option<()> = spend(Duration::from_millis(30), &mut k, |k| *k, |k| {
+            std::thread::sleep(Duration::from_millis(10));
+            *k += 1;
+            None
+        });
+        assert!(out.is_none());
+        assert!((2..=4).contains(&k), "drew {k} frames");
+    }
+
+    #[test]
+    fn a_turn_without_progress_ends_at_once() {
+        let mut calls = 0usize;
+        let out: Option<()> = spend(Duration::from_secs(5), &mut calls, |_| 0, |c| {
+            *c += 1;
+            None
+        });
+        assert!(out.is_none());
+        assert_eq!(calls, 1);
+    }
+
+    #[test]
+    fn the_next_state_ends_the_turn_with_it() {
+        let mut k = 0usize;
+        let out = spend(Duration::from_secs(5), &mut k, |k| *k, |k| {
+            *k += 1;
+            (*k == 3).then_some("done")
+        });
+        assert_eq!(out, Some("done"));
+        assert_eq!(k, 3);
+    }
 }
