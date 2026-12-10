@@ -110,11 +110,14 @@ pub struct Candidate {
     pub family: Family,
     pub items: Vec<InterfaceItem>,
     pub relevance: Relevance,
+    /// The clearance a member must hold to add it (a paid spore's); none: any member may.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clearance: Option<String>,
 }
 
 impl Candidate {
     pub fn new(id: impl Into<String>, label: impl Into<String>, family: Family, items: Vec<InterfaceItem>) -> Self {
-        Self { id: id.into(), label: label.into(), family, items, relevance: Relevance::Here }
+        Self { id: id.into(), label: label.into(), family, items, relevance: Relevance::Here, clearance: None }
     }
 }
 

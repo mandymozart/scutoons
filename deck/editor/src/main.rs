@@ -3002,6 +3002,19 @@ impl App {
     /// a row chosen: connected from the armed port, or the port found is armed
     fn pick(&mut self, id: usize) {
         if self.menu.as_ref().is_some_and(|menu| !menu.ta.enabled(id)) { return; }
+        if let Some(open) = self.menu.as_mut() {
+            let (x, y) = (open.ta.x, open.ta.y);
+            match open.add.get(id).cloned() {
+                // a refused row says its one sentence and leaves the menu where it is
+                Some(adding::Choice::Refused(why)) => return self.refuse(why, x, y),
+                Some(adding::Choice::ShowAll { at, list }) => {
+                    open.ta = list.typeahead(x, y, true, open.ta.query());
+                    open.add = adding::spore_choices(&at, &list);
+                    return;
+                }
+                _ => {}
+            }
+        }
         let Some(menu) = self.menu.take() else { return };
         let (x, y) = (menu.ta.x, menu.ta.y);
         if let Some(list) = menu.preset {
@@ -3655,6 +3668,9 @@ impl App {
         self.follow_nodes();
         let story_fixture_seconds = self.story_fixture_seconds();
         let tree_add = self.tree_add_available();
+        if self.workspace == show::Workspace::Story {
+            self.open_story_add_menu();
+        }
         let (Some(window), Some(gpu), Some(ui)) = (self.window.clone(), self.gpu.as_mut(), self.ui.as_mut()) else { return };
         self.stage.space.being.hold(self.wire, false);
         // Wire shows a level of the tree, Play every node

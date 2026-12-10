@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "returned",
-   "current": 1225,
-   "task": "stale u6 return, handled",
+   "state": "dispatched",
+   "current": 1199,
+   "task": "#1199 #1199 u4: main into the branch, checks again",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-10T11:11:45+01:00",
-   "dispatch_id": "list-20261210-claude-a-u6",
+   "recorded_at": "2026-12-10T18:25:04+01:00",
+   "dispatch_id": "list-20261210-claude-a-CODE",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1197,
-   "task": "#1197 #1197 unit 2: the warning shown in the editor",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-10T11:16:48+01:00",
-   "dispatch_id": "list-20261210-claude-b-u2",
+   "recorded_at": "2026-12-10T17:32:56+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -985,18 +985,18 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1224,
-   "task": "#1224 #1224 unit 5: merge main (conflicts) and repeat checks",
+   "task": "#1224 CODE (S): #1224 u5, main into the branch once more, checks again",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-10T06:09:50+01:00",
-   "dispatch_id": "list-20261210-devin-a-u5merge",
+   "recorded_at": "2026-12-10T16:19:01+01:00",
+   "dispatch_id": "list-20261210-devin-a-1224u5main4",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "SWE 2.1 only (free)"
+   "note": "SWE 2.1 only (free); shepherd must account for post-validation main movement"
   },
   {
    "id": "devin-b",
@@ -1006,13 +1006,13 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1208,
-   "task": "#1208 #1208 unit 2: merge main and repeat checks",
+   "task": "#1208 CODE (S): #1208 u2, main into the branch once more, checks again",
    "queue": [],
-   "recorded_at": "2026-12-09T14:33:31+01:00",
-   "dispatch_id": "list-20261209-devin-b-u2merge",
+   "recorded_at": "2026-12-10T16:19:01+01:00",
+   "dispatch_id": "list-20261210-devin-b-1208u2main4",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "SWE 2.1 only (free)"
+   "note": "SWE 2.1 only (free); shepherd must merge or re-check newer main before integrating"
   },
   {
    "id": "devin-c",
@@ -1020,20 +1020,20 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "working",
+   "current": 1224,
+   "task": "#1224 unit 6: stage/pick UI, Library look pill, Factory master wiring",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-09T16:17:27+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-10T12:48:04+01:00",
+   "dispatch_id": "list-20261210-devin-c-u6",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "SWE 2.1 only (free)"
+   "note": "SWE 2.1 only (free); manual crash-recovery dispatch, no inbox marker"
   },
   {
    "id": "deepseek-a",
@@ -1045,7 +1045,7 @@
    "current": null,
    "task": "",
    "queue": [],
-   "recorded_at": "2026-12-10T11:11:44+01:00",
+   "recorded_at": "2026-12-10T17:30:48+01:00",
    "dispatch_id": "",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
@@ -1160,27 +1160,6 @@
    "note": ""
   },
   {
-   "n": 1199,
-   "state": "running",
-   "title": "unit 4 draft picture",
-   "agent": "Claude B",
-   "note": ""
-  },
-  {
-   "n": 1208,
-   "state": "running",
-   "title": "#1208 unit 2: merge main and repeat checks",
-   "agent": "Devin B",
-   "note": ""
-  },
-  {
-   "n": 1224,
-   "state": "running",
-   "title": "#1224 unit 5: merge main (conflicts) and repeat checks",
-   "agent": "Devin A",
-   "note": ""
-  },
-  {
    "n": 1222,
    "state": "running",
    "title": "#1222 unit 6: close-out",
@@ -1188,17 +1167,24 @@
    "note": ""
   },
   {
-   "n": 1225,
+   "n": 1224,
    "state": "running",
-   "title": "#1225 unit 6: render speed",
-   "agent": "Claude A",
+   "title": "CODE (S): #1224 u5, main into the branch once more, checks again",
+   "agent": "Devin A",
    "note": ""
   },
   {
-   "n": 1197,
+   "n": 1208,
    "state": "running",
-   "title": "#1197 unit 2: the warning shown in the editor",
-   "agent": "Claude B",
+   "title": "CODE (S): #1208 u2, main into the branch once more, checks again",
+   "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1199,
+   "state": "running",
+   "title": "#1199 u4: main into the branch, checks again",
+   "agent": "Claude A",
    "note": ""
   }
  ],
