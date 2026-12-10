@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-10T17:32+01:00 — main c356ffd15, not pushed
+STATE 2026-12-10T18:02+01:00 — main e33aaa640, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: the condition spore on the canvas, from the approved draft [list-20261210-claude-a-list-20261210-claude-a-1199u4] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -42,7 +42,7 @@ Last merges on main:
 - 155f28d3c Merge #1197: unit 2, the loop hint in the editor's status line. Refs #1197
 - 7ea64ae79 Merge #1197: unit 1, the loop warning's core walk. Refs #1197
 - 77703b953 Merge #1198: unit 2, a loop without an end, its Stop and its round in the detail. Refs #1198
-Heavy lock: held by devin-c-1224u6 since 17:31 · waiting, in order: ·   1. claude-a-1199u4
+Heavy lock: free · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
