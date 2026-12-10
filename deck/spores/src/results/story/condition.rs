@@ -46,6 +46,16 @@ pub(super) fn gate(doc: &Value, slot: &Slot, weave: &Weave, fire: &End, only: Op
     Ok(gate)
 }
 
+/// The gate `fire` passes when no value is read (#1197): every condition passes whatever its expression says, and the
+/// ends reached through a loop spore are left out, a loop on purpose counts its own rounds and is no loop to warn of.
+pub(super) fn unread(weave: &Weave, fire: &End) -> Gate {
+    let mut gate = split(event_rules::reached_with(weave, fire, |_| true));
+    let through: Vec<End> = gate.via.iter().map(|(end, _)| end.clone()).collect();
+    gate.ends.retain(|end| !through.contains(end));
+    gate.via.clear();
+    gate
+}
+
 fn decide(doc: &Value, slot: &Slot, weave: &Weave, fire: &End, only: Option<&str>) -> Result<Gate, String> {
     let verdicts = verdicts(doc, slot, weave, only)?;
     if verdicts.is_empty() {

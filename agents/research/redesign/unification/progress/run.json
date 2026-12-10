@@ -890,15 +890,15 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1197,
-   "task": "#1197 #1197 loop warning: first unit",
+   "task": "#1197 #1197 unit 2: the warning shown in the editor",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-10T11:04:29+01:00",
-   "dispatch_id": "list-20261210-claude-b-u1",
+   "recorded_at": "2026-12-10T11:16:48+01:00",
+   "dispatch_id": "list-20261210-claude-b-u2",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1197,7 +1197,7 @@
   {
    "n": 1197,
    "state": "running",
-   "title": "#1197 loop warning: first unit",
+   "title": "#1197 unit 2: the warning shown in the editor",
    "agent": "Claude B",
    "note": ""
   }
