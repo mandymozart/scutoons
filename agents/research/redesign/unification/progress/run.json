@@ -985,15 +985,15 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1224,
-   "task": "#1224 Devin A: #1224 u5, main into the branch once more, checks again",
+   "task": "#1224 CODE (S): #1224 u5, main into the branch once more, checks again",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-10T15:54:26+01:00",
-   "dispatch_id": "list-20261210-devin-a-list-20261210-devin-a-1224u5main3",
+   "recorded_at": "2026-12-10T16:19:01+01:00",
+   "dispatch_id": "list-20261210-devin-a-1224u5main4",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free); shepherd must account for post-validation main movement"
@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1208,
-   "task": "#1208 Devin B: #1208 u2, main into the branch once more, checks again",
+   "task": "#1208 CODE (S): #1208 u2, main into the branch once more, checks again",
    "queue": [],
-   "recorded_at": "2026-12-10T15:54:26+01:00",
-   "dispatch_id": "list-20261210-devin-b-list-20261210-devin-b-1208u2main3",
+   "recorded_at": "2026-12-10T16:19:01+01:00",
+   "dispatch_id": "list-20261210-devin-b-1208u2main4",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free); shepherd must merge or re-check newer main before integrating"
@@ -1167,20 +1167,6 @@
    "note": ""
   },
   {
-   "n": 1224,
-   "state": "running",
-   "title": "Devin A: #1224 u5, main into the branch once more, checks again",
-   "agent": "Devin A",
-   "note": ""
-  },
-  {
-   "n": 1208,
-   "state": "running",
-   "title": "Devin B: #1208 u2, main into the branch once more, checks again",
-   "agent": "Devin B",
-   "note": ""
-  },
-  {
    "n": 1225,
    "state": "running",
    "title": "DeepSeek A, CODE (S): #1225 u7, the preset is a setting on the Render spore",
@@ -1199,6 +1185,20 @@
    "state": "running",
    "title": "#1205: the add menu as a typeahead, from the answered draft",
    "agent": "Claude B",
+   "note": ""
+  },
+  {
+   "n": 1224,
+   "state": "running",
+   "title": "CODE (S): #1224 u5, main into the branch once more, checks again",
+   "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1208,
+   "state": "running",
+   "title": "CODE (S): #1208 u2, main into the branch once more, checks again",
+   "agent": "Devin B",
    "note": ""
   }
  ],

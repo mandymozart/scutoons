@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-10T15:54+01:00 — main f9e91068e, not pushed
+STATE 2026-12-10T16:42+01:00 — main 3698e0b77, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: the condition spore on the canvas, from the approved draft [list-20261210-claude-a-list-20261210-claude-a-1199u4] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1205 — #1205 #1205: the add menu as a typeahead, from the answered draft [list-20261210-claude-b-list-20261210-claude-b-1205u1] → #1204 startup context, when the Claude slot is free
@@ -18,8 +18,8 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
-- Devin A: dispatched #1224 — #1224 Devin A: #1224 u5, main into the branch once more, checks again [list-20261210-devin-a-list-20261210-devin-a-1224u5main3] → #1193 u2: one loop search
-- Devin B: dispatched #1208 — #1208 Devin B: #1208 u2, main into the branch once more, checks again [list-20261210-devin-b-list-20261210-devin-b-1208u2main3]
+- Devin A: dispatched #1224 — #1224 CODE (S): #1224 u5, main into the branch once more, checks again [list-20261210-devin-a-1224u5main4] → #1193 u2: one loop search
+- Devin B: dispatched #1208 — #1208 CODE (S): #1208 u2, main into the branch once more, checks again [list-20261210-devin-b-1208u2main4]
 - Devin C: working #1224 — #1224 unit 6: stage/pick UI, Library look pill, Factory master wiring [list-20261210-devin-c-u6] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1225 — #1225 DeepSeek A, CODE (S): #1225 u7, the preset is a setting on the Render spore [list-20261210-deepseek-a-list-20261210-deepseek-a-1225u7]
 - DeepSeek B: idle #None —  [-]
@@ -42,7 +42,7 @@ Last merges on main:
 - 77703b953 Merge #1198: unit 2, a loop without an end, its Stop and its round in the detail. Refs #1198
 - ecad317ff Merge #1223: unit 1, a new scene starts from the Starter scene in the Library. Refs #1223
 - ea53ce8ba Merge #1198: unit 1, the finite loop spore. Refs #1198
-Heavy lock: free · nobody waits
+Heavy lock: held by devin-c-1224u6 since 16:25 · waiting, in order: ·   1. claude-b-1205 ·   2. deepseek-a-1225 ·   3. claude-a-1199u4
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
