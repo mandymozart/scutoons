@@ -867,16 +867,16 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
+   "state": "returned",
    "current": 1225,
-   "task": "#1225 #1225 unit 6: render speed",
+   "task": "stale u6 return, handled",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-10T11:01:58+01:00",
+   "recorded_at": "2026-12-10T11:11:45+01:00",
    "dispatch_id": "list-20261210-claude-a-u6",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -889,15 +889,15 @@
    "role": "worker",
    "color": "#d97757",
    "state": "dispatched",
-   "current": 1198,
-   "task": "#1198 #1198 unit 2: the loop without an end, its Stop and the round shown",
+   "current": 1197,
+   "task": "#1197 #1197 unit 2: the warning shown in the editor",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-10T10:59:29+01:00",
+   "recorded_at": "2026-12-10T11:16:48+01:00",
    "dispatch_id": "list-20261210-claude-b-u2",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -1041,12 +1041,12 @@
    "name": "DeepSeek A",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "dispatched",
-   "current": 1208,
-   "task": "#1208 DeepSeek A, READ-ONLY: prep for #1208",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-08T19:03:37+01:00",
-   "dispatch_id": "list-20261208-deepseek-a-prep",
+   "recorded_at": "2026-12-10T11:11:44+01:00",
+   "dispatch_id": "",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1057,12 +1057,12 @@
    "name": "DeepSeek B",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "dispatched",
-   "current": 1209,
-   "task": "#1209 DeepSeek B, READ-ONLY: prep for #1209",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-08T19:03:37+01:00",
-   "dispatch_id": "list-20261208-deepseek-b-prep",
+   "recorded_at": "2026-12-10T11:11:45+01:00",
+   "dispatch_id": "",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1188,17 +1188,17 @@
    "note": ""
   },
   {
-   "n": 1198,
-   "state": "running",
-   "title": "#1198 unit 2: the loop without an end, its Stop and the round shown",
-   "agent": "Claude B",
-   "note": ""
-  },
-  {
    "n": 1225,
    "state": "running",
    "title": "#1225 unit 6: render speed",
    "agent": "Claude A",
+   "note": ""
+  },
+  {
+   "n": 1197,
+   "state": "running",
+   "title": "#1197 unit 2: the warning shown in the editor",
+   "agent": "Claude B",
    "note": ""
   }
  ],
