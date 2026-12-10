@@ -1,0 +1,41 @@
+name = "an empty place: the working floor where no set is, the core's key where no light is"
+about = "#1222 rules 2 and 3 (agents/research/redesign/default-scene/DEFAULT-SCENE.md section 4, accepted by the owner on #1221): a place without a set shows the working floor, a disc of metre lines the editor draws as its own mark (deck-space place.rs `working_floor`), never in a frame that goes out; a scene without a light is lit by the core's own key in every look (scene_look.rs `core_key`, the frame's `eye.w` in space.wgsl), and the first light object switches it off. The document empty-place.json has neither, lit-place.json one light object, nave-cast.json the cathedral's set"
+
+[[step]]
+do = "load"
+document = "headless/documents/empty-place.json"
+
+[[step]]
+do = "render_plan"
+expect = { key = "core", workingFloor = true }
+
+[[step]]
+do = "reset"
+
+[[step]]
+do = "load"
+document = "headless/documents/lit-place.json"
+
+[[step]]
+do = "render_plan"
+expect = { key = "scene", workingFloor = true }
+
+[[step]]
+do = "reset"
+
+[[step]]
+do = "load"
+document = "headless/documents/nave-cast.json"
+[step.rigs."item.incense_burner".rig]
+subject = "item.incense_burner"
+track = [{ id = "glow", instrument = "glow" }]
+[[step.rigs."item.incense_burner".instrument]]
+id = "glow"
+kind = "pad"
+name = { en = "Glow" }
+out = "osc"
+node = [{ id = "osc", kind = "osc", freq = 220.0, gain = 0.1 }]
+
+[[step]]
+do = "render_plan"
+expect = { key = "core", workingFloor = false }

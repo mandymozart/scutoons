@@ -10,6 +10,8 @@ pub struct Plan {
     pub fog: bool,
     pub glow: bool,
     pub lights: usize,
+    /// the core's own key lights the frame: no light object lights the shot (a light object switches it off)
+    pub key: bool,
     pub shaders: bool,
     pub post: post::Plan,
     /// the scene's passes for a look's picture module (look.rs `Pass`, space/prepass.rs); none of the built-in three
@@ -31,8 +33,14 @@ impl Space {
         self.part_lights_for(self.lit_shot().map(|s| s.id.as_str()))
     }
 
+    /// A scene without a light is lit by the core's own key, in every look and on every host; the first light object
+    /// lighting the shot switches it off.
+    pub fn core_key(&self) -> bool {
+        self.shot_lights().next().is_none()
+    }
+
     /// The blocking clay's key and rim, from the scene's light objects (#1187): the first light lighting the shot is
-    /// the key, the second the rim; the key's softness the fill. A shot no light lights keeps the clay's own light.
+    /// the key, the second the rim; the key's softness the fill. A shot no light lights takes the core's own key.
     pub(crate) fn clay_light(&self) -> ClayLight {
         let mut lights = self.shot_lights();
         match lights.next() {
@@ -48,6 +56,7 @@ impl Space {
             fog: true,
             glow: false,
             lights: 0,
+            key: self.core_key(),
             shaders: false,
             post: post::Plan::default(),
             passes: false,
@@ -94,8 +103,8 @@ fn strength(rgb: [f32; 3]) -> f32 {
 }
 
 impl ClayLight {
-    /// the clay's own light where no light object lights the shot: a key 45° left of the camera (`yaw`, rad) and 30°
-    /// up, no rim, half soft
+    /// the core's own key where no light object lights the shot, the same in every look: 45° left of the camera (`yaw`,
+    /// rad) and 30° up, no rim, half soft
     pub fn plain(yaw: f32) -> Self {
         let (a, b) = (yaw - 45f32.to_radians()).sin_cos();
         let (s, c) = 30f32.to_radians().sin_cos();
