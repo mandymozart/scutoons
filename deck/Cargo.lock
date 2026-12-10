@@ -1690,6 +1690,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "deck-video"
+version = "0.1.0"
+dependencies = [
+ "deck-media",
+ "serde",
+ "toml 0.8.23",
+]
+
+[[package]]
 name = "delay-module"
 version = "0.1.0"
 dependencies = [
