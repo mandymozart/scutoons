@@ -36,6 +36,28 @@ struct Found {
     toons: BTreeMap<String, Uses>,
 }
 
+/// the id of the Library scene a new scene starts from for `toon`: the nearest bundle in use (the toon's, then the universe's)
+/// that names a starter. `None` = none does, or the catalog could not be read: the Library's own Starter stands.
+pub(crate) fn nearest_starter(api: &show::api::Api, toon: Option<&str>) -> Option<String> {
+    let docs = |kind: &str| -> Vec<Value> {
+        let answer: Option<Value> = api.catalog(kind).ok().and_then(|text| serde_json::from_str(&text).ok());
+        answer.and_then(|a| a["entries"].as_array().cloned()).unwrap_or_default().into_iter().filter(|entry| entry["removed"] != true).collect()
+    };
+    let uses = |entry: &Value| serde_json::from_value::<Uses>(entry["content"]["bundles"].clone()).unwrap_or_default();
+    let bundles: Vec<Bundle> = docs("canvas-bundles").into_iter().filter_map(|mut entry| serde_json::from_value(entry["content"].take()).ok()).collect();
+    if bundles.iter().all(|bundle| bundle.starter.is_none()) {
+        return None;
+    }
+    let universe = docs("meta").iter().find(|entry| entry["key"].as_str().is_some_and(|key| key.rsplit(':').next() == Some("canvases"))).map(uses).unwrap_or_default();
+    let own = toon.and_then(|toon| docs("toons").iter().find(|entry| entry["key"].as_str().and_then(|key| key.rsplit(':').next()) == Some(toon)).map(uses)).unwrap_or_default();
+    starter_of(&bundles, &[&universe, &own])
+}
+
+/// the scene id of the nearest starter among `bundles` for these `levels`
+fn starter_of(bundles: &[Bundle], levels: &[&Uses]) -> Option<String> {
+    deck_space::masters::starter(bundles, levels).and_then(|(_, address)| address.strip_prefix("scene:")).map(str::to_string)
+}
+
 impl Found {
     fn read(api: &show::api::Api, selectors: &[String]) -> Result<Found, String> {
         let docs = |kind: &str| -> Result<Vec<Value>, String> {

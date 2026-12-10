@@ -31,6 +31,10 @@ pub struct Bundle {
     /// kind starts with, one of `masters`
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub starts: BTreeMap<String, String>,
+    /// the Library scene (`scene:<id>`) a new scene starts as a copy of, when this is the nearest bundle in use that names
+    /// one (default scene paper section 5, #1223)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starter: Option<String>,
 }
 
 /// The bundles a level names: those it adds to what its parent uses, and those of its parent it leaves out. The
@@ -110,6 +114,11 @@ impl Bundle {
                 p.push(format!("'{master}' is no master (generator:<id>)"));
             } else if !seen.insert(master.as_str()) {
                 p.push(format!("{master} is twice in the bundle"));
+            }
+        }
+        if let Some(starter) = &self.starter {
+            if starter.strip_prefix("scene:").is_none_or(|id| !valid_id(id)) {
+                p.push(format!("'{starter}' is no scene (scene:<id>) for new scenes to start from"));
             }
         }
         for (kind, master) in &self.starts {
@@ -354,6 +363,15 @@ pub fn start<'a>(bundles: &'a [Bundle], levels: &[&Uses], kind: &str) -> Option<
     })
 }
 
+/// The scene a new scene starts as a copy of at the last of `levels`: the nearest bundle in use that names a starter,
+/// with its address (`scene:<id>`). `None` = no bundle in use names one: the Library's own Starter stands.
+pub fn starter<'a>(bundles: &'a [Bundle], levels: &[&Uses]) -> Option<(&'a Bundle, &'a str)> {
+    used(levels).iter().find_map(|id| {
+        let bundle = bundles.iter().find(|b| &b.id == id)?;
+        Some((bundle, bundle.starter.as_deref()?))
+    })
+}
+
 /// A new bundle `id` named `name` among `all`: a valid id no bundle has, a name none has (regardless of case).
 pub fn named_bundle(all: &[Bundle], id: &str, name: &str) -> Result<Bundle, String> {
     let name = name.trim();
@@ -369,7 +387,7 @@ pub fn named_bundle(all: &[Bundle], id: &str, name: &str) -> Result<Bundle, Stri
     if all.iter().any(|b| b.id == id) {
         return Err(format!("canvas-bundle:{id} is taken: give the bundle another id"));
     }
-    Ok(Bundle { id: id.into(), name: name.into(), factory: false, masters: Vec::new(), starts: BTreeMap::new() })
+    Ok(Bundle { id: id.into(), name: name.into(), factory: false, masters: Vec::new(), starts: BTreeMap::new(), starter: None })
 }
 
 /// The id a bundle named `name` is given: its name as a slug, made unique among `all`.
@@ -466,6 +484,7 @@ mod tests {
             factory: false,
             masters: masters.iter().map(|m| format!("generator:{m}")).collect(),
             starts: starts.iter().map(|(k, m)| (k.to_string(), format!("generator:{m}"))).collect(),
+            starter: None,
         }
     }
 
@@ -640,5 +659,19 @@ mod tests {
             assert!(problem.contains("always made whole") && problem.contains(file), "{problem}");
         }
         assert!(part_run_problem(None).is_some());
+    }
+
+    #[test]
+    fn a_new_scene_starts_from_the_nearest_bundle_that_names_a_starter() {
+        let mut all = vec![bundle("factory", &[], &[]), bundle("noir", &[], &[]), bundle("plain", &[], &[])];
+        all[0].starter = Some("scene:starter".into());
+        all[1].starter = Some("scene:noir-set".into());
+        let (universe, toon) = (uses(&["factory"], &[]), uses(&["noir"], &[]));
+        assert_eq!(starter(&all, &[&universe]).map(|(b, s)| (b.id.as_str(), s)), Some(("factory", "scene:starter")));
+        assert_eq!(starter(&all, &[&universe, &toon]).map(|(b, s)| (b.id.as_str(), s)), Some(("noir", "scene:noir-set")), "the toon's bundle is nearer");
+        assert_eq!(starter(&all, &[&universe, &uses(&["plain"], &[])]).map(|(_, s)| s), Some("scene:starter"), "a bundle with no starter is passed over");
+        assert_eq!(starter(&all, &[&universe, &uses(&[], &["factory"])]), None, "none in use names one");
+        all[1].starter = Some("generator:x".into());
+        assert!(all[1].problems().iter().any(|p| p.contains("no scene")));
     }
 }

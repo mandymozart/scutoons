@@ -8,7 +8,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 mod beside;
 mod by_hand;
 mod make;
-mod masters;
+pub(crate) mod masters;
 pub(crate) mod canvas;
 mod replay;
 mod stage;
