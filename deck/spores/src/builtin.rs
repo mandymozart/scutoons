@@ -421,6 +421,43 @@ pub fn condition_text(spore: &sp::Spore) -> Option<&str> {
         .as_deref()
 }
 
+/// The loop spore's kind (#1198): the one way to loop on purpose. A chain through it may run again where the
+/// trail would stop it, for as many rounds as its outlet's text says, or without an end when the text is empty.
+pub const LOOP: &str = protocol::event_rules::LOOP;
+
+/// the loop spore's inlet: the event it lets through
+pub const LOOP_IN: &str = "event";
+
+/// the loop spore's outlet, which holds the rounds as its `text` (empty = without an end)
+pub const LOOP_ITEM: &str = "round";
+
+/// The loop spore's items: an event in, the same event out each round, `rounds` as the outlet's text.
+pub(crate) fn loop_items(rounds: &str) -> Vec<sp::InterfaceItem> {
+    use sp::{Direction::*, InterfaceAccepts::*};
+    let mut round = item(LOOP_ITEM, "Round", sp::Signal::Event, Out, None, Many);
+    round.text = Some(rounds.into());
+    vec![item(LOOP_IN, "Event", sp::Signal::Event, In, None, Many), round]
+}
+
+/// A loop spore of `rounds` (a number; empty for no end), under `id` on the canvas `canvas`.
+pub fn loop_spore(id: &str, canvas: &str, rounds: &str) -> sp::Spore {
+    spore(
+        id,
+        LOOP,
+        sp::Family::Rule,
+        ("Loop", None),
+        format!("{canvas}/{id}"),
+        sp::Driver::Deck,
+        loop_items(rounds),
+    )
+}
+
+/// The rounds text a loop spore holds (`None` for any other spore, or one without it).
+pub fn loop_text(spore: &sp::Spore) -> Option<&str> {
+    (spore.kind == LOOP).then_some(())?;
+    spore.interface.as_ref()?.items.iter().find(|item| item.id == LOOP_ITEM)?.text.as_deref()
+}
+
 /// The candidate id prefix of an addressed event (#1151): `event:address:<address>` makes an
 /// `event:address` spore whose `address` is the listened one (as the source spore's is its base's).
 pub const ADDRESSED: &str = "event:address:";
@@ -473,6 +510,7 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
         FRAME => Some("one frame through the shot's camera, made here"),
         PROMPT => Some("its text takes variables in braces: {action} and {view} from the slot, the master's own from each use"),
         CONDITION => Some("passes the event on while its expression holds"),
+        LOOP => Some("lets a chain run again, for its rounds or without an end; the one way to loop on purpose"),
         _ => None,
     };
     spore(

@@ -17,6 +17,17 @@ pub const MAX_HOPS: u32 = 16;
 /// `builtin`); the walker matches the string here, this crate's one copy.
 pub const CONDITION: &str = "condition";
 
+/// The kind string of a loop spore (#1198): the one way to loop on purpose. An end reached through it is not
+/// stopped by the trail; the loop counts its own passes and stops at its rounds.
+pub const LOOP: &str = "loop";
+
+/// An end a fired outlet reaches, and the loop spore it was reached through (the last one on the way), if any.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reached {
+    pub end: End,
+    pub via: Option<String>,
+}
+
 /// Every inlet end a fired outlet reaches, in the weave's thread order, each end once.
 /// A condition spore on the way passes unread: the value-opaque shape a warning walk
 /// (#1197) sees, whatever its expression says.
@@ -27,38 +38,46 @@ pub fn ends_reached(weave: &Weave, fire: &End) -> Vec<End> {
 /// [`ends_reached`] with the condition spores on the way decided by `passes`: a thread
 /// reaching a condition spore's event inlet continues through that spore's event outlets
 /// while the callback holds, and stops there when it does not — a refused end is simply
-/// not reached (#1199's stop; the loop spore #1198 sits on a thread the same way, through
-/// this same walk). Each condition threads once, so a loop stays finite; `MAX_HOPS` caps
-/// a pathological chain.
+/// not reached (#1199's stop). A loop spore (#1198) always passes; see [`reached_with`].
 pub fn ends_reached_with(
     weave: &Weave,
     fire: &End,
-    mut passes: impl FnMut(&Spore) -> bool,
+    passes: impl FnMut(&Spore) -> bool,
 ) -> Vec<End> {
-    let mut ends = Vec::new();
-    let mut outlets = VecDeque::from([fire.clone()]);
+    reached_with(weave, fire, passes).into_iter().map(|reached| reached.end).collect()
+}
+
+/// [`ends_reached_with`], each end with the loop spore it was reached through. Each gate spore
+/// threads once, so a loop stays finite; `MAX_HOPS` caps a pathological chain.
+pub fn reached_with(
+    weave: &Weave,
+    fire: &End,
+    mut passes: impl FnMut(&Spore) -> bool,
+) -> Vec<Reached> {
+    let mut ends: Vec<Reached> = Vec::new();
+    let mut outlets = VecDeque::from([(fire.clone(), None::<String>)]);
     let mut threaded = HashSet::new();
-    while let Some(outlet) = outlets.pop_front() {
+    while let Some((outlet, via)) = outlets.pop_front() {
         for thread in &weave.threads {
-            if thread.from != outlet || ends.contains(&thread.to) {
+            if thread.from != outlet || ends.iter().any(|reached| reached.end == thread.to) {
                 continue;
             }
-            let Some(spore) = condition_inlet(weave, &thread.to) else {
-                ends.push(thread.to.clone());
+            let Some(spore) = gate_inlet(weave, &thread.to) else {
+                ends.push(Reached { end: thread.to.clone(), via: via.clone() });
                 continue;
             };
-            if !passes(spore) {
+            if spore.kind == CONDITION && !passes(spore) {
                 continue;
             }
+            let next = if spore.kind == LOOP { Some(spore.id.clone()) } else { via.clone() };
             if threaded.len() < MAX_HOPS as usize && threaded.insert(spore.id.clone()) {
                 outlets.extend(
                     spore
                         .ports
                         .iter()
                         .filter(|port| port.signal == Signal::Event && port.dir == Direction::Out)
-                        .map(|port| End {
-                            spore: spore.id.clone(),
-                            port: port.id.clone(),
+                        .map(|port| {
+                            (End { spore: spore.id.clone(), port: port.id.clone() }, next.clone())
                         }),
                 );
             }
@@ -67,13 +86,13 @@ pub fn ends_reached_with(
     ends
 }
 
-/// The condition spore `end` sits on, when `end` is that spore's event inlet.
-fn condition_inlet<'a>(weave: &'a Weave, end: &End) -> Option<&'a Spore> {
+/// The condition or loop spore `end` sits on, when `end` is that spore's event inlet.
+fn gate_inlet<'a>(weave: &'a Weave, end: &End) -> Option<&'a Spore> {
     let spore = weave.spores.iter().find(|spore| spore.id == end.spore)?;
     let is_event_inlet = spore.ports.iter().any(|port| {
         port.id == end.port && port.signal == Signal::Event && port.dir == Direction::In
     });
-    (spore.kind == CONDITION && is_event_inlet).then_some(spore)
+    (matches!(spore.kind.as_str(), CONDITION | LOOP) && is_event_inlet).then_some(spore)
 }
 
 /// Whether `to` is reachable from `from` through the edges `next` answers for one node.
@@ -118,11 +137,14 @@ impl TrailEnd for End {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Trail<T = End> {
     ends: Vec<T>,
+    /// How often each loop spore (#1198), named by the canvas that holds it, let this chain through.
+    #[serde(default)]
+    rounds: Vec<(String, u32)>,
 }
 
 impl<T> Default for Trail<T> {
     fn default() -> Self {
-        Self { ends: Vec::new() }
+        Self { ends: Vec::new(), rounds: Vec::new() }
     }
 }
 
@@ -139,6 +161,19 @@ impl<T> Trail<T> {
     /// The recorded ends, oldest first.
     pub fn ends(&self) -> &[T] {
         &self.ends
+    }
+
+    /// How many rounds the loop `key` has let this chain through.
+    pub fn rounds(&self, key: &str) -> u32 {
+        self.rounds.iter().find(|(known, _)| known == key).map_or(0, |(_, count)| *count)
+    }
+
+    /// Count one more round through the loop `key`.
+    pub fn count_round(&mut self, key: &str) {
+        match self.rounds.iter_mut().find(|(known, _)| known == key) {
+            Some((_, count)) => *count += 1,
+            None => self.rounds.push((key.to_string(), 1)),
+        }
     }
 }
 
@@ -163,6 +198,16 @@ pub fn stopped_sentence<T: TrailEnd + PartialEq>(trail: &Trail<T>, end: &T) -> S
         end.spore(),
         path.join(" > ")
     )
+}
+
+/// The sentence shown on an end a loop spore kept the chain from: it ran all its rounds.
+pub fn loop_sentence(spore: &str, rounds: u32) -> String {
+    format!("stopped, {spore} ran its {rounds} rounds")
+}
+
+/// The rounds a loop spore's outlet text sets: a number, or `None` for a loop without an end.
+pub fn loop_rounds(text: &str) -> Option<u32> {
+    text.trim().parse().ok()
 }
 
 /// The sentence shown on an end a condition spore kept the event from: its expression does not hold.
