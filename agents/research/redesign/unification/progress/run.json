@@ -868,16 +868,16 @@
    "role": "worker",
    "color": "#d97757",
    "state": "dispatched",
-   "current": 1223,
-   "task": "#1223 #1223 the Starter scene from the Library: first unit",
+   "current": 1225,
+   "task": "#1225 #1225 unit 6: render speed",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-10T10:44:27+01:00",
-   "dispatch_id": "list-20261210-claude-a-u1",
+   "recorded_at": "2026-12-10T11:01:58+01:00",
+   "dispatch_id": "list-20261210-claude-a-u6",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1188,17 +1188,17 @@
    "note": ""
   },
   {
-   "n": 1223,
-   "state": "running",
-   "title": "#1223 the Starter scene from the Library: first unit",
-   "agent": "Claude A",
-   "note": ""
-  },
-  {
    "n": 1198,
    "state": "running",
    "title": "#1198 unit 2: the loop without an end, its Stop and the round shown",
    "agent": "Claude B",
+   "note": ""
+  },
+  {
+   "n": 1225,
+   "state": "running",
+   "title": "#1225 unit 6: render speed",
+   "agent": "Claude A",
    "note": ""
   }
  ],

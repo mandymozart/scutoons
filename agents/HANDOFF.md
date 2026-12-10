@@ -10,9 +10,9 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-10T10:59+01:00 — main ea53ce8ba, not pushed
+STATE 2026-12-10T11:01+01:00 — main ecad317ff, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: dispatched #1223 — #1223 #1223 the Starter scene from the Library: first unit [list-20261210-claude-a-u1] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude A: dispatched #1225 — #1225 #1225 unit 6: render speed [list-20261210-claude-a-u6] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1198 — #1198 #1198 unit 2: the loop without an end, its Stop and the round shown [list-20261210-claude-b-u2] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- ecad317ff Merge #1223: unit 1, a new scene starts from the Starter scene in the Library. Refs #1223
 - ea53ce8ba Merge #1198: unit 1, the finite loop spore. Refs #1198
 - 4519d29f0 Merge #1225: unit 5, the Render spore runs on a native deck. Refs #1225
 - 726cb103b Merge #1222: unit 5, the working floor and the core's key light. Refs #1222
@@ -41,8 +42,7 @@ Last merges on main:
 - 0c2d81d93 Merge branch 'main' into feature/1222-u5
 - 2ac7f7ff7 Merge #1214: unit 7. Refs #1214
 - feee2a840 Merge main into feature/1214-u7
-- 45b2de90c Merge #1199: unit 3, the condition spore and its run gate. Refs #1199
-Heavy lock: held by claude-a-1223u1 since 10:58 · nobody waits
+Heavy lock: free · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
