@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-10T19:56+01:00 — main f9e08dc2f, not pushed
+STATE 2026-12-11T00:32+01:00 — main 3b257e29f, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -18,11 +18,11 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
-- Devin A: dispatched #1224 — #1224 CODE (S): #1224 u5, main into the branch once more, checks again [list-20261210-devin-a-1224u5main4] → #1193 u2: one loop search
-- Devin B: dispatched #1208 — #1208 CODE (S): #1208 u2, main into the branch once more, checks again [list-20261210-devin-b-1208u2main4]
-- Devin C: returned #1224 — #1224 unit 6 returned @ 0e403e924; heavy validation green [list-20261210-devin-c-u6] → #1206 u1: the show row as a weave, after #1203
+- Devin A: dispatched #1205 — #1205 (S) #1205 leftovers: type as pin plus word in the typeahead row, first header while typing on a wire menu, Toon and Universe rows, pictures [list-20261211-devin-a-CODE] → #1193 u2: one loop search
+- Devin B: dispatched #1208 — #1208 (S) #1208 next unit: one way to add a spore, on every canvas [list-20261211-devin-b-CODE]
+- Devin C: dispatched #1224 — #1224 (S) #1224 next unit: the look Ink on the stage and as a still [list-20261211-devin-c-CODE] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1233 — #1233 #1233 deck-editor stack overflow: box the stage frames, test first [list-20261210-deepseek-a-CODE]
-- DeepSeek B: idle #None —  [-]
+- DeepSeek B: dispatched #1216 — #1216 #1216 a run for one shot also takes the figures' keys of that shot's time [list-20261211-deepseek-b-CODE]
 - DeepSeek C: idle #None —  [-]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
@@ -34,14 +34,14 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 3b257e29f Merge #1224 u6: stage and pick UI, Library look pill, Factory master wiring. Refs #1224
+- 202b50219 Merge #1208 u2: spore registry and weave. Refs #1208
+- 7b6fa5eb7 Merge #1224 u5: look features. Refs #1224
+- 1b2dc7b0e Merge main into feature/1208-u2
+- 3b61906a4 Merge main into feature/1208-u2
+- d53a7fe0f Merge latest main into feature/1224-u5. Refs #1224
+- ab96dde45 Merge current main into feature/1224-u5 again. Refs #1224
 - c356ffd15 Merge #1205: the add menu is one typeahead over the registry on every canvas. Refs #1205
-- 415d40f36 Merge #1225: unit 7, the preset is a setting on the Render spore. Refs #1225
-- c6655a3a5 Merge #1223: unit 2, a bundle names its starter scene and New Scene takes the nearest. Refs #1223
-- 373c1fca7 Merge #1194: unit 1, far spores drawn dashed and saying when their source is unreachable. Refs #1194
-- e2c4271a9 Merge #1225: unit 6, Render draws clip frames on a 40 ms budget, its job tested, the fixtures' detail text. Refs #1225
-- 155f28d3c Merge #1197: unit 2, the loop hint in the editor's status line. Refs #1197
-- 7ea64ae79 Merge #1197: unit 1, the loop warning's core walk. Refs #1197
-- 77703b953 Merge #1198: unit 2, a loop without an end, its Stop and its round in the detail. Refs #1198
 Heavy lock: free · nobody waits
 <!-- STATE END -->
 

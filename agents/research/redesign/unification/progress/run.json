@@ -984,19 +984,19 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "dispatched",
-   "current": 1224,
-   "task": "#1224 CODE (S): #1224 u5, main into the branch once more, checks again",
+   "current": 1205,
+   "task": "#1205 (S) #1205 leftovers: type as pin plus word in the typeahead row, first header while typing on a wire menu, Toon and Universe rows, pictures",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-10T16:19:01+01:00",
-   "dispatch_id": "list-20261210-devin-a-1224u5main4",
+   "recorded_at": "2026-12-11T00:32:19+01:00",
+   "dispatch_id": "list-20261211-devin-a-CODE",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "SWE 2.1 only (free); shepherd must account for post-validation main movement"
+   "note": "SWE 2.1 only (free); integrator review/merge remains"
   },
   {
    "id": "devin-b",
@@ -1006,13 +1006,13 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1208,
-   "task": "#1208 CODE (S): #1208 u2, main into the branch once more, checks again",
+   "task": "#1208 (S) #1208 next unit: one way to add a spore, on every canvas",
    "queue": [],
-   "recorded_at": "2026-12-10T16:19:01+01:00",
-   "dispatch_id": "list-20261210-devin-b-1208u2main4",
+   "recorded_at": "2026-12-11T00:32:20+01:00",
+   "dispatch_id": "list-20261211-devin-b-CODE",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "SWE 2.1 only (free); shepherd must merge or re-check newer main before integrating"
+   "note": "SWE 2.1 only (free); integrator review/merge remains"
   },
   {
    "id": "devin-c",
@@ -1020,17 +1020,17 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "returned",
+   "state": "dispatched",
    "current": 1224,
-   "task": "#1224 unit 6 returned @ 0e403e924; heavy validation green",
+   "task": "#1224 (S) #1224 next unit: the look Ink on the stage and as a still",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-10T19:53:37+01:00",
-   "dispatch_id": "list-20261210-devin-c-u6",
+   "recorded_at": "2026-12-11T00:32:20+01:00",
+   "dispatch_id": "list-20261211-devin-c-CODE",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free); main advanced to f9e08dc2 during validation and is not contained"
@@ -1057,12 +1057,12 @@
    "name": "DeepSeek B",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1216,
+   "task": "#1216 #1216 a run for one shot also takes the figures' keys of that shot's time",
    "queue": [],
-   "recorded_at": "2026-12-10T11:11:45+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T00:32:20+01:00",
+   "dispatch_id": "list-20261211-deepseek-b-CODE",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1167,20 +1167,6 @@
    "note": ""
   },
   {
-   "n": 1224,
-   "state": "returned",
-   "title": "#1224 units 5/6 returned by Devin lanes",
-   "agent": "Devin A/C",
-   "note": "u5merge 511be6fba green; u6 0e403e924 green; both have post-validation main movement caveats"
-  },
-  {
-   "n": 1208,
-   "state": "running",
-   "title": "CODE (S): #1208 u2, main into the branch once more, checks again",
-   "agent": "Devin B",
-   "note": ""
-  },
-  {
    "n": 1199,
    "state": "running",
    "title": "#1199 u4: main into the branch, checks again",
@@ -1192,6 +1178,34 @@
    "state": "running",
    "title": "#1233 deck-editor stack overflow: box the stage frames, test first",
    "agent": "DeepSeek A",
+   "note": ""
+  },
+  {
+   "n": 1205,
+   "state": "running",
+   "title": "(S) #1205 leftovers: type as pin plus word in the typeahead row, first header while typing on a wire menu, Toon and Universe rows, pictures",
+   "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1208,
+   "state": "running",
+   "title": "(S) #1208 next unit: one way to add a spore, on every canvas",
+   "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1224,
+   "state": "running",
+   "title": "(S) #1224 next unit: the look Ink on the stage and as a still",
+   "agent": "Devin C",
+   "note": ""
+  },
+  {
+   "n": 1216,
+   "state": "running",
+   "title": "#1216 a run for one shot also takes the figures' keys of that shot's time",
+   "agent": "DeepSeek B",
    "note": ""
   }
  ],
