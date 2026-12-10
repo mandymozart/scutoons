@@ -10,9 +10,9 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-10T11:04+01:00 — main 77703b953, not pushed
+STATE 2026-12-10T11:11+01:00 — main 97a61c2e5, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: dispatched #1225 — #1225 #1225 unit 6: render speed [list-20261210-claude-a-u6] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude A: returned #1225 — stale u6 return, handled [list-20261210-claude-a-u6] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1197 — #1197 #1197 loop warning: first unit [list-20261210-claude-b-u1] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
@@ -21,8 +21,8 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Devin A: dispatched #1224 — #1224 #1224 unit 5: merge main (conflicts) and repeat checks [list-20261210-devin-a-u5merge] → #1193 u2: one loop search
 - Devin B: dispatched #1208 — #1208 #1208 unit 2: merge main and repeat checks [list-20261209-devin-b-u2merge]
 - Devin C: idle #None —  [-] → #1206 u1: the show row as a weave, after #1203
-- DeepSeek A: dispatched #1208 — #1208 DeepSeek A, READ-ONLY: prep for #1208 [list-20261208-deepseek-a-prep]
-- DeepSeek B: dispatched #1209 — #1209 DeepSeek B, READ-ONLY: prep for #1209 [list-20261208-deepseek-b-prep]
+- DeepSeek A: idle #None —  [-]
+- DeepSeek B: idle #None —  [-]
 - DeepSeek C: idle #None —  [-]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
@@ -42,7 +42,7 @@ Last merges on main:
 - 08acb940e Merge #1225: unit 4, the ffmpeg adapter encode (deck-video crate). Refs #1225
 - 0c2d81d93 Merge branch 'main' into feature/1222-u5
 - 2ac7f7ff7 Merge #1214: unit 7. Refs #1214
-Heavy lock: held by claude-a-1225u6 since 11:04 · waiting, in order: ·   1. devin-b-1208u2merge
+Heavy lock: held by claude-b-1197u1 since 11:11 · waiting, in order: ·   1. claude-a-1225u6
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
