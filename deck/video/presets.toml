@@ -1,0 +1,37 @@
+# The presets: the only place that knows an encoder's arguments. A row is a name, what it is for, how its file is
+# made. `kind` is "file" (one container file) or "sequence" (numbered pictures in a folder, `container` is the picture's
+# extension). `needs` is the ffmpeg encoder the row asks for, checked by name before anything is encoded. `video` are the
+# output arguments after the raw frames' input; frames come in as RGBA with full range, so each row says its own
+# conversion (colour matrix and range tagged, nothing scaled: a dot screen must not turn to moire).
+
+[share]
+purpose = "sharing: H.264 4:2:0 High in MP4 by x264, plays everywhere"
+kind = "file"
+container = "mp4"
+needs = "libx264"
+even = true
+video = [
+  "-vf", "scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p",
+  "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-tune", "animation", "-profile:v", "high",
+  "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+  "-movflags", "+faststart",
+]
+
+[master-png]
+purpose = "the exact master: one PNG per frame, nothing lost"
+kind = "sequence"
+container = "png"
+needs = "png"
+video = ["-c:v", "png"]
+
+[edit-prores]
+purpose = "handing a clip to an editor (DaVinci Resolve): ProRes 422 HQ in MOV"
+kind = "file"
+container = "mov"
+needs = "prores_ks"
+even = true
+video = [
+  "-vf", "scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv422p10le",
+  "-c:v", "prores_ks", "-profile:v", "3", "-vendor", "apl0",
+  "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+]
