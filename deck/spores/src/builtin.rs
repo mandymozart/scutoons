@@ -497,6 +497,10 @@ pub fn loop_text(spore: &sp::Spore) -> Option<&str> {
 /// `event:address` spore whose `address` is the listened one (as the source spore's is its base's).
 pub const ADDRESSED: &str = "event:address:";
 
+/// The candidate id prefix of a Library source from another toon (#1208): `library:<toon>/<item>`, where
+/// `<item>` is the item's key in that toon's Library (`scene:nave`). The stored spore's shape is unit 3's.
+pub const LIBRARY: &str = "library:";
+
 /// An addressed event the Chapter scope offers (#1151, TRANSFORMS §7): `address` is the listened
 /// event (`results::story::listen_address`), `label` what the row and the spore show.
 pub fn address_candidate(address: &str, label: &str) -> spore_checks::Candidate {

@@ -1,7 +1,7 @@
 //! The one add list (ONE-CANVAS.md, unit 1): the spores a canvas can add, from one provider for each family. What is
 //! offered depends on what is open (`Sources`) and on nothing else; the place the canvas is opened on only says which of
 //! it is relevant there (`Relevance`), so every canvas is given the same ids. A new family is one more provider.
-use crate::builtin::{self, dmx_event, event, ADDRESSED, HAND};
+use crate::builtin::{self, dmx_event, event, ADDRESSED, HAND, LIBRARY};
 use crate::results::{pick, story};
 use crate::wildcard::Wildcard;
 use deck_space::graph::Kind;
@@ -16,6 +16,19 @@ use serde_json::Value;
 pub struct Sources<'a> {
     pub chapter: Option<Chapter<'a>>,
     pub rig: Option<&'a Bundle>,
+    /// the Library items of other toons the host holds (#1208 unit 1); empty until a host passes them
+    pub library: &'a [LibraryItem<'a>],
+}
+
+/// A Library item of another toon a host holds: the parts a source candidate is offered from.
+#[derive(Debug, Clone, Copy)]
+pub struct LibraryItem<'a> {
+    /// the toon the item belongs to (`catpope`)
+    pub toon: &'a str,
+    /// the item's key in that toon's Library, A14-shaped (`scene:nave`)
+    pub item: &'a str,
+    /// what a person reads in the list
+    pub label: &'a str,
 }
 
 #[derive(Clone, Copy)]
@@ -85,7 +98,7 @@ struct Provider {
     fits: fn(&Place, &Candidate) -> bool,
 }
 
-const PROVIDERS: [Provider; 12] = [
+const PROVIDERS: [Provider; 13] = [
     Provider { offers: |_| vec![event(HAND, "By hand")], fits: |place, _| !matches!(place, Place::Rig { track: false }) },
     Provider { offers: own_events, fits: |place, candidate| place.makes_versions() || (matches!(place, Place::Row) && candidate.id.starts_with(canvas_events::KIND)) },
     Provider { offers: midi, fits: |place, _| place.plays_sound() },
@@ -99,6 +112,8 @@ const PROVIDERS: [Provider; 12] = [
     Provider { offers: modules, fits: |place, _| place.plays_sound() || place.makes_versions() || matches!(place, Place::Row) },
     Provider { offers: chapter_events, fits: of_another_use },
     Provider { offers: target_events, fits: |place, _| matches!(place, Place::Slot { .. }) },
+    // a Library source from another toon: relevant where a canvas can hear a far source (slot, rig track, row)
+    Provider { offers: library_sources, fits: |place, _| matches!(place, Place::Slot { .. } | Place::Rig { track: true } | Place::Row) },
 ];
 
 /// Every spore a canvas can add, each with its relevance for `place`.
@@ -187,6 +202,14 @@ fn of_another_use(place: &Place, candidate: &Candidate) -> bool {
 
 fn target_events(sources: &Sources) -> Vec<Candidate> {
     sources.chapter.map(|chapter| story::target_events(chapter.doc, chapter.address, chapter.targets)).unwrap_or_default()
+}
+
+/// The other toons' Library items, one source candidate each: `library:<toon>/<item>` cannot collide with the
+/// canvas's own things, which never carry the `library` word (A14: places and sources never share a word).
+fn library_sources(sources: &Sources) -> Vec<Candidate> {
+    sources.library.iter()
+        .map(|item| event(&format!("{LIBRARY}{}/{}", item.toon, item.item), &format!("{} · {}", item.toon, item.label)))
+        .collect()
 }
 
 /// What the platform ships, with nothing open.
@@ -364,6 +387,33 @@ mod tests {
         let rows = add_rows(&empty_weave(sp::Scope::Rig), None, &rig, Language::English, &Access::default()).unwrap();
         assert!(rows.rows.iter().find(|row| row.addition.spore_kind == "mixer").unwrap().chip.is_none());
         assert!(here(&candidates(&Sources::default(), &Place::Rig { track: false })).is_empty(), "the rig keeps its compiled-only rule");
+    }
+
+    #[test]
+    fn a_library_source_from_another_toon_is_here_on_a_slot_a_rig_track_and_a_row() {
+        let items = [LibraryItem { toon: "catpope", item: "scene:nave", label: "Nave" }];
+        let sources = Sources { library: &items, ..Sources::default() };
+        for place in [SLOT, Place::Rig { track: true }, Place::Row] {
+            let list = candidates(&sources, &place);
+            let source = list.iter().find(|candidate| candidate.id == "library:catpope/scene:nave")
+                .unwrap_or_else(|| panic!("the source is offered on {place:?}"));
+            assert_eq!(source.relevance, Relevance::Here, "{place:?}");
+        }
+        // the same id everywhere: the offers do not see the place, and the id shares no word with the canvas's own things
+        let slot = candidates(&sources, &SLOT).into_iter().map(|c| c.id).collect::<Vec<_>>();
+        for place in [Place::Rig { track: true }, Place::Row, Place::Master, Place::Rig { track: false }] {
+            assert_eq!(candidates(&sources, &place).into_iter().map(|c| c.id).collect::<Vec<_>>(), slot, "{place:?}");
+        }
+        let unique: std::collections::HashSet<_> = slot.iter().collect();
+        assert_eq!(unique.len(), slot.len(), "an id names one entry");
+        assert!(slot.iter().filter(|id| id.starts_with(LIBRARY)).count() == 1, "one fixture item, one source id");
+        // a master and a trackless rig level list it as Elsewhere: nothing there hears a far source
+        for place in [Place::Master, Place::Rig { track: false }] {
+            let source = candidates(&sources, &place).into_iter().find(|c| c.id == "library:catpope/scene:nave").unwrap();
+            assert_eq!(source.relevance, Relevance::Elsewhere, "{place:?}");
+        }
+        // nothing offered without a host passing the items
+        assert!(!candidates(&Sources::default(), &SLOT).iter().any(|c| c.id.starts_with(LIBRARY)));
     }
 
     #[test]
