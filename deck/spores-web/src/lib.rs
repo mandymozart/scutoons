@@ -10,15 +10,14 @@ mod story;
 mod timeline;
 #[cfg(feature = "timeline-sample")]
 mod timeline_media;
-use deck_kit::base::graph::{Direction, Graph};
-use deck_kit::base::wire::Wire;
+use deck_kit::base::graph::Graph;
 use deck_kit::base::tokens::{Theme, Tokens, BASE};
 use deck_spores::results::edit as result_edit;
 use deck_kit::editor::controls::Rect;
 use deck_spores::input::{Event, Gesture, Key};
-use deck_spores::{menu, paint::faded, view, Hit, State};
+use deck_spores::{menu, view, Hit, State};
 use deck_spores::weave::Drawn;
-use protocol::spore_checks::{Candidate, SporeAddition, WireRefusal};
+use protocol::spore_checks::{Candidate, WireRefusal};
 use protocol::spore_network::{Canvas, End, Startup, Weave};
 use protocol::spore_text::Language;
 use deck_spores::hand::{DropTarget, Hand, WireDrag, WireDrop, WireIntent, WirePreview};
@@ -27,6 +26,13 @@ use wasm_bindgen::prelude::*;
 use web_sys::js_sys::Function;
 
 type ResultMenu = (String, Vec<(result_edit::Row, result_edit::Command)>);
+
+/// The browser add menu's JSON rows. A non-disabling fact is part of the detail; only a reason dims the row.
+fn add_menu_actions(rows: &[menu::AddRow]) -> Vec<serde_json::Value> {
+    rows.iter().enumerate().map(|(id, row)| serde_json::json!({
+        "id": id, "label": row.label, "detail": row.side(), "family": row.family, "reason": row.reason,
+    })).collect()
+}
 
 #[wasm_bindgen]
 pub struct Spores {
@@ -367,9 +373,7 @@ impl Spores {
             Ok(Some(list)) => std::rc::Rc::new(list),
         };
         self.add_menu_id = self.add_menu_id.wrapping_add(1);
-        let actions: Vec<_> = list.rows.iter().enumerate().map(|(id, row)| serde_json::json!({
-            "id": id, "label": row.label, "detail": row.side(), "family": row.family, "reason": row.reason,
-        })).collect();
+        let actions = add_menu_actions(&list.rows);
         self.add_menu = Some((self.add_menu_id, list));
         self.gestures.push(serde_json::json!({ "kind": "addMenu", "menu": self.add_menu_id, "at": [at.0, at.1], "actions": actions }));
     }
@@ -665,6 +669,44 @@ fn gesture_json(g: &Gesture, state: &State, weave: Option<&Weave>, language: Lan
             let lines = weave.map(|w| deck_spores::menu::lines(state, w, spore, matches!(language, Language::German))).unwrap_or_default();
             let actions: Vec<_> = lines.iter().map(|line| json!({ "id": line.action.id(), "label": line.label, "enabled": line.enabled })).collect();
             json!({ "kind": "menu", "spore": spore, "at": [at.0, at.1], "actions": actions })
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deck_spores::registry::{candidates, Place, Sources};
+    use wasm_bindgen_test::wasm_bindgen_test;
+
+    fn weave(scope: protocol::spore_network::Scope) -> Weave {
+        Weave {
+            scope,
+            context: "test".into(),
+            levels: Vec::new(),
+            spores: Vec::new(),
+            threads: Vec::new(),
+            stubs: Vec::new(),
+            problems: Vec::new(),
+            canvas: None,
+            home: None,
+        }
+    }
+
+    #[wasm_bindgen_test]
+    fn a_not_running_module_stays_addable_in_the_browser_menu_and_says_so() {
+        let slot = Place::Slot { chapter: "chapter:test", scene: "scene:test", representation: "render" };
+        for (place, scope) in [(slot, protocol::spore_network::Scope::Story), (Place::Row, protocol::spore_network::Scope::Show)] {
+            for (language, words) in [(Language::English, "not running here"), (Language::German, "läuft hier nicht")] {
+                let list = candidates(&Sources::default(), &place);
+                let list = menu::add_rows(&weave(scope), None, &list, language, &menu::Access::default()).unwrap();
+                let index = list.rows.iter().position(|row| row.addition.spore_kind == "mixer")
+                    .expect("the browser menu lists the module");
+                assert!(matches!(list.pick(index), menu::Pick::Add(_)), "the note is no refusal");
+                let actions = add_menu_actions(&list.rows);
+                assert!(actions[index]["detail"].as_str().unwrap().contains(words), "{}", actions[index]);
+                assert!(actions[index]["reason"].is_null(), "the note is no refusal: {}", actions[index]);
+            }
         }
     }
 }

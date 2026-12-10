@@ -69,6 +69,11 @@ pub struct AddRow {
 }
 
 impl AddRow {
+    /// whether picking the row adds its spore; a chip is only a fact and never disables it
+    pub fn addable(&self) -> bool {
+        self.reason.is_none()
+    }
+
     /// the right-hand text of its line: the type, then the chip
     pub fn side(&self) -> String {
         match (&self.chip, self.detail.is_empty()) {
@@ -78,8 +83,14 @@ impl AddRow {
         }
     }
 
+    /// the detail a host shows when it has no separate chip column: the refusal where there is one,
+    /// else the socket words with a non-disabling chip beside them
+    pub fn shown_detail(&self) -> String {
+        self.reason.clone().unwrap_or_else(|| self.side())
+    }
+
     fn found_by(&self, words: &[String]) -> bool {
-        let hay = format!("{} {} {}", self.label, self.detail, self.family).to_lowercase();
+        let hay = format!("{} {} {} {}", self.label, self.detail, self.chip.as_deref().unwrap_or_default(), self.family).to_lowercase();
         words.iter().all(|word| hay.contains(word.as_str()))
     }
 }
@@ -108,6 +119,12 @@ pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], lan
         let (chip, reason) = match (reason, refusal(candidate, access, german)) {
             (None, Some((chip, reason))) => (Some(chip), Some(reason)),
             (reason, _) => (chip, reason),
+        };
+        // a spore whose driver is not on this canvas stays addable; the chip only names the fact
+        let chip = if reason.is_none() && !candidate.runs_here {
+            Some(language.text().not_running_here.into())
+        } else {
+            chip
         };
         AddRow {
             label, detail, group, chip, reason, family: crate::weave::family(candidate.family),

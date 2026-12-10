@@ -47,6 +47,36 @@ impl Place<'_> {
     fn plays_sound(&self) -> bool {
         matches!(self, Place::Rig { track: true })
     }
+
+    /// The runtime drivers a place has for a stored spore. A rig level with a track is the one canvas
+    /// with the deck's sound engine today; slot and master canvases are authoring surfaces and a row is
+    /// the conductor's. `editor` is every canvas's authoring-time driver.
+    pub fn drivers(&self) -> &'static [sp::Driver] {
+        match self {
+            Place::Slot { .. } | Place::Master => &[sp::Driver::Editor, sp::Driver::Server],
+            Place::Rig { track: true } => &[sp::Driver::Deck, sp::Driver::Editor],
+            Place::Rig { track: false } => &[sp::Driver::Editor],
+            Place::Row => &[sp::Driver::Conductor, sp::Driver::Editor],
+        }
+    }
+
+    pub fn runs_driver(&self, driver: sp::Driver) -> bool {
+        self.drivers().contains(&driver)
+    }
+
+    /// Whether the candidate's own driver is one this place runs. Sound candidates become deck-driven
+    /// spores (`builtin::candidate_spore`, the rig's projection); the other families keep the driver's
+    /// present meaning on their canvas, so the minimal unit opens the fact for the sound engine only.
+    fn runs_candidate(&self, candidate: &Candidate) -> bool {
+        candidate.family != sp::Family::Sound || self.runs_driver(sp::Driver::Deck)
+    }
+}
+
+/// Whether `spore` runs on the canvas scope it is drawn in. The scope is what a stored weave carries of
+/// its place; a rig's sound nodes are compiled into the rig, a sound spore stored on any other canvas
+/// only stands there until the ticket that makes it run.
+pub fn spore_runs_in_scope(scope: sp::Scope, spore: &sp::Spore) -> bool {
+    protocol::spore_checks::spore_runs_in_scope(scope, spore)
 }
 
 /// A family of spores. `offers` does not see the place: a place cannot take an entry away.
@@ -66,7 +96,7 @@ const PROVIDERS: [Provider; 12] = [
     Provider { offers: |_| vec![Candidate::new(builtin::CONDITION, "Condition", sp::Family::Rule, builtin::condition_items(""))], fits: |place, _| place.makes_versions() },
     Provider { offers: |_| vec![Candidate::new(builtin::LOOP, "Loop", sp::Family::Rule, builtin::loop_items(""))], fits: |place, _| place.makes_versions() },
     Provider { offers: |_| Wildcard::ALL.map(Wildcard::candidate).into(), fits: |place, _| place.makes_versions() },
-    Provider { offers: modules, fits: |place, _| place.plays_sound() },
+    Provider { offers: modules, fits: |place, _| place.plays_sound() || place.makes_versions() || matches!(place, Place::Row) },
     Provider { offers: chapter_events, fits: of_another_use },
     Provider { offers: target_events, fits: |place, _| matches!(place, Place::Slot { .. }) },
 ];
@@ -77,6 +107,7 @@ pub fn candidates(sources: &Sources, place: &Place) -> Vec<Candidate> {
         let mut offered = (provider.offers)(sources);
         for candidate in &mut offered {
             candidate.relevance = if (provider.fits)(place, candidate) { Relevance::Here } else { Relevance::Elsewhere };
+            candidate.runs_here = place.runs_candidate(candidate);
         }
         offered
     }).collect()
@@ -233,12 +264,13 @@ mod tests {
         let (doc, rig) = (doc(), rig());
         let targets = |_: &str| vec!["catpope".to_string()];
         let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig) };
-        let shipped = [
+        let mut shipped = vec![
             "event:hand", "event:changed", "event:canvas:started", "event:canvas:succeeded", "event:canvas:failed",
             "event:canvas:refused", "event:canvas:picked", "render", "driver", "instructions", "frame", "driver:still", "instructions:still", "pick",
             "prompt", "condition", "loop", "wildcard:slot", "wildcard:shot",
             "wildcard:canon", "wildcard:sketches",
         ];
+        shipped.extend(node_kinds());
         assert_eq!(here(&candidates(&sources, &Place::Master)), shipped);
         let slot = candidates(&sources, &SLOT);
         let slot = here(&slot);
@@ -263,6 +295,75 @@ mod tests {
             assert!(row.iter().any(|id| *id == story::event_kind(name)), "{name} in {row:?}");
         }
         assert!(!row.contains(&"event:changed"), "a row has no base whose change it hears");
+        assert!(row.ends_with(&node_kinds()), "a module may stand on the row's canvas: {row:?}");
+    }
+
+    fn empty_weave(scope: sp::Scope) -> sp::Weave {
+        sp::Weave {
+            scope,
+            context: "test".into(),
+            levels: Vec::new(),
+            spores: Vec::new(),
+            threads: Vec::new(),
+            stubs: Vec::new(),
+            problems: Vec::new(),
+            canvas: None,
+            home: None,
+        }
+    }
+
+    #[test]
+    fn a_sound_module_added_on_a_slot_canvas_is_stored_without_a_validation_refusal() {
+        let list = candidates(&Sources::default(), &SLOT);
+        let module = list.iter().find(|candidate| candidate.id == "mixer").unwrap();
+        let spore = builtin::candidate_spore(module, "mixer", "generator:render");
+        assert_eq!((spore.family, spore.driver), (sp::Family::Sound, sp::Driver::Deck));
+        let mut doc = crate::authoring::CanvasDoc {
+            canvas: crate::authoring::FORMAT,
+            id: "generator:render".into(),
+            name: "Render".into(),
+            home: "story:chapter:catpope:3/story-25/render".into(),
+            version: 1,
+            clone_of: None,
+            archived: false,
+            listeners_off: Default::default(),
+            variables: Default::default(),
+            spores: Vec::new(),
+            threads: Vec::new(),
+            stubs: Vec::new(),
+            layout: None,
+        };
+        let command = crate::authoring::edit::Command::Add {
+            spore: Box::new(spore),
+            at: sp::Point { x: 4.0, y: 3.0 },
+            join: None,
+        };
+        let slot = doc.home.clone();
+        assert!(doc.edit(&slot, &empty_weave(sp::Scope::Story), &command).unwrap(), "the stored canvas takes the not-running spore");
+        assert_eq!(doc.spores[0].kind, "mixer");
+    }
+
+    #[test]
+    fn a_module_on_a_slot_or_row_is_addable_with_the_not_running_words() {
+        for (place, scope) in [(SLOT, sp::Scope::Story), (Place::Row, sp::Scope::Show)] {
+            let list = candidates(&Sources::default(), &place);
+            let module = list.iter().find(|candidate| candidate.id == "mixer").unwrap();
+            assert_eq!(module.relevance, Relevance::Here, "the module may stand there");
+            assert!(!module.runs_here, "its deck driver is not there");
+            for (language, words) in [(Language::English, "not running here"), (Language::German, "läuft hier nicht")] {
+                let rows = add_rows(&empty_weave(scope), None, &list, language, &Access::default()).unwrap();
+                let row = rows.rows.iter().find(|row| row.addition.spore_kind == "mixer").expect("the module row");
+                assert!(row.addable(), "the note does not disable the add");
+                assert_eq!(row.chip.as_deref(), Some(words));
+                assert!(row.shown_detail().contains(words), "{}", row.shown_detail());
+            }
+        }
+        let rig = candidates(&Sources::default(), &Place::Rig { track: true });
+        let mixer = rig.iter().find(|candidate| candidate.id == "mixer").unwrap();
+        assert!(mixer.runs_here, "the rig's deck driver runs it");
+        let rows = add_rows(&empty_weave(sp::Scope::Rig), None, &rig, Language::English, &Access::default()).unwrap();
+        assert!(rows.rows.iter().find(|row| row.addition.spore_kind == "mixer").unwrap().chip.is_none());
+        assert!(here(&candidates(&Sources::default(), &Place::Rig { track: false })).is_empty(), "the rig keeps its compiled-only rule");
     }
 
     #[test]

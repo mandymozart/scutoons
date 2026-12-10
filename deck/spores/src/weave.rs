@@ -342,7 +342,11 @@ pub fn graph_with_language(w: &Weave, opened: &HashSet<String>, language: Langua
                 id: s.id.clone(),
                 title: s.label.clone(),
                 kind: family(s.family),
-                detail: crate::wildcard::word(s).or_else(|| s.detail.clone()).unwrap_or_else(|| s.kind.clone()),
+                detail: if crate::registry::spore_runs_in_scope(w.scope, s) {
+                    crate::wildcard::word(s).or_else(|| s.detail.clone()).unwrap_or_else(|| s.kind.clone())
+                } else {
+                    language.text().not_running_here.into()
+                },
                 ins: pins(Direction::In),
                 outs: pins(Direction::Out),
                 far: s.family == sp::Family::Far || crate::menu::is_far_event(s) || crate::menu::is_unreachable(s),
@@ -416,6 +420,24 @@ mod tests {
         let ins: Vec<(&str, bool)> = drawn.graph.nodes[0].ins.iter().map(|pin| (pin.label.as_str(), pin.optional)).collect();
         assert_eq!(ins, [("sketch", true), ("still", false)]);
         assert!(problems(&w).is_empty(), "an unwired inlet is no problem of the weave: {:?}", problems(&w));
+    }
+
+    #[test]
+    fn a_sound_spore_on_a_canvas_without_its_driver_projects_the_not_running_words() {
+        let port = |id: &str, dir: &str| serde_json::json!({"id": id, "label": id, "signal": "audio", "dir": dir, "many": true});
+        let item = |id: &str, dir: &str| serde_json::json!({"id": id, "label": id, "signal": "audio", "dir": dir, "accepts": "many"});
+        let w: Weave = serde_json::from_value(serde_json::json!({
+            "scope": "show", "context": "test", "levels": [], "problems": [], "stubs": [], "threads": [],
+            "spores": [{"id": "mixer", "kind": "mixer", "family": "sound", "label": "Mixer", "address": "mixer", "driver": "deck",
+                "ports": [port("in", "in"), port("out", "out")],
+                "interface": {"items": [item("in", "in"), item("out", "out")]}}]
+        })).unwrap();
+        let opened = HashSet::new();
+        assert_eq!(graph_with_language(&w, &opened, Language::English).graph.nodes[0].detail, "not running here");
+        assert_eq!(graph_with_language(&w, &opened, Language::German).graph.nodes[0].detail, "läuft hier nicht");
+        let mut rig = w.clone();
+        rig.scope = sp::Scope::Rig;
+        assert_eq!(graph_with_language(&rig, &opened, Language::English).graph.nodes[0].detail, "mixer", "the rig runs its deck-driven sound");
     }
 
     #[test]

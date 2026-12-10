@@ -19,6 +19,9 @@ timeline-sample = ["dep:deck-media"]
 [dev-dependencies]
 deck-kit = { path = "../kit" }
 
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "=0.3.79"
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 deck-spores = { path = "../spores" }
 deck-space = { path = "../space", default-features = false, features = ["story-stage"] }
