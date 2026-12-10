@@ -869,15 +869,15 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1199,
-   "task": "#1199 #1199 u4: the condition spore on the canvas, from the approved draft",
+   "task": "#1199 #1199 u4: main into the branch, checks again",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-10T15:54:46+01:00",
-   "dispatch_id": "list-20261210-claude-a-list-20261210-claude-a-1199u4",
+   "recorded_at": "2026-12-10T18:25:04+01:00",
+   "dispatch_id": "list-20261210-claude-a-CODE",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1167,13 +1167,6 @@
    "note": ""
   },
   {
-   "n": 1199,
-   "state": "running",
-   "title": "#1199 u4: the condition spore on the canvas, from the approved draft",
-   "agent": "Claude A",
-   "note": ""
-  },
-  {
    "n": 1224,
    "state": "running",
    "title": "CODE (S): #1224 u5, main into the branch once more, checks again",
@@ -1185,6 +1178,13 @@
    "state": "running",
    "title": "CODE (S): #1208 u2, main into the branch once more, checks again",
    "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1199,
+   "state": "running",
+   "title": "#1199 u4: main into the branch, checks again",
+   "agent": "Claude A",
    "note": ""
   }
  ],
