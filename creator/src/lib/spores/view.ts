@@ -11,6 +11,12 @@ import { loadEditorWidgets, type SporesWidget } from './wasm.ts';
 
 export type WireOptions = (request: string) => string;
 
+/** A line of the add menu as the core orders it: a header, a row (dim: choosing it only says why nothing is added) or "Show all". */
+export type AddEntry =
+	| { kind: 'header'; label: string }
+	| { kind: 'row'; id: number; label: string; detail: string; dim: boolean }
+	| { kind: 'more'; id: number; label: string; detail: number };
+
 /** The widget on `canvas` inside `host` (sized to it), until `stop`. */
 export class SporesView {
 	private widget: SporesWidget | null = null;
@@ -95,6 +101,11 @@ export class SporesView {
 
 	runAdd(menu: number, action: number) {
 		this.widget?.run_add(menu, action);
+	}
+
+	/** What the add menu shows for `query`, in the core's order. */
+	addEntries(menu: number, query: string, showAll: boolean): AddEntry[] {
+		return this.widget ? JSON.parse(this.widget.add_entries(menu, query, showAll)) : [];
 	}
 
 	cancelAdd(menu: number) {

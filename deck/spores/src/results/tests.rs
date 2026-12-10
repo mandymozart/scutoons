@@ -1938,7 +1938,7 @@ fn two_uses(chapter: &str) -> (serde_json::Value, String, String) {
 
 #[test]
 fn the_chapter_scope_browses_the_other_canvases_events_with_their_addresses() {
-    use crate::menu::{add_rows, AddPage};
+    use crate::menu::{add_rows, Access};
     use protocol::spore_text::Language;
 
     let chapter = "chapter:catpope:3";
@@ -1948,26 +1948,17 @@ fn the_chapter_scope_browses_the_other_canvases_events_with_their_addresses() {
     assert_eq!(offered.len(), protocol::canvas_events::ALL.len(), "the other use's own events, not this one's");
     assert!(offered.iter().all(|c| c.id.starts_with("event:address:story:chapter:catpope:3/story-25/render#canvas.")));
     let weave = story::project(&doc, chapter, "story-26", "render", "render").unwrap();
-    let scopes = add_rows(&weave, None, &candidates, Language::English, AddPage::Scopes).unwrap();
-    let row = scopes.iter().find(|row| row.label == "Chapter").unwrap();
-    assert_eq!((row.addition.spore_kind.as_str(), row.reason.as_deref()), ("@chapter", None));
-    let rows = add_rows(&weave, None, &candidates, Language::English, AddPage::Chapter).unwrap();
+    let list = add_rows(&weave, None, &candidates, Language::English, &Access::default()).unwrap();
+    let rows: Vec<_> = list.rows.iter().filter(|row| row.group == crate::menu::Group::Fits && row.addition.spore_kind.starts_with(crate::builtin::ADDRESSED)).collect();
     assert_eq!(rows.len(), 5);
+    assert!(rows.iter().all(|row| row.reason.is_none()), "the other canvases' events are plain rows, listed and added like any other");
     assert!(rows.iter().any(|row| row.label == "story-25/render \u{2014} canvas.failed"));
-    // the palette does not list the addressed events loose
-    let palette = add_rows(&weave, None, &candidates, Language::English, AddPage::Palette).unwrap();
-    assert!(!palette.iter().any(|row| row.addition.spore_kind.starts_with(crate::builtin::ADDRESSED)));
     // the instantiated spore keeps the stored address and is an addressed event spore
     let failed = offered.iter().find(|c| c.id.ends_with("#canvas.failed")).unwrap();
     let spore = crate::builtin::candidate_spore(failed, "on-25-failed", &second);
     assert_eq!(spore.kind, "event:address");
     assert_eq!(spore.address, story::listen_address(chapter, "story-25", "render", "canvas.failed"));
     assert!(crate::weave::event_outlet(&spore).is_some(), "it carries its play");
-
-    // no other use offered (a chapter of one canvas, a rig): the scope stays grey with its reason
-    let scopes = add_rows(&weave, None, &crate::registry::shipped(), Language::English, AddPage::Scopes).unwrap();
-    let row = scopes.iter().find(|row| row.label == "Chapter").unwrap();
-    assert!(row.addition.spore_kind.is_empty() && row.reason.is_some());
 }
 
 #[test]
@@ -2151,12 +2142,6 @@ fn a_far_listener_is_unreachable_even_when_switched_on() {
         assert!(far.detail.as_deref().unwrap().contains("source unreachable"));
         story::switch_listener(&mut doc, chapter, "story-26", "render", "far").unwrap();
     }
-    let scopes = crate::menu::add_rows(&story::project(&doc, chapter, "story-26", "render", "Render").unwrap(),
-        None, &crate::registry::shipped(), protocol::spore_text::Language::English, crate::menu::AddPage::Scopes).unwrap();
-    let toon = scopes.iter().find(|row| row.label == "Toon").unwrap();
-    assert!(toon.reason.as_deref().unwrap().contains("canvas"));
-    assert!(!toon.reason.as_deref().unwrap().contains("rig"));
-    assert!(scopes.iter().find(|row| row.label == "Universe").unwrap().reason.as_deref().unwrap().contains("two-toon"));
 }
 
 /// the add list on story-26's render, with the chapter open
@@ -2235,7 +2220,7 @@ fn wire_listener(doc: &mut serde_json::Value, chapter: &str, (scene, rep, canvas
 
 #[test]
 fn the_chapter_scope_offers_a_scenes_targets_found_lost_and_tap() {
-    use crate::menu::{add_rows, AddPage};
+    use crate::menu::{add_rows, Access};
     use protocol::spore_text::Language;
 
     let chapter = "chapter:catpope:3";
@@ -2248,17 +2233,13 @@ fn the_chapter_scope_offers_a_scenes_targets_found_lost_and_tap() {
     assert!(!offered.iter().any(|c| c.id.contains("/disabled#")));
     assert!(offered.iter().any(|c| c.label == "poster/wall \u{2014} catpope \u{2014} target.tap"));
 
-    // the targets alone open the Chapter scope, beside the canvases' own events
+    // the targets are rows beside the canvases' own events
     let mut candidates = crate::registry::shipped();
     candidates.extend(offered);
     let weave = story::project(&doc, chapter, "story-26", "render", "render").unwrap();
-    let scopes = add_rows(&weave, None, &candidates, Language::English, AddPage::Scopes).unwrap();
-    let row = scopes.iter().find(|row| row.label == "Chapter").unwrap();
-    assert_eq!((row.addition.spore_kind.as_str(), row.reason.as_deref()), ("@chapter", None));
-    let rows = add_rows(&weave, None, &candidates, Language::English, AddPage::Chapter).unwrap();
-    assert_eq!(rows.len(), 6);
-    let palette = add_rows(&weave, None, &candidates, Language::English, AddPage::Palette).unwrap();
-    assert!(!palette.iter().any(|row| row.addition.spore_kind.starts_with(crate::builtin::ADDRESSED)));
+    let list = add_rows(&weave, None, &candidates, Language::English, &Access::default()).unwrap();
+    let rows = list.rows.iter().filter(|row| row.group == crate::menu::Group::Fits && row.addition.spore_kind.starts_with(crate::builtin::ADDRESSED)).count();
+    assert_eq!(rows, 6);
 
     // the made spore is an addressed event listener with its play, local to the chapter
     let found = candidates.iter().find(|c| c.id.ends_with("/catpope#target.found")).unwrap();

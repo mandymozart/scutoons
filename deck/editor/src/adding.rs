@@ -13,6 +13,15 @@ use deck_space::rig::{Bundle, Instrument};
 use deck_space::scene_edit::Part;
 use protocol::spore_checks::SporeAddition;
 
+/// whose canvas an add menu belongs to
+#[derive(Debug, Clone, PartialEq)]
+pub enum AddAt {
+    /// the rig's, at the revision it was opened on
+    Rig(u64),
+    /// the slot canvas's, at the canvas place a spore lands
+    Story(protocol::spore_network::Point),
+}
+
 /// a row of the Add typeahead
 #[derive(Debug, Clone, PartialEq)]
 pub enum Choice {
@@ -23,6 +32,13 @@ pub enum Choice {
     /// a module of the catalog as a track: the instrument that wraps it, its descriptor
     Module(Box<(Instrument, Descriptor)>),
     Spore { revision: u64, addition: SporeAddition },
+    /// a row of the add menu that adds nothing: the one sentence says why (the menu stays open)
+    Refused(String),
+    /// a spore added on the open chapter's slot canvas, where its menu stood
+    StorySpore { near: protocol::spore_network::Point, addition: SporeAddition },
+    /// the let-go wire's folded rows opened, the filter kept
+    ShowAll { at: AddAt, list: std::rc::Rc<deck_spores::menu::AddList> },
+    Header,
     SporeAction { revision: u64, id: String, action: deck_spores::menu::Action },
     Result { revision: u64, command: deck_spores::results::edit::Command },
 }
@@ -38,6 +54,18 @@ pub fn choices(track: Option<&str>, at_rig: bool, instruments: &[Instrument], mo
         rows.extend(modules.iter().map(|m| (format!("module:{}", m.1.name), format!("track · {}", if m.0.out.is_some() { "sound" } else { "events" }), Choice::Module(Box::new(m.clone())))));
     }
     rows.into_iter().enumerate().map(|(id, (label, detail, c))| (Item { id, label, detail }, c)).unzip()
+}
+
+/// what each id of an add menu's list does when chosen
+pub(crate) fn spore_choices(at: &AddAt, list: &std::rc::Rc<deck_spores::menu::AddList>) -> Vec<Choice> {
+    use deck_spores::menu::Pick;
+    (0..list.slots()).map(|id| match (list.pick(id), at) {
+        (Pick::Add(row), AddAt::Rig(revision)) => Choice::Spore { revision: *revision, addition: row.addition.clone() },
+        (Pick::Add(row), AddAt::Story(near)) => Choice::StorySpore { near: near.clone(), addition: row.addition.clone() },
+        (Pick::Refuse(why), _) => Choice::Refused(why.into()),
+        (Pick::ShowAll, _) => Choice::ShowAll { at: at.clone(), list: list.clone() },
+        _ => Choice::Header,
+    }).collect()
 }
 
 /// the catalog's instruments and the rig's own, one each, by id
@@ -59,7 +87,7 @@ pub fn apply(bundle: &Bundle, c: &Choice) -> Result<(Bundle, String), String> {
         Choice::Track(i) => bundle.track_added(i).map(|(b, id)| (b, format!("track {id} added, playing {}", i.id)))?,
         Choice::Module(m) => bundle.module_track_added(&m.0, &m.1).map(|(b, id)| (b, format!("track {id} added, playing module:{}", m.1.name)))?,
         Choice::Far { track } => return Err(format!("a far node in {track} needs its holder first")),
-        Choice::Spore { .. } | Choice::SporeAction { .. } | Choice::Result { .. } => return Err("This add action belongs to the Spores canvas.".into()),
+        Choice::Spore { .. } | Choice::SporeAction { .. } | Choice::Result { .. } | Choice::Refused(_) | Choice::ShowAll { .. } | Choice::StorySpore { .. } | Choice::Header => return Err("This add action belongs to the Spores canvas.".into()),
     };
     Ok((wires::checked(next)?, words))
 }
@@ -109,25 +137,8 @@ impl crate::App {
             self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y), from: None, far: None, rigs: false, add, far_new: None, scene: None, preset: None });
             return;
         }
-        let Some((revision, (x, y), rows)) = self.rig_spores.take_add_menu() else { return };
-        let mut items = Vec::new();
-        let mut add = Vec::new();
-        let mut disabled = Vec::new();
-        let mut family = None;
-        let mut header = rows.len();
-        for row in rows {
-            if family != Some(row.family) {
-                items.push(Item { id: header, label: row.family.into(), detail: String::new() });
-                disabled.push(header);
-                header += 1;
-                family = Some(row.family);
-            }
-            let id = add.len();
-            if row.reason.is_some() { disabled.push(id); }
-            items.push(Item { id, label: row.label, detail: row.reason.unwrap_or(row.detail) });
-            add.push(Choice::Spore { revision, addition: row.addition });
-        }
-        self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y).with_disabled(disabled), from: None, far: None, rigs: false, add, far_new: None, scene: None, preset: None });
+        let Some((revision, (x, y), list)) = self.rig_spores.take_add_menu() else { return };
+        self.menu = Some(crate::Menu { ta: list.typeahead(x, y, false, ""), from: None, far: None, rigs: false, add: spore_choices(&AddAt::Rig(revision), &list), far_new: None, scene: None, preset: None });
     }
 
     /// whether the tree's plus can add at the level picked now: the scene's own levels but a member (members are
@@ -185,12 +196,14 @@ impl crate::App {
             }
             return;
         }
+        if let Choice::StorySpore { near, addition } = &c {
+            if !self.story_add(near.clone(), addition.clone()) {
+                self.refuse("Nothing was added.".into(), x, y);
+            }
+            return;
+        }
         if let Choice::Spore { revision, addition } = &c {
             if !self.play.playing() && self.scene.is_none() {
-                if let Some(page) = deck_spores::menu::AddPage::from_action(&addition.spore_kind) {
-                    if let Err(why) = self.rig_spores.open_page(&self.stage.bundle, *revision, (x, y), page) { return self.refuse(why, x, y); }
-                    return self.open_spore_menu();
-                }
                 let done = self.rig_spores.apply_add(&self.stage.bundle, *revision, addition);
                 self.change_spores(done, "Added spore".into(), x, y);
             }
