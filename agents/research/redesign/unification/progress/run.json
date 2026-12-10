@@ -867,16 +867,16 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
+   "state": "returned",
    "current": 1222,
-   "task": "#1222 #1222 unit 6: close-out",
+   "task": "u6 vectors green, open-holder row and D10 pictures left for the owner's call (shepherd-learnings)",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-10T06:14:18+01:00",
+   "recorded_at": "2026-12-10T06:40:23+01:00",
    "dispatch_id": "list-20261210-claude-a-u6",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",

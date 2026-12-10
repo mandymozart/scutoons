@@ -10,9 +10,9 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-10T06:14+01:00 — main 726cb103b, not pushed
+STATE 2026-12-10T06:40+01:00 — main 8453baa5b, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: dispatched #1222 — #1222 #1222 unit 6: close-out [list-20261210-claude-a-u6] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude A: returned #1222 — u6 vectors green, open-holder row and D10 pictures left for the owner's call (shepherd-learnings) [list-20261210-claude-a-u6] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1225 — #1225 #1225 unit 5: Clip and the Render spore use the encoder [list-20261210-claude-b-u5] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: returned #1222 — out of allowance: #1222 u3 has one commit 8ed2136fc on feature/1222-u3 in this folder, unreturned; a Devin lane finishes it from there [list-20261209-mistral-a-u3]
