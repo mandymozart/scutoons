@@ -10,14 +10,14 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-10T10:44+01:00 — main d7bce167b, not pushed
+STATE 2026-12-10T10:48+01:00 — main bd04b3571, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1223 — #1223 #1223 the Starter scene from the Library: first unit [list-20261210-claude-a-u1] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1198 — #1198 #1198 loop spore: first unit [list-20261210-claude-b-u1] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
-- Mistral A: returned #1222 — out of allowance: #1222 u3 has one commit 8ed2136fc on feature/1222-u3 in this folder, unreturned; a Devin lane finishes it from there [list-20261209-mistral-a-u3]
-- Mistral B: returned #1199 — out of allowance: #1199 u3 never started, goes to the next free Devin lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
-- Mistral C: returned #1208 — folder holds uncommitted work on chore/659, being edited at 04:40; do not touch; #1208 u1 goes to the next free lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
+- Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
+- Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
+- Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
 - Devin A: dispatched #1224 — #1224 #1224 unit 5: merge main (conflicts) and repeat checks [list-20261210-devin-a-u5merge] → #1193 u2: one loop search
 - Devin B: dispatched #1208 — #1208 #1208 unit 2: merge main and repeat checks [list-20261209-devin-b-u2merge]
 - Devin C: idle #None —  [-] → #1206 u1: the show row as a weave, after #1203
@@ -42,7 +42,7 @@ Last merges on main:
 - feee2a840 Merge main into feature/1214-u7
 - 45b2de90c Merge #1199: unit 3, the condition spore and its run gate. Refs #1199
 - 515b50e40 Merge #1225: units 2 and 3, the clip from the story, Line and Hold. Refs #1225
-Heavy lock: free · nobody waits
+Heavy lock: held by claude-b-1198u1 since 10:48 · waiting, in order: ·   1. claude-a-1223u1
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
