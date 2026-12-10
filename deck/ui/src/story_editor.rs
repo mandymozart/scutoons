@@ -43,7 +43,7 @@ pub use page::{page_hit, PagePress};
 pub use draw::PAGE_PANEL;
 pub use navigation::{Controls, Key, Level, ShotKey, SliceKey};
 #[cfg(not(target_arch = "wasm32"))]
-pub use navigation::AnimaticFrame;
+pub use navigation::{AnimaticFrame, SceneTimes, ShotTime};
 pub use binding::{SaveCamera, StageAction, StageRequest, Through, SAVE_CAMERA_MESSAGE};
 #[cfg(not(target_arch = "wasm32"))]
 pub use compare::{Compare, CompareAction, CompareLayout};
@@ -62,7 +62,7 @@ pub use deck_story::script;
 pub use make::{MadeScene, MakeScene};
 #[cfg(not(target_arch = "wasm32"))]
 pub use media::{StoryFrame, StoryMedia, STORY_FRAME, STORY_FRAMES_PER_ASSET};
-pub use stage::{stage_hit, CameraMark, StageHits, StageLayout, StagePicture};
+pub use stage::{stage_hit, CameraMark, FloorLine, StageHits, StageLayout, StagePicture};
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct ChapterKey {

@@ -10,17 +10,17 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-09T11:10+01:00 — main 26344d946, not pushed
+STATE 2026-12-10T11:01+01:00 — main ecad317ff, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: dispatched #1225 — #1225 Ink video: Render from the stage [list-20261209-claude-a-u1] → #1183 with #1179 u4 and u5: the proof on scene 25
-- Claude B: dispatched #1199 — #1199 unit 3: the spine [list-20261209-claude-b-u3] → #1204 startup context, when the Claude slot is free
+- Claude A: dispatched #1225 — #1225 #1225 unit 6: render speed [list-20261210-claude-a-u6] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude B: dispatched #1198 — #1198 #1198 unit 2: the loop without an end, its Stop and the round shown [list-20261210-claude-b-u2] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
-- Mistral A: returned #1222 — out of allowance: #1222 u3 has one commit 8ed2136fc on feature/1222-u3 in this folder, unreturned; a Devin lane finishes it from there [list-20261209-mistral-a-u3]
-- Mistral B: returned #1199 — out of allowance: #1199 u3 never started, goes to the next free Devin lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
-- Mistral C: returned #1208 — folder holds uncommitted work on chore/659, being edited at 04:40; do not touch; #1208 u1 goes to the next free lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
-- Devin A: dispatched #1224 — #1224 Ink unit 5: lean refusal and the full profile [list-20261209-devin-a-u5] → #1193 u2: one loop search
-- Devin B: dispatched #1208 — #1208 unit 2: not running here [list-20261209-devin-b-u2]
-- Devin C: dispatched #1214 — #1214 unit 7 [list-20261209-devin-c-u7] → #1206 u1: the show row as a weave, after #1203
+- Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
+- Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
+- Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
+- Devin A: dispatched #1224 — #1224 #1224 unit 5: merge main (conflicts) and repeat checks [list-20261210-devin-a-u5merge] → #1193 u2: one loop search
+- Devin B: dispatched #1208 — #1208 #1208 unit 2: merge main and repeat checks [list-20261209-devin-b-u2merge]
+- Devin C: idle #None —  [-] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1208 — #1208 DeepSeek A, READ-ONLY: prep for #1208 [list-20261208-deepseek-a-prep]
 - DeepSeek B: dispatched #1209 — #1209 DeepSeek B, READ-ONLY: prep for #1209 [list-20261208-deepseek-b-prep]
 - DeepSeek C: idle #None —  [-]
@@ -34,14 +34,14 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
-- 26344d946 Merge #1224: unit 7, Frame's still is the stage's Ink picture. Refs #1224
-- 160055aa8 Merge #1222: unit 3, the mannequin table lives in the core alone. Refs #1222
-- ba97a0c87 Merge branch 'main' into feature/1222-u3
-- 07fb0a8ef Merge #1224: unit 4, the Ink picture on the stage. Refs #1224
-- 34ece2e41 Merge #1224: unit 3, the GPU passes behind the ink feature. Refs #1224
-- ed14cc495 Merge #1208: unit 1, the row's one add. Refs #1208
-- 58d6ca2b0 Merge #1214: unit 6, the world side of the sensors. Refs #1214
-- f7fe5fcd6 Merge main into feature/1208-u1: bring #1199's condition-spore walker and #1224's Frame look beside the row-add weave. Refs #1208
+- ecad317ff Merge #1223: unit 1, a new scene starts from the Starter scene in the Library. Refs #1223
+- ea53ce8ba Merge #1198: unit 1, the finite loop spore. Refs #1198
+- 4519d29f0 Merge #1225: unit 5, the Render spore runs on a native deck. Refs #1225
+- 726cb103b Merge #1222: unit 5, the working floor and the core's key light. Refs #1222
+- 08acb940e Merge #1225: unit 4, the ffmpeg adapter encode (deck-video crate). Refs #1225
+- 0c2d81d93 Merge branch 'main' into feature/1222-u5
+- 2ac7f7ff7 Merge #1214: unit 7. Refs #1214
+- feee2a840 Merge main into feature/1214-u7
 Heavy lock: free · nobody waits
 <!-- STATE END -->
 

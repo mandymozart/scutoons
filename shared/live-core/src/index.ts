@@ -229,7 +229,7 @@ export class LiveCore {
 		const feed = shared ? null : new MessageChannel();
 		if (feed) node.port.postMessage({ feed: feed.port2 }, [feed.port2]);
 		const audioPort = feed?.port1 ?? null;
-		node.port.onmessage = (ev: MessageEvent<FromWorklet>) => core.underran(ev.data.underruns);
+		node.port.onmessage = (ev: MessageEvent<FromWorklet>) => (core.stats_.underruns = ev.data.underruns);
 		// #321: when the context's samples are heard (the clock's time base) – getOutputTimestamp, ten times a second
 		core.stampTimer = setInterval(() => {
 			const ts = context.getOutputTimestamp?.();
@@ -417,13 +417,13 @@ export class LiveCore {
 		this.monitor = monitor;
 	}
 
-	/** the worklet's running dropout count */
-	underran(n: number): void {
-		this.stats_.underruns = n;
-	}
-
 	fireSpore(slot: string): Promise<number> {
 		return new Promise((sporeFired, fail) => this.request({ type: 'fireSpore', slot }, { sporeFired, fail }));
+	}
+
+	/** #1214: one browser motion sample into the worker core's device input path (it can fire the deck's `motion.shake` event). */
+	motionInput(sample: { accel: [number, number, number]; rotation: [number, number, number]; orientation: [number, number, number, number]; atMs: number }): void {
+		this.post({ type: 'motion', sample });
 	}
 
 	async stop(): Promise<void> {

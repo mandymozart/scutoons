@@ -15,6 +15,10 @@ mod tests;
 #[cfg(test)]
 mod tests_prompt;
 #[cfg(test)]
+mod tests_condition;
+#[cfg(test)]
+mod tests_loop;
+#[cfg(test)]
 mod tests_by_hand;
 #[cfg(test)]
 mod tests_part;
@@ -165,6 +169,26 @@ pub enum Finish {
     },
 }
 
+/// Where a loop spore (#1198) stands for one use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LoopPhase {
+    /// it let a round through and waits for the chain to come back (or, without an end, until it is stopped)
+    Running,
+    /// it ran all its rounds, or a condition on its chain ended it
+    Done,
+    /// stopped by hand: the next delivery through it is kept out
+    Stopped,
+}
+
+/// One loop spore's state for a use: its id on the canvas, the round it let through last, its phase.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LoopRun {
+    pub spore: String,
+    pub round: u32,
+    pub phase: LoopPhase,
+}
+
 /// One stable use owns this document. The shared weave has its own lifecycle.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Results {
@@ -186,6 +210,9 @@ pub struct Results {
     /// loops the event trail stopped on this use, shown as canvas warnings
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     event_stops: Vec<EventStop>,
+    /// what each loop spore (#1198) on the canvas has done for this use: its round, and whether it still runs
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    loops: Vec<LoopRun>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     switched: std::collections::BTreeSet<String>,
     /// what this use, an instance, lays over its master (MASTERS.md rule 7): its overwrites and its additions, kept
@@ -218,6 +245,7 @@ impl Results {
             running: None,
             heard: None,
             event_stops: Vec::new(),
+            loops: Vec::new(),
             switched: Default::default(),
             over: None,
         }
@@ -244,6 +272,20 @@ impl Results {
     /// The `event:changed` listeners heard the base at `version`; an older version leaves it.
     pub fn hear(&mut self, version: u32) {
         self.heard = Some(self.heard.map_or(version, |heard| heard.max(version)));
+    }
+
+    /// The loop spores' state for this use (#1198).
+    pub fn loops(&self) -> &[LoopRun] {
+        &self.loops
+    }
+
+    pub fn loop_run(&self, spore: &str) -> Option<&LoopRun> {
+        self.loops.iter().find(|run| run.spore == spore)
+    }
+
+    pub(crate) fn set_loop(&mut self, spore: &str, round: u32, phase: LoopPhase) {
+        self.loops.retain(|run| run.spore != spore);
+        self.loops.push(LoopRun { spore: spore.into(), round, phase });
     }
 
     /// The loops the event trail stopped on this use.

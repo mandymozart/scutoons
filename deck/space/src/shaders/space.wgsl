@@ -5,7 +5,7 @@
 
 struct Frame {
     view_proj: mat4x4<f32>,
-    // xyz = the eye
+    // xyz = the eye, w = 1 while the core's own key lights the frame (no light object does)
     eye: vec4<f32>,
     // time, the room's light, the being's glow, its hue
     look: vec4<f32>,
@@ -35,6 +35,13 @@ fn clay(n: vec3<f32>) -> vec4<f32> {
 }
 
 fn effects() -> bool { return frame.screen.w == 0.0; }
+
+// What has no baked light: the core's own key (scene_look.rs, along the clay's key), soft and wrapped, while no light
+// object lights the frame; a light object switches it off, and the scene's lights (`glow_light`) light it over a fill.
+fn keyed(n: vec3<f32>) -> f32 {
+    if frame.eye.w > 0.5 { return 0.55 + 0.45 * max(dot(n, frame.clay_key.xyz), 0.0); }
+    return 0.2 + 0.3 * frame.clay_rim.w;
+}
 
 fn fogged(c: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     let d = distance(world, frame.eye.xyz);
@@ -167,10 +174,8 @@ fn figure_shade(i: FigureOut) -> vec4<f32> {
         discard;
     }
 
-    // a soft key light from above the eye, wrapped (a figure has no baked light as the room has)
-    let key = normalize(frame.eye.xyz - i.world + vec3<f32>(0.0, 2.0, 0.0));
-    let shade = 0.55 + 0.45 * max(dot(n, key), 0.0);
-    if frame.screen.w == 1.0 { return vec4<f32>(to_srgb(fogged(tex.rgb * i.color.rgb * shade * frame.look.y, i.world)), 1.0); }
+    let shade = keyed(n);
+    if frame.screen.w == 1.0 { return vec4<f32>(to_srgb(fogged(tex.rgb * i.color.rgb * (shade * frame.look.y + glow_light(i.world, n)), i.world)), 1.0); }
     let glow = figure.look.x;
     let tint = hsv(figure.look.y, 0.5, 1.0);
     let base = tex.rgb * i.color.rgb;
@@ -178,7 +183,7 @@ fn figure_shade(i: FigureOut) -> vec4<f32> {
     return vec4<f32>(to_srgb(fogged(lit, i.world)), 1.0);
 }
 
-// ---- what modules draw: the core's placeholder shapes, instanced (drawn.rs) – lit from above like the figures ----
+// ---- what modules draw: the core's placeholder shapes, instanced (drawn.rs) – lit by the key like the figures ----
 
 struct DrawnOut {
     @builtin(position) clip: vec4<f32>,
@@ -219,10 +224,9 @@ fn drawn_vertex(pos: vec3<f32>, normal: vec3<f32>, at: vec4<f32>, rotation: vec4
 fn fs_drawn(i: DrawnOut) -> @location(0) vec4<f32> {
     if frame.screen.w == 2.0 { return clay(normalize(i.normal)); }
     let n = normalize(i.normal);
-    // a sun from above, a softer fill from the eye: low-poly faces read as facets
-    let sun = max(dot(n, normalize(vec3<f32>(0.35, 1.0, 0.25))), 0.0);
+    // the key, a softer fill from the eye: low-poly faces read as facets
     let fill = max(dot(n, normalize(frame.eye.xyz - i.world)), 0.0);
-    let shade = 0.45 + 0.4 * sun + 0.2 * fill;
+    let shade = keyed(n) * (0.8 + 0.2 * fill);
     let lit = i.color.rgb * (shade * frame.look.y + glow_light(i.world, n));
     return vec4<f32>(to_srgb(fogged(lit, i.world)), 1.0);
 }

@@ -96,6 +96,8 @@ pub(super) struct PatchStart {
     ring: rtrb::Consumer<Event>,
     midi: Option<MidiStart>,
     dmx: Option<DmxStart>,
+    /// a motion shake plays the same default start note a hand or DMX trigger plays
+    motion: Option<Event>,
     canvas: Option<CanvasInlet>,
     publisher: Option<Arc<CanvasSignals>>,
 }
@@ -110,6 +112,9 @@ impl PatchStart {
             if let Some(dmx) = &self.dmx {
                 if !dmx.filter.passes_dmx(event.props.get(dmx.universe), event.props.get(dmx.channel), event.props.get(dmx.threshold)) { continue; }
                 return Some(dmx.start.clone());
+            }
+            if let Some(start) = &self.motion {
+                return Some(start.clone());
             }
             return Some(event);
         }
@@ -176,7 +181,7 @@ impl Events {
             let ring = self.button_ring(slot, deck_space::world::HAND_START)?;
             let world = deck_space::world::World::of(source)?;
             let publisher = target.str(CANVAS_TRACK).and_then(|track| self.canvas.get(track)).cloned();
-            let mut inlets = vec![PatchStart { ring, midi: None, dmx: None, canvas: listeners.remove(&index), publisher: publisher.clone() }];
+            let mut inlets = vec![PatchStart { ring, midi: None, dmx: None, motion: None, canvas: listeners.remove(&index), publisher: publisher.clone() }];
             if world.source == deck_space::world::Source::Midi {
                 // Only the local MIDI dispatcher writes this ring. FarTable has separate producers.
                 let on = self.names.event("midi.note").map_err(anyhow::Error::msg)?;
@@ -186,7 +191,7 @@ impl Events {
                 let (send, ring) = rtrb::RingBuffer::new(deck_events::graph::INJECT_CAP);
                 self.routes.push(Route { on: deck_events::Match::Name(on), to: self.outlets.len() });
                 self.outlets.push(send);
-                inlets.push(PatchStart { ring, canvas: None, publisher: publisher.clone(), dmx: None, midi: Some(MidiStart { filter: world.filter, port, channel, note }) });
+                inlets.push(PatchStart { ring, canvas: None, publisher: publisher.clone(), dmx: None, motion: None, midi: Some(MidiStart { filter: world.filter, port, channel, note }) });
             }
             if matches!(&world.source, deck_space::world::Source::Dmx { .. }) && world.listen.iter().any(|name| name == deck_events::adapters::dmx::CROSS) {
                 // Only the device input path writes this ring; far events keep their own producers.
@@ -198,7 +203,17 @@ impl Events {
                 self.routes.push(Route { on: deck_events::Match::Name(on), to: self.outlets.len() });
                 self.outlets.push(send);
                 let start = self.button_event(deck_space::world::HAND_START)?;
-                inlets.push(PatchStart { ring, canvas: None, publisher: publisher.clone(), midi: None, dmx: Some(DmxStart { filter: world.filter, universe, channel, threshold, start }) });
+                inlets.push(PatchStart { ring, canvas: None, publisher: publisher.clone(), midi: None, motion: None, dmx: Some(DmxStart { filter: world.filter, universe, channel, threshold, start }) });
+            }
+            if world.source == deck_space::world::Source::Motion {
+                // The motion device input path writes this ring; the shake itself is a trigger, so the patch start is
+                // the same default note a hand or a DMX crossing plays.
+                let on = self.names.event(deck_events::adapters::motion::SHAKE).map_err(anyhow::Error::msg)?;
+                let (send, ring) = rtrb::RingBuffer::new(deck_events::graph::INJECT_CAP);
+                self.routes.push(Route { on: deck_events::Match::Name(on), to: self.outlets.len() });
+                self.outlets.push(send);
+                let start = self.button_event(deck_space::world::HAND_START)?;
+                inlets.push(PatchStart { ring, canvas: None, publisher: publisher.clone(), midi: None, dmx: None, motion: Some(start) });
             }
             self.patch_starts.entry(target.id.clone()).or_default().extend(inlets);
         }

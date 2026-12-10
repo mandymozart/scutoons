@@ -72,7 +72,7 @@ pub fn framed(doc: &Value, chapter: &str, scene: &str, shot: &str) -> Result<Fra
 /// a look this build does not carry among the reasons.
 pub(crate) fn made(doc: &Value, chapter: &str, scene: &str, representation: &str, weave: &sp::Weave, spore: &str) -> Option<Result<String, String>> {
     let frame = weave.spores.iter().find(|s| s.id == spore && s.kind == builtin::FRAME)?;
-    if let Err(why) = builtin::frame_look(frame).and_then(|look| deck_space::look::carried(&look)) {
+    if let Err(why) = builtin::frame_look(frame).and_then(|look| deck_space::look::carried(&look, builtin::ink_controls(frame))) {
         return Some(Err(why));
     }
     let fed = inputs::inputs(weave, spore)
@@ -92,15 +92,16 @@ pub(crate) fn made(doc: &Value, chapter: &str, scene: &str, representation: &str
     })
 }
 
-/// A Frame's run waiting for its still: the run, the scene and the camera it looks through, the look it draws in, and
-/// the slot's shot when the slot is a shot's picture. The host's stage draws it (deck-space `story_stage::Frame::still`)
-/// and hands it back with `land`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A Frame's run waiting for its still: the run, the scene and the camera it looks through, the look it draws in with
+/// the canvas's Line and Hold, and the slot's shot when the slot is a shot's picture. The host's stage draws it
+/// (deck-space `story_stage::Frame::still`) and hands it back with `land`.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Wanted {
     pub run: u32,
     pub scene: String,
     pub camera: String,
     pub look: deck_space::story::Look,
+    pub controls: deck_space::look::ink::Controls,
     pub shot: Option<String>,
 }
 
@@ -139,6 +140,7 @@ pub fn wanted(doc: &Value, chapter: &str, scene: &str, representation: &str) -> 
         scene: framed.to_string(),
         camera: camera.to_string(),
         look,
+        controls: builtin::ink_controls(spore),
         shot: super::shot_slot(representation).map(str::to_string),
     }))
 }
@@ -155,6 +157,19 @@ pub fn file_name(representation: &str, run: u32) -> String {
 /// so. The canvas's events (succeeded, picked, failed) reach their listeners with the trail that started the run. Refused,
 /// the document unchanged, when the slot no longer waits for that run (a newer run took its place). `true` = landed.
 pub fn land(doc: &mut Value, chapter: &str, scene: &str, representation: &str, run: u32, still: Result<String, String>) -> Result<bool, String> {
+    land_file(doc, chapter, scene, representation, run, still, ("Frame", "image:", "picture"))
+}
+
+/// What a host's own spore (Frame, Render) lands: the same for both, by the `(who, prefix, noun)` of the file it makes.
+pub(super) fn land_file(
+    doc: &mut Value,
+    chapter: &str,
+    scene: &str,
+    representation: &str,
+    run: u32,
+    made: Result<String, String>,
+    (who, prefix, noun): (&str, &str, &str),
+) -> Result<bool, String> {
     let level = super::level(scene, representation);
     let Some(mut results) = super::read(doc, chapter, &level)? else {
         return Ok(false);
@@ -162,10 +177,10 @@ pub fn land(doc: &mut Value, chapter: &str, scene: &str, representation: &str, r
     let Some(ticket) = results.running().filter(|ticket| ticket.number() == run).cloned() else {
         return Ok(false);
     };
-    let spec = results.running_spec().cloned().ok_or("Frame: the run holds no spec.")?;
-    let take = match still {
-        Ok(file) if file.strip_prefix("image:").is_some_and(|path| !path.is_empty()) => Take::Passed(super::super::Artifact { work: file.clone(), preview: Some(file) }),
-        Ok(file) => return Err(format!("Frame: {file} is no picture of the Library.")),
+    let spec = results.running_spec().cloned().ok_or_else(|| format!("{who}: the run holds no spec."))?;
+    let take = match made {
+        Ok(file) if file.strip_prefix(prefix).is_some_and(|path| !path.is_empty()) => Take::Passed(super::super::Artifact { work: file.clone(), preview: Some(file) }),
+        Ok(file) => return Err(format!("{who}: {file} is no {noun} of the Library.")),
         Err(why) => Take::Failed(why),
     };
     let trail = results.running_trail().cloned().unwrap_or_default();

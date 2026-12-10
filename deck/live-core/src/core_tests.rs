@@ -44,8 +44,8 @@ fn a_dmx_threshold_event_is_routed_to_a_patch_start() {
         [[link]]\nfrom = \"dmx.events\"\nto = \"patch.start\"\n";
     let c = Core::load(scene, 48_000.0, 2).unwrap();
     let cross = c.handles.events.names.get("dmx.cross").unwrap();
-    let dmx = c.dmx.as_ref().expect("a DMX input adapter");
-    assert!(!dmx.routing.table.targets(cross).is_empty(), "the crossing has the patch start as its receiver");
+    let devices = c.devices.as_ref().expect("a device input adapter");
+    assert!(!devices.routing.table.targets(cross).is_empty(), "the crossing has the patch start as its receiver");
 }
 
 #[test]

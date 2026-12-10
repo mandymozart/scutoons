@@ -869,15 +869,15 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1225,
-   "task": "#1225 Ink video: Render from the stage",
+   "task": "#1225 #1225 unit 6: render speed",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-09T11:10:51+01:00",
-   "dispatch_id": "list-20261209-claude-a-u1",
+   "recorded_at": "2026-12-10T11:01:58+01:00",
+   "dispatch_id": "list-20261210-claude-a-u6",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -889,16 +889,16 @@
    "role": "worker",
    "color": "#d97757",
    "state": "dispatched",
-   "current": 1199,
-   "task": "#1199 unit 3: the spine",
+   "current": 1198,
+   "task": "#1198 #1198 unit 2: the loop without an end, its Stop and the round shown",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-09T11:10:21+01:00",
-   "dispatch_id": "list-20261209-claude-b-u3",
+   "recorded_at": "2026-12-10T10:59:29+01:00",
+   "dispatch_id": "list-20261210-claude-b-u2",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -925,11 +925,11 @@
    "name": "Mistral A",
    "role": "worker",
    "color": "#fa520f",
-   "state": "returned",
-   "current": 1222,
-   "task": "out of allowance: #1222 u3 has one commit 8ed2136fc on feature/1222-u3 in this folder, unreturned; a Devin lane finishes it from there",
+   "state": "parked",
+   "current": null,
+   "task": "out of allowance; its work is in main, nothing left in this lane",
    "queue": [],
-   "recorded_at": "2026-12-09T10:24:13+01:00",
+   "recorded_at": "2026-12-10T10:48:41+01:00",
    "dispatch_id": "list-20261209-mistral-a-u3",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
@@ -941,16 +941,16 @@
    "name": "Mistral B",
    "role": "worker",
    "color": "#fa520f",
-   "state": "returned",
-   "current": 1199,
-   "task": "out of allowance: #1199 u3 never started, goes to the next free Devin lane",
+   "state": "parked",
+   "current": null,
+   "task": "out of allowance; its work is in main, nothing left in this lane",
    "queue": [
     {
      "n": 1178,
      "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-09T10:24:13+01:00",
+   "recorded_at": "2026-12-10T10:48:41+01:00",
    "dispatch_id": "list-20261209-mistral-b-u3",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
@@ -962,16 +962,16 @@
    "name": "Mistral C",
    "role": "worker",
    "color": "#fa520f",
-   "state": "returned",
-   "current": 1208,
-   "task": "folder holds uncommitted work on chore/659, being edited at 04:40; do not touch; #1208 u1 goes to the next free lane",
+   "state": "parked",
+   "current": null,
+   "task": "out of allowance; its work is in main, nothing left in this lane",
    "queue": [
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-09T04:44:09+01:00",
+   "recorded_at": "2026-12-10T10:48:42+01:00",
    "dispatch_id": "list-20261209-mistral-c-prep2",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
@@ -985,15 +985,15 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1224,
-   "task": "#1224 Ink unit 5: lean refusal and the full profile",
+   "task": "#1224 #1224 unit 5: merge main (conflicts) and repeat checks",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-09T10:09:58+01:00",
-   "dispatch_id": "list-20261209-devin-a-u5",
+   "recorded_at": "2026-12-10T06:09:50+01:00",
+   "dispatch_id": "list-20261210-devin-a-u5merge",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1006,10 +1006,10 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1208,
-   "task": "#1208 unit 2: not running here",
+   "task": "#1208 #1208 unit 2: merge main and repeat checks",
    "queue": [],
-   "recorded_at": "2026-12-09T09:14:46+01:00",
-   "dispatch_id": "list-20261209-devin-b-u2",
+   "recorded_at": "2026-12-09T14:33:31+01:00",
+   "dispatch_id": "list-20261209-devin-b-u2merge",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1020,17 +1020,17 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
-   "current": 1214,
-   "task": "#1214 unit 7",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-09T09:02:08+01:00",
-   "dispatch_id": "list-20261209-devin-c-u7",
+   "recorded_at": "2026-12-09T16:17:27+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1160,30 +1160,44 @@
    "note": ""
   },
   {
-   "n": 1214,
+   "n": 1199,
    "state": "running",
-   "title": "unit 7",
-   "agent": "Devin C",
+   "title": "unit 4 draft picture",
+   "agent": "Claude B",
    "note": ""
   },
   {
    "n": 1208,
    "state": "running",
-   "title": "unit 2: not running here",
+   "title": "#1208 unit 2: merge main and repeat checks",
    "agent": "Devin B",
    "note": ""
   },
   {
-   "n": 1199,
+   "n": 1224,
    "state": "running",
-   "title": "unit 3: the spine",
+   "title": "#1224 unit 5: merge main (conflicts) and repeat checks",
+   "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1222,
+   "state": "running",
+   "title": "#1222 unit 6: close-out",
+   "agent": "Claude A",
+   "note": ""
+  },
+  {
+   "n": 1198,
+   "state": "running",
+   "title": "#1198 unit 2: the loop without an end, its Stop and the round shown",
    "agent": "Claude B",
    "note": ""
   },
   {
    "n": 1225,
    "state": "running",
-   "title": "Ink video: Render from the stage",
+   "title": "#1225 unit 6: render speed",
    "agent": "Claude A",
    "note": ""
   }
