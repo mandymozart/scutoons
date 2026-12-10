@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1199,
+   "task": "#1199 #1199 u4: the condition spore on the canvas, from the approved draft",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-10T12:57:59+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-10T15:54:46+01:00",
+   "dispatch_id": "list-20261210-claude-a-list-20261210-claude-a-1199u4",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -890,15 +890,15 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1205,
-   "task": "#1205 #1205 the add menu: a small picture first",
+   "task": "#1205 #1205: the add menu as a typeahead, from the answered draft",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-10T12:48:47+01:00",
-   "dispatch_id": "list-20261210-claude-b-draft",
+   "recorded_at": "2026-12-10T15:54:46+01:00",
+   "dispatch_id": "list-20261210-claude-b-list-20261210-claude-b-1205u1",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -983,17 +983,17 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "returned",
+   "state": "dispatched",
    "current": 1224,
-   "task": "#1224 u5merge returned @ 511be6fba; validated main 4f1d0f627, newer main not included",
+   "task": "#1224 Devin A: #1224 u5, main into the branch once more, checks again",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-10T12:48:04+01:00",
-   "dispatch_id": "list-20261210-devin-a-u5merge",
+   "recorded_at": "2026-12-10T15:54:26+01:00",
+   "dispatch_id": "list-20261210-devin-a-list-20261210-devin-a-1224u5main3",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free); shepherd must account for post-validation main movement"
@@ -1004,12 +1004,12 @@
    "name": "Devin B",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "returned",
+   "state": "dispatched",
    "current": 1208,
-   "task": "#1208 unit 2 merge returned @ caf1333ab; race note: main advanced after verification",
+   "task": "#1208 Devin B: #1208 u2, main into the branch once more, checks again",
    "queue": [],
-   "recorded_at": "2026-12-10T12:27:52+01:00",
-   "dispatch_id": "list-20261209-devin-b-u2merge",
+   "recorded_at": "2026-12-10T15:54:26+01:00",
+   "dispatch_id": "list-20261210-devin-b-list-20261210-devin-b-1208u2main3",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free); shepherd must merge or re-check newer main before integrating"
@@ -1041,12 +1041,12 @@
    "name": "DeepSeek A",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1225,
+   "task": "#1225 DeepSeek A, CODE (S): #1225 u7, the preset is a setting on the Render spore",
    "queue": [],
-   "recorded_at": "2026-12-10T11:11:44+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-10T15:54:26+01:00",
+   "dispatch_id": "list-20261210-deepseek-a-list-20261210-deepseek-a-1225u7",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1160,27 +1160,6 @@
    "note": ""
   },
   {
-   "n": 1199,
-   "state": "running",
-   "title": "unit 4 draft picture",
-   "agent": "Claude B",
-   "note": ""
-  },
-  {
-   "n": 1208,
-   "state": "returned",
-   "title": "#1208 unit 2 merge returned",
-   "agent": "Devin B",
-   "note": "caf1333ab green; main advanced after verification, shepherd re-check needed"
-  },
-  {
-   "n": 1224,
-   "state": "running",
-   "title": "#1224 unit 6: stage/pick UI and Library look pill",
-   "agent": "Devin C",
-   "note": "u5merge returned @ 511be6fba green; u6 implementation in progress"
-  },
-  {
    "n": 1222,
    "state": "running",
    "title": "#1222 unit 6: close-out",
@@ -1188,9 +1167,37 @@
    "note": ""
   },
   {
+   "n": 1224,
+   "state": "running",
+   "title": "Devin A: #1224 u5, main into the branch once more, checks again",
+   "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1208,
+   "state": "running",
+   "title": "Devin B: #1208 u2, main into the branch once more, checks again",
+   "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1225,
+   "state": "running",
+   "title": "DeepSeek A, CODE (S): #1225 u7, the preset is a setting on the Render spore",
+   "agent": "DeepSeek A",
+   "note": ""
+  },
+  {
+   "n": 1199,
+   "state": "running",
+   "title": "#1199 u4: the condition spore on the canvas, from the approved draft",
+   "agent": "Claude A",
+   "note": ""
+  },
+  {
    "n": 1205,
    "state": "running",
-   "title": "#1205 the add menu: a small picture first",
+   "title": "#1205: the add menu as a typeahead, from the answered draft",
    "agent": "Claude B",
    "note": ""
   }
