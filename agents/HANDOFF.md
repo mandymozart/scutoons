@@ -10,10 +10,10 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-10T12:48+01:00 — main 373c1fca7, not pushed
+STATE 2026-12-10T12:48+01:00 — main 250782cd9, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1223 — #1223 #1223 unit 2: nearest-bundle starter and the Demos bundle [list-20261210-claude-a-u2] → #1183 with #1179 u4 and u5: the proof on scene 25
-- Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
+- Claude B: dispatched #1205 — #1205 #1205 the add menu: a small picture first [list-20261210-claude-b-draft] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
