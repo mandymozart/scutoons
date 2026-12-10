@@ -33,6 +33,7 @@ fn run(args: &[String]) -> Result<Vec<String>, String> {
             let mut out: BTreeSet<String> = features(&scene_files(scenes)?)?.into_iter().map(String::from).collect();
             out.extend(core_rigs()?.into_iter().map(String::from));
             out.extend(profile.modules);
+            out.extend(profile.features);
             if !host {
                 out.extend(profile.platform);
             }
@@ -42,12 +43,14 @@ fn run(args: &[String]) -> Result<Vec<String>, String> {
     }
 }
 
-/// An image class of os/profiles.toml, its modules resolved against deck-core's stage table
+/// An image class of os/profiles.toml, its modules resolved against deck-core's stage table and its cargo features beside them
 #[derive(Debug)]
 struct Profile {
     apps: Vec<String>,
     platform: Vec<String>,
     modules: Vec<String>,
+    /// cargo features beside the stage modules: a look, a pipeline or an effect (RULES L3)
+    features: Vec<String>,
 }
 
 impl Profile {
@@ -84,7 +87,7 @@ impl Profile {
                 return Err(format!("{class}.modules: '{m}' is no stage module"));
             }
         }
-        Ok(Profile { apps: list("apps")?, platform: list("platform")?, modules })
+        Ok(Profile { apps: list("apps")?, platform: list("platform")?, modules, features: list("features")? })
     }
 }
 
@@ -198,10 +201,10 @@ mod tests {
         for f in core_rigs().unwrap() {
             assert!(lean.contains(&f.into()), "the core rigs need {f}: {lean:?}");
         }
-        for heavy in ["modules", "gamepad", "midi", "osc", "outputs", "link"] {
+        for heavy in ["modules", "gamepad", "midi", "osc", "outputs", "link", "ink"] {
             assert!(!lean.contains(&heavy.into()), "lean carries {heavy}: {lean:?}");
         }
-        for f in ["pipewire", "gamepad", "modules", "space", "sync", "chapter", "live", "midi", "osc", "outputs", "events"] {
+        for f in ["pipewire", "gamepad", "modules", "space", "sync", "chapter", "live", "midi", "osc", "outputs", "events", "ink"] {
             assert!(full.contains(&f.into()), "full lacks {f}: {full:?}");
         }
         assert!(!full.contains(&"link".into()));

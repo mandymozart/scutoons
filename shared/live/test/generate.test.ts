@@ -31,6 +31,29 @@ test('a tagged union becomes a serde adjacently tagged enum and a TS discriminat
 	assert.match(ts, /export interface EBase \{\n\tseq: number;\n\tcamelCase\?: string;\n\}\nexport type E = EBase & M;/);
 });
 
+test('a string anyOf keeps Rust open and TypeScript lists a Library address', () => {
+	const mini: Root = {
+		definitions: {
+			StoryPick: {
+				type: 'object',
+				properties: {
+					look: {
+						anyOf: [
+							{ type: 'string', enum: ['blocking', 'previs', 'detail'] },
+							{ type: 'string', pattern: '^generator:[a-z0-9][a-z0-9._-]*$' }
+						]
+					}
+				},
+				required: ['look']
+			}
+		}
+	};
+	const ts = emitTypeScript(mini);
+	assert.ok(ts.includes('look: \'blocking\' | \'previs\' | \'detail\' | `generator:${string}`;'), ts);
+	const rs = emitRust(mini);
+	assert.match(rs, /pub look: String,/);
+});
+
 test('an unknown construct throws instead of emitting something wrong', () => {
 	const bad: Root = { definitions: { X: { type: 'object', properties: { y: { type: 'object', properties: { z: { type: 'string' } } } } } } };
 	assert.throws(() => emitRust(bad), /inline object/);
