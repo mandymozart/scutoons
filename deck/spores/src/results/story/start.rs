@@ -1,12 +1,14 @@
 //! A new slot starts as an instance of the nearest master for its kind (#1179 unit 4, MASTERS.md rule 4, decision 5):
 //! the bundles the universe, the toon and the chapter use name, nearest first, which master a slot of each kind starts
 //! with (`masters::start`). A slot that holds nothing yet takes that master's newest published version as its instance,
-//! pinned to it, as a pick from the Library does (`pinned::take_version`). Without a start master it stays empty, and a
-//! slot that holds a canvas or a file is never touched.
+//! pinned to it, as a pick from the Library does (`pinned::take_version`). A master the platform ships has no catalog
+//! version: the slot points at its address versionless (`start_shipped`), as a shipped canvas is used anywhere. Without a
+//! start master it stays empty, and a slot that holds a canvas or a file is never touched.
 use deck_space::masters::{self, Bundle, Uses};
 use serde_json::Value;
 
-use super::{output_of, pinned, rep_of, shot_slot, slice_index};
+use super::{base, output_of, pinned, rep_of, shot_slot, slice_index, use_as_instance};
+use crate::{authoring, builtin};
 
 /// The kind word of what the slot takes, the word its canvas's output must yield (`scene`, `video`, `still`, `audio`):
 /// the key of a bundle's starts. `None` = the slot takes no canvas (a script) or is no slot of this scene.
@@ -70,4 +72,25 @@ pub fn start(doc: &mut Value, chapter: &str, scene: &str, representation: &str, 
         output => return Err(format!("{} makes {}, the slot takes {kind}.", master.name, output.as_deref().unwrap_or("nothing"))),
     }
     pinned::take_version(doc, chapter, scene, representation, placement)
+}
+
+/// The slot starts on the platform's shipped master `address` (`generator:<id>`), versionless: the deck carries that
+/// canvas, so no published version is pinned and no copy is stored in the chapter. Only a slot that holds nothing
+/// starts; `false` = it holds something and is left as it is. Refused when the master's output is not what the slot takes.
+pub fn start_shipped(doc: &mut Value, scene: &str, representation: &str, address: &str) -> Result<bool, String> {
+    let Some(kind) = takes(doc, scene, representation) else {
+        return Err("The slot takes no canvas.".into());
+    };
+    if !holds_nothing(doc, scene, representation) {
+        return Ok(false);
+    }
+    if !builtin::ships(address) {
+        return Err(format!("{address} is no shipped master."));
+    }
+    let master = authoring::resolve(doc, address, base(doc, scene, representation).as_ref(), representation)?;
+    match output_of(&master) {
+        Some(output) if output == kind => {}
+        output => return Err(format!("{} makes {}, the slot takes {kind}.", master.name, output.as_deref().unwrap_or("nothing"))),
+    }
+    use_as_instance(doc, scene, representation, address)
 }

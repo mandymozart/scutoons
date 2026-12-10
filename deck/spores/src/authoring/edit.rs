@@ -44,7 +44,8 @@ pub enum Command {
     Cut { thread: String },
     /// a wire's inlet end moved onto another inlet
     Reconnect { thread: String, to: sp::End },
-    /// a prompt spore's text set (#1177): the prompt the master's weave holds, variables in braces
+    /// a text a spore holds set: a prompt spore's prompt (#1177), variables in braces, or Frame's or Render's
+    /// look (#1224) – on an instance either is an overwrite of the master's text, never a copy
     SetText { spore: String, text: String },
     /// one of the master's own prompt variables declared or taken back (#1177): the names each use sets a value for
     Declare { name: String, declared: bool },
@@ -82,7 +83,12 @@ impl Command {
         match self {
             Command::Move { at } => at.iter().map(|(id, _)| path(&["layout", "placed", id])).collect(),
             Command::SetText { spore, .. } => {
-                vec![path(&["spores", spore, "interface", "items", builtin::PROMPT_ITEM, "text"])]
+                // one command names no item: a prompt spore's text is its prompt, Frame's and Render's its look.
+                // Both paths are returned; a spore holds only one of them and a missing one lands nowhere.
+                vec![
+                    path(&["spores", spore, "interface", "items", builtin::PROMPT_ITEM, "text"]),
+                    path(&["spores", spore, "interface", "items", builtin::FRAME_LOOK, "text"]),
+                ]
             }
             Command::Declare { .. } => vec![path(&["variables"])],
             Command::SetValue { spore, item, .. } => vec![path(&["spores", spore, "interface", "items", item, "value"])],
@@ -386,19 +392,32 @@ impl CanvasDoc {
                 true
             }
             Command::SetText { spore, text } => {
-                let item = self
-                    .spores
-                    .iter_mut()
-                    .find(|known| known.id == *spore && known.kind == builtin::PROMPT)
-                    .and_then(|known| known.interface.as_mut())
-                    .and_then(|interface| interface.items.iter_mut().find(|item| item.id == builtin::PROMPT_ITEM))
-                    .ok_or("This spore holds no prompt.")?;
+                let Some(known) = self.spores.iter_mut().find(|known| known.id == *spore) else {
+                    return Err("This spore holds no text.".into());
+                };
+                let (item_id, prompt, look) = match known.kind.as_str() {
+                    builtin::PROMPT => (builtin::PROMPT_ITEM, true, false),
+                    builtin::FRAME => (builtin::FRAME_LOOK, false, true),
+                    builtin::RENDER_SPORE => (builtin::FRAME_LOOK, false, true),
+                    _ => return Err("This spore holds no text.".into()),
+                };
+                let label = known.label.clone();
+                let item = known
+                    .interface
+                    .as_mut()
+                    .and_then(|interface| interface.items.iter_mut().find(|item| item.id == item_id))
+                    .ok_or("This spore holds no text.")?;
                 if item.text.as_deref() == Some(text.as_str()) {
                     return Ok(false);
                 }
-                // what the engine cannot read is refused here, not at the run: a broken brace, a function, a list
-                if let Some(problem) = deck_space::variables::syntax_problems(text).into_iter().next() {
-                    return Err(problem.text);
+                if prompt {
+                    // what the engine cannot read is refused here, not at the run: a broken brace, a function, a list
+                    if let Some(problem) = deck_space::variables::syntax_problems(text).into_iter().next() {
+                        return Err(problem.text);
+                    }
+                }
+                if look && deck_space::story::Look::parse(text).is_none() {
+                    return Err(format!("{}: its look {text:?} is no look.", label));
                 }
                 item.text = Some(text.clone());
                 true

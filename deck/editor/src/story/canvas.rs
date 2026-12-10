@@ -44,6 +44,8 @@ enum Action {
     SwitchListener(String),
     Remove(Vec<String>),
     TakeBack(String),
+    /// a spore's held text set (Frame's or Render's look)
+    Text { spore: String, text: String, label: String },
     /// the master's try-on (#1176): the slot that uses it opens in its place
     TryOn(result_master::Use),
     /// the tab's menu: what the canvas is
@@ -62,6 +64,7 @@ impl Action {
             Action::Copy => tab::Holds::Copy.words().into(),
             Action::NewMaster(Some((_, bundle))) => format!("New master in {bundle}"),
             Action::NewMaster(None) => "New master".into(),
+            Action::Text { label, .. } => label.clone(),
             _ => row.label.into(),
         }
     }
@@ -585,6 +588,43 @@ impl StoryCanvas {
         true
     }
 
+    /// The look choices of Frame's or Render's look text: the three built-ins and Ink, plus a Library look
+    /// already set. A choice is the one text overwrite on an instance (MASTERS rule 7); the core refuses what is no look.
+    fn offer_text(&mut self, story: &mut Story, spore: String, item: String, at: (f32, f32)) {
+        if self.read_only(story) || item != deck_spores::builtin::FRAME_LOOK {
+            return;
+        }
+        let Some(drawn) = &self.drawn else { return };
+        let Some(held) = drawn
+            .weave
+            .spores
+            .iter()
+            .find(|known| known.id == spore)
+            .and_then(|spore| spore.interface.as_ref())
+            .and_then(|interface| interface.items.iter().find(|known| known.id == item))
+        else {
+            return;
+        };
+        let current = deck_space::story::Look::parse(held.text.as_deref().unwrap_or(""));
+        let mut looks: Vec<deck_space::story::Look> = deck_space::story::SceneLook::ALL.into_iter().map(Into::into).collect();
+        looks.push(deck_space::story::Look::Library(deck_space::story::INK.into()));
+        if let Some(current) = current.clone().filter(|current| !looks.iter().any(|look| look.word() == current.word())) {
+            looks.push(current);
+        }
+        let rows = looks
+            .into_iter()
+            .map(|look| {
+                let enabled = current.as_ref().is_none_or(|held| held.word() != look.word());
+                let row = result_edit::Row { id: "canvas_text", label: "", enabled };
+                (
+                    row,
+                    Action::Text { spore: spore.clone(), text: look.word().to_string(), label: look.name().to_string() },
+                )
+            })
+            .collect();
+        self.menu = Some(CanvasMenu { at, rows, rects: Vec::new() });
+    }
+
     /// The tab's menu (U17): what the canvas is, then what can be made of it – a copy of an instance, a new master in
     /// each bundle that takes one.
     fn offer_tab(&mut self, at: (f32, f32)) {
@@ -1024,6 +1064,19 @@ impl StoryCanvas {
             .collect()
     }
 
+    /// Where a spore's held text was drawn (a check run presses Frame's look row).
+    pub(crate) fn point_on_text(&self, id: &str, item: &str) -> Option<(f32, f32)> {
+        let drawn = self.drawn.as_ref()?;
+        let spore = drawn.weave.spores.iter().find(|spore| spore.id == id)?;
+        let wanted = spore.interface.as_ref()?.items.iter().position(|one| one.id == item)?;
+        self.hits.iter().find_map(|(rect, hit)| match hit {
+            Hit::Text(node, index) if *index == wanted && self.state.drawn.get(*node).is_some_and(|(drawn_id, _)| drawn_id == id) => {
+                Some((rect.x + rect.w * 0.5, rect.y + rect.h * 0.5))
+            }
+            _ => None,
+        })
+    }
+
     /// What the card `id` reads in its head's detail: a wildcard's "here: …" or "unresolved" (#1176).
     pub(crate) fn node_detail(&self, id: &str) -> Option<&str> {
         self.drawn.as_ref()?.graph.nodes.iter().find(|n| n.id == id).map(|n| n.detail.as_str())
@@ -1068,6 +1121,9 @@ impl StoryCanvas {
                                     .ok().filter(|changed| *changed).map(|_| ())
                             });
                         }
+                    }
+                    Action::Text { spore, text, .. } => {
+                        self.canvas_command(story, canvas_edit::Command::SetText { spore, text });
                     }
                     Action::Is(_) => {}
                     Action::Copy => self.make_copy(story),
@@ -1158,6 +1214,7 @@ impl StoryCanvas {
             .state
             .handle_weave(Event::Press { hit, at: (x, y) }, Some(&drawn.weave));
         match gesture {
+            Some(Gesture::Text { spore, item }) => self.offer_text(story, spore, item, (x, y)),
             Some(Gesture::Fire { item, .. }) if self.by_hand.press(story, &item) => {}
             Some(Gesture::Fire { spore, item }) => self.fire(story, End { spore, port: item }),
             // a carry lands at home as a weave change, on an instance as the use's place overwrite

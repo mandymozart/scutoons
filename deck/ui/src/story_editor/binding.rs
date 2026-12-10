@@ -16,7 +16,7 @@ pub(super) struct Bindings {
     stale: BTreeSet<ChapterKey>,
     pub message: Option<String>,
     storyfront: Option<String>,
-    look: Option<(String, deck_story::story::SceneLook)>,
+    look: Option<(String, deck_story::story::Look)>,
 }
 
 #[derive(Debug, Clone)]
@@ -41,7 +41,7 @@ pub enum StageAction {
     AddPick(String),
     #[cfg(not(target_arch = "wasm32"))]
     Compare(super::CompareAction),
-    Look(deck_story::story::SceneLook),
+    Look(deck_story::story::Look),
     Storyfront(String),
     Camera(String),
     Previous,
@@ -115,7 +115,7 @@ impl Story {
     /// the look the stage draws in: the one chosen on the stage, else the storyfront's pick's
     pub fn stage_look(&self) -> deck_story::story::Look {
         if let Some((context, look)) = &self.binding.look {
-            if self.look_context().as_ref() == Some(context) { return (*look).into(); }
+            if self.look_context().as_ref() == Some(context) { return look.clone(); }
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(look) = &self.view_look { return look.clone(); }

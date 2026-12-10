@@ -1384,6 +1384,11 @@
 	  }
 	 },
 	 {
+	  "kind": "text",
+	  "spore": "frame",
+	  "item": "look"
+	 },
+	 {
 	  "kind": "result_edit",
 	  "home": "rig:crow",
 	  "level": "rig:crow",

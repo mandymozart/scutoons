@@ -25,7 +25,8 @@ final class FactoryBundleTest extends TestCase
             ksort($files);
             self::assertSame($files, (array) $item->document->files, $key);
         }
-        self::assertEqualsCanonicalizing(['module', 'instrument', 'preset', 'rig', 'rig-preset'], array_unique($kinds));
+        self::assertEqualsCanonicalizing(['module', 'instrument', 'preset', 'rig', 'rig-preset', 'canvas-bundle'], array_unique($kinds));
+        self::assertSame(['generator:render', 'generator:ink'], $bundle->items['canvas-bundle:shipped']->document->masters);
     }
 
     public function testChangedSourceAndUnsealedModuleCannotInstall(): void

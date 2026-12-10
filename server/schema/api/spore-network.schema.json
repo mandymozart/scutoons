@@ -190,7 +190,7 @@
 					"type": "string"
 				},
 				"text": {
-					"description": "The item's own text, where it holds one instead of a number: a prompt spore's prompt (#1177), read through the core's text engine in its PROMPT dialect. Omit for an item without a text.",
+					"description": "The item's own text, where it holds one instead of a number: a prompt spore's prompt (#1177), read through the core's text engine in its PROMPT dialect, or Frame's and Render's look (#1224). Omit for an item without a text.",
 					"type": "string"
 				},
 				"optional": {
@@ -1063,6 +1063,26 @@
 						"spore",
 						"item",
 						"value"
+					]
+				},
+				{
+					"description": "A spore's held text pressed (Frame's or Render's look): the host offers what it may become.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "text"
+						},
+						"spore": {
+							"type": "string"
+						},
+						"item": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"kind",
+						"spore",
+						"item"
 					]
 				},
 				{

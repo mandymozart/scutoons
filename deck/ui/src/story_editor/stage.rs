@@ -2,6 +2,7 @@ use super::{StageAction, Story, Through};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::{controls, floats::Floats};
+use deck_story::story::{Look, SceneLook, INK, INK_NAME};
 
 pub type StageHits = Vec<(Rect, StageAction)>;
 
@@ -10,6 +11,27 @@ pub fn stage_hit(hits: &StageHits, x: f32, y: f32) -> Option<StageAction> {
         .rev()
         .find(|(r, _)| r.has(x, y))
         .map(|(_, action)| action.clone())
+}
+
+/// The looks a stage offers: the three built-in ones, then Ink from the Library. A picked Library look is its own
+/// value after them: even one this deck does not carry stays visible as itself, never narrowed or dropped.
+pub(super) fn look_pills(
+    d: &mut DrawList,
+    t: &Tokens,
+    (x, y): (f32, f32),
+    current: &Look,
+    action: impl Fn(Look) -> StageAction,
+    hits: &mut StageHits,
+) {
+    let ink = Look::parse(INK).expect("Ink's address");
+    let mut values = vec![SceneLook::Blocking.into(), SceneLook::Previs.into(), SceneLook::Detail.into(), ink.clone()];
+    if current.builtin().is_none() && *current != ink {
+        values.push(current.clone());
+    }
+    let names: Vec<&str> = values.iter().map(|look| if look.word() == INK { INK_NAME } else { look.name() }).collect();
+    let on = values.iter().position(|look| look == current).unwrap_or(usize::MAX);
+    let rects = controls::pills(d, t, x, y, t.size.row, &names, on);
+    hits.extend(rects.into_iter().zip(values.into_iter().map(action)));
 }
 
 #[derive(Clone, Copy)]
@@ -166,18 +188,13 @@ impl Story {
                 hits.push((r, StageAction::Camera(mark.id.clone())));
             }
         }
+        // looking is native-only and writes nothing; in editing the same row is drawn once more below with the
+        // editing action on top, and the check runs still find the view action here
         #[cfg(not(target_arch = "wasm32"))]
-        super::look::look_pills(d, t, (layout.free.x + t.size.pad, layout.free.y + t.size.pad), &self.stage_look(), StageAction::ViewLook, hits);
+        look_pills(d, t, (layout.free.x + t.size.pad, layout.free.y + t.size.pad), &self.stage_look(), StageAction::ViewLook, hits);
         d.clip(clip);
         if editing {
-            let looks = deck_story::story::SceneLook::ALL;
-            let labels: Vec<_> = looks.iter().map(|look| look.label()).collect();
-            let current = self.stage_look();
-            let active = looks.iter().position(|look| current.builtin() == Some(*look)).unwrap_or(usize::MAX);
-            for (r, look) in controls::pills(d, t, layout.free.x + t.size.pad, layout.free.y + t.size.pad,
-                t.size.row, &labels, active).into_iter().zip(looks) {
-                hits.push((r, StageAction::Look(look)));
-            }
+            look_pills(d, t, (layout.free.x + t.size.pad, layout.free.y + t.size.pad), &self.stage_look(), StageAction::Look, hits);
             if let Some((story_scene, rep)) = self.stage_selection() {
                 let mut x = layout.free.x + t.size.pad;
                 for pick in story_scene.picks.iter().filter(|pick| pick.rep == rep.id() && pick.look.is_some()) {

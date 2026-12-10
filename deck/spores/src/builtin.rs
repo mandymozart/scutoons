@@ -10,12 +10,19 @@ use protocol::spore_network as sp;
 /// the built-in Render canvas's Library address – the shipped "Scene to video" example (TRANSFORMS §6)
 pub const RENDER: &str = "generator:render";
 
+/// the shipped Library canvas whose address names the look Ink (#1224): the factory's inked-still master, a scene
+/// through Frame in this look into one still; the picture module itself is built into the deck
+pub const INK: &str = deck_space::story::INK;
+
 /// The built-in Render spore's kind: a story scene (or one shot) through its cameras as a video file, made by the host's
 /// stage and the one ffmpeg adapter (#1225); a browser deck cannot make it and says so.
 pub const RENDER_SPORE: &str = "render";
 
 /// what the Render spore says it does
 pub const RENDER_DETAIL: &str = "the scene through its shots' cameras as a video, made here by ffmpeg";
+
+/// the built-in Frame's one sentence in the add list and on its card
+pub const FRAME_DETAIL: &str = "one frame through the shot's camera, made here";
 
 /// The slot's base as the canvas's source spore draws it: the base representation's id, its address (`ref`) and
 /// its kind – `scene`, `still`, `video`, `song`, `script` …
@@ -111,6 +118,9 @@ fn thread(id: &str, from: (&str, &str), to: (&str, &str), signal: sp::Signal) ->
 /// the shipped Render canvas's Library name (UniverseIndex CANVASES answers the same)
 pub const RENDER_NAME: &str = "Scene to video";
 
+/// the look Ink's Library name (UniverseIndex CANVASES answers the same)
+pub const INK_NAME: &str = deck_space::story::INK_NAME;
+
 /// the spore id the authored weave reserves for the slot's own source (TRANSFORMS §6a.1: "Its own are:
 /// the source (this slot's)") – never stored in a canvas document, injected per slot
 pub(crate) const SOURCE: &str = "source";
@@ -121,7 +131,7 @@ pub(crate) const OUTPUT: &str = "output";
 
 /// does the platform ship a canvas under this `generator:<id>` (its document then comes from `author`)
 pub fn ships(canvas: &str) -> bool {
-    canvas == RENDER
+    matches!(canvas, RENDER | INK)
 }
 
 /// The slot's source as the spore its canvas requires: the base representation's id, address (`ref`) and kind.
@@ -532,7 +542,7 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
         "render" => Some(RENDER_DETAIL),
         DRIVER | STILL_DRIVER => Some("your own AI, over the MCP"),
         INSTRUCTIONS | STILL_INSTRUCTIONS => Some("a designer makes it; the upload lands as a version"),
-        FRAME => Some("one frame through the shot's camera, made here"),
+        FRAME => Some(FRAME_DETAIL),
         PROMPT => Some("its text takes variables in braces: {action} and {view} from the slot, the master's own from each use"),
         CONDITION => Some("passes the event on while its expression holds"),
         LOOP => Some("lets a chain run again, for its rounds or without an end; the one way to loop on purpose"),
@@ -628,11 +638,36 @@ pub(crate) fn fresh(
     (spores, threads)
 }
 
-/// The shipped Render canvas's stored spores and threads for a slot requiring `requires`: never its source spore (the
-/// use injects it), and the "source" wire only when the slot has a source (without one there is nothing to weave in).
+/// A shipped canvas's stored spores and threads for a slot requiring `requires`: never its source spore (the use
+/// injects it), and the "source" wire only when the slot has a source (without one there is nothing to weave in).
 pub(crate) fn shipped(canvas: &str, requires: &[sp::Required]) -> (Vec<sp::Spore>, Vec<sp::Thread>) {
     let output = crate::startup::required(requires, OUTPUT).map_or(OUTPUT, |output| output.label.as_str());
-    let (spores, mut threads) = fresh(canvas, output, (sp::Signal::Picture, Some(sp::CarriedKind::Video)), true);
+    let video = (sp::Signal::Picture, Some(sp::CarriedKind::Video));
+    let still = (sp::Signal::Picture, Some(sp::CarriedKind::Still));
+    let (spores, mut threads) = if canvas == INK {
+        // Ink's master is the inked still: the slot's scene through Frame in this look, picked into the one still output.
+        let (mut spores, mut threads) = fresh(canvas, output, still, false);
+        let mut frame = spore(
+            "frame",
+            FRAME,
+            sp::Family::Action,
+            ("Frame", Some(FRAME_DETAIL)),
+            format!("{canvas}/frame"),
+            sp::Driver::Deck,
+            frame_items(),
+        );
+        if let Some(look) = frame.interface.as_mut().and_then(|interface| interface.items.iter_mut().find(|item| item.id == FRAME_LOOK)) {
+            look.text = Some(INK.into());
+        }
+        let at = spores.iter().position(|spore| spore.id == "pick").unwrap_or(spores.len());
+        spores.insert(at, frame);
+        threads.push(thread("start", ("by-hand", "events"), ("frame", "start"), sp::Signal::Event));
+        threads.push(thread("source", ("source", "out"), ("frame", "scene"), sp::Signal::Scene));
+        threads.push(thread("takes", ("frame", "out"), ("pick", pick::TAKES), sp::Signal::Picture));
+        (spores, threads)
+    } else {
+        fresh(canvas, output, video, true)
+    };
     if crate::startup::required(requires, SOURCE).is_none() {
         threads.retain(|t| t.id != "source");
     }
@@ -645,7 +680,7 @@ pub(crate) fn shipped(canvas: &str, requires: &[sp::Required]) -> (Vec<sp::Spore
 /// results and gets an honest warning.
 pub fn author(weave: &mut sp::Weave, canvas: &str, requires: &[sp::Required]) {
     let source = crate::startup::required(requires, SOURCE);
-    if canvas != RENDER {
+    if canvas != RENDER && canvas != INK {
         weave.problems.push(sp::Problem {
             at: weave.context.clone(),
             severity: sp::Severity::Warning,
@@ -653,17 +688,18 @@ pub fn author(weave: &mut sp::Weave, canvas: &str, requires: &[sp::Required]) {
         });
         return;
     }
+    let machine = if canvas == INK { "frame" } else { "render" };
     let (mut spores, threads) = shipped(canvas, requires);
-    // the source: the slot's base, feeding Render's scene inlet
+    // the source: the slot's base, feeding the drawing spore's scene inlet
     let mut fed = false;
     if let Some(source) = source {
         let (spore, feeds) = required_spore(source);
         fed = feeds;
-        let at = spores.iter().position(|s| s.id == "render").unwrap_or(spores.len());
+        let at = spores.iter().position(|s| s.id == machine).unwrap_or(spores.len());
         spores.insert(at, spore);
     } else {
         weave.problems.push(sp::Problem {
-            at: "render".into(),
+            at: machine.into(),
             severity: sp::Severity::Warning,
             text: "the canvas has no source: the representation is not based on another one".into(),
         });
@@ -674,7 +710,7 @@ pub fn author(weave: &mut sp::Weave, canvas: &str, requires: &[sp::Required]) {
         weave.problems.push(sp::Problem {
             at: "source".into(),
             severity: sp::Severity::Warning,
-            text: "the built-in Render takes a scene; this base cannot feed it yet".into(),
+            text: "the canvas's drawing spore takes a scene; this base cannot feed it yet".into(),
         });
     }
 }

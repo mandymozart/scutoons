@@ -40,8 +40,8 @@ use stdClass;
 final class UniverseIndex
 {
     private const CACHE_TTL = 86400;
-    /** bump when the index's shape changes: old cache entries are never read again */
-    private const SHAPE = 3;
+    /** bump when the index's shape or shipped inventory changes: old cache entries are never read again */
+    private const SHAPE = 4;
     /** who may read a thing (as reading it today): the team (content editors and the `live` role), the `live` role, content editors */
     public const TEAM = 'team';
     public const LIVE = 'live';
@@ -52,10 +52,10 @@ final class UniverseIndex
     private const ITEMS = ['items' => null, 'recipes' => 'recipe', 'products' => 'product', 'editions' => 'edition', 'albums' => 'album', 'home-scenes' => 'home-scene'];
     /** the other catalog kinds that are things */
     private const SOUND = ['modules' => 'module', 'instruments' => 'instrument', 'rigs' => 'rig', 'presets' => 'preset'];
-    /** the spore canvases the platform ships (#1114, TRANSFORMS §6), `generator:<id>` → its Library label: "Scene to
-     *  video" is the built-in Render canvas – a scene's blocking to a video, its output picked and versioned; it
-     *  opens on a slot's spore canvas in the deck editor's Story workspace */
-    public const CANVASES = ['render' => 'Scene to video'];
+    /** the spore canvases the platform ships (#1114, TRANSFORMS §6; #1224 Ink), `generator:<id>` → its Library label:
+     *  "Scene to video" is the built-in Render canvas – a scene's blocking to a video, its output picked and versioned;
+     *  Ink is the look's Library master. Both open in the deck editor's Story workspace */
+    public const CANVASES = ['render' => 'Scene to video', 'ink' => 'Ink'];
     /** a thing's address in a document's text (a scene's `ref`, a show's piece): kind, id */
     private const ADDRESS_IN_TEXT = '/"(character|location|place|item|recipe|product|edition|album|home-scene|scene|show|module|instrument|rig|toon):([A-Za-z0-9][A-Za-z0-9_.-]{0,99})"/';
     /** what a catalog entry's picture is: the first of these fields with a path */

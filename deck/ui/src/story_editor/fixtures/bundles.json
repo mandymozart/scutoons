@@ -62,11 +62,7 @@
        },
        "id": "render",
        "kind": "video",
-       "ref": "generator:scene-to-video",
-       "pin": {
-        "id": "scene-to-video",
-        "version": "00000000000000a4"
-       }
+       "ref": ""
       }
      ],
      "shots": [
@@ -854,12 +850,21 @@
    {
     "id": "shipped",
     "name": "Shipped",
-    "factory": true
+    "factory": true,
+    "masters": [
+     "generator:render",
+     "generator:ink"
+    ],
+    "starts": {
+     "video": "generator:render"
+    }
    }
   ],
   "masters": [
    "generator:scene-to-video",
-   "generator:shot-picture"
+   "generator:shot-picture",
+   "generator:render",
+   "generator:ink"
   ],
   "known": [
    [
@@ -871,6 +876,16 @@
     "generator:shot-picture",
     "Shot picture",
     "still"
+   ],
+   [
+    "generator:render",
+    "Scene to video",
+    "video"
+   ],
+   [
+    "generator:ink",
+    "Ink",
+    "still"
    ]
   ],
   "toons": {
@@ -879,6 +894,11 @@
      "cat-pope-noir"
     ]
    }
+  },
+  "universe": {
+   "add": [
+    "shipped"
+   ]
   }
  }
 }

@@ -44,6 +44,9 @@ export function dispatchSporeGesture(offer: SporeHandlers | null, gesture: Spore
 		case 'level':
 			offer?.level?.(gesture.address);
 			break;
+		case 'text':
+			// Frame/Render look choices belong to the Story canvas host; the creator's generic panel has none to offer.
+			break;
 		case 'weave':
 		case 'cut':
 		case 'reconnect':

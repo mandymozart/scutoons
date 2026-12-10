@@ -17,6 +17,14 @@ pub struct FaceRow<'a> {
     pub item_index: usize,
     pub control: Option<Control>,
     pub pin: Option<(Side, usize)>,
+    /// Frame's or Render's look: a text the host may set, drawn and pressed as one
+    pub text_edit: bool,
+}
+
+/// what a row of a spore's face answers to
+pub enum FaceHit {
+    Control(usize, Control),
+    Text(usize),
 }
 
 /// how strong the kind's colour is: in the border, the head's tint, the line under the head
@@ -32,7 +40,7 @@ pub struct Boxed {
     pub editor: Option<Rect>,
     pub more: Option<Rect>,
     pub play: Option<Rect>,
-    pub controls: Vec<(Rect, usize, Control)>,
+    pub controls: Vec<(Rect, FaceHit)>,
 }
 
 pub struct Card<'a> {
@@ -250,7 +258,7 @@ fn preview(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, h): ((f32, f32), f32, 
     }
 }
 
-fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Cam, rows: &[FaceRow<'_>], shown: &dyn Seen) -> Vec<(Rect, usize, Control)> {
+fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Cam, rows: &[FaceRow<'_>], shown: &dyn Seen) -> Vec<(Rect, FaceHit)> {
     let mut hits = Vec::new();
     let rem = cam.unit * cam.view.zoom;
     let font = t.size.small * cam.view.zoom;
@@ -296,9 +304,16 @@ fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Cam, r
             }
             None => {}
         }
-        if row.item.signal != protocol::spore_network::Signal::Audio {
+        if row.text_edit {
+            let text = row.item.text.as_deref().unwrap_or("");
+            let shown = deck_space::story::Look::parse(text).map_or_else(|| text.to_string(), |look| look.name().to_string());
+            let shown = sans_fit(d, &shown, font, 2.6 * rem);
+            let w = d.sans_width(font, &shown);
+            d.sans(control.x + control.w - w, y + (h - font * 1.25) * 0.5, font, &shown, t.color.muted);
+            hits.push((control, FaceHit::Text(row.item_index)));
+        } else if row.item.signal != protocol::spore_network::Signal::Audio {
             if let Some(action @ (Control::Knob | Control::Scrub | Control::Toggle | Control::Button)) = row.control {
-                hits.push((hit, row.item_index, action));
+                hits.push((hit, FaceHit::Control(row.item_index, action)));
             }
         }
     }

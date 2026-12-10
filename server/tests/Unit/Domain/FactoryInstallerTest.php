@@ -78,7 +78,7 @@ final class FactoryInstallerTest extends TestCase
         $rig->document->track[0]->gain = 0.75;
         $rig->sha256 = hash('sha256', CatalogStore::encode($rig->document));
         $this->expectConflict('factory_version_conflict', fn() => $this->runInstall($manifest));
-        $manifest->version = '1.1.0';
+        $manifest->version = '1.2.0';
         $entities = $this->get(EntityStore::class);
         $stored = $this->get(CatalogStore::class)->row('rigs', 'character.default');
         self::assertNotNull($stored);

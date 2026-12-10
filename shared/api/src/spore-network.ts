@@ -55,7 +55,7 @@ export interface InterfaceItem {
 	default?: number;
 	value?: number;
 	unit?: string;
-	/** The item's own text, where it holds one instead of a number: a prompt spore's prompt (#1177), read through the core's text engine in its PROMPT dialect. Omit for an item without a text. */
+	/** The item's own text, where it holds one instead of a number: a prompt spore's prompt (#1177), read through the core's text engine in its PROMPT dialect, or Frame's and Render's look (#1224). Omit for an item without a text. */
 	text?: string;
 	/** An inlet the run can go without (#1178, MASTERS rule 9: a hand-drawn sketch for a shot): unwired, the spore gets an empty input and the canvas still runs. Omit for a required inlet; only an In item may set it. */
 	optional?: boolean;
@@ -302,6 +302,8 @@ export type Gesture =
 	| { kind: 'follow'; address: string }
 	/** A control's value set. */
 	| { kind: 'set'; spore: string; item: string; value: number }
+	/** A spore's held text pressed (Frame's or Render's look): the host offers what it may become. */
+	| { kind: 'text'; spore: string; item: string }
 	/** A button pressed. */
 	| { kind: 'fire'; spore: string; item: string }
 	/** Fold or open a spore, or a group's pill (`group:<id>`). */

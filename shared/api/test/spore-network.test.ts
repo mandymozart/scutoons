@@ -35,7 +35,7 @@ test('every kind the canvas widget hands its host has a gesture (#1210)', () => 
 	for (const kind of [
 		'level', 'openEditor', 'enter', 'follow', 'set', 'fire', 'fold', 'group', 'note', 'renameGroup',
 		'recolourGroup', 'foldGroup', 'editNote', 'takePort', 'takeSpore', 'unfold', 'refused', 'menu',
-		'addMenu', 'add_spore', 'weave', 'cut', 'reconnect', 'result_edit'
+		'addMenu', 'add_spore', 'weave', 'cut', 'reconnect', 'result_edit', 'text'
 	]) {
 		assert.ok(kinds.has(kind as Gesture['kind']), `no vector for '${kind}'`);
 	}
