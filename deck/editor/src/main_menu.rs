@@ -57,7 +57,7 @@ pub fn is_open_key(key: &winit::keyboard::Key, ctrl: bool) -> bool {
 }
 
 /// what New … makes: a scene and a show open as dialogs on the overlay level
-pub const NEW: [(home::New, &str); 3] = [(home::New::Scene, "Scene"), (home::New::Show, "Show"), (home::New::Module, "Module")];
+pub const NEW: [(home::New, &str); 4] = [(home::New::Scene, "Scene"), (home::New::EmptyScene, "Empty scene"), (home::New::Show, "Show"), (home::New::Module, "Module")];
 
 /// a press on the menu
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -522,12 +522,12 @@ mod tests {
     }
 
     #[test]
-    fn new_offers_a_scene_a_show_and_a_module() {
+    fn new_offers_a_scene_an_empty_scene_a_show_and_a_module() {
         let t = Tokens::default();
         let mut d = DrawList::new(0.6);
         let places = draw(&mut d, &t, ME, &menu(Some(Side::New), &[]), (0.0, 0.0));
         let made: Vec<Press> = places.iter().map(|(_, p)| *p).filter(|p| matches!(p, Press::New(_))).collect();
-        assert_eq!(made, [Press::New(home::New::Scene), Press::New(home::New::Show), Press::New(home::New::Module)]);
+        assert_eq!(made, [Press::New(home::New::Scene), Press::New(home::New::EmptyScene), Press::New(home::New::Show), Press::New(home::New::Module)]);
     }
 
     #[test]
@@ -547,6 +547,6 @@ mod tests {
         let inks: Vec<_> = d.prims().iter().filter_map(|p| match p {
             Prim::Text { color, halo, .. } => Some((color[3], halo[3])), _ => None
         }).collect();
-        assert_eq!(&inks[inks.len() - NEW.len()..], &[(0.0, 0.0); 3]);
+        assert_eq!(&inks[inks.len() - NEW.len()..], &[(0.0, 0.0); 4]);
     }
 }

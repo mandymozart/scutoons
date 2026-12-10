@@ -1299,6 +1299,7 @@ dependencies = [
  "deck-spores",
  "deck-story",
  "deck-ui",
+ "deck-video",
  "egui-wgpu",
  "glam",
  "image",
@@ -1693,6 +1694,15 @@ dependencies = [
  "tempfile",
  "toml 0.8.23",
  "ureq",
+]
+
+[[package]]
+name = "deck-video"
+version = "0.1.0"
+dependencies = [
+ "deck-media",
+ "serde",
+ "toml 0.8.23",
 ]
 
 [[package]]

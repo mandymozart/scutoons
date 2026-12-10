@@ -11,7 +11,7 @@ use crate::stage::{Over, Stage as Renderer, Tick};
 use crate::look::{ink::Controls, Drawing};
 use crate::story::Look;
 use deck_kit::base::draw::Rect;
-use deck_ui::story_editor::{CameraMark, Through};
+use deck_ui::story_editor::{CameraMark, FloorLine, Through};
 #[cfg(not(target_arch = "wasm32"))]
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -46,6 +46,8 @@ pub struct Picture<'a> {
     pub overview: Option<(&'a wgpu::TextureView, bool)>,
     pub camera: Option<(&'a wgpu::TextureView, bool)>,
     pub marks: Vec<CameraMark>,
+    /// the working floor of a place without a set, in the overview (place.rs `working_floor`)
+    pub floor: Vec<FloorLine>,
 }
 
 /// The model files a shown scene draws, by their CDN paths: its parts' and, by character, its cast's.
@@ -380,10 +382,11 @@ impl Frame {
             controls: Controls::default(),
             lighting_camera: camera,
         };
-        let mut marks = Vec::new();
+        let (mut marks, mut floor) = (Vec::new(), Vec::new());
         let overview = self.overview.as_mut().zip(overview_size).map(|(overview, size)| {
             let fresh = overview.paint(target, size, None, &paint);
             marks = camera_marks(&overview.space, size);
+            floor = floor_marks(&overview.space, size);
             (&overview.texture, fresh)
         });
         self.rendered_shot = None;
@@ -407,8 +410,14 @@ impl Frame {
             overview,
             camera: camera_texture,
             marks,
+            floor,
         }
     }
+}
+
+fn floor_marks(space: &Space, (width, height): (u32, u32)) -> Vec<FloorLine> {
+    let fraction = |(x, y): (f32, f32)| (x / width as f32, y / height as f32);
+    space.working_floor_pixels().into_iter().map(|(a, b, rim)| (fraction(a), fraction(b), rim)).collect()
 }
 
 fn camera_marks(space: &Space, (width, height): (u32, u32)) -> Vec<CameraMark> {

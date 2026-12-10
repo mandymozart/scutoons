@@ -26,7 +26,10 @@ pub fn open_in_browser(url: &str) -> std::io::Result<()> {
 /// what New makes
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum New {
+    /// a scene as a copy of the Library's Starter (#1223)
     Scene,
+    /// a scene with nothing in it: the second line of New
+    EmptyScene,
     Module,
     Show,
 }

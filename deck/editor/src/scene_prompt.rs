@@ -80,6 +80,8 @@ pub struct ScenePrompt {
     taken: Vec<String>,
     /// a name given again: the id stays as it is
     pub renaming: bool,
+    /// a scene made empty, not from the Starter (#1223)
+    pub empty: bool,
     hits: Vec<(Rect, Part)>,
 }
 
@@ -91,7 +93,7 @@ impl ScenePrompt {
     pub fn of(made: Made, taken: Vec<String>) -> ScenePrompt {
         let mut name = Field::with("");
         name.focused = true;
-        ScenePrompt { made, name, id: Field::with(""), focus: Focus::Name, own_id: false, taken, renaming: false, hits: Vec::new() }
+        ScenePrompt { made, name, id: Field::with(""), focus: Focus::Name, own_id: false, taken, renaming: false, empty: false, hits: Vec::new() }
     }
 
     /// a name offered, the id suggested from it

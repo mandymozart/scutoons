@@ -63,6 +63,7 @@ impl Stage {
         let node = graph.first(Kind::Space).ok_or("the scene has no space node – no stage to pick on")?;
         let mut space = Space::new(&graph, node, &scene.being, std::path::Path::new(""), Portraits::manual());
         space.set_stage(&scene.stage);
+        space.set_parts(&scene.parts);
         space.set_view(VIEW.0, VIEW.1);
         let hands = Hands { table: Table::new(&graph), turned: Vec::new() };
         let mut stage = Stage { graph, space, hands, time: 0.0, camera: Some(scene.camera.clone()) };
@@ -77,6 +78,7 @@ impl Stage {
             .map(|n| &n.id).collect();
         json!({ "look": self.space.scene_look, "material": if p.clay { "clay" } else { "scene" },
             "clips": p.clips, "fog": p.fog, "glow": p.glow, "lightBudget": p.lights,
+            "key": if p.key { "core" } else { "scene" }, "workingFloor": self.space.working_floor(),
             "shaders": shaders, "post": post })
     }
 

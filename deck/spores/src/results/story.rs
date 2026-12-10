@@ -41,6 +41,7 @@ pub mod start;
 pub mod shelf;
 /// the chain from the blocking: a shot through its camera, the built-in Frame
 pub mod frame;
+pub mod render;
 /// the run gate of the condition spores (#1199)
 mod condition;
 
@@ -663,7 +664,7 @@ pub fn run_for(
     if ends.is_empty() {
         return if gate.stops.is_empty() { Err("The event starts nothing on this canvas.".to_string()) } else { Ok(false) };
     }
-    let trail = first_trail(&slot, &ends);
+    let trail = first_trail(&slot, &ends, &gate.via);
     let firing = Firing { slot: &slot, canvas: &canvas, weave: &weave, trail: &trail };
     let produced = fire_many(doc, firing, &ends, near, shot)?;
     deliver(doc, published(&slot, produced, &trail)).map(|_| true)
@@ -713,8 +714,32 @@ fn trail_with(slot: &Slot, mut trail: StoryTrail, ends: &[End]) -> StoryTrail {
 }
 
 /// The first play's ends seed the chain's trail, so a listener wiring back to one of them is a loop.
-fn first_trail(slot: &Slot, ends: &[End]) -> StoryTrail {
-    trail_with(slot, StoryTrail::new(), ends)
+/// A play through a loop spore (#1198, `via`) is that loop's first round.
+fn first_trail(slot: &Slot, ends: &[End], via: &[(End, String)]) -> StoryTrail {
+    let mut trail = trail_with(slot, StoryTrail::new(), ends);
+    count_rounds(slot, &mut trail, via.iter().map(|(_, id)| id.as_str()));
+    trail
+}
+
+/// The rounds a loop spore sets (#1198): `None` = without an end.
+fn loop_limit(weave: &Weave, id: &str) -> Option<u32> {
+    let spore = weave.spores.iter().find(|spore| spore.id == id)?;
+    event_rules::loop_rounds(crate::builtin::loop_text(spore)?)
+}
+
+fn loop_key(slot: &Slot, id: &str) -> String {
+    format!("{}/{id}", owner(&slot.chapter, &slot.level()))
+}
+
+/// One more round through each distinct loop of `ids`, on `trail`.
+fn count_rounds<'a>(slot: &Slot, trail: &mut StoryTrail, ids: impl Iterator<Item = &'a str>) {
+    let mut counted: Vec<&str> = Vec::new();
+    for id in ids {
+        if !counted.contains(&id) {
+            counted.push(id);
+            trail.count_round(&loop_key(slot, id));
+        }
+    }
 }
 
 fn record_stop(doc: &mut Value, slot: &Slot, end: &End, text: String) -> Result<(), String> {
@@ -901,8 +926,8 @@ fn fire_many(
     Ok(produced)
 }
 
-/// One run of `producer` on the slot's canvas: the run's ticket at once and – the render backend is
-/// still a stub – the failed, honestly marked version, the same chapter-draft save as every edit.
+/// One run of `producer` on the slot's canvas: the run's ticket at once and – for a producer the app makes nothing with –
+/// the failed, honestly marked version, the same chapter-draft save as every edit; Frame's and Render's runs wait for the host.
 /// Returns the canvas's own events the run produced (TRANSFORMS §7): `canvas.started`, or
 /// `canvas.refused` when the run is refused before it starts (a broken wire, an empty source –
 /// refused, not failed; a prompt with a missing or unknown variable, #1177; a required input with nothing wired in –
@@ -930,7 +955,7 @@ fn run_once(
         && prompts_in(doc, slot, weave, shot)?.problems.is_empty()
         && inputs::missing(weave, &producer).is_empty();
     let version = canvas_version(doc, &slot.scene, &slot.representation)?;
-    let made_here = frame::made(doc, &slot.chapter, &slot.scene, &slot.representation, weave, &producer);
+    let made_here = frame::made(doc, &slot.chapter, &slot.scene, &slot.representation, weave, &producer).or_else(|| render::made(weave, &producer));
     let started = results
         .restart_for_trail(
             resolved.then(|| RunSpec {
@@ -950,16 +975,16 @@ fn run_once(
         store(doc, &level, &results)?;
         return Ok(vec![canvas_events::REFUSED]);
     };
-    // the built-in Frame's still is drawn by the host's stage and lands later (`frame::land`): the run waits for it
+    // the built-in Frame's still and Render's video are made by the host and land later (`frame::land`, `render::land`): the run waits
     if let Some(Ok(_)) = made_here {
         store(doc, &level, &results)?;
         return Ok(vec![canvas_events::STARTED]);
     }
     let picker = PickSpore::in_weave(weave, "pick", Rule::Latest).unwrap_or_default();
-    // a Frame that cannot frame fails with why; every other producer's run is the stub's, honestly marked
+    // a Frame or Render that cannot make its file fails with why; a producer the app does not make is not wired
     let takes = vec![Take::Failed(match made_here {
         Some(Err(why)) => why,
-        _ => builtin::NOT_WIRED.into(),
+        _ => "this spore makes nothing in the app yet".into(),
     })];
     let finished = results.finish(&started, takes, &picker);
     record_based(doc, &slot.scene, &slot.representation, &results)?;
@@ -983,6 +1008,8 @@ struct Wired {
     fire: End,
     to: End,
     stop: Option<String>,
+    /// the loop spore (#1198) the end was reached through
+    via: Option<String>,
 }
 
 /// One wire end a published event reaches: the listening use, its canvas and authored weave, the
@@ -994,6 +1021,7 @@ struct Target {
     fire: End,
     to: End,
     stop: Option<String>,
+    via: Option<String>,
 }
 
 /// The wire ends the listeners of `spores` on `slot`'s canvas fire: each listener's event outlet and the ends it
@@ -1004,8 +1032,9 @@ fn wired(doc: &Value, slot: &Slot, weave: &Weave, listens: impl Fn(&sp::Spore) -
         let Some(port) = crate::weave::event_outlet(spore) else { continue };
         let fire = End { spore: spore.id.clone(), port: port.id.clone() };
         let gate = condition::gate(doc, slot, weave, &fire, None)?;
-        found.extend(gate.ends.into_iter().map(|to| Wired { fire: fire.clone(), to, stop: None }));
-        found.extend(gate.stops.into_iter().map(|(to, sentence)| Wired { fire: fire.clone(), to, stop: Some(sentence) }));
+        let via = |to: &End| gate.via.iter().find(|(end, _)| end == to).map(|(_, id)| id.clone());
+        found.extend(gate.ends.iter().map(|to| Wired { fire: fire.clone(), to: to.clone(), stop: None, via: via(to) }));
+        found.extend(gate.stops.iter().map(|(to, sentence)| Wired { fire: fire.clone(), to: to.clone(), stop: Some(sentence.clone()), via: None }));
     }
     Ok(found)
 }
@@ -1029,6 +1058,7 @@ fn targets(doc: &Value, event: &Published) -> Result<Vec<Target>, String> {
             fire: wired.fire,
             to: wired.to,
             stop: wired.stop,
+            via: wired.via,
         }));
     }
     found.extend(addressed(doc, &by.chapter, &address, Some(by))?);
@@ -1050,6 +1080,7 @@ fn addressed(doc: &Value, chapter: &str, address: &str, publisher: Option<&Slot>
                 fire: wired.fire,
                 to: wired.to,
                 stop: wired.stop,
+                via: wired.via,
             });
         }
     };
@@ -1127,7 +1158,16 @@ fn fire_targets(doc: &mut Value, targets: Vec<Target>, source_trail: &StoryTrail
                 continue;
             }
             let entry = trail_entry(&target.slot, &end);
-            if source_trail.fires(&entry) {
+            if let Some(id) = &targets[*index].via {
+                // through a loop spore (#1198) the trail does not stop the chain: the loop counts its own rounds
+                let rounds = loop_limit(&target.weave, id);
+                if rounds.is_some_and(|rounds| source_trail.rounds(&loop_key(&target.slot, id)) >= rounds) {
+                    let sentence = event_rules::loop_sentence(id, rounds.unwrap_or_default());
+                    record_stop(doc, &target.slot, &end, sentence)?;
+                } else {
+                    fresh.push((*index, end));
+                }
+            } else if source_trail.fires(&entry) {
                 let sentence = event_rules::stopped_sentence(source_trail, &entry);
                 record_stop(doc, &target.slot, &end, sentence)?;
             } else {
@@ -1141,7 +1181,8 @@ fn fire_targets(doc: &mut Value, targets: Vec<Target>, source_trail: &StoryTrail
             continue;
         }
         let ends: Vec<End> = fresh.iter().map(|(_, end)| end.clone()).collect();
-        let trail = trail_with(&target.slot, source_trail.clone(), &ends);
+        let mut trail = trail_with(&target.slot, source_trail.clone(), &ends);
+        count_rounds(&target.slot, &mut trail, fresh.iter().filter_map(|(index, _)| targets[*index].via.as_deref()));
         let near = target_near(&targets[fresh[0].0]);
         let firing = Firing { slot: &target.slot, canvas: &target.canvas, weave: &target.weave, trail: &trail };
         let produced = fire_many(doc, firing, &ends, near, None)?;

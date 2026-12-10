@@ -82,7 +82,7 @@
       },
       {
         "address": "generator:render",
-        "detail": "the render backend is not wired yet (#1114)",
+        "detail": "the scene through its shots' cameras as a video, made here by ffmpeg",
         "driver": "deck",
         "family": "action",
         "id": "render",
@@ -115,6 +115,15 @@
               "label": "Sketch",
               "optional": true,
               "signal": "picture"
+            },
+            {
+              "accepts": "one",
+              "dir": "in",
+              "id": "look",
+              "label": "Look",
+              "optional": true,
+              "signal": "address",
+              "text": "blocking"
             },
             {
               "accepts": "one",
@@ -170,6 +179,12 @@
             "id": "sketch",
             "label": "Sketch",
             "signal": "picture"
+          },
+          {
+            "dir": "in",
+            "id": "look",
+            "label": "Look",
+            "signal": "address"
           },
           {
             "dir": "in",

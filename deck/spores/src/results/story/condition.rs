@@ -16,6 +16,8 @@ use crate::builtin;
 pub(super) struct Gate {
     /// the inlet ends the event reaches
     pub ends: Vec<End>,
+    /// the loop spore (#1198) each end was reached through, for the ends that were
+    pub via: Vec<(End, String)>,
     /// the ends a condition kept the event from, each with the sentence its canvas keeps
     pub stops: Vec<(End, String)>,
     /// a broken expression's problems as the canvas says them: the run is refused
@@ -33,18 +35,18 @@ enum Verdict {
 pub(super) fn gate(doc: &Value, slot: &Slot, weave: &Weave, fire: &End, only: Option<&str>) -> Result<Gate, String> {
     let verdicts = verdicts(doc, slot, weave, only)?;
     if verdicts.is_empty() {
-        return Ok(Gate { ends: event_rules::ends_reached(weave, fire), ..Gate::default() });
+        return Ok(split(event_rules::reached_with(weave, fire, |_| true)));
     }
     let holds = |spore: &sp::Spore| matches!(verdicts.get(&spore.id), Some(Verdict::Holds) | None);
     let mut kept: Vec<String> = Vec::new();
-    let ends = event_rules::ends_reached_with(weave, fire, |spore| {
+    let reached = event_rules::reached_with(weave, fire, |spore| {
         let passes = holds(spore);
         if !passes && !kept.contains(&spore.id) {
             kept.push(spore.id.clone());
         }
         passes
     });
-    let mut gate = Gate { ends, ..Gate::default() };
+    let mut gate = split(reached);
     for spore in kept.iter().filter_map(|id| weave.spores.iter().find(|spore| spore.id == *id)) {
         let sentence = match verdicts.get(&spore.id) {
             Some(Verdict::Stops(sentence)) => sentence.clone(),
@@ -63,6 +65,17 @@ pub(super) fn gate(doc: &Value, slot: &Slot, weave: &Weave, fire: &End, only: Op
         }
     }
     Ok(gate)
+}
+
+fn split(reached: Vec<event_rules::Reached>) -> Gate {
+    let mut gate = Gate::default();
+    for found in reached {
+        if let Some(via) = found.via {
+            gate.via.push((found.end.clone(), via));
+        }
+        gate.ends.push(found.end);
+    }
+    gate
 }
 
 fn event_outlets(spore: &sp::Spore) -> impl Iterator<Item = End> + '_ {
