@@ -260,7 +260,7 @@ impl State {
         let ids: Vec<&str> = match &g {
             Gesture::TakeSpore { id, .. } if self.unfolded_around(id).is_some() => return None,
             Gesture::Group(ids) => ids.iter().map(String::as_str).collect(),
-            Gesture::Set { spore, .. } | Gesture::Fire { spore, .. } | Gesture::Fold(spore) => vec![spore.as_str()],
+            Gesture::Set { spore, .. } | Gesture::Text { spore, .. } | Gesture::Fire { spore, .. } | Gesture::Fold(spore) => vec![spore.as_str()],
             _ => Vec::new(),
         };
         match ids.into_iter().find(|id| self.unfolded_around(id).is_some()).map(str::to_string) {

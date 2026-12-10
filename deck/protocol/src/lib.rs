@@ -95,7 +95,7 @@ mod spore_network_vectors {
         for want in [
             "level", "openEditor", "enter", "follow", "set", "fire", "fold", "group", "note", "renameGroup",
             "recolourGroup", "foldGroup", "editNote", "takePort", "takeSpore", "unfold", "refused", "menu",
-            "addMenu", "add_spore", "weave", "cut", "reconnect", "result_edit",
+            "addMenu", "add_spore", "weave", "cut", "reconnect", "result_edit", "text",
         ] {
             assert!(kinds.contains(&want), "no vector for '{want}'");
         }

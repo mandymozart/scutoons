@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 
 use super::story::{self, driver, pinned, shelf, start};
 use crate::authoring::{CanvasDoc, LIBRARY};
+use crate::builtin;
 
 const CHAPTER: &str = "chapter:catpope:3";
 const PICTURE: &str = "generator:shot-picture";
@@ -66,6 +67,53 @@ fn a_new_shot_picture_starts_as_an_instance_of_its_bundles_master_pinned_to_its_
     // started once: it holds the master now, so nothing starts it again
     assert_eq!(start::master_for(&doc, "story-25", slot, &bundles, &[&universe, &catpope]).unwrap(), None);
     assert!(!start::start(&mut doc, CHAPTER, "story-25", slot, &entry(&master)).unwrap());
+}
+
+#[test]
+fn a_new_video_slot_starts_on_the_factorys_shipped_master_versionless_and_ink_is_a_shipped_master() {
+    let mut shipped = masters::new_bundle(&[], "Shipped").unwrap();
+    shipped.add_master(builtin::RENDER).unwrap();
+    shipped.add_master(builtin::INK).unwrap();
+    shipped.set_start("video", Some(builtin::RENDER)).unwrap();
+    shipped.factory = true;
+    let universe = Uses { add: vec!["shipped".into()], leave: Vec::new() };
+    let mut doc = chapter();
+    doc["scenes"][0]["representations"].as_array_mut().unwrap().push(json!({ "kind": "video", "id": "factory", "based": { "on": "blocking", "seen": 1 } }));
+
+    let found = start::master_for(&doc, "story-25", "factory", std::slice::from_ref(&shipped), &[&universe]).unwrap();
+    assert_eq!(found, Some(("shipped".to_string(), builtin::RENDER.to_string())));
+    assert!(start::start_shipped(&mut doc, "story-25", "factory", builtin::RENDER).unwrap());
+    assert_eq!(story::canvas(&doc, "story-25", "factory"), Some(builtin::RENDER));
+    assert_eq!(pinned::pin(&doc, "story-25", "factory").unwrap(), None, "a shipped master has no catalog version to pin");
+    assert!(doc.get("canvases").is_none(), "the chapter stores no copy of the platform's canvas");
+    let weave = story::project(&doc, CHAPTER, "story-25", "factory", "video").unwrap();
+    assert!(weave.spores.iter().any(|spore| spore.id == "render"), "the built-in weave is projected versionless");
+    assert!(!start::start_shipped(&mut doc, "story-25", "factory", builtin::RENDER).unwrap(), "started once: it holds the master now");
+
+    let ink = crate::authoring::resolve(&Value::Null, builtin::INK, None, "output").unwrap();
+    assert_eq!((ink.name.as_str(), ink.home.as_str()), ("Ink", LIBRARY));
+    assert_eq!(story::output_of(&ink).as_deref(), Some("still"), "Ink is the factory's inked-still master");
+    let ids: Vec<&str> = ink.spores.iter().map(|spore| spore.id.as_str()).collect();
+    assert_eq!(ids, ["by-hand", "frame", "pick", "output"]);
+    let look = ink.spores.iter().find(|spore| spore.id == "frame").unwrap().interface.as_ref().unwrap().items.iter().find(|item| item.id == builtin::FRAME_LOOK).unwrap();
+    assert_eq!(look.text.as_deref(), Some(builtin::INK), "the master's Frame is fixed in the Ink look");
+    assert!(masters::master_problems("ink", &serde_json::to_value(&ink).unwrap()).is_empty());
+    assert_eq!(crate::authoring::free_id(&Value::Null, "ink"), "generator:ink-2", "the shipped Ink's address stays taken");
+    assert_eq!(crate::authoring::free_name(&Value::Null, "Ink"), "Ink 2", "the shipped Ink's name stays taken");
+    let refused = start::start_shipped(&mut chapter(), "story-25", "staging", builtin::RENDER).unwrap_err();
+    assert!(refused.contains("makes video, the slot takes scene"), "{refused}");
+
+    let mut inked = chapter();
+    let slot = "shots/25-1/asset";
+    assert!(start::start_shipped(&mut inked, "story-25", slot, builtin::INK).unwrap());
+    assert_eq!(story::canvas(&inked, "story-25", slot), Some(builtin::INK));
+    assert_eq!(pinned::pin(&inked, "story-25", slot).unwrap(), None, "Ink is versionless too");
+    assert!(inked.get("canvases").is_none(), "the chapter stores no copy of Ink");
+    let weave = story::project(&inked, CHAPTER, "story-25", slot, "picture").unwrap();
+    let frame = weave.spores.iter().find(|spore| spore.id == "frame").unwrap();
+    let look = frame.interface.as_ref().unwrap().items.iter().find(|item| item.id == builtin::FRAME_LOOK).unwrap();
+    assert_eq!(look.text.as_deref(), Some(builtin::INK));
+    assert!(weave.threads.iter().any(|thread| thread.from.spore == "frame" && thread.to.spore == "pick"), "Frame's still reaches the pick");
 }
 
 #[test]

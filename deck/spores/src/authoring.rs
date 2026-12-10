@@ -353,11 +353,12 @@ pub fn resolve(
     if !builtin::ships(canvas) {
         return Err(format!("{canvas} is no canvas."));
     }
-    let (spores, threads) = builtin::shipped(canvas, &crate::startup::slot(base, output, "video"));
+    let makes = if canvas == builtin::INK { "still" } else { "video" };
+    let (spores, threads) = builtin::shipped(canvas, &crate::startup::slot(base, output, makes));
     Ok(CanvasDoc {
         canvas: FORMAT,
         id: canvas.into(),
-        name: builtin::RENDER_NAME.into(),
+        name: if canvas == builtin::INK { builtin::INK_NAME } else { builtin::RENDER_NAME }.into(),
         home: LIBRARY.into(),
         version: 1,
         clone_of: None,
@@ -534,7 +535,7 @@ pub fn free_id(holder: &Value, name: &str) -> String {
             format!("{GENERATOR}{base}-{n}")
         };
         // a pinned master's address is taken as well
-        let taken = id == builtin::RENDER
+        let taken = builtin::ships(&id)
             || holder
                 .get(CANVASES)
                 .and_then(Value::as_object)
@@ -570,7 +571,7 @@ pub fn free_name(holder: &Value, name: &str) -> String {
         } else {
             format!("{name} {n}")
         };
-        if free != builtin::RENDER_NAME && !names.contains(&free) {
+        if free != builtin::RENDER_NAME && free != builtin::INK_NAME && !names.contains(&free) {
             return free;
         }
         n += 1;

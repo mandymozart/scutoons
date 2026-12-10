@@ -641,6 +641,7 @@ fn gesture_json(g: &Gesture, state: &State, weave: Option<&Weave>, language: Lan
         Gesture::Enter(address) => json!({ "kind": "enter", "address": address }),
         Gesture::Follow(address) => json!({ "kind": "follow", "address": address }),
         Gesture::Set { spore, item, value } => json!({ "kind": "set", "spore": spore, "item": item, "value": value }),
+        Gesture::Text { spore, item } => json!({ "kind": "text", "spore": spore, "item": item }),
         Gesture::Fire { spore, item } => json!({ "kind": "fire", "spore": spore, "item": item }),
         Gesture::Fold(id) => json!({ "kind": "fold", "spore": id }),
         Gesture::Group(ids) => json!({ "kind": "group", "spores": ids }),

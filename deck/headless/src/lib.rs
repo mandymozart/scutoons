@@ -536,7 +536,13 @@ impl Run<'_> {
             let mut doc = if let Some((pick, value)) = story_fixture {
                 let mut doc = SceneDocument::from_value(value).map_err(|why| err(why.to_string()))?;
                 if doc.id != pick.reference.id { return Err(err(format!("Expected {}", pick.reference))); }
-                pick.apply_stage(&mut doc.stage).map_err(err)?;
+                // The headless host draws no GPU look at all; its render-plan vectors plan Ink without linking its
+                // implementation. A rendering deck still takes `apply_stage`'s refusal through `look::carried`.
+                if pick.look.word() == deck_space::story::INK {
+                    doc.stage.pick_look = Some(pick.look.clone());
+                } else {
+                    pick.apply_stage(&mut doc.stage).map_err(err)?;
+                }
                 doc
             } else {
                 let path = step["document"].as_str().unwrap();

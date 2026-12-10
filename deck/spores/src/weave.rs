@@ -268,6 +268,11 @@ pub fn default_control(item: &sp::InterfaceItem) -> Option<sp::Control> {
     (item.dir == Direction::In && item.signal == sp::Signal::Control).then_some(sp::Control::Knob)
 }
 
+/// whether this item is Frame's or Render's look text: the one text a canvas card offers to set (#1224)
+pub fn look_text(spore: &sp::Spore, item: &sp::InterfaceItem) -> bool {
+    matches!(spore.kind.as_str(), crate::builtin::FRAME | crate::builtin::RENDER_SPORE) && item.id == crate::builtin::FRAME_LOOK
+}
+
 fn unused_hidden(w: &Weave, spore: &sp::Spore, port: &sp::Port) -> bool {
     let is_port = |end: &sp::End| end.spore == spore.id && end.port == port.id;
     let item = spore.interface.as_ref().and_then(|interface| interface.items.iter().position(|item| item.dir == port.dir && item.id == port.id));

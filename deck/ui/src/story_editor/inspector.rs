@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 pub enum InspectorPress {
     /// move the origin mark to the shown representation; nothing else moves
     MakeOrigin,
-    Rendering { by: String, look: deck_story::story::SceneLook },
+    Rendering { by: String, look: deck_story::story::Look },
     /// open the piece the shown representation points at
     Open,
     /// Focus the script text held by this chapter draft.
@@ -177,7 +177,7 @@ pub struct InspectorView {
     pub downstream: Vec<String>,
     /// the storyfronts that pick it (`webtoon`, `show:<id>`, `experience:<id>`), each with its look if it has one
     pub picks: Vec<String>,
-    pub rendering: Vec<(String, deck_story::story::SceneLook)>,
+    pub rendering: Vec<(String, deck_story::story::Look)>,
     /// its own fields, (label, value) rows
     pub fields: Vec<(String, String)>,
     pub script_text: Option<String>,
@@ -272,7 +272,7 @@ pub fn inspector_view(chapter: Option<&StoryChapter>, scene: &StoryScene, rep: &
         downstream,
         picks,
         rendering: scene.picks.iter().filter(|pick| pick.rep == rep.id())
-            .filter_map(|pick| Some((pick.by.clone(), pick.look.as_ref()?.builtin()?))).collect(),
+            .filter_map(|pick| Some((pick.by.clone(), pick.look.as_ref()?.clone()))).collect(),
         fields,
         script_text: None,
         script_cursor: None,
@@ -990,9 +990,14 @@ impl InspectorView {
         }
         for (by, selected) in &self.rendering {
             row(d, t, area, &mut y, "Rendering", by);
-            let looks = deck_story::story::SceneLook::ALL;
-            let labels: Vec<_> = looks.iter().map(|look| look.label()).collect();
-            let active = looks.iter().position(|look| look == selected).unwrap();
+            use deck_story::story::{Look, SceneLook, INK};
+            let ink = Look::parse(INK).expect("Ink's address");
+            let mut looks: Vec<Look> = SceneLook::ALL.into_iter().map(Into::into).chain([ink.clone()]).collect();
+            if selected.builtin().is_none() && *selected != ink {
+                looks.push(selected.clone());
+            }
+            let labels: Vec<_> = looks.iter().map(|look| look.name()).collect();
+            let active = looks.iter().position(|look| look == selected).unwrap_or(usize::MAX);
             for (r, look) in controls::pills(d, t, area.x, y, t.size.row - 4.0, &labels, active).into_iter().zip(looks) {
                 hits.push((r, InspectorPress::Rendering { by: by.clone(), look }));
             }

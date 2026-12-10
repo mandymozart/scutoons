@@ -10,7 +10,7 @@ use stdClass;
 
 final class FactoryBundle
 {
-    public const KINDS = ['modules', 'instruments', 'presets', 'rigs', 'rig-presets'];
+    public const KINDS = ['modules', 'instruments', 'presets', 'rigs', 'rig-presets', 'canvas-bundles'];
 
     /** @param array<string, stdClass> $items keyed by catalog entity key */
     private function __construct(

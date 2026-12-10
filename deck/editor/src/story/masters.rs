@@ -45,13 +45,22 @@ impl Found {
         };
         let bundles: Vec<Bundle> = docs("canvas-bundles")?.into_iter().filter_map(|mut entry| serde_json::from_value(entry["content"].take()).ok()).collect();
         let canvases = docs("canvases")?;
-        let known = canvases
+        let mut known: Vec<(String, String, Option<String>)> = canvases
             .iter()
             .filter_map(|entry| {
                 let master: deck_spores::authoring::CanvasDoc = serde_json::from_value(entry["content"].clone()).ok()?;
                 Some((entry["key"].as_str()?.to_string(), master.name.clone(), result_story::output_of(&master)))
             })
             .collect();
+        // the platform's shipped canvases are no catalog entries; the deck knows them itself, versionless
+        for shipped in [
+            (deck_spores::builtin::RENDER, deck_spores::builtin::RENDER_NAME, Some("video".to_string())),
+            (deck_spores::builtin::INK, deck_spores::builtin::INK_NAME, Some("still".to_string())),
+        ] {
+            if !known.iter().any(|(address, ..)| address == shipped.0) {
+                known.push((shipped.0.to_string(), shipped.1.to_string(), shipped.2));
+            }
+        }
         let uses = |entry: &Value| serde_json::from_value::<Uses>(entry["content"]["bundles"].clone()).unwrap_or_default();
         // a member who may not read the meta entries or the toons sees no inherited bundles, the chapter's own still count
         let quiet = |kind: &str| docs(kind).inspect_err(|why| tracing::info!("The bundles in use: {why}")).unwrap_or_default();
@@ -59,13 +68,13 @@ impl Found {
         let toons = quiet("toons").iter().filter_map(|entry| Some((entry["key"].as_str()?.rsplit(':').next()?.to_string(), uses(entry)))).collect();
         // the masters new slots start with come along, so a slot that holds nothing can start at once
         let mut wanted: Vec<String> = selectors.to_vec();
-        wanted.extend(bundles.iter().flat_map(|bundle| bundle.starts.values().cloned()));
+        wanted.extend(bundles.iter().flat_map(|bundle| bundle.starts.values().cloned()).filter(|master| !deck_spores::builtin::ships(master)));
         wanted.sort();
         wanted.dedup();
         Ok(Found {
             placements: api.placements(&wanted)?,
             bundles,
-            masters: canvases.iter().filter_map(|entry| entry["key"].as_str().map(str::to_string)).collect(),
+            masters: known.iter().map(|(address, ..)| address.clone()).collect(),
             known,
             universe,
             toons,
@@ -233,22 +242,31 @@ impl Native {
         let found = &self.masters.found;
         let toon = self.story.chapter_toon().and_then(|toon| found.toons.get(toon)).cloned().unwrap_or_default();
         let Ok(Some((_, master))) = start::master_for(doc, &slot.scene, &slot.representation, &found.bundles, &[&found.universe, &toon]) else { return };
-        let Some(placement) = found.placements.get(&master).cloned() else {
+        let placement = found.placements.get(&master).cloned();
+        let shipped = placement.is_none() && deck_spores::builtin::ships(&master);
+        if placement.is_none() && !shipped {
             self.story.status = Some(format!("{master} has no published version: the slot stays empty"));
             return;
-        };
+        }
         let started = (|| {
-            if !self.fixture {
-                let (pin, _) = pinned::version(&placement)?;
+            if !shipped && !self.fixture {
+                let (pin, _) = pinned::version(placement.as_ref().ok_or("The master's entry is missing.")?)?;
                 show::api::Api::new(api.into()).retain_placement(&pin.selector(KIND))?;
             }
             let mut why = None;
-            let took = self.story.edit_chapter("Start with the bundle's master", |doc| match start::start(doc, &chapter, &slot.scene, &slot.representation, &placement) {
-                Ok(true) => Some(()),
-                Ok(false) => None,
-                Err(refused) => {
-                    why = Some(refused);
-                    None
+            let took = self.story.edit_chapter("Start with the bundle's master", |doc| {
+                let started = match (&placement, shipped) {
+                    (Some(placement), false) => start::start(doc, &chapter, &slot.scene, &slot.representation, placement),
+                    (_, true) => start::start_shipped(doc, &slot.scene, &slot.representation, &master),
+                    _ => unreachable!("a master without a placement is shipped"),
+                };
+                match started {
+                    Ok(true) => Some(()),
+                    Ok(false) => None,
+                    Err(refused) => {
+                        why = Some(refused);
+                        None
+                    }
                 }
             });
             match why {

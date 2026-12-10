@@ -4,26 +4,9 @@ use deck_kit::base::{
     tokens::Tokens,
 };
 use deck_kit::editor::controls;
-use deck_story::story::{Look, Representation, SceneLook, INK, INK_NAME};
+use deck_story::story::Representation;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
-
-/// The looks a stage offers: the three built-in ones, then Ink from the Library.
-pub(super) fn look_pills(
-    d: &mut DrawList,
-    t: &Tokens,
-    (x, y): (f32, f32),
-    current: &Look,
-    action: impl Fn(Look) -> StageAction,
-    hits: &mut StageHits,
-) {
-    let ink = Look::parse(INK).expect("Ink's address");
-    let values = [SceneLook::Blocking.into(), SceneLook::Previs.into(), SceneLook::Detail.into(), ink];
-    let names = ["Blocking", "Previs", "Detail", INK_NAME];
-    let on = values.iter().position(|look| look == current).unwrap_or(usize::MAX);
-    let rects = controls::pills(d, t, x, y, t.size.row, &names, on);
-    hits.extend(rects.into_iter().zip(values.map(action)));
-}
 
 impl Story {
     pub fn stage_shot(
@@ -98,7 +81,7 @@ impl Story {
                 let r = controls::button(d, t, (x, y, t.size.row), by, "quiet", "rest");
                 hits.push((r, StageAction::OpenPick(by.into())));
                 y += t.size.row;
-                look_pills(d, t, (x, y), look, |v| StageAction::PickLook(by.into(), v), hits);
+                super::stage::look_pills(d, t, (x, y), look, |v| StageAction::PickLook(by.into(), v), hits);
             } else {
                 let label = format!("Pick for {by}");
                 let r = controls::button(d, t, (x, y, t.size.row), &label, "quiet", "rest");
