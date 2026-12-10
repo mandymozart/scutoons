@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1205,
-   "task": "#1205 #1205: the add menu as a typeahead, from the answered draft",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-10T15:54:46+01:00",
-   "dispatch_id": "list-20261210-claude-b-list-20261210-claude-b-1205u1",
+   "recorded_at": "2026-12-10T17:32:56+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1041,12 +1041,12 @@
    "name": "DeepSeek A",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "dispatched",
-   "current": 1225,
-   "task": "#1225 DeepSeek A, CODE (S): #1225 u7, the preset is a setting on the Render spore",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-10T15:54:26+01:00",
-   "dispatch_id": "list-20261210-deepseek-a-list-20261210-deepseek-a-1225u7",
+   "recorded_at": "2026-12-10T17:30:48+01:00",
+   "dispatch_id": "",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1167,24 +1167,10 @@
    "note": ""
   },
   {
-   "n": 1225,
-   "state": "running",
-   "title": "DeepSeek A, CODE (S): #1225 u7, the preset is a setting on the Render spore",
-   "agent": "DeepSeek A",
-   "note": ""
-  },
-  {
    "n": 1199,
    "state": "running",
    "title": "#1199 u4: the condition spore on the canvas, from the approved draft",
    "agent": "Claude A",
-   "note": ""
-  },
-  {
-   "n": 1205,
-   "state": "running",
-   "title": "#1205: the add menu as a typeahead, from the answered draft",
-   "agent": "Claude B",
    "note": ""
   },
   {
