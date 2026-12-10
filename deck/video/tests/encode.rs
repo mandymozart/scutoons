@@ -118,6 +118,16 @@ fn prores_makes_a_mov_with_every_frame() {
 fn refusals_are_sentences_by_name() {
     let presets = Presets::builtin();
     assert!(presets.get("nope").unwrap_err().contains("share"));
+    // a job naming a preset the file has not is refused by name before anything is found (a fake ffmpeg would not start)
+    let nowhere = Ffmpeg { program: "C:/nowhere/ffmpeg.exe".into(), version: Version::parse("ffmpeg version 6.1.1\n").unwrap() };
+    let job = Job { width: W, height: H, fps: 12, preset: "nope".into(), output: "x.mp4".into() };
+    let why = Encoder::start(&nowhere, &presets, job).err().unwrap();
+    assert!(why.contains("No preset named nope") && why.contains("share") && why.contains("edit-prores"), "{why}");
+    // a sequence preset is no file: only the file presets are taken, and the refusal names them
+    assert_eq!(presets.file("share").unwrap().container, "mp4");
+    assert_eq!(presets.file("edit-prores").unwrap().container, "mov");
+    let why = presets.file("master-png").unwrap_err();
+    assert!(why.contains("master-png") && why.contains("file presets are edit-prores, share"), "{why}");
     // no ffmpeg anywhere: every place looked is named
     let none = Search { settings: Some("C:/nowhere/ffmpeg.exe".into()), beside: Some("C:/nowhere".into()), path: vec!["C:/elsewhere".into()] };
     let why = Ffmpeg::find(&none).unwrap_err();

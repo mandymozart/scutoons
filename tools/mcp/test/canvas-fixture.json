@@ -127,6 +127,15 @@
             },
             {
               "accepts": "one",
+              "dir": "in",
+              "id": "preset",
+              "label": "Preset",
+              "optional": true,
+              "signal": "address",
+              "text": "share"
+            },
+            {
+              "accepts": "one",
               "default": 1.0,
               "dir": "in",
               "id": "line",
@@ -184,6 +193,12 @@
             "dir": "in",
             "id": "look",
             "label": "Look",
+            "signal": "address"
+          },
+          {
+            "dir": "in",
+            "id": "preset",
+            "label": "Preset",
             "signal": "address"
           },
           {

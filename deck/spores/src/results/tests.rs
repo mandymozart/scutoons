@@ -867,7 +867,16 @@ fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub()
     assert_eq!(story::frame::waiting(&doc, chapter, "story-25", "render").unwrap(), None, "no Frame waits here");
     let wanted = story::render::wanted(&doc, chapter, "story-25", "render").unwrap().unwrap();
     assert_eq!((wanted.run, wanted.scene.as_str(), wanted.shot.as_deref()), (1, "scene:blocking", None));
-    assert_eq!(story::render::file_name("render", 1), "render-render-1.mp4");
+    assert_eq!(wanted.preset, "share", "the shipped canvas names the default, so the run shares");
+    let preset = spore("render").interface.as_ref().unwrap().items.iter().find(|item| item.id == crate::builtin::RENDER_PRESET).unwrap();
+    assert_eq!((preset.text.as_deref(), preset.optional), (Some("share"), Some(true)), "the Interface names the default and takes no wire");
+    let mut old = spore("render").clone();
+    for interface in old.interface.iter_mut() {
+        interface.items.retain(|item| item.id != crate::builtin::RENDER_PRESET);
+    }
+    assert_eq!(crate::builtin::render_preset(&old), "share", "a Render stored before the preset item makes the default");
+    assert_eq!(story::render::file_name("render", 1, "mp4"), "render-render-1.mp4");
+    assert_eq!(story::render::file_name("render", 1, "mov"), "render-render-1.mov", "the preset's container names the file");
     let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
     assert!(stored.items().is_empty() && stored.picked().is_none(), "nothing lands before the host's video");
 
@@ -902,6 +911,43 @@ fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub()
         story::run(&mut doc, chapter, "story-25", "blocking", &fire, Point { x: 0.0, y: 0.0 }),
         Err("The slot has no canvas to run.".into())
     );
+}
+
+#[test]
+fn a_render_makes_its_file_with_the_preset_its_spore_names() {
+    // #1225 unit 7: the preset is a setting on the Render spore, so the canvas version pins it; the run reads it there.
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "canon": "blocking",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    let mut canvas = story::canvas_doc(&doc, &id).unwrap().unwrap();
+    let render = canvas.spores.iter_mut().find(|spore| spore.id == "render").unwrap();
+    let preset = render
+        .interface
+        .as_mut()
+        .unwrap()
+        .items
+        .iter_mut()
+        .find(|item| item.id == crate::builtin::RENDER_PRESET)
+        .expect("a Render's Interface names its preset");
+    assert_eq!(preset.text.as_deref(), Some("share"), "a new canvas starts at the default");
+    preset.text = Some("edit-prores".into());
+    crate::authoring::store(&mut doc, &canvas).unwrap();
+
+    story::render::TEST_HOSTED.with(|hosted| hosted.set(true));
+    let fire = sp::End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    let wanted = story::render::wanted(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(wanted.preset, "edit-prores", "the run reads the preset from the canvas's spore, not a fixed share");
 }
 
 #[test]

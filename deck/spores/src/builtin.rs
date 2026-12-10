@@ -193,7 +193,17 @@ pub(crate) fn dmx_event(id: &str, label: &str) -> spore_checks::Candidate {
     spore_checks::Candidate::new(id, label, sp::Family::Event, vec![events, value])
 }
 
-/// the built-in Render's Interface: a scene and optional hand-drawn sketches in, Ink's Line and Hold, a video out
+/// The Render's preset item: its text names a row of deck-video's `presets.toml`, the file the run makes. The run takes a
+/// file preset (`share`, `edit-prores`, any future one); a sequence preset (`master-png`) is a folder of pictures, which
+/// the Library's one file cannot store, and deck-video refuses it by name. A preset set on an instance is an overwrite of
+/// this text, not a copy (MASTERS.md rule 7), so the canvas version pins how the video is made.
+pub const RENDER_PRESET: &str = "preset";
+
+/// The preset a Render makes its file with when its Interface names none: H.264 to share (deck-video `presets.toml`).
+pub const RENDER_PRESET_DEFAULT: &str = "share";
+
+/// the built-in Render's Interface: a scene and optional hand-drawn sketches in, the look and the video preset, Ink's
+/// Line and Hold, a video out
 pub(crate) fn render_items() -> Vec<sp::InterfaceItem> {
     use sp::{Direction::*, InterfaceAccepts::*};
     let mut sketch = item("sketch", "Sketch", sp::Signal::Picture, In, Some(vec![sp::CarriedKind::Still]), Many);
@@ -202,15 +212,30 @@ pub(crate) fn render_items() -> Vec<sp::InterfaceItem> {
     let mut look = item(FRAME_LOOK, "Look", sp::Signal::Address, In, None, One);
     look.optional = Some(true);
     look.text = Some(deck_space::story::SceneLook::Blocking.word().into());
+    let mut preset = item(RENDER_PRESET, "Preset", sp::Signal::Address, In, None, One);
+    preset.optional = Some(true);
+    preset.text = Some(RENDER_PRESET_DEFAULT.into());
     vec![
         item("start", "Start", sp::Signal::Event, In, None, Many),
         item("scene", "Scene", sp::Signal::Scene, In, Some(vec![sp::CarriedKind::Scene]), One),
         sketch,
         look,
+        preset,
         line,
         hold,
         item("out", "Video", sp::Signal::Picture, Out, Some(vec![sp::CarriedKind::Video]), One),
     ]
+}
+
+/// What preset a Render spore makes its file with: its preset item's text, else the default; a Render stored before it
+/// had the item renders the default. The name is checked by deck-video, the one place that knows the presets.
+pub fn render_preset(spore: &sp::Spore) -> String {
+    spore
+        .interface
+        .as_ref()
+        .and_then(|interface| interface.items.iter().find(|item| item.id == RENDER_PRESET))
+        .and_then(|item| item.text.clone())
+        .unwrap_or_else(|| RENDER_PRESET_DEFAULT.into())
 }
 
 /// Ink's Line and Hold (deck-space `look::ink`) as control items of Frame's and Render's Interface: their range and
