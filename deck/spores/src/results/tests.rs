@@ -839,7 +839,7 @@ fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub()
     assert!(spore("by-hand").family == sp::Family::Event && spore("render").kind == "render");
     assert_eq!(spore("pick").kind, "pick");
     assert_eq!(spore("output").label, "render");
-    assert!(spore("render").detail.as_deref() == Some(crate::builtin::NOT_WIRED));
+    assert!(spore("render").detail.as_deref() == Some(crate::builtin::RENDER_DETAIL));
     assert_eq!(crate::weave::event_outlet(spore("by-hand")).unwrap().id, "events");
     let ends = |from: &str, to: &str| {
         weave.threads.iter().any(|t| t.from.spore == from && t.to.spore == to)
@@ -849,15 +849,45 @@ fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub()
         protocol::spore_checks::check_thread(&weave, t).unwrap_or_else(|why| panic!("{}: {why:?}", t.id));
     }
 
-    // The event spore's play runs the stub: a failed version, honestly marked, lands in the chapter draft.
+    // Without a native host the run fails by name rather than waiting for a stage that is not there.
+    assert!(matches!(story::render::made(&weave, "render"), Some(Err(why)) if why == story::render::NOT_HOSTED));
+    story::render::TEST_HOSTED.with(|hosted| hosted.set(true));
+
+    // A look this build does not carry refuses the run by name, as a failed version rather than a wait.
+    let mut odd = weave.clone();
+    let render = odd.spores.iter_mut().find(|spore| spore.id == "render").unwrap();
+    render.interface.as_mut().unwrap().items.iter_mut().find(|item| item.id == crate::builtin::FRAME_LOOK).unwrap().text = Some("no-such-look".into());
+    assert!(matches!(story::render::made(&odd, "render"), Some(Err(why)) if why.contains("Render") || why.contains("look")));
+    assert!(matches!(story::render::made(&weave, "render"), Some(Ok(scene)) if scene == "scene:blocking"));
+
+    // The event spore's play starts Render's run, which waits for the host's video (#1225 unit 5).
     let fire = sp::End { spore: "by-hand".into(), port: "events".into() };
     assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    assert_eq!(story::render::waiting(&doc, chapter, "story-25", "render").unwrap(), Some(1));
+    assert_eq!(story::frame::waiting(&doc, chapter, "story-25", "render").unwrap(), None, "no Frame waits here");
+    let wanted = story::render::wanted(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!((wanted.run, wanted.scene.as_str(), wanted.shot.as_deref()), (1, "scene:blocking", None));
+    assert_eq!(story::render::file_name("render", 1), "render-render-1.mp4");
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert!(stored.items().is_empty() && stored.picked().is_none(), "nothing lands before the host's video");
+
+    // A Frame's landing does not take a Render's run; a picture is no video; the video lands as a passed version.
+    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 1, Ok("image:a.png".into())).is_err());
+    assert!(!story::render::land(&mut doc, chapter, "story-25", "render", 2, Ok("video:a.mp4".into())).unwrap());
+    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 1, Ok("video:catpope/3/render-render-1.mp4".into())).unwrap());
     let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
     assert_eq!(stored.items().len(), 1);
-    assert!(matches!(&stored.items()[0].take, Take::Failed(why) if why == crate::builtin::NOT_WIRED));
+    assert!(matches!(&stored.items()[0].take, Take::Passed(artifact) if artifact.work == "video:catpope/3/render-render-1.mp4"));
     assert_eq!(stored.items()[0].made_by.canvas, "generator:render");
     assert_eq!(stored.items()[0].made_by.from, 6);
-    assert!(stored.picked().is_none());
+    assert!(stored.picked().is_some());
+    assert_eq!(story::render::waiting(&doc, chapter, "story-25", "render").unwrap(), None);
+
+    // A second run that cannot be made fails honestly, with the host's sentence.
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 2, Err("Render needs ffmpeg; none was found.".into())).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert!(matches!(&stored.items()[1].take, Take::Failed(why) if why.contains("ffmpeg")));
     let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
     assert!(weave.spores.iter().any(|spore| spore.kind == "failed-result"));
     assert!(weave.spores.iter().any(|spore| spore.id == edit::PICKER));

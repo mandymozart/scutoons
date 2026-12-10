@@ -58,6 +58,8 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 deck-show = { path = "../show" }
 # #763: the node view's painting, shared with the creator's Spores tab
 deck-spores = { path = "../spores" }
+# Render's file: frames in, an MP4 out, by the ffmpeg on the machine (#1225)
+deck-video = { path = "../video" }
 # #531: the Session sheet – deck-ui's panel model, the viewer's address (deck-link `app_url`: DECK_APP, else scutoons.com)
 deck-ui = { path = "../ui", features = ["editor"] }
 deck-story = { path = "../story" }

@@ -10,8 +10,12 @@ use protocol::spore_network as sp;
 /// the built-in Render canvas's Library address – the shipped "Scene to video" example (TRANSFORMS §6)
 pub const RENDER: &str = "generator:render";
 
-/// why a shipped canvas's run cannot render yet: the honest mark a stubbed run's version carries
-pub const NOT_WIRED: &str = "the render backend is not wired yet (#1114)";
+/// The built-in Render spore's kind: a story scene (or one shot) through its cameras as a video file, made by the host's
+/// stage and the one ffmpeg adapter (#1225); a browser deck cannot make it and says so.
+pub const RENDER_SPORE: &str = "render";
+
+/// what the Render spore says it does
+pub const RENDER_DETAIL: &str = "the scene through its shots' cameras as a video, made here by ffmpeg";
 
 /// The slot's base as the canvas's source spore draws it: the base representation's id, its address (`ref`) and
 /// its kind – `scene`, `still`, `video`, `song`, `script` …
@@ -195,10 +199,14 @@ pub(crate) fn render_items() -> Vec<sp::InterfaceItem> {
     let mut sketch = item("sketch", "Sketch", sp::Signal::Picture, In, Some(vec![sp::CarriedKind::Still]), Many);
     sketch.optional = Some(true);
     let [line, hold] = ink_items();
+    let mut look = item(FRAME_LOOK, "Look", sp::Signal::Address, In, None, One);
+    look.optional = Some(true);
+    look.text = Some(deck_space::story::SceneLook::Blocking.word().into());
     vec![
         item("start", "Start", sp::Signal::Event, In, None, Many),
         item("scene", "Scene", sp::Signal::Scene, In, Some(vec![sp::CarriedKind::Scene]), One),
         sketch,
+        look,
         line,
         hold,
         item("out", "Video", sp::Signal::Picture, Out, Some(vec![sp::CarriedKind::Video]), One),
@@ -459,7 +467,7 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
         id if id.starts_with(protocol::canvas_events::KIND) => Some(
             "the canvas's own event – fires when this canvas's run says so; the play starts the run by hand",
         ),
-        "render" => Some(NOT_WIRED),
+        "render" => Some(RENDER_DETAIL),
         DRIVER | STILL_DRIVER => Some("your own AI, over the MCP"),
         INSTRUCTIONS | STILL_INSTRUCTIONS => Some("a designer makes it; the upload lands as a version"),
         FRAME => Some("one frame through the shot's camera, made here"),
@@ -527,7 +535,7 @@ pub(crate) fn fresh(
             "render",
             "render",
             sp::Family::Action,
-            ("Render", Some(NOT_WIRED)),
+            ("Render", Some(RENDER_DETAIL)),
             canvas.into(),
             sp::Driver::Deck,
             render_items(),

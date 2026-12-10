@@ -11,6 +11,7 @@ use serde_json::Value;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 mod compare;
+mod render;
 mod still;
 
 const CAMERA: &str = "story-camera";
@@ -48,6 +49,7 @@ pub(super) struct NativeStage {
     save: Option<Saving>,
     stills: compare::Stills,
     frame_still: still::Job,
+    render: render::Job,
 }
 
 impl NativeStage {
@@ -112,6 +114,7 @@ impl NativeStage {
     ) {
         self.poll(story);
         self.frame_still.step(story, t, &mut paint);
+        self.render.step(story, t, &mut paint);
         self.hits.clear();
         self.animatic = animatic.is_some();
         let shown = stage_reference(story);
