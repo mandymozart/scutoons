@@ -1020,20 +1020,20 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "working",
+   "state": "returned",
    "current": 1224,
-   "task": "#1224 unit 6: stage/pick UI, Library look pill, Factory master wiring",
+   "task": "#1224 unit 6 returned @ 0e403e924; heavy validation green",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-10T12:48:04+01:00",
+   "recorded_at": "2026-12-10T19:53:37+01:00",
    "dispatch_id": "list-20261210-devin-c-u6",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "SWE 2.1 only (free); manual crash-recovery dispatch, no inbox marker"
+   "note": "SWE 2.1 only (free); main advanced to f9e08dc2 during validation and is not contained"
   },
   {
    "id": "deepseek-a",
@@ -1041,12 +1041,12 @@
    "name": "DeepSeek A",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1233,
+   "task": "#1233 #1233 deck-editor stack overflow: box the stage frames, test first",
    "queue": [],
-   "recorded_at": "2026-12-10T17:30:48+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-10T19:56:53+01:00",
+   "dispatch_id": "list-20261210-deepseek-a-CODE",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1168,10 +1168,10 @@
   },
   {
    "n": 1224,
-   "state": "running",
-   "title": "CODE (S): #1224 u5, main into the branch once more, checks again",
-   "agent": "Devin A",
-   "note": ""
+   "state": "returned",
+   "title": "#1224 units 5/6 returned by Devin lanes",
+   "agent": "Devin A/C",
+   "note": "u5merge 511be6fba green; u6 0e403e924 green; both have post-validation main movement caveats"
   },
   {
    "n": 1208,
@@ -1185,6 +1185,13 @@
    "state": "running",
    "title": "#1199 u4: main into the branch, checks again",
    "agent": "Claude A",
+   "note": ""
+  },
+  {
+   "n": 1233,
+   "state": "running",
+   "title": "#1233 deck-editor stack overflow: box the stage frames, test first",
+   "agent": "DeepSeek A",
    "note": ""
   }
  ],
