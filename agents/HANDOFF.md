@@ -10,9 +10,9 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-10T12:48+01:00 — main 250782cd9, not pushed
+STATE 2026-12-10T12:58+01:00 — main c6655a3a5, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: dispatched #1223 — #1223 #1223 unit 2: nearest-bundle starter and the Demos bundle [list-20261210-claude-a-u2] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1205 — #1205 #1205 the add menu: a small picture first [list-20261210-claude-b-draft] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- c6655a3a5 Merge #1223: unit 2, a bundle names its starter scene and New Scene takes the nearest. Refs #1223
 - 373c1fca7 Merge #1194: unit 1, far spores drawn dashed and saying when their source is unreachable. Refs #1194
 - e2c4271a9 Merge #1225: unit 6, Render draws clip frames on a 40 ms budget, its job tested, the fixtures' detail text. Refs #1225
 - 155f28d3c Merge #1197: unit 2, the loop hint in the editor's status line. Refs #1197
@@ -41,7 +42,6 @@ Last merges on main:
 - 77703b953 Merge #1198: unit 2, a loop without an end, its Stop and its round in the detail. Refs #1198
 - ecad317ff Merge #1223: unit 1, a new scene starts from the Starter scene in the Library. Refs #1223
 - ea53ce8ba Merge #1198: unit 1, the finite loop spore. Refs #1198
-- 4519d29f0 Merge #1225: unit 5, the Render spore runs on a native deck. Refs #1225
 Heavy lock: free · nobody waits
 <!-- STATE END -->
 
