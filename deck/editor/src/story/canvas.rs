@@ -17,6 +17,7 @@ use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
 use deck_kit::editor::controls;
 use deck_spores::authoring::edit as canvas_edit;
+use deck_spores::results::story::loops::LoopWarning;
 use deck_spores::builtin;
 use deck_spores::hand::{self, DropTarget, WireDrop};
 use deck_spores::input::{Event, Gesture};
@@ -267,7 +268,15 @@ impl StoryCanvas {
         };
         let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
         let why_too = why.clone();
+        let hint = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+        let hint_too = hint.clone();
+        let is_wire = matches!(command, canvas_edit::Command::Connect { .. } | canvas_edit::Command::Reconnect { .. });
         if !story.edit_chapter("Edit the canvas", move |doc| {
+            if is_wire {
+                // First moment (#1197): a hint on the loop the wire would close, asked of the document before it is changed.
+                let found = result_story::loops::wiring(doc, &chapter, &slot.scene, &slot.representation, &command);
+                *hint_too.borrow_mut() = loop_hint(&found.unwrap_or_default());
+            }
             match result_story::canvas_edit(doc, &chapter, &slot.scene, &slot.representation, &command) {
                 Ok(true) => Some(()),
                 Ok(false) => None,
@@ -282,6 +291,9 @@ impl StoryCanvas {
             story.status =
                 Some(why.unwrap_or_else(|| "the chapter draft cannot take it now".into()));
             return false;
+        }
+        if let Some(hint) = hint.borrow_mut().take() {
+            story.status = Some(hint);
         }
         true
     }
@@ -1131,10 +1143,19 @@ impl StoryCanvas {
                     }
                     Action::SwitchListener(id) => {
                         if let (Some(slot), Some(chapter)) = (story.canvas_slot().cloned(), Self::chapter(story)) {
+                            // Third moment (#1197): the loop the switch would close, a hint beside the change.
+                            let hint = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+                            let hint_too = hint.clone();
                             story.edit_chapter("Switch canvas listener", move |doc| {
+                                let found = result_story::loops::listening(doc, &chapter, &slot.scene, &slot.representation, &id);
+                                *hint_too.borrow_mut() = loop_hint(&found.unwrap_or_default());
                                 result_story::switch_listener(doc, &chapter, &slot.scene, &slot.representation, &id)
                                     .ok().filter(|changed| *changed).map(|_| ())
                             });
+                            let hint = hint.borrow_mut().take();
+                            if let Some(hint) = hint {
+                                story.status = Some(hint);
+                            }
                         }
                     }
                 }
@@ -1426,3 +1447,9 @@ impl StoryCanvas {
 #[cfg(test)]
 #[path = "canvas_tests.rs"]
 mod tests;
+
+/// The hint a change's new loops make (#1197): the core's sentences, one status. A hint, never a refusal.
+pub(crate) fn loop_hint(found: &[LoopWarning]) -> Option<String> {
+    let texts: Vec<&str> = found.iter().map(|w| w.text.as_str()).collect();
+    (!texts.is_empty()).then(|| texts.join(" "))
+}

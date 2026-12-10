@@ -1235,12 +1235,19 @@ impl crate::App {
         let copy_held = clone && follows.is_some();
         let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
         let why_too = why.clone();
+        let hint = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+        let hint_too = hint.clone();
         let address_in = address.to_string();
         let ok = self.story_editor.story.edit_chapter("Pick a canvas", move |doc| {
             let taken = match &placement {
                 _ if copy_held => Ok(false),
                 Some((entry, _)) => result_story::pinned::take_version(doc, &chapter, &scene, &representation, entry),
-                None => result_story::use_as_instance(doc, &scene, &representation, &address_in),
+                None => {
+                    // Second moment (#1197): the loop this canvas would close in the slot, a hint after the pick.
+                    let found = result_story::loops::picking(doc, &chapter, &scene, &representation, &address_in);
+                    *hint_too.borrow_mut() = crate::story::canvas::loop_hint(&found.unwrap_or_default());
+                    result_story::use_as_instance(doc, &scene, &representation, &address_in)
+                }
             };
             if let Err(e) = taken {
                 *why_too.borrow_mut() = Some(e);
@@ -1269,7 +1276,11 @@ impl crate::App {
         }
         self.end_pick();
         let how = if clone { "as a copy" } else { "as an instance" };
-        self.story_editor.story.status = Some(format!("{address} picked {how}"));
+        let picked = format!("{address} picked {how}");
+        self.story_editor.story.status = Some(match hint.borrow_mut().take() {
+            Some(loops) => format!("{picked}. {loops}"),
+            None => picked,
+        });
     }
 
     /// The newest published version of the master `address` and its output's kind, kept by the server before the chapter
