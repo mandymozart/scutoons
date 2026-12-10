@@ -128,6 +128,14 @@ impl AddPage {
     }
 }
 
+/// what an outside event spore says when its source cannot be reached from here (TRANSFORMS section 7, number 19)
+pub const UNREACHABLE: &str = "source unreachable: no far event transport bound";
+
+/// an outside event spore whose source this deck cannot reach, so its canvas draws it as a far one
+pub fn is_unreachable(spore: &protocol::spore_network::Spore) -> bool {
+    spore.detail.as_deref().is_some_and(|detail| detail.contains(UNREACHABLE))
+}
+
 pub fn is_outside_event(spore: &protocol::spore_network::Spore) -> bool {
     spore.kind == "event:address" || is_far_event(spore)
 }

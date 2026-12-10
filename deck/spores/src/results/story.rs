@@ -410,11 +410,11 @@ pub fn project(
         if crate::menu::is_outside_event(spore) {
             let on = listener_on(doc, chapter, scene, representation, spore)?;
             spore.detail = Some(match (on, spore.address.starts_with(&local)) {
-                (false, false) => "Listener off — source unreachable: no far event transport bound",
-                (true, false) => "Listener on — source unreachable: no far event transport bound",
-                (false, true) => "Listener off",
-                (true, true) => "Listener on",
-            }.into());
+                (false, false) => format!("Listener off — {}", crate::menu::UNREACHABLE),
+                (true, false) => format!("Listener on — {}", crate::menu::UNREACHABLE),
+                (false, true) => "Listener off".into(),
+                (true, true) => "Listener on".into(),
+            });
         }
     }
     Ok(weave)

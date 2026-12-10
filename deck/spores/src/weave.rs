@@ -345,7 +345,7 @@ pub fn graph_with_language(w: &Weave, opened: &HashSet<String>, language: Langua
                 detail: crate::wildcard::word(s).or_else(|| s.detail.clone()).unwrap_or_else(|| s.kind.clone()),
                 ins: pins(Direction::In),
                 outs: pins(Direction::Out),
-                far: s.family == sp::Family::Far || crate::menu::is_far_event(s),
+                far: s.family == sp::Family::Far || crate::menu::is_far_event(s) || crate::menu::is_unreachable(s),
                 collapsed: folded.and_then(|f| f.get(&s.id)).copied().unwrap_or(false),
                 picture: s.picture.clone(),
                 group: group_of(&s.id),
