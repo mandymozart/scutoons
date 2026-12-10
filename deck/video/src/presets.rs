@@ -44,6 +44,17 @@ impl Presets {
         self.0.get(name).ok_or_else(|| format!("No preset named {name}; the presets are {}.", self.names().join(", ")))
     }
 
+    /// One of the presets that makes one file (`share`, `edit-prores`): a sequence preset is a folder of pictures, which
+    /// a caller that has one file to store cannot take, so it is refused by name with the file presets there are.
+    pub fn file(&self, name: &str) -> Result<&Preset, String> {
+        let preset = self.get(name)?;
+        if preset.kind == Kind::File {
+            return Ok(preset);
+        }
+        let files: Vec<&str> = self.0.values().filter(|p| p.kind == Kind::File).map(|p| p.name.as_str()).collect();
+        Err(format!("Preset {} makes a sequence of pictures; the file presets are {}.", preset.name, files.join(", ")))
+    }
+
     pub fn names(&self) -> Vec<&str> {
         self.0.keys().map(String::as_str).collect()
     }

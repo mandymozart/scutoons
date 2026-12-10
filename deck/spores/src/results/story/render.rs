@@ -10,9 +10,6 @@ use crate::{builtin, inputs};
 /// frames a second of a rendered video (the animatic's own rate)
 pub const FPS: u32 = 24;
 
-/// the ffmpeg preset a Render makes its file with: H.264 to share (deck-video presets.toml)
-pub const PRESET: &str = "share";
-
 /// Whether this process makes Render's file (the native editor's stage and the ffmpeg adapter do). Anywhere else a
 /// Render run fails by name instead of waiting for a host that is not there (VIDEO.md: a browser deck refuses first).
 static HOSTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -36,13 +33,15 @@ fn hosted() -> bool {
 /// why a Render run here cannot make its file
 pub const NOT_HOSTED: &str = "Render makes its file on a native deck; this one cannot.";
 
-/// A Render run waiting for its video: the run, the scene it looks into, the look it is drawn in with the canvas's Line
-/// and Hold, and the slot's shot when the slot is a shot's picture (the clip is that shot's own stretch; else the
-/// whole story scene).
+/// A Render run waiting for its video: the run, the scene it looks into, the preset its file is made with (a
+/// deck-video `presets.toml` name, `share` unless the spore's Interface names another), the look it is drawn in with
+/// the canvas's Line and Hold, and the slot's shot when the slot is a shot's picture (the clip is that shot's own
+/// stretch; else the whole story scene).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Wanted {
     pub run: u32,
     pub scene: String,
+    pub preset: String,
     pub look: deck_space::story::Look,
     pub controls: deck_space::look::ink::Controls,
     pub shot: Option<String>,
@@ -109,18 +108,19 @@ pub fn wanted(doc: &Value, chapter: &str, scene: &str, representation: &str) -> 
     Ok(Some(Wanted {
         run: ticket.number(),
         scene: looked_into,
+        preset: builtin::render_preset(spore),
         look,
         controls: builtin::ink_controls(spore),
         shot: super::shot_slot(representation).map(str::to_string),
     }))
 }
 
-/// The name a video of run `run` is stored under in the Library: the slot's shot (else its representation), `render`
-/// and the run.
-pub fn file_name(representation: &str, run: u32) -> String {
+/// The name a Render's file of run `run` is stored under: the slot's shot (else its representation), `render`, the run
+/// and the preset's container (deck-video's `presets.toml`: `mp4`, `mov`, a sequence's picture extension).
+pub fn file_name(representation: &str, run: u32, container: &str) -> String {
     let name = super::shot_slot(representation).unwrap_or(representation);
     let name: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' }).collect();
-    format!("{name}-render-{run}.mp4")
+    format!("{name}-render-{run}.{container}")
 }
 
 /// The video of Render's run `run` lands: `Ok` the Library file it was stored as (`video:<path>`), the slot's new version

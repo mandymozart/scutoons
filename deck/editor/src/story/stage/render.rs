@@ -1,8 +1,9 @@
 //! Render's video (deck-spores `results::story::render`): a pressed Render's run waits; its clip is drawn here frame by
 //! frame by a story stage of its own (deck-space `Clip`, `Frame::clip_frame`, the shot's own stretch or the whole story
-//! scene), every frame goes to the one ffmpeg adapter (deck-video, preset `share`), the MP4 is uploaded into the Library's
-//! folder for the open item and landed on the slot as its new version of kind video – or as a failed one that says why
-//! (no ffmpeg, a look this build lacks, a scene that never loads, a refused upload).
+//! scene), every frame goes to the one ffmpeg adapter (deck-video, the preset the slot's Render names), the file is
+//! uploaded into the Library's folder for the open item and landed on the slot as its new version of kind video – or as
+//! a failed one that says why (an unknown preset, no ffmpeg, a look this build lacks, a scene that never loads, a refused
+//! upload).
 use super::still::Slot;
 use super::{target, Paint};
 use crate::show::api::Api;
@@ -46,6 +47,8 @@ struct Drawing {
     stage: Box<Stage>,
     read: Option<(String, Receiver<Result<Value, String>>)>,
     encoder: Option<Encoder>,
+    /// the file's name in the Library's folder (the preset's container, `render::file_name`)
+    name: String,
     file: PathBuf,
     k: usize,
     tries: usize,
@@ -79,8 +82,7 @@ impl Job {
         let Some(running) = &mut self.running else { return };
         let next = match &mut running.state {
             State::Drawing(drawing) => {
-                let (slot, run) = (&running.slot, running.run);
-                spend(BUDGET, drawing, |d| d.k, |d| draw(slot, run, d, t, paint))
+                spend(BUDGET, drawing, |d| d.k, |d| draw(d, t, paint))
             }
             State::Uploading(receive, made) => match receive.try_recv() {
                 Ok(Ok(path)) => {
@@ -144,25 +146,33 @@ impl Job {
             return None;
         }
         let state = match render::wanted(doc, &chapter, &slot.scene, &slot.representation) {
-            Ok(Some(wanted)) => {
-                let clip = match &wanted.shot {
-                    Some(shot) => Clip::of_shot(story, &slot.scene, shot, render::FPS),
-                    None => Clip::of_scene(story, &slot.scene, render::FPS),
-                };
-                match clip {
-                    Ok(clip) => State::Drawing(Box::new(Drawing {
-                        wanted,
-                        clip: Some(clip),
-                        stage: Box::default(),
-                        read: None,
-                        encoder: None,
-                        file: crate::cache_dir().join("renders").join(render::file_name(&slot.representation, run)),
-                        k: 0,
-                        tries: 0,
-                    })),
-                    Err(why) => State::Landing(Err(why)),
+            Ok(Some(wanted)) => match chosen(&wanted.preset) {
+                Ok(preset) => {
+                    let clip = match &wanted.shot {
+                        Some(shot) => Clip::of_shot(story, &slot.scene, shot, render::FPS),
+                        None => Clip::of_scene(story, &slot.scene, render::FPS),
+                    };
+                    match clip {
+                        Ok(clip) => {
+                            let name = render::file_name(&slot.representation, run, &preset.container);
+                            let file = crate::cache_dir().join("renders").join(&name);
+                            State::Drawing(Box::new(Drawing {
+                                wanted,
+                                clip: Some(clip),
+                                stage: Box::default(),
+                                read: None,
+                                encoder: None,
+                                name,
+                                file,
+                                k: 0,
+                                tries: 0,
+                            }))
+                        }
+                        Err(why) => State::Landing(Err(why)),
+                    }
                 }
-            }
+                Err(why) => State::Landing(Err(why)),
+            },
             Ok(None) => return None,
             Err(why) => State::Landing(Err(why)),
         };
@@ -170,16 +180,25 @@ impl Job {
     }
 }
 
-/// The encoder for the clip: ffmpeg found on this machine (named by where it looked when it is not), the `share` preset.
-fn encoder(file: &std::path::Path) -> Result<Encoder, String> {
+/// The preset a run makes its file with: the name the slot's Render holds (its Interface's `preset` item, `share` unless
+/// set), checked by deck-video's `presets.toml` – the one place that knows the names, so an unknown name fails the run by
+/// name. Only a file preset is taken: the Library stores the run as one file, so a sequence preset (a folder of pictures)
+/// is refused by the registry's own sentence.
+fn chosen(preset: &str) -> Result<deck_video::Preset, String> {
+    Ok(Presets::builtin().file(preset)?.clone())
+}
+
+/// The encoder for the clip: ffmpeg found on this machine (named by where it looked when it is not), the preset the
+/// Render names.
+fn encoder(preset: &str, file: &std::path::Path) -> Result<Encoder, String> {
     let ffmpeg = Ffmpeg::find(&Search::machine(None))?;
-    let job = Encode { width: SIZE.0, height: SIZE.1, fps: render::FPS, preset: render::PRESET.into(), output: file.to_path_buf() };
+    let job = Encode { width: SIZE.0, height: SIZE.1, fps: render::FPS, preset: preset.to_string(), output: file.to_path_buf() };
     Encoder::start(&ffmpeg, &Presets::builtin(), job)
 }
 
 /// One UI frame of Render: the scene read, then one frame of the clip drawn and given to the encoder; at the last frame
 /// the file is closed, read and sent up. The next state, if any.
-fn draw(slot: &Slot, run: u32, d: &mut Drawing, t: &Tokens, paint: &mut Paint<'_>) -> Option<State> {
+fn draw(d: &mut Drawing, t: &Tokens, paint: &mut Paint<'_>) -> Option<State> {
     let give_up = |d: &mut Drawing, why: String| {
         d.encoder = None;
         let _ = std::fs::remove_file(&d.file);
@@ -216,7 +235,7 @@ fn draw(slot: &Slot, run: u32, d: &mut Drawing, t: &Tokens, paint: &mut Paint<'_
         };
     };
     if d.encoder.is_none() {
-        match encoder(&d.file) {
+        match encoder(&d.wanted.preset, &d.file) {
             Ok(started) => d.encoder = Some(started),
             Err(why) => return give_up(d, why),
         }
@@ -255,7 +274,7 @@ fn draw(slot: &Slot, run: u32, d: &mut Drawing, t: &Tokens, paint: &mut Paint<'_
         Ok(bytes) => bytes,
         Err(why) => return Some(State::Landing(Err(format!("Render: the made file cannot be read: {why}")))),
     };
-    let Some(path) = (paint.upload_to)(&render::file_name(&slot.representation, run)) else {
+    let Some(path) = (paint.upload_to)(&d.name) else {
         return Some(State::Landing(Err("Render: there is no Library folder to keep the video in.".into())));
     };
     let api = Api::new(paint.api.into());
@@ -271,6 +290,18 @@ fn draw(slot: &Slot, run: u32, d: &mut Drawing, t: &Tokens, paint: &mut Paint<'_
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn the_preset_the_spore_names_is_what_the_run_makes() {
+        assert_eq!(chosen("share").unwrap().container, "mp4");
+        assert_eq!(chosen("edit-prores").unwrap().container, "mov");
+        // an unknown name fails by name, and the sentence lists the presets there are
+        let why = chosen("no-such").unwrap_err();
+        assert!(why.contains("No preset named no-such") && why.contains("share"), "{why}");
+        // the Library takes one file: the exact master's sequence is refused by the registry, naming the file presets
+        let why = chosen("master-png").unwrap_err();
+        assert!(why.contains("master-png") && why.contains("file presets") && why.contains("share"), "{why}");
+    }
 
     #[test]
     fn a_turn_draws_frames_until_its_budget_is_spent() {
