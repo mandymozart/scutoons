@@ -869,15 +869,15 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1222,
-   "task": "#1222 #1222 unit 5: merge main and repeat checks",
+   "task": "#1222 #1222 unit 6: close-out",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-09T16:17:42+01:00",
-   "dispatch_id": "list-20261209-claude-a-u5merge",
+   "recorded_at": "2026-12-10T06:14:18+01:00",
+   "dispatch_id": "list-20261210-claude-a-u6",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -890,15 +890,15 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1225,
-   "task": "#1225 #1225 unit 4: ffmpeg adapter encode",
+   "task": "#1225 #1225 unit 5: Clip and the Render spore use the encoder",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-09T17:29:56+01:00",
-   "dispatch_id": "list-20261209-claude-b-u4",
+   "recorded_at": "2026-12-10T06:14:18+01:00",
+   "dispatch_id": "list-20261210-claude-b-u5",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1174,24 +1174,24 @@
    "note": ""
   },
   {
+   "n": 1224,
+   "state": "running",
+   "title": "#1224 unit 5: merge main (conflicts) and repeat checks",
+   "agent": "Devin A",
+   "note": ""
+  },
+  {
    "n": 1222,
    "state": "running",
-   "title": "#1222 unit 5: merge main and repeat checks",
+   "title": "#1222 unit 6: close-out",
    "agent": "Claude A",
    "note": ""
   },
   {
    "n": 1225,
    "state": "running",
-   "title": "#1225 unit 4: ffmpeg adapter encode",
+   "title": "#1225 unit 5: Clip and the Render spore use the encoder",
    "agent": "Claude B",
-   "note": ""
-  },
-  {
-   "n": 1224,
-   "state": "running",
-   "title": "#1224 unit 5: merge main (conflicts) and repeat checks",
-   "agent": "Devin A",
    "note": ""
   }
  ],
