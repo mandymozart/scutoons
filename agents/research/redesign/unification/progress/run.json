@@ -985,15 +985,15 @@
    "color": "#2f6feb",
    "state": "dispatched",
    "current": 1224,
-   "task": "#1224 Ink unit 5: lean refusal and the full profile",
+   "task": "#1224 #1224 unit 5: merge main (conflicts) and repeat checks",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-09T10:09:58+01:00",
-   "dispatch_id": "list-20261209-devin-a-u5",
+   "recorded_at": "2026-12-10T06:09:50+01:00",
+   "dispatch_id": "list-20261210-devin-a-u5merge",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "SWE 2.1 only (free)"
@@ -1185,6 +1185,13 @@
    "state": "running",
    "title": "#1225 unit 4: ffmpeg adapter encode",
    "agent": "Claude B",
+   "note": ""
+  },
+  {
+   "n": 1224,
+   "state": "running",
+   "title": "#1224 unit 5: merge main (conflicts) and repeat checks",
+   "agent": "Devin A",
    "note": ""
   }
  ],
