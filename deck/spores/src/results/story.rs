@@ -44,6 +44,8 @@ pub mod frame;
 pub mod render;
 /// the run gate of the condition spores (#1199)
 mod condition;
+/// the loop warning: the same walk of who listens to whom, with no spore run (#1197)
+pub mod loops;
 
 use pinned::{held, master, master_of};
 
@@ -605,7 +607,7 @@ pub fn hear_target(
     let mut listeners = Vec::new();
     for (scene, representation, _) in scene_uses(doc, Some(&event.scene)) {
         let address = target_address(chapter, &scene, &representation, &event.target, name);
-        listeners.extend(addressed(doc, chapter, &address, None)?);
+        listeners.extend(addressed(doc, chapter, &address, None, false)?);
     }
     if listeners.is_empty() {
         return Ok(false);
@@ -1088,12 +1090,13 @@ struct Target {
 
 /// The wire ends the listeners of `spores` on `slot`'s canvas fire: each listener's event outlet and the ends it
 /// reaches through the threads that leave it, the conditions on the way read for the whole output (`condition::gate`).
-fn wired(doc: &Value, slot: &Slot, weave: &Weave, listens: impl Fn(&sp::Spore) -> bool) -> Result<Vec<Wired>, String> {
+fn wired(doc: &Value, slot: &Slot, weave: &Weave, opaque: bool, listens: impl Fn(&sp::Spore) -> bool) -> Result<Vec<Wired>, String> {
     let mut found = Vec::new();
     for spore in weave.spores.iter().filter(|spore| listens(spore)) {
         let Some(port) = crate::weave::event_outlet(spore) else { continue };
         let fire = End { spore: spore.id.clone(), port: port.id.clone() };
-        let gate = condition::gate(doc, slot, weave, &fire, None)?;
+        // a warning walk (#1197) reads no values: a condition passes unread, a loop spore is its own business
+        let gate = if opaque { condition::unread(weave, &fire) } else { condition::gate(doc, slot, weave, &fire, None)? };
         let via = |to: &End| gate.via.iter().find(|(end, _)| end == to).map(|(_, id)| id.clone());
         found.extend(gate.ends.iter().map(|to| Wired { fire: fire.clone(), to: to.clone(), stop: None, via: via(to) }));
         found.extend(gate.stops.iter().map(|(to, sentence)| Wired { fire: fire.clone(), to: to.clone(), stop: Some(sentence.clone()), via: None }));
@@ -1105,14 +1108,14 @@ fn wired(doc: &Value, slot: &Slot, weave: &Weave, listens: impl Fn(&sp::Spore) -
 /// spores (`event:canvas:<name>`, `event:changed`); on every canvas use of the chapter – the
 /// publisher's own included – the `event:address` spores whose stored address names the publisher's
 /// use and the event (`listen_address`).
-fn targets(doc: &Value, event: &Published) -> Result<Vec<Target>, String> {
+fn targets(doc: &Value, event: &Published, opaque: bool) -> Result<Vec<Target>, String> {
     let by = &event.by;
     let kind = event_kind(event.name);
     let address = listen_address(&by.chapter, &by.scene, &by.representation, event.name);
     let mut found = Vec::new();
     if let Some(canvas) = canvas(doc, &by.scene, &by.representation).map(str::to_string) {
         let weave = authored(doc, &by.chapter, &by.scene, &by.representation, &canvas, &by.representation)?;
-        let ends = wired(doc, by, &weave, |spore| spore.kind == kind)?;
+        let ends = wired(doc, by, &weave, opaque, |spore| spore.kind == kind)?;
         found.extend(ends.into_iter().map(|wired| Target {
             slot: by.clone(),
             canvas: canvas.clone(),
@@ -1123,7 +1126,7 @@ fn targets(doc: &Value, event: &Published) -> Result<Vec<Target>, String> {
             via: wired.via,
         }));
     }
-    found.extend(addressed(doc, &by.chapter, &address, Some(by))?);
+    found.extend(addressed(doc, &by.chapter, &address, Some(by), opaque)?);
     Ok(found)
 }
 
@@ -1131,7 +1134,7 @@ fn targets(doc: &Value, event: &Published) -> Result<Vec<Target>, String> {
 /// enabled `event:address` spores storing it, and the wire ends they fire. `publisher` is the canvas
 /// use that published the event, if one did (a target's event has none): its own listeners keep its
 /// `from`.
-fn addressed(doc: &Value, chapter: &str, address: &str, publisher: Option<&Slot>) -> Result<Vec<Target>, String> {
+fn addressed(doc: &Value, chapter: &str, address: &str, publisher: Option<&Slot>, opaque: bool) -> Result<Vec<Target>, String> {
     let mut found = Vec::new();
     let mut add = |slot: Slot, canvas: String, weave: Weave, ends: Vec<Wired>| {
         for wired in ends {
@@ -1160,7 +1163,7 @@ fn addressed(doc: &Value, chapter: &str, address: &str, publisher: Option<&Slot>
             Some(by) if (scene.as_str(), representation.as_str()) == (by.scene.as_str(), by.representation.as_str()) => by.clone(),
             _ => Slot::new(chapter, &scene, &representation),
         };
-        let ends = wired(doc, &slot, &weave, |spore| enabled.contains(&spore.id))?;
+        let ends = wired(doc, &slot, &weave, opaque, |spore| enabled.contains(&spore.id))?;
         if ends.is_empty() {
             continue;
         }
@@ -1272,7 +1275,7 @@ fn deliver(doc: &mut Value, first: Vec<Published>) -> Result<(), String> {
     let mut queue = first;
     let mut hops = 0u32;
     while let Some(event) = queue.pop() {
-        let targets = targets(doc, &event)?;
+        let targets = targets(doc, &event, false)?;
         if targets.is_empty() {
             continue;
         }
@@ -1324,7 +1327,7 @@ pub fn changes_due(
             continue;
         };
         let weave = authored(doc, chapter, &scene, &representation, canvas, &representation)?;
-        if wired(doc, &Slot::new(chapter, &scene, &representation), &weave, |spore| spore.kind == kind)?.is_empty() {
+        if wired(doc, &Slot::new(chapter, &scene, &representation), &weave, false, |spore| spore.kind == kind)?.is_empty() {
             continue;
         }
         due.push((scene, representation, current));
