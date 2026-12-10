@@ -14,10 +14,10 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 /// The still's size: Frame draws at this size, whatever the stage's camera card is.
 pub(crate) const SIZE: (u32, u32) = (1280, 720);
 
-struct Slot {
-    chapter: String,
-    scene: String,
-    representation: String,
+pub(super) struct Slot {
+    pub(super) chapter: String,
+    pub(super) scene: String,
+    pub(super) representation: String,
 }
 
 enum State {

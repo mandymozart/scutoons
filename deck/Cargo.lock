@@ -1293,6 +1293,7 @@ dependencies = [
  "deck-spores",
  "deck-story",
  "deck-ui",
+ "deck-video",
  "egui-wgpu",
  "glam",
  "image",

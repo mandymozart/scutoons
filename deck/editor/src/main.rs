@@ -1061,6 +1061,8 @@ struct App {
 const LOCALE: &str = "en";
 
 fn main() {
+    // this deck draws and encodes Render's video itself (story/stage/render.rs): its runs wait for it
+    deck_spores::results::story::render::host();
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
     use tracing_subscriber::Layer;

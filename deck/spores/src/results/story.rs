@@ -41,6 +41,7 @@ pub mod start;
 pub mod shelf;
 /// the chain from the blocking: a shot through its camera, the built-in Frame
 pub mod frame;
+pub mod render;
 /// the run gate of the condition spores (#1199)
 mod condition;
 
@@ -901,8 +902,8 @@ fn fire_many(
     Ok(produced)
 }
 
-/// One run of `producer` on the slot's canvas: the run's ticket at once and – the render backend is
-/// still a stub – the failed, honestly marked version, the same chapter-draft save as every edit.
+/// One run of `producer` on the slot's canvas: the run's ticket at once and – for a producer the app makes nothing with –
+/// the failed, honestly marked version, the same chapter-draft save as every edit; Frame's and Render's runs wait for the host.
 /// Returns the canvas's own events the run produced (TRANSFORMS §7): `canvas.started`, or
 /// `canvas.refused` when the run is refused before it starts (a broken wire, an empty source –
 /// refused, not failed; a prompt with a missing or unknown variable, #1177; a required input with nothing wired in –
@@ -930,7 +931,7 @@ fn run_once(
         && prompts_in(doc, slot, weave, shot)?.problems.is_empty()
         && inputs::missing(weave, &producer).is_empty();
     let version = canvas_version(doc, &slot.scene, &slot.representation)?;
-    let made_here = frame::made(doc, &slot.chapter, &slot.scene, &slot.representation, weave, &producer);
+    let made_here = frame::made(doc, &slot.chapter, &slot.scene, &slot.representation, weave, &producer).or_else(|| render::made(weave, &producer));
     let started = results
         .restart_for_trail(
             resolved.then(|| RunSpec {
@@ -950,16 +951,16 @@ fn run_once(
         store(doc, &level, &results)?;
         return Ok(vec![canvas_events::REFUSED]);
     };
-    // the built-in Frame's still is drawn by the host's stage and lands later (`frame::land`): the run waits for it
+    // the built-in Frame's still and Render's video are made by the host and land later (`frame::land`, `render::land`): the run waits
     if let Some(Ok(_)) = made_here {
         store(doc, &level, &results)?;
         return Ok(vec![canvas_events::STARTED]);
     }
     let picker = PickSpore::in_weave(weave, "pick", Rule::Latest).unwrap_or_default();
-    // a Frame that cannot frame fails with why; every other producer's run is the stub's, honestly marked
+    // a Frame or Render that cannot make its file fails with why; a producer the app does not make is not wired
     let takes = vec![Take::Failed(match made_here {
         Some(Err(why)) => why,
-        _ => builtin::NOT_WIRED.into(),
+        _ => "this spore makes nothing in the app yet".into(),
     })];
     let finished = results.finish(&started, takes, &picker);
     record_based(doc, &slot.scene, &slot.representation, &results)?;

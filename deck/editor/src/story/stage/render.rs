@@ -1,0 +1,247 @@
+//! Render's video (deck-spores `results::story::render`): a pressed Render's run waits; its clip is drawn here frame by
+//! frame by a story stage of its own (deck-space `Clip`, `Frame::clip_frame`, the shot's own stretch or the whole story
+//! scene), every frame goes to the one ffmpeg adapter (deck-video, preset `share`), the MP4 is uploaded into the Library's
+//! folder for the open item and landed on the slot as its new version of kind video – or as a failed one that says why
+//! (no ffmpeg, a look this build lacks, a scene that never loads, a refused upload).
+use super::still::Slot;
+use super::{target, Paint};
+use crate::show::api::Api;
+use deck_kit::base::tokens::Tokens;
+use deck_space::story_stage::{Clip, Stage};
+use deck_spores::results::story::render::{self, Wanted};
+use deck_ui::story_editor::Story;
+use deck_video::{Encoder, Ffmpeg, Job as Encode, Presets, Search};
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+
+/// The video's size: Render draws at this size, whatever the stage's camera card is (the still's size).
+const SIZE: (u32, u32) = super::still::SIZE;
+
+/// how often a frame is asked again while the scene's models and pictures load, before the clip gives up
+const LOADING_TRIES: usize = 600;
+
+/// the clip being drawn: the encoder takes frame `k` next
+struct Drawing {
+    wanted: Wanted,
+    clip: Option<Clip>,
+    stage: Box<Stage>,
+    read: Option<(String, Receiver<Result<Value, String>>)>,
+    encoder: Option<Encoder>,
+    file: PathBuf,
+    k: usize,
+    tries: usize,
+}
+
+enum State {
+    Drawing(Box<Drawing>),
+    /// the file is made; its bytes go up, and the file it was made as is named for the status line
+    Uploading(Receiver<Result<String, String>>, String),
+    Landing(Result<String, String>),
+}
+
+struct Running {
+    slot: Slot,
+    run: u32,
+    state: State,
+}
+
+#[derive(Default)]
+pub(crate) struct Job {
+    running: Option<Running>,
+    /// the run last landed or given up, so it is not drawn again
+    done: Option<(String, u32)>,
+}
+
+impl Job {
+    pub(crate) fn step(&mut self, story: &mut Story, t: &Tokens, paint: &mut Paint<'_>) {
+        if self.running.is_none() {
+            self.running = self.start(story);
+        }
+        let Some(running) = &mut self.running else { return };
+        let next = match &mut running.state {
+            State::Drawing(drawing) => draw(&running.slot, running.run, drawing, t, paint),
+            State::Uploading(receive, made) => match receive.try_recv() {
+                Ok(Ok(path)) => {
+                    story.status = Some(format!("Render: {made}."));
+                    Some(State::Landing(Ok(format!("video:{path}"))))
+                }
+                Ok(Err(why)) => Some(State::Landing(Err(format!("Render: the video could not be stored: {why}")))),
+                Err(TryRecvError::Empty) => None,
+                Err(TryRecvError::Disconnected) => Some(State::Landing(Err("Render: the video's upload was interrupted.".into()))),
+            },
+            State::Landing(_) => None,
+        };
+        if let Some(next) = next {
+            running.state = next;
+        }
+        if matches!(running.state, State::Landing(_)) {
+            self.land(story);
+        }
+    }
+
+    /// the result onto the slot through the chapter draft; tried again on a later frame while the draft cannot take it
+    fn land(&mut self, story: &mut Story) {
+        let Some(Running { slot, run, state: State::Landing(result) }) = &self.running else { return };
+        let (chapter, scene, representation, run, result) = (slot.chapter.clone(), slot.scene.clone(), slot.representation.clone(), *run, result.clone());
+        let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+        let why_too = why.clone();
+        let taken = story.edit_chapter("Render's video", move |doc| match render::land(doc, &chapter, &scene, &representation, run, result) {
+            Ok(true) => Some(()),
+            Ok(false) => None,
+            Err(e) => {
+                *why_too.borrow_mut() = Some(e);
+                None
+            }
+        });
+        let why = why.borrow_mut().take();
+        if let Some(why) = &why {
+            story.status = Some(why.clone());
+        }
+        if taken || why.is_some() || self.waits_no_more(story) {
+            self.done = self.running.take().map(|running| (format!("{}/{}", running.slot.scene, running.slot.representation), run));
+        }
+    }
+
+    /// whether the open slot's Render no longer waits for the run being landed
+    fn waits_no_more(&self, story: &Story) -> bool {
+        let Some(running) = &self.running else { return true };
+        let (Some(doc), Some(key)) = (story.canvas_doc(), story.chapter_key()) else { return true };
+        render::wanted(doc, &key.address(), &running.slot.scene, &running.slot.representation)
+            .ok()
+            .flatten()
+            .is_none_or(|w| w.run != running.run)
+    }
+
+    /// the open slot's Render waiting for a video this job has not drawn yet; one that can no longer render fails with why
+    fn start(&mut self, story: &mut Story) -> Option<Running> {
+        let slot = story.canvas_slot()?.clone();
+        let chapter = story.chapter_key()?.address();
+        let doc = story.canvas_doc()?;
+        let run = render::waiting(doc, &chapter, &slot.scene, &slot.representation).ok()??;
+        if self.done.as_ref() == Some(&(format!("{}/{}", slot.scene, slot.representation), run)) {
+            return None;
+        }
+        let state = match render::wanted(doc, &chapter, &slot.scene, &slot.representation) {
+            Ok(Some(wanted)) => {
+                let clip = match &wanted.shot {
+                    Some(shot) => Clip::of_shot(story, &slot.scene, shot, render::FPS),
+                    None => Clip::of_scene(story, &slot.scene, render::FPS),
+                };
+                match clip {
+                    Ok(clip) => State::Drawing(Box::new(Drawing {
+                        wanted,
+                        clip: Some(clip),
+                        stage: Box::default(),
+                        read: None,
+                        encoder: None,
+                        file: crate::cache_dir().join("renders").join(render::file_name(&slot.representation, run)),
+                        k: 0,
+                        tries: 0,
+                    })),
+                    Err(why) => State::Landing(Err(why)),
+                }
+            }
+            Ok(None) => return None,
+            Err(why) => State::Landing(Err(why)),
+        };
+        Some(Running { slot: Slot { chapter, scene: slot.scene, representation: slot.representation }, run, state })
+    }
+}
+
+/// The encoder for the clip: ffmpeg found on this machine (named by where it looked when it is not), the `share` preset.
+fn encoder(file: &std::path::Path) -> Result<Encoder, String> {
+    let ffmpeg = Ffmpeg::find(&Search::machine(None))?;
+    let job = Encode { width: SIZE.0, height: SIZE.1, fps: render::FPS, preset: render::PRESET.into(), output: file.to_path_buf() };
+    Encoder::start(&ffmpeg, &Presets::builtin(), job)
+}
+
+/// One UI frame of Render: the scene read, then one frame of the clip drawn and given to the encoder; at the last frame
+/// the file is closed, read and sent up. The next state, if any.
+fn draw(slot: &Slot, run: u32, d: &mut Drawing, t: &Tokens, paint: &mut Paint<'_>) -> Option<State> {
+    let give_up = |d: &mut Drawing, why: String| {
+        d.encoder = None;
+        let _ = std::fs::remove_file(&d.file);
+        Some(State::Landing(Err(why)))
+    };
+    if let Some((path, receive)) = &d.read {
+        match receive.try_recv() {
+            Ok(reply) => {
+                d.stage.answer(path.clone(), reply);
+                d.read = None;
+            }
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => return give_up(d, "Render: the scene's read was interrupted.".into()),
+        }
+    }
+    if let Some(path) = d.stage.prepare(Some(&d.wanted.scene)) {
+        let api = Api::new(paint.api.into());
+        let (send, receive) = mpsc::channel();
+        let request = path.clone();
+        std::thread::spawn(move || {
+            let _ = send.send(api.read_story_scene(&request));
+        });
+        d.read = Some((path, receive));
+        return None;
+    }
+    let cache = crate::cache_dir();
+    let cdn = paint.cdn.to_string();
+    let Some(clip) = d.clip.take() else { return give_up(d, "Render: the clip is gone.".into()) };
+    let Some(shown) = d.stage.frame() else {
+        d.clip = Some(clip);
+        return match d.stage.status() {
+            Some(why) if !why.starts_with("Loading") => give_up(d, format!("Render: {why}")),
+            _ => None,
+        };
+    };
+    if d.encoder.is_none() {
+        match encoder(&d.file) {
+            Ok(started) => d.encoder = Some(started),
+            Err(why) => return give_up(d, why),
+        }
+    }
+    let sets = cache.join("sets");
+    let mut at = target(paint, t, &sets);
+    at.time = clip.moment(d.k) as f32;
+    let made = shown.clip_frame(&mut at, &clip, d.k, (&d.wanted.look, d.wanted.controls), SIZE, |files| crate::part_files::loaders_for(&cache, &cdn, files));
+    let still = match made {
+        Ok(Some(still)) => still,
+        Ok(None) => {
+            d.tries += 1;
+            d.clip = Some(clip);
+            return if d.tries > LOADING_TRIES { give_up(d, format!("Render: frame {} never loaded its models and pictures.", d.k)) } else { None };
+        }
+        Err(why) => return give_up(d, why),
+    };
+    d.tries = 0;
+    if let Some(Err(why)) = d.encoder.as_mut().map(|encoder| encoder.push(&still.rgba)) {
+        return give_up(d, why);
+    }
+    d.k += 1;
+    if d.k < clip.len() {
+        d.clip = Some(clip);
+        return None;
+    }
+    // the last frame: the file is closed and sent up
+    let Some(encoder) = d.encoder.take() else { return give_up(d, "Render: no encoder ran.".into()) };
+    let made = match encoder.finish() {
+        Ok(made) => made,
+        Err(why) => return give_up(d, why),
+    };
+    let bytes = std::fs::read(&d.file);
+    let _ = std::fs::remove_file(&d.file);
+    let bytes = match bytes {
+        Ok(bytes) => bytes,
+        Err(why) => return Some(State::Landing(Err(format!("Render: the made file cannot be read: {why}")))),
+    };
+    let Some(path) = (paint.upload_to)(&render::file_name(&slot.representation, run)) else {
+        return Some(State::Landing(Err("Render: there is no Library folder to keep the video in.".into())));
+    };
+    let api = Api::new(paint.api.into());
+    let (send, receive) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = send.send(api.upload_asset(&path, &bytes));
+    });
+    let note = format!("{} frames at {} fps by {} ({}), preset {}", made.frames, made.fps, made.encoder, made.ffmpeg, made.preset);
+    Some(State::Uploading(receive, note))
+}
