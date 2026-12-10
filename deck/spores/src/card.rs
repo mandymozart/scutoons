@@ -80,7 +80,12 @@ pub fn card(d: &mut DrawList, t: &Tokens, spec: Card<'_>, cam: &Cam, v: &dyn See
     } else {
         faded(kind, if n.far { BORDER_FAR } else { BORDER })
     };
-    d.outline(o.0, o.1, w, h, (radius, if selected { 1.5 } else { 1.0 }), edge);
+    if n.far && !selected && !hovered {
+        // a far spore's outline is dashed (SPORES-FACES point 6)
+        controls::dashed(d, Rect { x: o.0, y: o.1, w, h }, 4.0 * z, t.size.edge, edge);
+    } else {
+        d.outline(o.0, o.1, w, h, (radius, if selected { 1.5 } else { 1.0 }), edge);
+    }
     let (fold, editor, more) = head_line(d, t, &spec, (o, w, head), kind, z);
     let footer = if has_footer { t.size.rem(2.0) * z } else { 0.0 };
     preview(d, t, n, (o, w, h - footer - problem_rows as f32 * t.size.rem(2.0) * z), z, v);
@@ -130,8 +135,11 @@ fn head_line(d: &mut DrawList, t: &Tokens, card: &Card<'_>, (o, w, head): ((f32,
         end -= pad * 0.6;
         r
     });
+    // a stored spore whose driver is not here says so; a far spore whose source cannot be reached says that instead
     let word = if let Some(note) = card.not_running {
         note
+    } else if n.far && n.detail.contains(crate::menu::UNREACHABLE) {
+        "source unreachable"
     } else if (card.openable || card.playable || card.worded) && !n.detail.is_empty() {
         &n.detail
     } else {
@@ -140,7 +148,7 @@ fn head_line(d: &mut DrawList, t: &Tokens, card: &Card<'_>, (o, w, head): ((f32,
     let word_w = d.sans_width(small, word);
     let room = (end - x).max(0.0);
     // a wildcard's "here: …" is what the card says here: it may take more of the head than a kind's word
-    let share = if card.not_running.is_some() { 0.7 } else if card.worded { 0.6 } else { 0.45 };
+    let share = if card.not_running.is_some() { 0.7 } else if card.worded || word == "source unreachable" { 0.6 } else { 0.45 };
     let word_w = if word_w <= room * share { word_w } else { 0.0 };
     let name_room = (room - word_w - if word_w > 0.0 { pad } else { 0.0 }).max(0.0);
     d.sans(x, o.1 + (head - font * 1.25) * 0.5, font, &sans_fit(d, &n.title, font, name_room), t.color.text);
@@ -434,6 +442,16 @@ mod tests {
         let n = Node { id: "mixer".into(), title: "mixer".into(), kind: "sound", detail: "mixes sound".into(), ..Node::default() };
         let d = paint_noted(&n, false, Some("not running here"));
         assert_eq!(d.texts(), ["mixer", "not running here"]);
+    }
+
+    #[test]
+    fn a_far_card_is_dashed_and_says_when_its_source_cannot_be_reached() {
+        let near = Node { id: "e".into(), title: "back".into(), kind: "event", ..Node::default() };
+        let far = Node { far: true, detail: format!("Listener on — {}", crate::menu::UNREACHABLE), ..near.clone() };
+        let (a, b) = (paint(&near, false), paint(&far, false));
+        assert!(b.prims().len() > a.prims().len(), "dashes are many segments where a solid outline is one shape");
+        assert_eq!(b.texts(), ["back", "source unreachable"]);
+        assert_eq!(a.texts(), ["back", "event"]);
     }
 
     #[test]

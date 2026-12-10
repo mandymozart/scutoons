@@ -8,7 +8,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 mod beside;
 mod by_hand;
 mod make;
-mod masters;
+pub(crate) mod masters;
 pub(crate) mod canvas;
 mod replay;
 mod stage;
@@ -435,6 +435,21 @@ impl App {
         }
         if self.story_request(request) { return true; }
         !panel && self.story_stage_press(x, y)
+    }
+
+    /// The add menu the slot canvas asked for, opened as the kit's typeahead where it was asked.
+    pub(crate) fn open_story_add_menu(&mut self) {
+        let Some(ask) = self.story_editor.canvas.take_add() else { return };
+        let at = crate::adding::AddAt::Story(ask.near);
+        self.menu = Some(crate::Menu {
+            ta: ask.list.typeahead(ask.at.0, ask.at.1, false, ""), from: None, far: None, rigs: false,
+            add: crate::adding::spore_choices(&at, &ask.list), far_new: None, scene: None, preset: None,
+        });
+    }
+
+    pub(crate) fn story_add(&mut self, near: protocol::spore_network::Point, addition: protocol::spore_checks::SporeAddition) -> bool {
+        let story = &mut self.story_editor;
+        story.canvas.add_row(&mut story.story, near, addition)
     }
 
     pub(crate) fn story_context(&mut self, x: f32, y: f32) -> bool {

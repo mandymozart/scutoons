@@ -17,6 +17,7 @@ use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
 use deck_kit::editor::controls;
 use deck_spores::authoring::edit as canvas_edit;
+use deck_spores::results::story::loops::LoopWarning;
 use deck_spores::builtin;
 use deck_spores::hand::{self, DropTarget, WireDrop};
 use deck_spores::input::{Event, Gesture};
@@ -113,15 +114,12 @@ impl Carry {
     }
 }
 
-/// The add menu a right click on the empty canvas – or a wire let go there – opens: the rows' labels and
-/// additions, and the canvas-rem place a chosen spore lands.
-struct Add {
-    at: (f32, f32),
-    near: Point,
-    /// the let-go wire's outlet a chosen row joins, when the add grew from one
-    from: Option<End>,
-    rows: Vec<spore_menu::AddRow>,
-    rects: Vec<Rect>,
+/// The add menu a right click on the empty canvas – or a wire let go there – asks the host for: its list, the screen
+/// place, and the canvas-rem place a chosen spore lands (`near`).
+pub(crate) struct AddAsk {
+    pub at: (f32, f32),
+    pub near: Point,
+    pub list: std::rc::Rc<spore_menu::AddList>,
 }
 
 /// A head button of the mark (#1154, TRANSFORMS §7a): Keep moves the review's `seen` up to the
@@ -211,7 +209,8 @@ pub(crate) struct StoryCanvas {
     moving: bool,
     rem: f32,
     menu: Option<CanvasMenu>,
-    add: Option<Add>,
+    /// the add menu asked of the host, which draws it as the kit's typeahead (`take_add`)
+    add: Option<AddAsk>,
     /// the slot's canvas tab: what the canvas is (§6a.3), "Instance of <name>", "copy of <name> v<version>"
     tab: Option<tab::Tab>,
     /// the version of its master the slot may take, and the bundles a new master may go into (the host's, masters.rs)
@@ -267,7 +266,15 @@ impl StoryCanvas {
         };
         let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
         let why_too = why.clone();
+        let hint = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+        let hint_too = hint.clone();
+        let is_wire = matches!(command, canvas_edit::Command::Connect { .. } | canvas_edit::Command::Reconnect { .. });
         if !story.edit_chapter("Edit the canvas", move |doc| {
+            if is_wire {
+                // First moment (#1197): a hint on the loop the wire would close, asked of the document before it is changed.
+                let found = result_story::loops::wiring(doc, &chapter, &slot.scene, &slot.representation, &command);
+                *hint_too.borrow_mut() = loop_hint(&found.unwrap_or_default());
+            }
             match result_story::canvas_edit(doc, &chapter, &slot.scene, &slot.representation, &command) {
                 Ok(true) => Some(()),
                 Ok(false) => None,
@@ -282,6 +289,9 @@ impl StoryCanvas {
             story.status =
                 Some(why.unwrap_or_else(|| "the chapter draft cannot take it now".into()));
             return false;
+        }
+        if let Some(hint) = hint.borrow_mut().take() {
+            story.status = Some(hint);
         }
         true
     }
@@ -720,42 +730,28 @@ impl StoryCanvas {
 
     /// The add menu at `at`: the rows the canvas's candidates give – wired to `from`'s outlet when a let-go
     /// wire asked for them (§7: "a wire let go on the empty canvas offers what can be made and wired to it").
-    fn offer_add(
-        &mut self,
-        story: &Story,
-        from: Option<End>,
-        at: (f32, f32),
-        page: spore_menu::AddPage,
-    ) -> bool {
+    fn offer_add(&mut self, story: &Story, from: Option<End>, at: (f32, f32)) -> bool {
         let candidates = Self::candidates(story);
         let Some(drawn) = &self.drawn else {
             return false;
         };
-        let rows = spore_menu::add_rows(
-            &drawn.weave,
-            from.as_ref(),
-            &candidates,
-            Language::English,
-            page,
-        )
-        .unwrap_or_default();
-        if rows.is_empty() {
-            return false;
-        }
+        let list = match spore_menu::add_rows(&drawn.weave, from.as_ref(), &candidates, Language::English, &spore_menu::Access::default()) {
+            Ok(list) => list,
+            Err(_) => return false,
+        };
         let near = self.world(at);
-        self.add = Some(Add {
-            at,
-            near,
-            from,
-            rows,
-            rects: Vec::new(),
-        });
+        self.add = Some(AddAsk { at, near, list: std::rc::Rc::new(list) });
         true
+    }
+
+    /// The add menu this canvas asked for since the host last took it.
+    pub(crate) fn take_add(&mut self) -> Option<AddAsk> {
+        self.add.take()
     }
 
     /// A chosen add row: the spore made of its candidate, placed where the menu stood (`near`), joined
     /// when the addition carries the let-go wire's join.
-    fn add_row(&self, story: &mut Story, near: Point, addition: spore_checks::SporeAddition) -> bool {
+    pub(crate) fn add_row(&self, story: &mut Story, near: Point, addition: spore_checks::SporeAddition) -> bool {
         let Some(slot) = story.canvas_slot().cloned() else {
             return false;
         };
@@ -951,37 +947,6 @@ impl StoryCanvas {
     }
 
     fn draw_menus(&mut self, d: &mut DrawList, t: &Tokens, area: Rect, cursor: (f32, f32)) {
-        if let Some(add) = &mut self.add {
-            let labels: Vec<String> = add
-                .rows
-                .iter()
-                .map(|row| {
-                    let detail = row.reason.as_deref().unwrap_or(&row.detail);
-                    if detail.is_empty() {
-                        row.label.clone()
-                    } else {
-                        format!("{}  {}", row.label, detail)
-                    }
-                })
-                .collect();
-            let labels_ref: Vec<&str> = labels.iter().map(String::as_str).collect();
-            let w = labels_ref
-                .iter()
-                .map(|l| d.sans_width(t.size.font, l))
-                .fold(0.0, f32::max)
-                + t.size.rem(2.0);
-            let w = w.min(area.w);
-            let at = (
-                add.at.0.clamp(area.x, area.x + area.w - w),
-                add.at.1.clamp(
-                    area.y,
-                    (area.y + area.h - controls::choice_menu_height(t, labels_ref.len()))
-                        .max(area.y),
-                ),
-            );
-            add.rects = controls::menu(d, t, at, w, &labels_ref, &[], cursor);
-            return;
-        }
         let Some(menu) = &mut self.menu else { return };
         let words: Vec<String> = menu.rows.iter().map(|(row, action)| action.words(row)).collect();
         let labels: Vec<&str> = words.iter().map(String::as_str).collect();
@@ -1067,7 +1032,6 @@ impl StoryCanvas {
     /// Whether the point is over a drawn canvas part (the open menu, a result item, the head, the canvas ground).
     pub(crate) fn at(&self, (x, y): (f32, f32)) -> bool {
         self.menu.is_some()
-            || self.add.is_some()
             || self.head_buttons.iter().any(|(r, _)| r.has(x, y))
             || self.hits.iter().any(|(r, _)| r.has(x, y))
     }
@@ -1079,20 +1043,6 @@ impl StoryCanvas {
         self.last_at = (x, y);
         if self.at((x, y)) {
             self.by_hand.dismiss();
-        }
-        if let Some(add) = self.add.take() {
-            if let Some(i) = add.rects.iter().position(|r| r.has(x, y)) {
-                let row = &add.rows[i];
-                // a greyed row only says why it does not fit; a scope row opens its page, the rest add
-                if row.reason.is_none() {
-                    if let Some(page) = spore_menu::AddPage::from_action(&row.addition.spore_kind) {
-                        self.offer_add(story, add.from.clone(), add.at, page);
-                    } else {
-                        self.add_row(story, add.near, row.addition.clone());
-                    }
-                }
-            }
-            return true;
         }
         if let Some(menu) = self.menu.take() {
             if let Some((row, action)) = menu
@@ -1131,10 +1081,19 @@ impl StoryCanvas {
                     }
                     Action::SwitchListener(id) => {
                         if let (Some(slot), Some(chapter)) = (story.canvas_slot().cloned(), Self::chapter(story)) {
+                            // Third moment (#1197): the loop the switch would close, a hint beside the change.
+                            let hint = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+                            let hint_too = hint.clone();
                             story.edit_chapter("Switch canvas listener", move |doc| {
+                                let found = result_story::loops::listening(doc, &chapter, &slot.scene, &slot.representation, &id);
+                                *hint_too.borrow_mut() = loop_hint(&found.unwrap_or_default());
                                 result_story::switch_listener(doc, &chapter, &slot.scene, &slot.representation, &id)
                                     .ok().filter(|changed| *changed).map(|_| ())
                             });
+                            let hint = hint.borrow_mut().take();
+                            if let Some(hint) = hint {
+                                story.status = Some(hint);
+                            }
                         }
                     }
                 }
@@ -1238,7 +1197,7 @@ impl StoryCanvas {
     /// menu on the empty canvas.
     pub(crate) fn context(&mut self, story: &mut Story, (x, y): (f32, f32)) -> bool {
         self.last_at = (x, y);
-        if self.menu.take().is_some() || self.add.take().is_some() {
+        if self.menu.take().is_some() {
             return true;
         }
         if self.master.is_some() {
@@ -1313,7 +1272,7 @@ impl StoryCanvas {
             return true;
         }
         // the empty canvas: the add menu – on an instance what it adds lies over the master
-        self.offer_add(story, None, (x, y), spore_menu::AddPage::Palette)
+        self.offer_add(story, None, (x, y))
     }
 
     /// A drag of a held item, spore or wire (its preview shows in `draw`). Returns true while a drag is held.
@@ -1358,7 +1317,7 @@ impl StoryCanvas {
                     self.canvas_command(story, command)
                 }
                 Some(WireDrop::Add { from, at }) => {
-                    self.offer_add(story, Some(from), at, spore_menu::AddPage::Palette)
+                    self.offer_add(story, Some(from), at)
                 }
                 Some(WireDrop::Refused(why)) => {
                     story.status = Some(why);
@@ -1419,10 +1378,16 @@ impl StoryCanvas {
 
     /// Escape dismisses the open menus or lets a held drag or wire go.
     pub(crate) fn escape(&mut self) -> bool {
-        self.menu.take().is_some() || self.add.take().is_some() || self.cancel()
+        self.menu.take().is_some() || self.cancel()
     }
 }
 
 #[cfg(test)]
 #[path = "canvas_tests.rs"]
 mod tests;
+
+/// The hint a change's new loops make (#1197): the core's sentences, one status. A hint, never a refusal.
+pub(crate) fn loop_hint(found: &[LoopWarning]) -> Option<String> {
+    let texts: Vec<&str> = found.iter().map(|w| w.text.as_str()).collect();
+    (!texts.is_empty()).then(|| texts.join(" "))
+}

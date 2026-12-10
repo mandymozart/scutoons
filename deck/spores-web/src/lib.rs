@@ -17,7 +17,7 @@ use deck_kit::editor::controls::Rect;
 use deck_spores::input::{Event, Gesture, Key};
 use deck_spores::{menu, view, Hit, State};
 use deck_spores::weave::Drawn;
-use protocol::spore_checks::{Candidate, SporeAddition, WireRefusal};
+use protocol::spore_checks::{Candidate, WireRefusal};
 use protocol::spore_network::{Canvas, End, Startup, Weave};
 use protocol::spore_text::Language;
 use deck_spores::hand::{DropTarget, Hand, WireDrag, WireDrop, WireIntent, WirePreview};
@@ -27,14 +27,11 @@ use web_sys::js_sys::Function;
 
 type ResultMenu = (String, Vec<(result_edit::Row, result_edit::Command)>);
 
-/// The browser add menu's JSON rows and the additions picking them hands out. A non-disabling note is
-/// part of the detail; only a reason keeps the addition back.
-fn add_menu_payload(rows: Vec<menu::AddRow>) -> (Vec<serde_json::Value>, Vec<Option<SporeAddition>>) {
-    let actions = rows.iter().enumerate().map(|(id, row)| serde_json::json!({
-        "id": id, "label": row.label, "detail": row.shown_detail(), "family": row.family, "reason": row.reason,
-    })).collect();
-    let additions = rows.into_iter().map(|row| row.addable().then_some(row.addition)).collect();
-    (actions, additions)
+/// The browser add menu's JSON rows. A non-disabling fact is part of the detail; only a reason dims the row.
+fn add_menu_actions(rows: &[menu::AddRow]) -> Vec<serde_json::Value> {
+    rows.iter().enumerate().map(|(id, row)| serde_json::json!({
+        "id": id, "label": row.label, "detail": row.side(), "family": row.family, "reason": row.reason,
+    })).collect()
 }
 
 #[wasm_bindgen]
@@ -50,7 +47,7 @@ pub struct Spores {
     hand: WireDrag,
     wire_provider: Option<Function>,
     wire_preview: Option<WirePreview>,
-    add_menu: Option<(u32, Vec<Option<SporeAddition>>)>,
+    add_menu: Option<(u32, std::rc::Rc<menu::AddList>)>,
     add_menu_id: u32,
     control_edit: Option<Gesture>,
     /// what the canvas was opened with (`set_weave`)
@@ -360,33 +357,24 @@ impl Spores {
     }
 
     fn offer_add(&mut self, from: Option<&End>, at: (f32, f32)) {
-        self.offer_page(from, at, menu::AddPage::Palette);
-    }
-
-    fn offer_page(&mut self, from: Option<&End>, at: (f32, f32), page: menu::AddPage) {
         self.add_menu = None;
-        let rows = (|| {
+        let list = (|| {
             if from.is_some_and(|from| self.state.unfolded_around(&from.spore).is_some()) {
                 return Err(menu::refused_text(matches!(self.language, Language::German)).into());
             }
-            let Some(drawn) = &self.weave else { return Ok(Vec::new()) };
+            let Some(drawn) = &self.weave else { return Ok(None) };
             let candidates: Vec<Candidate> = serde_json::from_str(&self.wire_query(serde_json::json!({ "kind": "candidates", "from": from }))?)
                 .map_err(|why| why.to_string())?;
-            menu::add_rows(&drawn.weave, from, &candidates, self.language, page).map_err(|why| why.sentence(self.language))
+            menu::add_rows(&drawn.weave, from, &candidates, self.language, &menu::Access::default()).map(Some).map_err(|why| why.sentence(self.language))
         })();
-        let rows = match rows {
+        let list = match list {
             Err(why) => return self.wire_refused(why),
-            Ok(rows) if rows.is_empty() => {
-                if from.is_some() {
-                    self.wire_refused(menu::no_fit(matches!(self.language, Language::German)).into());
-                }
-                return;
-            }
-            Ok(rows) => rows,
+            Ok(None) => return,
+            Ok(Some(list)) => std::rc::Rc::new(list),
         };
         self.add_menu_id = self.add_menu_id.wrapping_add(1);
-        let (actions, additions) = add_menu_payload(rows);
-        self.add_menu = Some((self.add_menu_id, additions));
+        let actions = add_menu_actions(&list.rows);
+        self.add_menu = Some((self.add_menu_id, list));
         self.gestures.push(serde_json::json!({ "kind": "addMenu", "menu": self.add_menu_id, "at": [at.0, at.1], "actions": actions }));
     }
 
@@ -400,15 +388,32 @@ impl Spores {
         }
     }
 
+    /// What the add menu shows for `query` as the core orders it: headers, rows (a refused one dim) and "Show all".
+    pub fn add_entries(&self, menu: u32, query: &str, show_all: bool) -> String {
+        let Some((current, list)) = &self.add_menu else { return "[]".into() };
+        if *current != menu { return "[]".into(); }
+        let entries: Vec<_> = list.order(query, show_all).into_iter().map(|id| match (list.rows.get(id), list.pick(id)) {
+            (Some(row), _) => serde_json::json!({ "kind": "row", "id": id, "label": row.label, "detail": row.side(), "dim": row.reason.is_some() }),
+            (None, menu::Pick::ShowAll) => serde_json::json!({ "kind": "more", "id": id, "label": list.header(list.rows.len() + 3), "detail": list.rows.iter().filter(|row| row.group == menu::Group::Folded).count() }),
+            (None, _) => serde_json::json!({ "kind": "header", "label": list.header(id) }),
+        }).collect();
+        serde_json::Value::Array(entries).to_string()
+    }
+
     pub fn run_add(&mut self, menu: u32, action: usize) -> bool {
-        let Some((current, rows)) = &self.add_menu else { return false };
+        let Some((current, list)) = &self.add_menu else { return false };
         if *current != menu { return false; }
-        let Some(Some(row)) = rows.get(action) else { return false };
-        if let Some(page) = menu::AddPage::from_action(&row.spore_kind) {
-            self.offer_page(None, self.cursor, page);
-            return true;
+        match list.pick(action) {
+            menu::Pick::Add(row) => {
+                let row = row.addition.clone();
+                self.gestures.push(serde_json::json!({ "kind": "add_spore", "spore_kind": row.spore_kind, "wire": row.wire }));
+            }
+            menu::Pick::Refuse(why) => {
+                let why = why.to_string();
+                self.wire_refused(why);
+            }
+            menu::Pick::ShowAll | menu::Pick::Header => return false,
         }
-        self.gestures.push(serde_json::json!({ "kind": "add_spore", "spore_kind": row.spore_kind, "wire": row.wire }));
         self.add_menu = None;
         true
     }
@@ -694,10 +699,11 @@ mod tests {
         for (place, scope) in [(slot, protocol::spore_network::Scope::Story), (Place::Row, protocol::spore_network::Scope::Show)] {
             for (language, words) in [(Language::English, "not running here"), (Language::German, "läuft hier nicht")] {
                 let list = candidates(&Sources::default(), &place);
-                let rows = menu::add_rows(&weave(scope), None, &list, language, menu::AddPage::Palette).unwrap();
-                let (actions, additions) = add_menu_payload(rows);
-                let index = additions.iter().position(|addition| addition.as_ref().is_some_and(|addition| addition.spore_kind == "mixer"))
-                    .expect("the browser menu hands the module's addition out");
+                let list = menu::add_rows(&weave(scope), None, &list, language, &menu::Access::default()).unwrap();
+                let index = list.rows.iter().position(|row| row.addition.spore_kind == "mixer")
+                    .expect("the browser menu lists the module");
+                assert!(matches!(list.pick(index), menu::Pick::Add(_)), "the note is no refusal");
+                let actions = add_menu_actions(&list.rows);
                 assert!(actions[index]["detail"].as_str().unwrap().contains(words), "{}", actions[index]);
                 assert!(actions[index]["reason"].is_null(), "the note is no refusal: {}", actions[index]);
             }

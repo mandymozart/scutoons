@@ -198,7 +198,7 @@ pub(crate) fn shipped() -> Vec<Candidate> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::menu::{add_rows, AddPage};
+    use crate::menu::{add_rows, Access, Group};
     use protocol::spore_text::Language;
     use serde_json::json;
 
@@ -351,18 +351,18 @@ mod tests {
             assert_eq!(module.relevance, Relevance::Here, "the module may stand there");
             assert!(!module.runs_here, "its deck driver is not there");
             for (language, words) in [(Language::English, "not running here"), (Language::German, "läuft hier nicht")] {
-                let rows = add_rows(&empty_weave(scope), None, &list, language, AddPage::Palette).unwrap();
-                let row = rows.iter().find(|row| row.addition.spore_kind == "mixer").expect("the module row");
+                let rows = add_rows(&empty_weave(scope), None, &list, language, &Access::default()).unwrap();
+                let row = rows.rows.iter().find(|row| row.addition.spore_kind == "mixer").expect("the module row");
                 assert!(row.addable(), "the note does not disable the add");
-                assert_eq!(row.note.as_deref(), Some(words));
+                assert_eq!(row.chip.as_deref(), Some(words));
                 assert!(row.shown_detail().contains(words), "{}", row.shown_detail());
             }
         }
         let rig = candidates(&Sources::default(), &Place::Rig { track: true });
         let mixer = rig.iter().find(|candidate| candidate.id == "mixer").unwrap();
         assert!(mixer.runs_here, "the rig's deck driver runs it");
-        let rows = add_rows(&empty_weave(sp::Scope::Rig), None, &rig, Language::English, AddPage::Palette).unwrap();
-        assert!(rows.iter().find(|row| row.addition.spore_kind == "mixer").unwrap().note.is_none());
+        let rows = add_rows(&empty_weave(sp::Scope::Rig), None, &rig, Language::English, &Access::default()).unwrap();
+        assert!(rows.rows.iter().find(|row| row.addition.spore_kind == "mixer").unwrap().chip.is_none());
         assert!(here(&candidates(&Sources::default(), &Place::Rig { track: false })).is_empty(), "the rig keeps its compiled-only rule");
     }
 
@@ -371,15 +371,13 @@ mod tests {
         let rig = rig();
         let checks = rig.spore_wire_checks("drone").unwrap();
         let weave = rig.spores("drone").unwrap();
-        let rows = |from: Option<&sp::End>, page| add_rows(&weave, from, &on_rig(&checks, from), Language::English, page).unwrap();
-        let labels = |rows: Vec<crate::menu::AddRow>| rows.into_iter().map(|row| row.label).collect::<Vec<_>>();
-        let mut palette = vec!["By hand", "Listen to an event…"];
-        palette.extend(node_kinds());
-        assert_eq!(labels(rows(None, AddPage::Palette)), palette);
-        let events = rows(None, AddPage::Here);
-        let refused: Vec<_> = events.iter().filter(|row| row.reason.is_some()).map(|row| row.label.as_str()).collect();
-        assert_eq!(refused, [canvas_events::SUCCEEDED, canvas_events::FAILED, canvas_events::PICKED]);
-        assert!(events.iter().any(|row| row.label == "drone · canvas.started"));
+        let list = |from: Option<&sp::End>| add_rows(&weave, from, &on_rig(&checks, from), Language::English, &Access::default()).unwrap();
+        let all = list(None);
+        let fits: Vec<&str> = all.rows.iter().filter(|row| row.group == Group::Fits).map(|row| row.label.as_str()).collect();
+        assert_eq!(fits[0], "By hand");
+        assert!(fits.contains(&"drone · canvas.started") && fits.contains(&"DMX channel 512") && node_kinds().iter().all(|kind| fits.contains(kind)), "{fits:?}");
+        assert!(all.rows.iter().any(|row| row.label == "Render" && row.group == Group::Elsewhere), "an entry that does not fit is listed, not hidden");
+        assert!(all.rows.iter().all(|row| row.reason.is_none()), "no place refuses a row: {:?}", all.rows.iter().filter_map(|row| row.reason.as_ref()).collect::<Vec<_>>());
 
         // an Events patch's start takes a local note: By hand, not a tone's output
         let starts = |from: sp::End| on_rig(&checks, Some(&from)).iter()
@@ -388,6 +386,7 @@ mod tests {
         assert!(starts(sp::End { spore: hand.id.clone(), port: "events".into() }));
         assert!(!starts(sp::End { spore: "fifth".into(), port: "out".into() }));
         let root = rig.spore_wire_checks("").unwrap();
-        assert!(add_rows(&rig.spores("").unwrap(), None, &on_rig(&root, None), Language::English, AddPage::Palette).unwrap().is_empty());
+        let root = add_rows(&rig.spores("").unwrap(), None, &on_rig(&root, None), Language::English, &Access::default()).unwrap();
+        assert!(root.rows.iter().all(|row| row.group == Group::Elsewhere) && !root.rows.is_empty(), "a level that plays nothing fits nothing and still lists everything");
     }
 }

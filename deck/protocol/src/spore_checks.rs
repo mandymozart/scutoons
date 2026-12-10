@@ -118,6 +118,9 @@ pub struct Candidate {
     pub family: Family,
     pub items: Vec<InterfaceItem>,
     pub relevance: Relevance,
+    /// The clearance a member must hold to add it (a paid spore's); none: any member may.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clearance: Option<String>,
     /// Whether the place this list was made for runs the spore. True for candidates carried from
     /// before the fact was named and for places the unit has not opened yet.
     #[serde(default = "runs_here")]
@@ -130,7 +133,7 @@ fn runs_here() -> bool {
 
 impl Candidate {
     pub fn new(id: impl Into<String>, label: impl Into<String>, family: Family, items: Vec<InterfaceItem>) -> Self {
-        Self { id: id.into(), label: label.into(), family, items, relevance: Relevance::Here, runs_here: true }
+        Self { id: id.into(), label: label.into(), family, items, relevance: Relevance::Here, clearance: None, runs_here: true }
     }
 }
 

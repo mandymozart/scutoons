@@ -864,7 +864,7 @@ impl crate::App {
     /// itself as a draft once it has a cast
     pub(crate) fn new_scene_tab(&mut self, id: &str, name: &str, empty: bool) {
         let toons: Vec<String> = self.show.story_toon().into_iter().collect();
-        let (doc, note) = match if empty { Err(String::new()) } else { starter_doc(self.show.api()) } {
+        let (doc, note) = match if empty { Err(String::new()) } else { starter_doc(self.show.api(), self.show.story_toon().as_deref()) } {
             Ok(starter) => (deck_space::scene_document::SceneDocument::started_from(&starter, id, name, toons), deck_space::scene_starter::started_as(&starter)),
             Err(why) => {
                 let note = if empty { "new: drag its cast in from the library".to_string() } else { format!("an empty scene: {why}") };
@@ -917,8 +917,9 @@ impl crate::App {
 
 /// a show's documents not all on the server
 /// the Library's Starter, read from the server: its newest draft as a scene document, with its version
-fn starter_doc(api: &show::api::Api) -> Result<deck_space::scene_document::SceneDocument, String> {
-    starter_from(api.scene_draft(deck_space::scene_starter::STARTER_ID)?)
+fn starter_doc(api: &show::api::Api, toon: Option<&str>) -> Result<deck_space::scene_document::SceneDocument, String> {
+    let id = crate::story::masters::nearest_starter(api, toon).unwrap_or_else(|| deck_space::scene_starter::STARTER_ID.to_string());
+    starter_from(api.scene_draft(&id)?)
 }
 
 /// `draft` as the Starter, or why there is none

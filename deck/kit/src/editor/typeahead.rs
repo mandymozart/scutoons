@@ -36,6 +36,8 @@ type Find = Box<dyn Fn(&str) -> Vec<usize>>;
 
 pub struct Typeahead {
     disabled: Vec<usize>,
+    /// drawn muted like a disabled row, but still chosen: the caller answers it (a refusal says why)
+    dim: Vec<usize>,
     items: Vec<Item>,
     field: Field,
     /// indices into `items`, what the filter leaves
@@ -62,7 +64,7 @@ fn matches(item: &Item, query: &str) -> bool {
 
 impl Typeahead {
     pub fn new(items: Vec<Item>, x: f32, y: f32) -> Typeahead {
-        let mut t = Typeahead { disabled: Vec::new(), items, field: Field::with(""), shown: Vec::new(), at: 0, x, y, rows: Vec::new(), frame: (0.0, 0.0, 0.0), find: None, note: None };
+        let mut t = Typeahead { disabled: Vec::new(), dim: Vec::new(), items, field: Field::with(""), shown: Vec::new(), at: 0, x, y, rows: Vec::new(), frame: (0.0, 0.0, 0.0), find: None, note: None };
         t.field.focused = true;
         t.narrow();
         t
@@ -84,6 +86,18 @@ impl Typeahead {
 
     pub fn with_disabled(mut self, ids: Vec<usize>) -> Self {
         self.disabled = ids;
+        self.narrow();
+        self
+    }
+
+    pub fn with_dim(mut self, ids: Vec<usize>) -> Self {
+        self.dim = ids;
+        self
+    }
+
+    /// what is typed already, the list narrowed to it
+    pub fn with_query(mut self, query: &str) -> Self {
+        self.field.insert(query);
         self.narrow();
         self
     }
@@ -136,11 +150,14 @@ impl Typeahead {
         self.field.right(false, false);
     }
 
-    /// the highlight one row up or down, round the ends
+    /// the highlight one row up or down, round the ends, over the disabled rows (a header is no place to stand)
     pub fn step(&mut self, by: i32) {
         let n = self.shown.len() as i32;
-        if n > 0 {
-            self.at = (self.at as i32 + by).rem_euclid(n) as usize;
+        for _ in 0..n {
+            self.at = (self.at as i32 + by.signum()).rem_euclid(n) as usize;
+            if self.shown.get(self.at).is_some_and(|&i| self.enabled(self.items[i].id)) {
+                break;
+            }
         }
     }
 
@@ -215,7 +232,7 @@ impl Typeahead {
                 ui.round_rect(x + 2.0, top, WIDTH - 4.0, row, t.size.radius, t.color.selected);
             }
             let item = &self.items[i];
-            let color = if self.disabled.contains(&item.id) { t.color.muted } else { t.color.text };
+            let color = if self.disabled.contains(&item.id) || self.dim.contains(&item.id) { t.color.muted } else { t.color.text };
             let label = ui.text(x + pad, top + text_y, font, &item.label, color);
             // the detail right-aligned in the room the label leaves, cut to it (#551: a long reason never runs over the label)
             let room = ((WIDTH - 3.0 * pad - label) / adv).max(0.0) as usize;
@@ -302,5 +319,18 @@ mod tests {
         assert_eq!(t.chosen(), Some(9));
         t.step(1);
         assert_eq!(t.chosen(), Some(4));
+    }
+
+    #[test]
+    fn the_arrows_pass_a_header_and_a_dim_row_is_still_chosen() {
+        let item = |id: usize, label: &str| Item { id, label: label.into(), detail: String::new() };
+        let mut t = Typeahead::new(vec![item(0, "Fits"), item(1, "a"), item(2, "Rest"), item(3, "b")], 0.0, 0.0)
+            .with_disabled(vec![0, 2]).with_dim(vec![3]);
+        assert_eq!(t.chosen(), Some(1));
+        t.step(1);
+        assert_eq!(t.chosen(), Some(3), "the header between is no place to stand; the dim row is");
+        t.step(1);
+        assert_eq!(t.chosen(), Some(1));
+        assert_eq!(Typeahead::new(vec![item(1, "ab"), item(2, "cd")], 0.0, 0.0).with_query("c").chosen(), Some(2));
     }
 }

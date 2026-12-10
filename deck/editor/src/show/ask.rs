@@ -17,7 +17,7 @@ use deck_kit::editor::typeahead::{Item, Typeahead};
 use deck_show::question::{self, Offers, QuestionView, Set};
 use deck_show::rows::{self, Edit, PieceView};
 use deck_show::view;
-use deck_spores::menu::{self, AddPage, AddRow};
+use deck_spores::menu::{self, Access, AddList, Pick};
 use deck_ui::vote::{self as words, RULES};
 use std::sync::Arc;
 use winit::keyboard::{Key, NamedKey};
@@ -44,7 +44,7 @@ pub(super) enum Offered {
     Columns(Vec<ColumnAct>),
     Rows(Vec<RowAct>),
     /// a spore add on the inspected row's node canvas: the row, the canvas place, the menu's screen place and its rows
-    Spores { at: protocol::spore_network::Point, screen: (f32, f32), rows: Vec<AddRow> },
+    Spores { at: protocol::spore_network::Point, screen: (f32, f32), list: std::rc::Rc<AddList> },
 }
 
 /// a line of a row head's typeahead
@@ -182,7 +182,7 @@ impl Host {
         let hit = self.hit(x, y);
         // the node canvas's blank ground has the host's add menu (deck-spores input.rs: the canvas itself has none)
         if matches!(hit, Some(Hit::Nodes(super::nodes::NodeHit::Canvas))) && self.nodes_free() && self.nodes.shown {
-            return self.open_row_spore_add((x, y), AddPage::Palette);
+            return self.open_row_spore_add((x, y), false, "");
         }
         let Some(Hit::Cell(r, c)) = hit else {
             let header = match hit {
@@ -220,36 +220,18 @@ impl Host {
     /// The row canvas's Add typeahead at `screen`: deck-spores' one `add_rows` offer on the row's projected weave,
     /// the registry's row candidates. A picked row becomes one `rows::Edit::AddSpore` in `context_pick` – the same
     /// `SporeAddition` in, one `Command::Add`-shaped op out that #1209 can share.
-    fn open_row_spore_add(&mut self, screen: (f32, f32), page: AddPage) -> bool {
+    fn open_row_spore_add(&mut self, screen: (f32, f32), show_all: bool, query: &str) -> bool {
         let show = self.shown();
         if show.rows.get(self.row).is_none() {
             return false;
         }
         let weave = deck_show::weave::show_weave(show, self.row);
         let candidates = deck_spores::registry::candidates(&deck_spores::registry::Sources::default(), &deck_spores::registry::Place::Row);
-        let rows = menu::add_rows(&weave, None, &candidates, protocol::spore_text::Language::English, page).unwrap_or_default();
-        if rows.is_empty() {
-            return false;
-        }
-        let mut items = Vec::new();
-        let mut disabled = Vec::new();
-        let mut family = None;
-        let mut header = rows.len();
-        for (id, row) in rows.iter().enumerate() {
-            if family != Some(row.family) {
-                items.push(Item { id: header, label: row.family.into(), detail: String::new() });
-                disabled.push(header);
-                header += 1;
-                family = Some(row.family);
-            }
-            if !row.addable() {
-                disabled.push(id);
-            }
-            items.push(Item { id, label: row.label.clone(), detail: row.shown_detail() });
-        }
+        let Ok(list) = menu::add_rows(&weave, None, &candidates, protocol::spore_text::Language::English, &Access::default()) else { return false };
+        let list = std::rc::Rc::new(list);
         let at = self.row_canvas_point(screen.0, screen.1);
         self.typing = None;
-        self.context = Some(Context { ta: Typeahead::new(items, screen.0, screen.1).with_disabled(disabled), offered: Offered::Spores { at, screen, rows } });
+        self.context = Some(Context { ta: list.typeahead(screen.0, screen.1, show_all, query), offered: Offered::Spores { at, screen, list } });
         true
     }
 
@@ -460,7 +442,7 @@ impl Host {
             Offered::Fronts(f) => f.iter().map(|f| front_label(f)).collect(),
             Offered::Columns(a) => a.iter().map(|a| a.label().to_string()).collect(),
             Offered::Rows(a) => a.iter().map(|a| a.label().to_string()).collect(),
-            Offered::Spores { rows, .. } => rows.iter().map(|r| r.label.clone()).collect(),
+            Offered::Spores { list, .. } => (0..list.slots()).map(|id| list.rows.get(id).map_or_else(|| list.header(id).unwrap_or_default(), |row| row.label.clone())).collect(),
         };
         labels.into_iter().enumerate().filter(|(i, _)| c.ta.shows(*i)).map(|(_, l)| l).collect()
     }
@@ -515,18 +497,23 @@ impl Host {
                 }
                 return;
             }
-            Offered::Spores { at, screen, rows } => {
-                if let Some(offer) = rows.get(id) {
-                    if let Some(page) = AddPage::from_action(&offer.addition.spore_kind) {
-                        self.open_row_spore_add(screen, page);
-                    } else {
-                        match self.row_spore_add(&offer.addition, at) {
-                            Ok(edit) => {
-                                self.edit_rows(&edit);
-                            }
-                            Err(why) => self.refuse(why),
+            Offered::Spores { at, screen, list } => {
+                match list.pick(id) {
+                    Pick::Add(row) => match self.row_spore_add(&row.addition, at) {
+                        Ok(edit) => {
+                            self.edit_rows(&edit);
                         }
+                        Err(why) => self.refuse(why),
+                    },
+                    Pick::Refuse(why) => {
+                        self.refuse(why.into());
+                        self.context = Some(Context { ta: c.ta, offered: Offered::Spores { at, screen, list } });
                     }
+                    Pick::ShowAll => {
+                        let query = c.ta.query().to_string();
+                        self.open_row_spore_add(screen, true, &query);
+                    }
+                    Pick::Header => {}
                 }
                 return;
             }
