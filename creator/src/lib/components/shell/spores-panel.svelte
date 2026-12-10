@@ -119,7 +119,7 @@
 							{:else if entry.kind === 'more'}
 								<MenuItem label={entry.label} kbd={String(entry.detail)} data-testid="spore-add-more" onclick={() => (showAll = true)} />
 							{:else}
-								<MenuItem label={entry.label} kbd={entry.detail} muted={entry.dim} data-testid="spore-add-{entry.id}" onclick={() => run(entry.id)} />
+								<MenuItem label={entry.label} kbd={entry.detail} pin={entry.pin?.shape} pinColor={entry.pin ? `var(--signal-${entry.pin.signal}, currentColor)` : undefined} muted={entry.dim} data-testid="spore-add-{entry.id}" onclick={() => run(entry.id)} />
 							{/if}
 						{/each}
 					{:else if menu}

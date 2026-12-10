@@ -110,6 +110,17 @@ impl<'a> Socket<'a> {
     }
 }
 
+/// Why a candidate is shown but cannot be added yet. The row stays visible so the member can find it; the menu
+/// says the one reason in its chip and sentence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CandidateRefusal {
+    /// no publisher of the toon's events is bound to the canvas
+    NoToonPublisher,
+    /// listening across toons needs the grant on both sides
+    TwoToonGrant,
+}
+
 /// A kind available for insertion, with the same declaration used by the created spore.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Candidate {
@@ -125,6 +136,9 @@ pub struct Candidate {
     /// before the fact was named and for places the unit has not opened yet.
     #[serde(default = "runs_here")]
     pub runs_here: bool,
+    /// Why the candidate cannot be added yet (not a wire type and not the member's rights); none: it can.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<CandidateRefusal>,
 }
 
 fn runs_here() -> bool {
@@ -133,7 +147,7 @@ fn runs_here() -> bool {
 
 impl Candidate {
     pub fn new(id: impl Into<String>, label: impl Into<String>, family: Family, items: Vec<InterfaceItem>) -> Self {
-        Self { id: id.into(), label: label.into(), family, items, relevance: Relevance::Here, clearance: None, runs_here: true }
+        Self { id: id.into(), label: label.into(), family, items, relevance: Relevance::Here, clearance: None, runs_here: true, refusal: None }
     }
 }
 

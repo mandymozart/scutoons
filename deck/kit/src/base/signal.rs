@@ -21,6 +21,18 @@ pub enum Shape {
     Ring,
 }
 
+impl Shape {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Shape::Triangle => "triangle",
+            Shape::Dot => "dot",
+            Shape::Square => "square",
+            Shape::Diamond => "diamond",
+            Shape::Ring => "ring",
+        }
+    }
+}
+
 /// the one table's look and rules on the contract's enum. They stay in the kit (RULES H11: a signal's colour and
 /// shape), and an inherent impl cannot live here – the enum is the protocol's – so this trait carries them.
 pub trait SignalTable {

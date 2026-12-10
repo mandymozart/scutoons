@@ -17,6 +17,9 @@
 		href?: string;
 		onclick?: (e: MouseEvent) => void;
 		kbd?: string;
+		/** a typed wire's pin before `kbd` (the deck-kit signal shapes) */
+		pin?: 'triangle' | 'dot' | 'square' | 'diamond' | 'ring';
+		pinColor?: string;
 		external?: boolean;
 		sub?: boolean;
 		on?: boolean;
@@ -30,13 +33,14 @@
 	} & Omit<HTMLButtonAttributes, 'children' | 'onclick'> &
 		Omit<HTMLAnchorAttributes, 'children' | 'onclick'>;
 
-	let { label, icon, href, onclick, kbd, external = false, sub = false, on, current = false, highlightOnHover = true, expanded, disabled = false, muted = false, dim = false, role = 'menuitem', children, ...rest }: Props = $props();
+	let { label, icon, href, onclick, kbd, pin, pinColor, external = false, sub = false, on, current = false, highlightOnHover = true, expanded, disabled = false, muted = false, dim = false, role = 'menuitem', children, ...rest }: Props = $props();
 </script>
 
 {#snippet inside()}
 	{#if on !== undefined}<span class="tick" class:lit={on} aria-hidden="true"></span>{/if}
 	{#if icon}<Icon name={icon} size="1rem" strokeWidth={2} />{/if}
 	<span class="words">{#if children}{@render children()}{:else}{label}{/if}</span>
+	{#if pin}<span class="pin pin-{pin}" style:--pin-color={pinColor} aria-hidden="true"></span>{/if}
 	{#if kbd}<kbd>{kbd}</kbd>{/if}
 	{#if external}<Icon name="arrow-up-right" size="1rem" strokeWidth={2} />{:else if sub}<Icon name="chevron-right" size="1rem" strokeWidth={2} />{/if}
 {/snippet}
@@ -91,6 +95,45 @@
 		color: var(--tool-muted);
 		font-family: var(--editor-sans);
 		font-size: var(--editor-small);
+	}
+	.pin {
+		flex: none;
+		width: 0.58rem;
+		height: 0.58rem;
+		box-sizing: border-box;
+		background: var(--pin-color, currentColor);
+	}
+	.pin-dot {
+		position: relative;
+		border: 2px solid var(--pin-color, currentColor);
+		border-radius: 50%;
+		background: transparent;
+	}
+	.pin-dot::after {
+		content: '';
+		position: absolute;
+		inset: 28%;
+		border-radius: 50%;
+		background: var(--pin-color, currentColor);
+	}
+	.pin-square {
+		border-radius: 0.12rem;
+	}
+	.pin-diamond {
+		transform: rotate(45deg) scale(0.86);
+	}
+	.pin-ring {
+		border: 2px solid var(--pin-color, currentColor);
+		border-radius: 50%;
+		background: transparent;
+	}
+	.pin-triangle {
+		width: 0;
+		height: 0;
+		border-top: 0.32rem solid transparent;
+		border-bottom: 0.32rem solid transparent;
+		border-left: 0.56rem solid var(--pin-color, currentColor);
+		background: transparent;
 	}
 	.muted,
 	.kit-menu-item:disabled {

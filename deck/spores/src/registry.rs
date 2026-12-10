@@ -7,7 +7,7 @@ use crate::wildcard::Wildcard;
 use deck_space::graph::Kind;
 use deck_space::rig::{edit::node_kinds, weave::{kind_items, SporeWireChecks}, Bundle};
 use protocol::canvas_events;
-use protocol::spore_checks::{Candidate, Relevance, WireKind};
+use protocol::spore_checks::{Candidate, CandidateRefusal, Relevance, WireKind};
 use protocol::spore_network as sp;
 use serde_json::Value;
 
@@ -85,9 +85,10 @@ struct Provider {
     fits: fn(&Place, &Candidate) -> bool,
 }
 
-const PROVIDERS: [Provider; 12] = [
+const PROVIDERS: [Provider; 13] = [
     Provider { offers: |_| vec![event(HAND, "By hand")], fits: |place, _| !matches!(place, Place::Rig { track: false }) },
     Provider { offers: own_events, fits: |place, candidate| place.makes_versions() || (matches!(place, Place::Row) && candidate.id.starts_with(canvas_events::KIND)) },
+    Provider { offers: wide_events, fits: |place, _| !matches!(place, Place::Rig { track: false }) },
     Provider { offers: midi, fits: |place, _| place.plays_sound() },
     Provider { offers: dmx, fits: |place, _| place.plays_sound() },
     Provider { offers: track_events, fits: |place, _| place.plays_sound() },
@@ -130,6 +131,16 @@ fn own_events(_: &Sources) -> Vec<Candidate> {
     let mut all = vec![event(&story::event_kind(story::CHANGED), "On change")];
     all.extend(canvas_events::ALL.map(|name| event(&story::event_kind(name), name)));
     all
+}
+
+/// The wider event scopes. They are ordinary rows of the one list even while their binding is not built: each carries
+/// the honest refusal instead of the old scope page's fixed line (#1151's outside-event remainder).
+fn wide_events(_: &Sources) -> Vec<Candidate> {
+    let mut toon = event("event:toon", "Toon");
+    toon.refusal = Some(CandidateRefusal::NoToonPublisher);
+    let mut universe = event("event:universe", "Universe");
+    universe.refusal = Some(CandidateRefusal::TwoToonGrant);
+    vec![toon, universe]
 }
 
 fn midi(_: &Sources) -> Vec<Candidate> {
@@ -236,7 +247,7 @@ mod tests {
             assert_eq!(ids(place), slot, "{place:?}");
         }
         for id in [
-            "event:hand", "event:changed", "event:canvas:failed", "event:midi:16", "event:canvas:drone:canvas.started",
+            "event:hand", "event:changed", "event:canvas:failed", "event:toon", "event:universe", "event:midi:16", "event:canvas:drone:canvas.started",
             "render", "pick", "prompt", "condition", "loop", "wildcard:canon", "mixer", "events",
             "event:address:story:chapter:catpope:3/story-25/render#canvas.failed",
             "event:address:story:chapter:catpope:3/story-26/render#canvas.failed",
@@ -266,7 +277,7 @@ mod tests {
         let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig) };
         let mut shipped = vec![
             "event:hand", "event:changed", "event:canvas:started", "event:canvas:succeeded", "event:canvas:failed",
-            "event:canvas:refused", "event:canvas:picked", "render", "driver", "instructions", "frame", "driver:still", "instructions:still", "pick",
+            "event:canvas:refused", "event:canvas:picked", "event:toon", "event:universe", "render", "driver", "instructions", "frame", "driver:still", "instructions:still", "pick",
             "prompt", "condition", "loop", "wildcard:slot", "wildcard:shot",
             "wildcard:canon", "wildcard:sketches",
         ];
@@ -280,7 +291,7 @@ mod tests {
 
         let track = candidates(&sources, &Place::Rig { track: true });
         let track = here(&track);
-        assert_eq!(track[..3], ["event:hand", "event:midi", "event:midi:1"]);
+        assert_eq!(track[..3], ["event:hand", "event:toon", "event:universe"]);
         assert!(track.contains(&"event:dmx:1") && track.contains(&"event:dmx:512"), "every DMX channel can be added");
         let dmx = candidates(&sources, &Place::Rig { track: true }).into_iter().find(|candidate| candidate.id == "event:dmx:12").unwrap();
         assert!(dmx.items.iter().any(|item| item.id == "value" && item.signal == sp::Signal::Control && item.dir == sp::Direction::Out));

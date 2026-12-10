@@ -11,6 +11,7 @@ mod timeline;
 #[cfg(feature = "timeline-sample")]
 mod timeline_media;
 use deck_kit::base::graph::Graph;
+use deck_kit::base::signal::SignalTable;
 use deck_kit::base::tokens::{Theme, Tokens, BASE};
 use deck_spores::results::edit as result_edit;
 use deck_kit::editor::controls::Rect;
@@ -31,6 +32,7 @@ type ResultMenu = (String, Vec<(result_edit::Row, result_edit::Command)>);
 fn add_menu_actions(rows: &[menu::AddRow]) -> Vec<serde_json::Value> {
     rows.iter().enumerate().map(|(id, row)| serde_json::json!({
         "id": id, "label": row.label, "detail": row.side(), "family": row.family, "reason": row.reason,
+        "pin": row.pin.map(|pin| serde_json::json!({ "signal": pin.as_str(), "shape": pin.shape().as_str() })),
     })).collect()
 }
 
@@ -393,7 +395,10 @@ impl Spores {
         let Some((current, list)) = &self.add_menu else { return "[]".into() };
         if *current != menu { return "[]".into(); }
         let entries: Vec<_> = list.order(query, show_all).into_iter().map(|id| match (list.rows.get(id), list.pick(id)) {
-            (Some(row), _) => serde_json::json!({ "kind": "row", "id": id, "label": row.label, "detail": row.side(), "dim": row.reason.is_some() }),
+            (Some(row), _) => serde_json::json!({
+                "kind": "row", "id": id, "label": row.label, "detail": row.side(), "dim": row.reason.is_some(),
+                "pin": row.pin.map(|pin| serde_json::json!({ "signal": pin.as_str(), "shape": pin.shape().as_str() })),
+            }),
             (None, menu::Pick::ShowAll) => serde_json::json!({ "kind": "more", "id": id, "label": list.header(list.rows.len() + 3), "detail": list.rows.iter().filter(|row| row.group == menu::Group::Folded).count() }),
             (None, _) => serde_json::json!({ "kind": "header", "label": list.header(id) }),
         }).collect();
