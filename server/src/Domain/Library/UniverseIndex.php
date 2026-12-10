@@ -40,8 +40,8 @@ use stdClass;
 final class UniverseIndex
 {
     private const CACHE_TTL = 86400;
-    /** bump when the index's shape changes: old cache entries are never read again */
-    private const SHAPE = 3;
+    /** bump when the index's shape or shipped inventory changes: old cache entries are never read again */
+    private const SHAPE = 4;
     /** who may read a thing (as reading it today): the team (content editors and the `live` role), the `live` role, content editors */
     public const TEAM = 'team';
     public const LIVE = 'live';
