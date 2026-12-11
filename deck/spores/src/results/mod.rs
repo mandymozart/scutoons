@@ -57,6 +57,14 @@ pub struct Artifact {
     pub preview: Option<String>,
 }
 
+/// One tool a producer ran with (#1225): its name and version, a fact of the run kept on the item to explain the file.
+/// It is shown only and never compared: not part of the recipe, no reason to refuse a run or mark a version stale.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tool {
+    pub name: String,
+    pub version: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Take {
@@ -87,6 +95,9 @@ pub struct Item {
     /// a run for one part (#1182): the part it wrote and the version it took the rest from; none for a whole run
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<Part>,
+    /// the tools the producer ran with (#1225): shown to explain the file, never compared
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<Tool>,
 }
 
 /// What a run for one part of an output made of parts wrote (MASTERS.md rule 11): the part by its name (a shot's id,
@@ -439,6 +450,18 @@ impl Results {
         takes: Vec<Take>,
         picker: &PickSpore<'_>,
     ) -> Finish {
+        self.finish_with(ticket, takes, Vec::new(), picker)
+    }
+
+    /// `finish`, with the tools the producer ran with (#1225) written on each item it lands: a fact of the run, shown
+    /// only, never compared.
+    pub fn finish_with(
+        &mut self,
+        ticket: &RunTicket,
+        takes: Vec<Take>,
+        tools: Vec<Tool>,
+        picker: &PickSpore<'_>,
+    ) -> Finish {
         if self.running() != Some(ticket) {
             return Finish::Stale;
         }
@@ -475,6 +498,7 @@ impl Results {
                 producer: spec.producer.clone(),
                 take,
                 part: part.clone(),
+                tools: tools.clone(),
             });
         }
         let picked = if picker.trigger == Trigger::Completion {

@@ -3,7 +3,7 @@
 // pose stream). The page shows what they say; here only what the browser keeps (live-cameras.ts) and the page's state.
 import type { LiveCamera } from '@scutoons/live';
 import { getSessionToken } from '@scutoons/api';
-import { CameraLink, loadRelay, type Holding } from '@scutoons/live-deck/hand';
+import { CameraLink, loadRelay, type HandLink, type Holding } from '@scutoons/live-deck/hand';
 import { API_URL } from './config.ts';
 import { Handheld, type HandMode } from '@scutoons/content/storyboard';
 import { WASM_BASE } from './live-deck.ts';
@@ -26,6 +26,8 @@ export class CameraSession {
 	private client = '';
 	private readonly link: CameraLink;
 	readonly hand: Handheld;
+	/** #1214: the handheld's link under the camera link (the page's motion samples go on it) */
+	readonly relay: HandLink;
 
 	/** `relay` the session's URL; `camera` the page's camera (none: the list); `signedIn` whether the reader is (their
 	 *  account facts go in the phone's proof, which a camera's rule may ask) */
@@ -50,6 +52,7 @@ export class CameraSession {
 			onCameras: (c) => (this.cameras = c),
 			onFlash: (_, settings) => (this.flash = settings)
 		});
+		this.relay = this.link.link;
 		this.hand = new Handheld(this.link.link, () => ([this.mode, this.tracking, this.xr, this.denied] = [this.hand.mode, this.hand.tracking, this.hand.xr, this.hand.error === 'denied']));
 		this.hand.probe();
 		const was = camera ? heldBefore(s, camera) : null;

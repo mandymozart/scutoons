@@ -399,3 +399,57 @@ fn line_and_hold_set_on_an_instance_are_its_overwrites_and_render_reads_them() {
     assert!(story::take_back(&mut doc, CHAPTER, "story-25", "render", &TakeBack::Spore("render".into())).unwrap());
     assert_eq!(controls(&doc, "story-25", "render"), Controls::default());
 }
+
+/// #1225 unit 11: the Render's preset is a named text item, so an instance sets it as an overwrite and the next run
+/// reads the new name; taking it back gives the master's default again.
+#[test]
+fn the_renders_preset_set_on_an_instance_is_its_overwrite_and_the_next_run_reads_it() {
+    let mut doc = master_in_two_slots();
+    let preset = |doc: &serde_json::Value, scene: &str, slot: &str| {
+        let weave = story::project(doc, CHAPTER, scene, slot, slot).unwrap();
+        crate::builtin::render_preset(weave.spores.iter().find(|spore| spore.id == "render").unwrap())
+    };
+    assert_eq!(preset(&doc, "story-25", "render"), crate::builtin::RENDER_PRESET_DEFAULT);
+    let version = story::canvas_doc(&doc, MASTER).unwrap().unwrap().version;
+    let at = vec![
+        "spores".to_string(),
+        "render".into(),
+        "interface".into(),
+        "items".into(),
+        "preset".into(),
+        "text".into(),
+    ];
+    let set = Command::SetItemText { spore: "render".into(), item: "preset".into(), text: "master-png".into() };
+
+    assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &set).unwrap());
+    assert_eq!(preset(&doc, "story-25", "render"), "master-png", "the run reads the chosen preset");
+    // the master and the other instance are untouched; the slot is still an instance with one overwrite
+    assert_eq!(preset(&doc, "story-26", "film"), crate::builtin::RENDER_PRESET_DEFAULT);
+    assert_eq!(story::canvas_doc(&doc, MASTER).unwrap().unwrap().version, version);
+    assert_eq!(story::canvas_label(&doc, CHAPTER, "story-25", "render").unwrap(), Some("Instance of Shot master".into()));
+    let marked = story::overwrites(&doc, CHAPTER, "story-25", "render").unwrap();
+    assert_eq!(marked.len(), 1);
+    assert_eq!(marked[0].at, at);
+    assert_eq!(marked[0].spore.as_deref(), Some("render"));
+    assert_eq!(marked[0].mark, None);
+    // the same text again changes nothing; an item the spore has not is refused
+    assert!(!story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &set).unwrap());
+    assert!(story::canvas_edit(
+        &mut doc,
+        CHAPTER,
+        "story-25",
+        "render",
+        &Command::SetItemText { spore: "render".into(), item: "no-such".into(), text: "x".into() }
+    )
+    .is_err());
+
+    // taken back by its place: the master's default, nothing of the use's left
+    assert!(story::take_back(&mut doc, CHAPTER, "story-25", "render", &TakeBack::At(at)).unwrap());
+    assert_eq!(preset(&doc, "story-25", "render"), crate::builtin::RENDER_PRESET_DEFAULT);
+    assert!(story::overwrites(&doc, CHAPTER, "story-25", "render").unwrap().is_empty());
+    // and one spore's whole take-back gives it back too
+    assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &set).unwrap());
+    assert!(story::take_back(&mut doc, CHAPTER, "story-25", "render", &TakeBack::Spore("render".into())).unwrap());
+    assert_eq!(preset(&doc, "story-25", "render"), crate::builtin::RENDER_PRESET_DEFAULT);
+}
+
