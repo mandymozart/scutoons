@@ -889,15 +889,15 @@
    "role": "worker",
    "color": "#d97757",
    "state": "dispatched",
-   "current": 1184,
-   "task": "#1184 #1184 Story: the shot's Inspector (action, view, its picture slot) and the Action lane",
+   "current": 1192,
+   "task": "#1192 #1192 Shots as positions the camera moves between, first unit",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-11T03:57:24+01:00",
+   "recorded_at": "2026-12-11T04:51:13+01:00",
    "dispatch_id": "list-20261211-claude-b-CODE",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -1202,17 +1202,17 @@
    "note": ""
   },
   {
-   "n": 1184,
-   "state": "running",
-   "title": "#1184 Story: the shot's Inspector (action, view, its picture slot) and the Action lane",
-   "agent": "Claude B",
-   "note": ""
-  },
-  {
    "n": 1214,
    "state": "running",
    "title": "#1214 One canvas: Motion and position as sources and spores, first unit",
    "agent": "Claude C",
+   "note": ""
+  },
+  {
+   "n": 1192,
+   "state": "running",
+   "title": "#1192 Shots as positions the camera moves between, first unit",
+   "agent": "Claude B",
    "note": ""
   }
  ],
