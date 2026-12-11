@@ -1,11 +1,13 @@
-//! The source values a motion or position sensor means in the deck (`#1214` U1). Adapters bring typed, timestamped
-//! samples; this fold is the one place that turns them into the source addresses a mapping names. The values are
-//! deterministic and platform-free: no DeviceMotion, Geolocation or IMU API exists here.
+//! The source values a motion, position or camera sensor means in the deck (`#1214` U1, `#1215` U1). Adapters bring
+//! typed, timestamped samples; this fold is the one place that turns them into the source addresses a mapping names. The
+//! values are deterministic and platform-free: no DeviceMotion, Geolocation, IMU or camera API exists here.
 //!
 //! Ranges: `motion:tilt.x` and `motion:tilt.y` are the gravity components on the phone's x/y axes, −1 … 1;
 //! `motion:turn` is rotation rate around z, −1 … 1 at one turn per second; `motion:accel` is acceleration away from
 //! gravity, 0 at rest … 1 at `ACCEL_FULL_SCALE`. `place:` is coarse unless the caller explicitly asks for
-//! [`PlacePrecision::Precise`].
+//! [`PlacePrecision::Precise`]. `camera.face` is 52 blendshapes 0 … 1 followed by the head's yaw, pitch, roll; the
+//! folded `face:` values are the blendshapes and the pose normalised so [`HEAD_ANGLE_FULL_SCALE`] reads 1. The frame
+//! analysis (`camera.motion`) is the `frame:` scope, 0 … 1.
 
 /// the source address of sideways tilt
 pub const MOTION_TILT_X: &str = "motion:tilt.x";
@@ -303,6 +305,267 @@ pub fn fold_place(sample: &PlaceSample, precision: PlacePrecision) -> PlaceValue
     }
 }
 
+// ── the camera (`#1215` U1) ──
+
+/// a head angle of this many radians reads as 1 in a `face:` pose value (a right angle)
+pub const HEAD_ANGLE_FULL_SCALE: f32 = std::f32::consts::FRAC_PI_2;
+/// at or above this blendshape value an `eyeBlink*` eye is closed
+pub const BLINK_THRESHOLD: f32 = 0.5;
+/// at most one blink in this many milliseconds
+pub const BLINK_CAP_MS: f64 = 300.0;
+
+/// the source address of the head's yaw (a turn left/right), −1 … 1 at [`HEAD_ANGLE_FULL_SCALE`]
+pub const FACE_YAW: &str = "face:yaw";
+/// the source address of the head's pitch (a nod down/up), −1 … 1 at [`HEAD_ANGLE_FULL_SCALE`]
+pub const FACE_PITCH: &str = "face:pitch";
+/// the source address of the head's roll (a tilt left/right), −1 … 1 at [`HEAD_ANGLE_FULL_SCALE`]
+pub const FACE_ROLL: &str = "face:roll";
+/// the source address of the frame's movement energy, 0 at rest … 1
+pub const FRAME_MOTION: &str = "frame:motion";
+/// the source address of the moving content's centroid x, 0 … 1 across the frame
+pub const FRAME_X: &str = "frame:x";
+/// the source address of the moving content's centroid y, 0 … 1 down the frame
+pub const FRAME_Y: &str = "frame:y";
+/// the source address of the frame's mean luma, 0 dark … 1 bright
+pub const FRAME_LUMA: &str = "frame:luma";
+/// the `camera.motion` values' addresses in the order the wire and every adapter hand them over
+pub const CAMERA_MOTION_ORDER: [&str; 4] = [FRAME_MOTION, FRAME_X, FRAME_Y, FRAME_LUMA];
+
+/// The blendshape index of a closed left eye (`eyeBlinkLeft`).
+pub const FACE_EYE_BLINK_LEFT: usize = 9;
+/// The blendshape index of a closed right eye (`eyeBlinkRight`).
+pub const FACE_EYE_BLINK_RIGHT: usize = 10;
+/// The blendshape index of an open jaw (`jawOpen`).
+pub const FACE_JAW_OPEN: usize = 25;
+
+/// The 52 `camera.face` blendshapes in the tracker model's tensor order (MediaPipe Face Landmarker, the ARKit set: its
+/// first coefficient is `_neutral`, and it has no `tongueOut`). The deck writes the first as `neutral`; the other 51 are
+/// the model's own names. One list: each name, its `face:` address and its wire index come from here (A6).
+macro_rules! blendshapes {
+    ($($name:literal),* $(,)?) => {
+        /// the 52 blendshape names in the model's tensor order
+        pub const FACE_NAMES: [&str; 52] = [$($name),*];
+        /// the 52 `face:` source addresses in the model's tensor order
+        pub const FACE_ADDRESSES: [&str; 52] = [$(concat!("face:", $name)),*];
+        /// every `camera.face` channel address in wire order: the 52 blendshapes, then yaw, pitch, roll
+        pub const CAMERA_FACE_ORDER: [&str; 55] =
+            [$(concat!("face:", $name)),*, "face:yaw", "face:pitch", "face:roll"];
+    };
+}
+
+blendshapes![
+    "neutral",
+    "browDownLeft",
+    "browDownRight",
+    "browInnerUp",
+    "browOuterUpLeft",
+    "browOuterUpRight",
+    "cheekPuff",
+    "cheekSquintLeft",
+    "cheekSquintRight",
+    "eyeBlinkLeft",
+    "eyeBlinkRight",
+    "eyeLookDownLeft",
+    "eyeLookDownRight",
+    "eyeLookInLeft",
+    "eyeLookInRight",
+    "eyeLookOutLeft",
+    "eyeLookOutRight",
+    "eyeLookUpLeft",
+    "eyeLookUpRight",
+    "eyeSquintLeft",
+    "eyeSquintRight",
+    "eyeWideLeft",
+    "eyeWideRight",
+    "jawForward",
+    "jawLeft",
+    "jawOpen",
+    "jawRight",
+    "mouthClose",
+    "mouthDimpleLeft",
+    "mouthDimpleRight",
+    "mouthFrownLeft",
+    "mouthFrownRight",
+    "mouthFunnel",
+    "mouthLeft",
+    "mouthLowerDownLeft",
+    "mouthLowerDownRight",
+    "mouthPressLeft",
+    "mouthPressRight",
+    "mouthPucker",
+    "mouthRight",
+    "mouthRollLower",
+    "mouthRollUpper",
+    "mouthShrugLower",
+    "mouthShrugUpper",
+    "mouthSmileLeft",
+    "mouthSmileRight",
+    "mouthStretchLeft",
+    "mouthStretchRight",
+    "mouthUpperUpLeft",
+    "mouthUpperUpRight",
+    "noseSneerLeft",
+    "noseSneerRight",
+];
+
+/// the blendshape index named `name`, else `None`
+pub fn face_index(name: &str) -> Option<usize> {
+    FACE_NAMES.iter().position(|candidate| *candidate == name)
+}
+
+/// One timestamped camera sample: the 52 blendshape coefficients 0 … 1 in the model's tensor order, the head's yaw,
+/// pitch and roll in radians, and the frame analysis (movement energy 0 … 1, the moving content's centroid x y across
+/// and down the frame 0 … 1, the mean luma 0 … 1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CameraSample {
+    pub shapes: [f32; 52],
+    pub yaw: f32,
+    pub pitch: f32,
+    pub roll: f32,
+    pub energy: f32,
+    pub centroid: [f32; 2],
+    pub luma: f32,
+    /// the adapter's clock, milliseconds
+    pub at_ms: f64,
+}
+
+/// The folded values behind the `camera.face` and `camera.motion` source addresses.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CameraValues {
+    pub shapes: [f32; 52],
+    pub yaw: f32,
+    pub pitch: f32,
+    pub roll: f32,
+    pub motion: f32,
+    pub centroid: [f32; 2],
+    pub luma: f32,
+}
+
+impl CameraValues {
+    /// the 55 `camera.face` values in wire order
+    pub fn face_entries(&self) -> [(&'static str, f32); 55] {
+        std::array::from_fn(|i| {
+            let address = CAMERA_FACE_ORDER[i];
+            (address, self.get(address).unwrap_or(0.0))
+        })
+    }
+
+    /// the four `camera.motion` values (`frame:` addresses) in wire order
+    pub fn frame_entries(&self) -> [(&'static str, f32); 4] {
+        [
+            (FRAME_MOTION, self.motion),
+            (FRAME_X, self.centroid[0]),
+            (FRAME_Y, self.centroid[1]),
+            (FRAME_LUMA, self.luma),
+        ]
+    }
+
+    /// the folded value a source address names, else `None`
+    pub fn get(&self, address: &str) -> Option<f32> {
+        match address {
+            FACE_YAW => return Some(self.yaw),
+            FACE_PITCH => return Some(self.pitch),
+            FACE_ROLL => return Some(self.roll),
+            FRAME_MOTION => return Some(self.motion),
+            FRAME_X => return Some(self.centroid[0]),
+            FRAME_Y => return Some(self.centroid[1]),
+            FRAME_LUMA => return Some(self.luma),
+            _ => {}
+        }
+        let name = address.strip_prefix("face:")?;
+        face_index(name).map(|i| self.shapes[i])
+    }
+}
+
+fn unit(v: f32) -> f32 {
+    finite(v).clamp(0.0, 1.0)
+}
+
+fn head_angle(v: f32) -> f32 {
+    (finite(v) / HEAD_ANGLE_FULL_SCALE).clamp(-1.0, 1.0)
+}
+
+/// Fold one camera sample into the deck's camera source values. Blendshapes and frame values clamp to 0 … 1, the head
+/// pose normalises so [`HEAD_ANGLE_FULL_SCALE`] reads 1, and every non-finite number reads zero.
+pub fn fold_camera(sample: &CameraSample) -> CameraValues {
+    CameraValues {
+        shapes: std::array::from_fn(|i| unit(sample.shapes[i])),
+        yaw: head_angle(sample.yaw),
+        pitch: head_angle(sample.pitch),
+        roll: head_angle(sample.roll),
+        motion: unit(sample.energy),
+        centroid: [unit(sample.centroid[0]), unit(sample.centroid[1])],
+        luma: unit(sample.luma),
+    }
+}
+
+/// A rate-capped blink detector over blendshapes. A closed burst is one blink; a second blink inside the cap is none.
+/// A blink is both `eyeBlinkLeft` and `eyeBlinkRight` at or above [`BLINK_THRESHOLD`]: a wink is not a blink.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BlinkDetector {
+    cap_ms: f64,
+    threshold: f32,
+    closed: bool,
+    last_at_ms: Option<f64>,
+}
+
+impl Default for BlinkDetector {
+    fn default() -> BlinkDetector {
+        BlinkDetector {
+            cap_ms: BLINK_CAP_MS,
+            threshold: BLINK_THRESHOLD,
+            closed: false,
+            last_at_ms: None,
+        }
+    }
+}
+
+impl BlinkDetector {
+    pub fn new() -> BlinkDetector {
+        BlinkDetector::default()
+    }
+
+    /// A detector with a test- or adapter-chosen cap. The threshold stays the vocabulary's [`BLINK_THRESHOLD`].
+    pub fn with_cap(cap_ms: f64) -> BlinkDetector {
+        BlinkDetector {
+            cap_ms,
+            ..BlinkDetector::default()
+        }
+    }
+
+    /// Fold `sample` and return whether it is a blink event now.
+    pub fn push(&mut self, sample: &CameraSample) -> bool {
+        let values = fold_camera(sample);
+        self.push_shapes(&values.shapes, sample.at_ms)
+    }
+
+    /// Whether already folded blendshapes are a blink event at `at_ms`.
+    pub fn push_shapes(&mut self, shapes: &[f32; 52], at_ms: f64) -> bool {
+        if !at_ms.is_finite() {
+            return false;
+        }
+        let closed = shapes[FACE_EYE_BLINK_LEFT] >= self.threshold
+            && shapes[FACE_EYE_BLINK_RIGHT] >= self.threshold;
+        let opened = !self.closed && closed;
+        self.closed = closed;
+        if !opened {
+            return false;
+        }
+        if let Some(last) = self.last_at_ms {
+            if at_ms - last < self.cap_ms {
+                return false;
+            }
+        }
+        self.last_at_ms = Some(at_ms);
+        true
+    }
+
+    pub fn reset(&mut self) {
+        self.closed = false;
+        self.last_at_ms = None;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -419,7 +682,10 @@ mod tests {
         close_q(orientation_quat(0.0, 90.0, 0.0, 0.0), [s, 0.0, 0.0, s]);
         close_q(orientation_quat(0.0, 0.0, 90.0, 0.0), [0.0, 0.0, -s, s]);
         close_q(orientation_quat(0.0, 0.0, 0.0, 90.0), [0.0, 0.0, -s, s]);
-        close_q(orientation_quat(f32::NAN, f32::INFINITY, 0.0, 0.0), [0.0, 0.0, 0.0, 1.0]);
+        close_q(
+            orientation_quat(f32::NAN, f32::INFINITY, 0.0, 0.0),
+            [0.0, 0.0, 0.0, 1.0],
+        );
     }
 
     #[test]
@@ -460,6 +726,179 @@ mod tests {
                 lon: 0.0,
                 accuracy: 0.0
             }
+        );
+    }
+
+    fn camera_sample(
+        shapes: [f32; 52],
+        yaw: f32,
+        pitch: f32,
+        roll: f32,
+        at_ms: f64,
+    ) -> CameraSample {
+        CameraSample {
+            shapes,
+            yaw,
+            pitch,
+            roll,
+            energy: 0.0,
+            centroid: [0.0; 2],
+            luma: 0.0,
+            at_ms,
+        }
+    }
+
+    #[test]
+    fn a_fixed_camera_sample_folds_to_the_named_values() {
+        let mut shapes = [0.0; 52];
+        shapes[FACE_JAW_OPEN] = 0.75;
+        shapes[FACE_EYE_BLINK_LEFT] = 0.25;
+        let mut sample = camera_sample(
+            shapes,
+            std::f32::consts::FRAC_PI_4,
+            -std::f32::consts::FRAC_PI_2,
+            0.0,
+            1_000.0,
+        );
+        sample.energy = 0.4;
+        sample.centroid = [0.25, 0.75];
+        sample.luma = 0.6;
+        let values = fold_camera(&sample);
+        close(values.get("face:jawOpen").unwrap(), 0.75);
+        close(values.get("face:eyeBlinkLeft").unwrap(), 0.25);
+        close(values.get(FACE_YAW).unwrap(), 0.5);
+        close(values.get(FACE_PITCH).unwrap(), -1.0);
+        close(values.get(FACE_ROLL).unwrap(), 0.0);
+        close(values.get("frame:motion").unwrap(), 0.4);
+        close(values.get("frame:x").unwrap(), 0.25);
+        close(values.get("frame:y").unwrap(), 0.75);
+        close(values.get("frame:luma").unwrap(), 0.6);
+        assert_eq!(values.get("face:nope"), None);
+        assert_eq!(values.get("frame:nope"), None);
+        let face = values.face_entries();
+        assert_eq!(face.len(), 55);
+        assert_eq!(face[52], (FACE_YAW, 0.5));
+        assert_eq!(face[53], (FACE_PITCH, -1.0));
+        assert_eq!(face[54], (FACE_ROLL, 0.0));
+        close(face[FACE_JAW_OPEN].1, 0.75);
+        assert_eq!(
+            values.frame_entries(),
+            [
+                (FRAME_MOTION, 0.4),
+                (FRAME_X, 0.25),
+                (FRAME_Y, 0.75),
+                (FRAME_LUMA, 0.6)
+            ]
+        );
+        assert_eq!(
+            values.frame_entries().map(|(address, _)| address),
+            CAMERA_MOTION_ORDER
+        );
+    }
+
+    #[test]
+    fn out_of_range_camera_numbers_clamp() {
+        let mut shapes = [-2.0; 52];
+        shapes[0] = 5.0;
+        let sample = camera_sample(shapes, 10.0, -10.0, std::f32::consts::FRAC_PI_2, 0.0);
+        let values = fold_camera(&sample);
+        assert_eq!(values.shapes[0], 1.0);
+        assert_eq!(values.shapes[1], 0.0);
+        assert_eq!((values.yaw, values.pitch, values.roll), (1.0, -1.0, 1.0));
+    }
+
+    #[test]
+    fn a_blink_burst_is_exactly_one_blink_and_the_cap_refuses_the_next_one() {
+        let blink = |at_ms, closed: f32| {
+            let mut shapes = [0.0; 52];
+            shapes[FACE_EYE_BLINK_LEFT] = closed;
+            shapes[FACE_EYE_BLINK_RIGHT] = closed;
+            camera_sample(shapes, 0.0, 0.0, 0.0, at_ms)
+        };
+        let mut detector = BlinkDetector::with_cap(300.0);
+        assert!(!detector.push(&blink(0.0, 0.0)));
+        let burst: Vec<bool> = [100.0, 125.0, 150.0]
+            .into_iter()
+            .map(|at| detector.push(&blink(at, 0.9)))
+            .collect();
+        assert_eq!(
+            burst,
+            [true, false, false],
+            "a closed burst is exactly one blink"
+        );
+        assert!(!detector.push(&blink(200.0, 0.0)));
+        assert!(
+            !detector.push(&blink(300.0, 0.9)),
+            "a second blink inside the cap is none"
+        );
+        assert!(!detector.push(&blink(325.0, 0.9)));
+        assert!(!detector.push(&blink(350.0, 0.0)));
+        assert!(
+            detector.push(&blink(400.0, 0.9)),
+            "the cap is inclusive at its boundary"
+        );
+        detector.reset();
+        assert!(detector.push(&blink(10.0, 0.9)));
+        let mut wink = blink(20.0, 0.9);
+        wink.shapes[FACE_EYE_BLINK_RIGHT] = 0.0;
+        detector.reset();
+        assert!(!detector.push(&wink), "a wink is not a blink");
+        assert!(
+            detector.push(&blink(40.0, 0.9)),
+            "the next real blink is one"
+        );
+    }
+
+    #[test]
+    fn every_camera_blendshape_has_a_name_and_an_address() {
+        assert_eq!(FACE_NAMES.len(), 52);
+        assert_eq!(CAMERA_FACE_ORDER.len(), 55);
+        assert_eq!(FACE_NAMES[0], "neutral");
+        assert_eq!(FACE_NAMES[FACE_EYE_BLINK_LEFT], "eyeBlinkLeft");
+        assert_eq!(FACE_NAMES[FACE_EYE_BLINK_RIGHT], "eyeBlinkRight");
+        assert_eq!(FACE_NAMES[FACE_JAW_OPEN], "jawOpen");
+        for (i, name) in FACE_NAMES.iter().enumerate() {
+            assert!(!name.is_empty(), "index {i} has no name");
+            assert_eq!(FACE_ADDRESSES[i], format!("face:{name}"));
+            assert_eq!(face_index(name), Some(i));
+            assert_eq!(CAMERA_FACE_ORDER[i], FACE_ADDRESSES[i]);
+        }
+        assert_eq!(&CAMERA_FACE_ORDER[52..], &[FACE_YAW, FACE_PITCH, FACE_ROLL]);
+        assert_eq!(face_index("tongueOut"), None);
+        assert_eq!(face_index("_neutral"), None);
+    }
+
+    #[test]
+    fn non_finite_camera_numbers_never_reach_a_mapping() {
+        let sample = CameraSample {
+            shapes: [f32::NAN; 52],
+            yaw: f32::INFINITY,
+            pitch: f32::NEG_INFINITY,
+            roll: f32::NAN,
+            energy: f32::NAN,
+            centroid: [f32::INFINITY, f32::NEG_INFINITY],
+            luma: f32::NAN,
+            at_ms: f64::NAN,
+        };
+        let values = fold_camera(&sample);
+        assert!(values.shapes.iter().all(|v| *v == 0.0));
+        assert_eq!((values.yaw, values.pitch, values.roll), (0.0, 0.0, 0.0));
+        assert_eq!(
+            (
+                values.motion,
+                values.centroid[0],
+                values.centroid[1],
+                values.luma
+            ),
+            (0.0, 0.0, 0.0, 0.0)
+        );
+        assert!(!BlinkDetector::new().push(&sample));
+        let mut closed = [0.0; 52];
+        closed[FACE_EYE_BLINK_LEFT] = 1.0;
+        closed[FACE_EYE_BLINK_RIGHT] = 1.0;
+        assert!(
+            !BlinkDetector::new().push(&camera_sample(closed, 0.0, 0.0, 0.0, f64::NAN)),
+            "a blink at a non-finite clock is none"
         );
     }
 }
