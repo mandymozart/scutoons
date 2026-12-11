@@ -10,19 +10,19 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T15:42+01:00 — main aeec8a66b, not pushed
+STATE 2026-12-11T16:04+01:00 — main 6d8f4a982, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude A: dispatched #1199 — #1199 #1199 u4 take main in and pictures [list-20261211-claude-a-1199u4d] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1194 — #1194 u2 waits on the owner's answer on far event addresses [list-20261211-claude-c-1194cc2]
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
-- Devin A: returned #1211 — #1211 #1211 (S) prep: inventory and unit cut [list-20261211-devin-a-1211prep] → #1193 u2: one loop search
+- Devin A: dispatched #1211 — #1211 #1211 (S) U1 of the prep [list-20261211-devin-a-1211u1] → #1193 u2: one loop search
 - Devin B: running #1208 — #1208 #1208 (S) U4: one landing, a deck-spores add for every place [list-20261211-devin-b-1208u4]
-- Devin C: returned #1212 — #1212 #1212 (S) prep: inventory and unit cut [list-20261211-devin-c-1212prep] → #1206 u1: the show row as a weave, after #1203
+- Devin C: dispatched #1212 — #1212 #1212 (S) U1 of the prep [list-20261211-devin-c-1212u1] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1215 — #1215 #1215 U6 camera values in the deck's controls [list-20261211-deepseek-a-1215u6]
-- DeepSeek B: dispatched #1108 — #1108 #1108 first unfinished unit or prep [list-20261211-deepseek-b-1108a]
+- DeepSeek B: dispatched #1108 — #1108 #1108 U1 the editor real-relay test seam [list-20261211-deepseek-b-1108u1]
 - DeepSeek C: dispatched #1226 — #1226 #1226 U3 of the prep [list-20261211-deepseek-c-1226u3]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
@@ -42,7 +42,7 @@ Last merges on main:
 - aee387a89 Merge #1226 U1: the drum machine as a rig bundle. Refs #1226
 - 449a85307 Merge #1215 U2 and U3: camera fold at the wasm boundary, the Start-tap gate. Refs #1215
 - f566ed3dc Merge main into feature/1215-u2: the U3 camera gate and main's phone motion. Refs #1215
-Heavy lock: held by deepseek-c-1226 since 15:42 · nobody waits
+Heavy lock: held by deepseek-a-1215u6-dev since 16:01 · waiting, in order: ·   1. probe-exit3
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
