@@ -983,7 +983,7 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
+   "state": "running",
    "current": 1211,
    "task": "#1211 #1211 (S) U1 of the prep",
    "queue": [
@@ -992,11 +992,11 @@
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-11T16:04:34+01:00",
+   "recorded_at": "2026-12-11T16:08:18+01:00",
    "dispatch_id": "list-20261211-devin-a-1211u1",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "RETURN: #1211 prep comment posted with inventory and 7-unit cut; read-only, no branch/worktree"
+   "note": "worker started (ab7106c2); watcher PROGRESS posted before wait re-arm"
   },
   {
    "id": "devin-b",
@@ -1020,7 +1020,7 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
+   "state": "blocked",
    "current": 1212,
    "task": "#1212 #1212 (S) U1 of the prep",
    "queue": [
@@ -1029,11 +1029,11 @@
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-11T16:04:34+01:00",
+   "recorded_at": "2026-12-11T16:20:14+01:00",
    "dispatch_id": "list-20261211-devin-c-1212u1",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "RETURN: #1212 prep comment posted with inventory and 6-unit cut; read-only, no branch/worktree"
+   "note": "BLOCKED: #1212 U1 touches deck/editor/src/show/ask.rs and nodes.rs owned by devin-a/#1211; no worktree created"
   },
   {
    "id": "deepseek-a",
@@ -1043,10 +1043,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1215,
-   "task": "#1215 #1215 U6 camera values in the deck's controls",
+   "task": "#1215 #1215 U7 face.blink as an event and a world source",
    "queue": [],
-   "recorded_at": "2026-12-11T15:42:57+01:00",
-   "dispatch_id": "list-20261211-deepseek-a-1215u6",
+   "recorded_at": "2026-12-11T17:21:11+01:00",
+   "dispatch_id": "list-20261211-deepseek-a-1215u7",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1059,10 +1059,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1108,
-   "task": "#1108 #1108 U1 the editor real-relay test seam",
+   "task": "#1108 #1108 U2 of the prep",
    "queue": [],
-   "recorded_at": "2026-12-11T16:03:42+01:00",
-   "dispatch_id": "list-20261211-deepseek-b-1108u1",
+   "recorded_at": "2026-12-11T17:01:13+01:00",
+   "dispatch_id": "list-20261211-deepseek-b-1108u2",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1075,10 +1075,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1226,
-   "task": "#1226 #1226 U3 of the prep",
+   "task": "#1226 #1226 U5 of the prep",
    "queue": [],
-   "recorded_at": "2026-12-11T15:30:02+01:00",
-   "dispatch_id": "list-20261211-deepseek-c-1226u3",
+   "recorded_at": "2026-12-11T17:01:13+01:00",
+   "dispatch_id": "list-20261211-deepseek-c-1226u5",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1216,45 +1216,45 @@
    "note": ""
   },
   {
-   "n": 1226,
-   "state": "running",
-   "title": "#1226 U3 of the prep",
-   "agent": "DeepSeek C",
-   "note": ""
-  },
-  {
-   "n": 1215,
-   "state": "running",
-   "title": "#1215 U6 camera values in the deck's controls",
-   "agent": "DeepSeek A",
-   "note": ""
-  },
-  {
-   "n": 1108,
-   "state": "running",
-   "title": "#1108 U1 the editor real-relay test seam",
-   "agent": "DeepSeek B",
-   "note": ""
-  },
-  {
    "n": 1211,
    "state": "running",
    "title": "#1211 (S) U1 of the prep",
    "agent": "Devin A",
-   "note": ""
+   "note": "worker started for #1211 U1"
   },
   {
    "n": 1212,
-   "state": "running",
+   "state": "blocked",
    "title": "#1212 (S) U1 of the prep",
    "agent": "Devin C",
-   "note": ""
+   "note": "BLOCKED: U1 collides with devin-a/#1211 show editor area"
   },
   {
    "n": 1199,
    "state": "running",
    "title": "#1199 u4 take main in and pictures",
    "agent": "Claude A",
+   "note": ""
+  },
+  {
+   "n": 1108,
+   "state": "running",
+   "title": "#1108 U2 of the prep",
+   "agent": "DeepSeek B",
+   "note": ""
+  },
+  {
+   "n": 1226,
+   "state": "running",
+   "title": "#1226 U5 of the prep",
+   "agent": "DeepSeek C",
+   "note": ""
+  },
+  {
+   "n": 1215,
+   "state": "running",
+   "title": "#1215 U7 face.blink as an event and a world source",
+   "agent": "DeepSeek A",
    "note": ""
   }
  ],
