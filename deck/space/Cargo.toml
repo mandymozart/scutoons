@@ -35,6 +35,9 @@ schema = ["dep:schemars", "deck-catalog/schema", "deck-core/schema", "deck-story
 # #427: the sandbox scenes' texts (scene.rs `sandbox`, the cathedral …) compiled in – the tests' dev-dependencies and a
 # dev build of the browser deck (space-web's `sandbox`); a deck's release build carries none
 sandbox = []
+# the way-B measurement (agents/research/XR-DECK-RENDERER.md §9): the deck draws a phone camera's picture and a tracked
+# target. A disposable experiment – only space-web's `way-b` build turns it on, no published build does
+way-b = ["gpu"]
 
 [dependencies]
 deck-core = { workspace = true, features = ["tempo"] }

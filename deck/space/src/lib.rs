@@ -118,6 +118,9 @@ pub mod session_panel;
 pub mod splash;
 #[cfg(feature = "gpu")]
 pub mod stage;
+/// the way-B measurement: a phone's tracked camera and its picture on the stage (no published build carries it)
+#[cfg(any(feature = "way-b", all(test, feature = "gpu")))]
+pub mod way_b;
 
 /// #423: this build's version (`0.1.0.r3093.g8eccc753[.dirty]`, `dev` outside git), every deck draws it top right: the
 /// update bundle's version string, from the env DECK_BUILD_VERSION or git at build time (build.rs)
