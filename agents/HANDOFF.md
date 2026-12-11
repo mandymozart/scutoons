@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T14:23+01:00 — main aee387a89, not pushed
+STATE 2026-12-11T15:42+01:00 — main aeec8a66b, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -21,9 +21,9 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Devin A: returned #1211 — #1211 #1211 (S) prep: inventory and unit cut [list-20261211-devin-a-1211prep] → #1193 u2: one loop search
 - Devin B: running #1208 — #1208 #1208 (S) U4: one landing, a deck-spores add for every place [list-20261211-devin-b-1208u4]
 - Devin C: returned #1212 — #1212 #1212 (S) prep: inventory and unit cut [list-20261211-devin-c-1212prep] → #1206 u1: the show row as a weave, after #1203
-- DeepSeek A: dispatched #1215 — #1215 #1215 U4 the tracker worker [list-20261211-deepseek-a-1215u4]
-- DeepSeek B: dispatched #1225 — #1225 #1225 next unit after U11 [list-20261211-deepseek-b-1225u12]
-- DeepSeek C: dispatched #1226 — #1226 #1226 U2 of the prep [list-20261211-deepseek-c-1226u2]
+- DeepSeek A: dispatched #1215 — #1215 #1215 U6 camera values in the deck's controls [list-20261211-deepseek-a-1215u6]
+- DeepSeek B: dispatched #1108 — #1108 #1108 first unfinished unit or prep [list-20261211-deepseek-b-1108a]
+- DeepSeek C: dispatched #1226 — #1226 #1226 U3 of the prep [list-20261211-deepseek-c-1226u3]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
 - Qwen A: parked #None — Parked by the owner: slow and wrong on a one-file test [-]
@@ -34,15 +34,15 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- aeec8a66b Merge #1020: the surface format's texel width sets the copy's row pitch. Refs #1020
+- 3e7b11996 Merge #1215 U5: MediaPipe Face Landmarker in the page worker. Refs #1215
+- f53790caf Merge #1226 U2: a rig plays its attached parts as one scene. Refs #1226
+- 102aaec21 Merge #1021: OPEN EDITOR in the deck menus beside OPEN CREATOR. Refs #1021
+- 64ba3f90d Merge #1215 U4: the camera tracker worker on the page. Refs #1215
 - aee387a89 Merge #1226 U1: the drum machine as a rig bundle. Refs #1226
 - 449a85307 Merge #1215 U2 and U3: camera fold at the wasm boundary, the Start-tap gate. Refs #1215
 - f566ed3dc Merge main into feature/1215-u2: the U3 camera gate and main's phone motion. Refs #1215
-- 74dd7af76 Merge #1225 U11: the Render preset can be chosen. Refs #1225
-- 00b35d505 Merge #1225 U10: a master-png run lands one zip as the slot's version. Refs #1225
-- be62686d9 Merge #1214 U12 and U13: the phone's motion on the live road, the tilt and spike proof end to end. Refs #1214
-- 7f73d3973 Merge #1225 U8 and U9: the neutral tools list on Item, a store-only zip writer. Refs #1225
-- f9f1ee5fe Merge branch 'main' into feature/1215-u2
-Heavy lock: free · nobody waits
+Heavy lock: held by deepseek-c-1226 since 15:42 · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

@@ -1043,10 +1043,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1215,
-   "task": "#1215 #1215 U4 the tracker worker",
+   "task": "#1215 #1215 U6 camera values in the deck's controls",
    "queue": [],
-   "recorded_at": "2026-12-11T14:23:58+01:00",
-   "dispatch_id": "list-20261211-deepseek-a-1215u4",
+   "recorded_at": "2026-12-11T15:42:57+01:00",
+   "dispatch_id": "list-20261211-deepseek-a-1215u6",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1058,11 +1058,11 @@
    "role": "worker",
    "color": "#4d6bfe",
    "state": "dispatched",
-   "current": 1225,
-   "task": "#1225 #1225 next unit after U11",
+   "current": 1108,
+   "task": "#1108 #1108 first unfinished unit or prep",
    "queue": [],
-   "recorded_at": "2026-12-11T14:23:58+01:00",
-   "dispatch_id": "list-20261211-deepseek-b-1225u12",
+   "recorded_at": "2026-12-11T15:42:57+01:00",
+   "dispatch_id": "list-20261211-deepseek-b-1108a",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1075,10 +1075,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1226,
-   "task": "#1226 #1226 U2 of the prep",
+   "task": "#1226 #1226 U3 of the prep",
    "queue": [],
-   "recorded_at": "2026-12-11T14:23:58+01:00",
-   "dispatch_id": "list-20261211-deepseek-c-1226u2",
+   "recorded_at": "2026-12-11T15:30:02+01:00",
+   "dispatch_id": "list-20261211-deepseek-c-1226u3",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1223,23 +1223,37 @@
    "note": "worker started for #1208 U4"
   },
   {
-   "n": 1215,
+   "n": 1225,
    "state": "running",
-   "title": "#1215 U4 the tracker worker",
-   "agent": "DeepSeek A",
+   "title": "#1225 next unit after U11",
+   "agent": "DeepSeek B",
+   "note": ""
+  },
+  {
+   "n": 1223,
+   "state": "running",
+   "title": "#1223 Default scene 2: first unfinished unit or prep",
+   "agent": "DeepSeek B",
    "note": ""
   },
   {
    "n": 1226,
    "state": "running",
-   "title": "#1226 U2 of the prep",
+   "title": "#1226 U3 of the prep",
    "agent": "DeepSeek C",
    "note": ""
   },
   {
-   "n": 1225,
+   "n": 1215,
    "state": "running",
-   "title": "#1225 next unit after U11",
+   "title": "#1215 U6 camera values in the deck's controls",
+   "agent": "DeepSeek A",
+   "note": ""
+  },
+  {
+   "n": 1108,
+   "state": "running",
+   "title": "#1108 first unfinished unit or prep",
    "agent": "DeepSeek B",
    "note": ""
   }
