@@ -341,6 +341,9 @@ pub(crate) trait Taking {
     }
 }
 
+#[cfg(test)]
+mod relay;
+
 impl Taking for crate::App {
     fn parts(&mut self) -> Parts<'_> {
         Parts { take: &mut self.take, steer: &mut self.steer, show: &mut self.show, scene: &mut self.scene, space: &mut self.stage.space, cursor: self.cursor, now: self.started.elapsed().as_secs_f64() }
