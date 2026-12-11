@@ -1,170 +1,170 @@
-//! #1226 U2/U3: one carrier with one attached part resolves to one scene – the carrier's own play and the part's play
-//! folded (rig/flatten.rs `fold_parts`, the lookup the resolver passes its `Rigs`) – and each part stands at a spot of the
-//! carrier's body (scene_resolve.rs, the `Spots` the caller hands in). The document is the headless scenario 47's; the
-//! carrier names no track of its own, so the scene is the parts' graph, their audio at the carrier's single `out` and
-//! their being at its single `space`.
+//! #1226 U4: the combined rig's document and its scene – the crows rave's drum machine as the carrier (its rig file
+//! carries `attach` the head at the Takeyari body's `top` spot) and the head a being with Cat Pope's cathedral voice and no
+//! body (native/rigs/head.toml). The document (deck/headless/documents/combined-rig.json) pins the carrier at [0, 1.6, 0];
+//! resolved with the deck's two rig files and the Takeyari's hand spots it is the sandbox scene
+//! (deck/native/scenes/sandbox/combined-rig.toml) – written here, never by hand:
+//!   UPDATE_FIXTURES=1 cargo test -p deck-space --test combined_rig
 use deck_catalog::spot::{Hand, Spots};
 use deck_space::scene::Scene;
 use deck_space::scene_document::SceneDocument;
-use deck_space::scene_resolve::{no_sets, resolve, resolve_with, Rigs};
+use deck_space::scene_resolve::{no_sets, resolve_with, Rigs};
 use std::collections::BTreeMap;
 
 const DOCUMENT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../headless/documents/combined-rig.json");
+const SANDBOX: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../native/scenes/sandbox/combined-rig.toml");
+const DRUM_MACHINE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../native/rigs/drum_machine.toml");
+const HEAD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../native/rigs/head.toml");
+const BODY: &str = "characters/takeyari-drum/takeyari-drum-regular.glb";
 
-const CARRIER: &str = r#"
-[rig]
-subject = "item.carrier"
-track = []
-body = { model = "characters/takeyari-drum/takeyari-drum-regular.glb" }
-attach = [{ rig = "rig:item.part", spot = "bottom" }]
-"#;
+/// the sandbox's fixed head (the test writes it; the file is never by hand)
+const HEAD_TEXT: &str = "\
+# The combined rig (#1226 U4, research/redesign/default-scene/DEFAULT-SCENE.md §8, D9's first form): the crows rave's
+# drum machine as the carrier – its five tracks (drumseq's groove into four analog drum voices, the Takeyari body),
+# carrying the head (`rig:item.head`: Cat Pope's cathedral voice without her drone, no body – its being) at the body's
+# `top` spot, 0.45 m over its feet. The document (deck/headless/documents/combined-rig.json) pins the carrier at
+# [0, 1.6, 0], hung in the air.
+# Written by deck-space's tests/combined_rig.rs from that document, the two rig files and the Takeyari's hand spots (its
+# asset's are not recorded here) – never by hand:
+#   UPDATE_FIXTURES=1 cargo test -p deck-space --test combined_rig
+# Needs the `modules` build with drumseq and analog in DECK_MODULES:
+#   cargo run --release -p deck-native --features modules -- --dev --scene combined-rig
+";
 
-const PART: &str = r#"
-[[instrument]]
-id = "bell_tone"
-kind = "texture"
-name = { en = "Bell tone" }
-out = "osc"
-node = [{ id = "osc", kind = "osc", freq = 330.0, gain = 0.3 }]
-expose = [{ path = "osc.gain", range = [0.0, 0.3] }]
+fn update() -> bool {
+    std::env::var_os("UPDATE_FIXTURES").is_some()
+}
 
-[rig]
-subject = "item.part"
-track = [{ id = "tone", instrument = "bell_tone", gain = 0.5 }]
-"#;
+fn read(path: &str) -> String {
+    std::fs::read_to_string(path).unwrap().replace('\r', "")
+}
 
+/// the document, its text the canonical one (`UPDATE_FIXTURES=1` writes it)
 fn document() -> SceneDocument {
-    let text = std::fs::read_to_string(DOCUMENT).unwrap();
-    let doc = SceneDocument::parse_json(&text).unwrap();
+    let stored = read(DOCUMENT);
+    let doc = SceneDocument::parse_json(&stored).unwrap();
+    let canonical = doc.to_json().unwrap() + "\n";
+    if update() {
+        std::fs::write(DOCUMENT, &canonical).unwrap();
+    } else {
+        assert_eq!(stored, canonical, "combined-rig.json is not canonical: UPDATE_FIXTURES=1 cargo test -p deck-space --test combined_rig");
+    }
     assert_eq!(doc.check(), Vec::<String>::new());
     doc
 }
 
-fn bundle(text: &str) -> deck_space::rig::Bundle {
-    toml::from_str(text).unwrap()
+fn rig_file(path: &str) -> deck_space::rig::Bundle {
+    toml::from_str(&read(path)).unwrap()
 }
 
-#[test]
-fn a_placed_carrier_resolves_with_the_part_it_carries_in_one_scene() {
-    let carrier = bundle(CARRIER);
-    let part = bundle(PART);
+/// the scene's module kinds, as a deck that loaded them knows them
+fn register_modules() {
+    use deck_module::Describe;
+    for json in [drumseq_module::DrumSeq::DESCRIPTOR, analog_module::Analog::DESCRIPTOR] {
+        let d: deck_catalog::Descriptor = serde_json::from_str(json).unwrap();
+        deck_space::modreg::register(&d.name, &deck_space::modreg::ModuleDef::of(&d));
+    }
+}
+
+/// the Takeyari body's spots as a deck's asset answer carries them (#1226 U3): the hand's, until the model's file spots are
+/// recorded; the head hangs at `top`, 0.45 m over the body's feet
+fn body_spots() -> Spots {
+    Spots { hand: vec![Hand { name: "top".into(), at: Some([0.0, 0.45, 0.0]), ..Hand::default() }], ..Spots::default() }
+}
+
+/// the document resolved with the deck's two rig files, as a deck plays it
+fn resolved() -> deck_space::scene_resolve::Resolved {
+    register_modules();
+    let (carrier, head) = (rig_file(DRUM_MACHINE), rig_file(HEAD));
     let rigs = |s: &str, _: Option<&str>| match s {
-        "item.carrier" => Some(carrier.clone()),
-        "item.part" => Some(part.clone()),
+        "item.drum-machine" => Some(carrier.clone()),
+        "item.head" => Some(head.clone()),
         _ => None,
     };
-    let r = resolve(&document(), &BTreeMap::new(), false, &rigs as Rigs, &no_sets).unwrap();
-    // no body spots at hand (the caller gave none): the part plays, but it does not stand – said, not refused (U3's
-    // `resolve_with` hands the spots in and stands it)
-    assert_eq!(r.notes.len(), 1, "{:?}", r.notes);
-    assert!(r.notes[0].contains("no spots of the body"), "{:?}", r.notes);
-    // one scene: the part's graph under the holder and its spot, and the carrier's own shared nodes once
-    assert!(r.scene.nodes.iter().any(|n| n.id == "carrier_bottom_tone_osc"), "{:?}", r.scene.nodes.iter().map(|n| &n.id).collect::<Vec<_>>());
-    assert_eq!(r.scene.nodes.iter().filter(|n| n.id == "out").count(), 1, "one sink");
-    assert_eq!(r.scene.nodes.iter().filter(|n| n.kind == "space").count(), 1, "one being");
-    // the part's audio is at the carrier's out; the strip's gain is the part track's
-    assert!(r.scene.links.iter().any(|l| l.from == "carrier_bottom_mix1.out" && l.to == "out.in"), "{:?}", r.scene.links.iter().map(|l| (&l.from, &l.to)).collect::<Vec<_>>());
-    let mix = r.scene.nodes.iter().find(|n| n.id == "carrier_bottom_mix1").expect("the part's strip");
-    assert_eq!(mix.params.get("gain1").and_then(|v| v.as_float()), Some(0.5));
-    // the carrier stands (a placed rig with a body); the part's look is U3's, not this unit's
-    assert_eq!(r.cast.len(), 1);
-    assert!(r.cast[0].slots.as_deref() == Some("carrier_"), "{:?}", r.cast[0].slots);
-    assert_eq!(Scene::parse(&toml::to_string(&r.scene).unwrap()).unwrap(), r.scene, "the scene the decks read is the resolved one");
-}
-
-const CARRIER_TWO: &str = r#"
-[rig]
-subject = "item.carrier"
-track = []
-body = { model = "characters/takeyari-drum/takeyari-drum-regular.glb" }
-attach = [{ rig = "rig:item.part", spot = "bottom" }, { rig = "rig:item.voice", spot = "top" }]
-"#;
-
-const PART_BODY: &str = r#"
-[rig]
-subject = "item.part"
-track = [{ id = "tone", instrument = "bell_tone", gain = 0.5 }]
-body = { model = "characters/takeyari-drum/takeyari-drum-regular.glb" }
-
-[[instrument]]
-id = "bell_tone"
-kind = "texture"
-name = { en = "Bell tone" }
-out = "osc"
-node = [{ id = "osc", kind = "osc", freq = 330.0, gain = 0.3 }]
-expose = [{ path = "osc.gain", range = [0.0, 0.3] }]
-"#;
-
-const PART_BEING: &str = r#"
-[rig]
-subject = "item.voice"
-track = [{ id = "tone", instrument = "small_voice", gain = 0.25 }]
-route = [{ from = "tone:ear.level", to = "being:mouth", scale = 2.0 }]
-
-[[instrument]]
-id = "small_voice"
-kind = "voice"
-name = { en = "Small voice" }
-out = "voice"
-node = [{ id = "voice", kind = "voice", freq = 220.0, gain = 0.15 }, { id = "ear", kind = "fft" }]
-link = [{ from = "voice.out", to = "ear.in" }]
-"#;
-
-fn body_spots() -> Spots {
-    Spots {
-        hand: vec![
-            Hand { name: "bottom".into(), at: Some([0.0, -0.5, 0.0]), ..Hand::default() },
-            Hand { name: "top".into(), at: Some([0.0, 0.45, 0.0]), ..Hand::default() },
-        ],
-        ..Spots::default()
-    }
+    let find = |p: &str| (p == BODY).then(body_spots);
+    resolve_with(&document(), &BTreeMap::new(), false, &rigs as Rigs, &no_sets, &find).unwrap()
 }
 
 fn at(node: &deck_space::scene::NodeDef) -> Vec<f32> {
     node.params.get("at").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_float()).map(|f| f as f32).collect()).unwrap_or_default()
 }
 
+fn word<'a>(node: &'a deck_space::scene::NodeDef, k: &str) -> Option<&'a str> {
+    node.params.get(k).and_then(|v| v.as_str())
+}
+
 #[test]
-fn a_carrier_stands_the_parts_it_carries_at_its_body_s_spots() {
-    let carrier = bundle(CARRIER_TWO);
-    let part = bundle(PART_BODY);
-    let voice = bundle(PART_BEING);
-    let rigs = |s: &str, _: Option<&str>| match s {
-        "item.carrier" => Some(carrier.clone()),
-        "item.part" => Some(part.clone()),
-        "item.voice" => Some(voice.clone()),
-        _ => None,
-    };
-    let spots = body_spots();
-    let find = |p: &str| (p == "characters/takeyari-drum/takeyari-drum-regular.glb").then(|| spots.clone());
-    let r = resolve_with(&document(), &BTreeMap::new(), false, &rigs as Rigs, &no_sets, &find).unwrap();
+fn the_sandbox_is_the_core_s_resolve_of_the_document() {
+    let scene = resolved().scene;
+    let text = format!("{HEAD_TEXT}\n{}", toml::to_string(&scene).unwrap());
+    if update() {
+        std::fs::write(SANDBOX, &text).unwrap();
+        return;
+    }
+    assert_eq!(read(SANDBOX), text, "combined-rig.toml is stale: UPDATE_FIXTURES=1 cargo test -p deck-space --test combined_rig");
+    assert_eq!(Scene::parse(&text).unwrap(), scene, "what the decks read is what the core resolved");
+}
+
+/// the carrier's tracks and the head's voice are one scene: the drums' five tracks and the head's voice under one `out`,
+/// the head's under its spot's prefix; the carrier is the stage's only member and the two looks stand at the holder's place
+/// and 0.45 m above it
+#[test]
+fn the_combined_rig_stands_one_scene_that_sounds() {
+    let r = resolved();
     assert!(r.notes.is_empty(), "{:?}", r.notes);
-    let look = |id: &str| r.scene.nodes.iter().find(|n| n.id == id).unwrap_or_else(|| panic!("no {id} among {:?}", r.scene.nodes.iter().map(|n| &n.id).collect::<Vec<_>>()));
-    // #1226 U3: the carrier keeps its place for the holder; the parts stand at its place plus their spot's rest offset
-    assert_eq!(at(look("carrier_look")), [0.0, 1.6, 0.0], "the holder's at");
-    let bottom = look("carrier_bottom_look");
-    assert_eq!(at(bottom), [0.0, 1.1, 0.0], "1.6 - 0.5: the spot's rest offset on the carrier's place");
-    let top = look("carrier_top_look");
-    assert_eq!(at(top), [0.0, 2.05, 0.0], "1.6 + 0.45");
-    // the part with a body draws it; the one without is its being; both name the spot and the rig they are
-    assert_eq!((bottom.params.get("rig").and_then(|v| v.as_str()), bottom.params.get("body").and_then(|v| v.as_str())), (Some("item.part"), Some("characters/takeyari-drum/takeyari-drum-regular.glb")));
-    assert_eq!(bottom.params.get("attach").and_then(|v| v.as_str()), Some("bottom"));
-    assert_eq!((top.params.get("rig").and_then(|v| v.as_str()), top.params.get("body")), (Some("item.voice"), None), "no body: its being");
-    assert_eq!(top.params.get("attach").and_then(|v| v.as_str()), Some("top"));
-    assert_eq!(top.params.get("being").and_then(|b| b.get("character")).and_then(|v| v.as_str()), Some(""), "an item's being names no character");
-    // a part's route to the being lands on its own look, not the carrier's: `top`'s ear level opens its mouth
-    assert!(
-        r.scene.links.iter().any(|l| l.from == "carrier_top_tone_ear.level" && l.to == "carrier_top_look.mouth"),
-        "{:?}",
-        r.scene.links.iter().map(|l| (&l.from, &l.to)).collect::<Vec<_>>()
-    );
-    assert!(!r.scene.links.iter().any(|l| l.from == "carrier_top_tone_ear.level" && l.to == "carrier_look.mouth"), "never the carrier's being");
-    // the parts are no members of the stage (the carrier is); their looks are the scene's
+    let node = |id: &str| r.scene.nodes.iter().find(|n| n.id == id).unwrap_or_else(|| panic!("no {id} among {:?}", r.scene.nodes.iter().map(|n| &n.id).collect::<Vec<_>>()));
+    // the drum machine's graph and the head's voice in one scene, under the holder and the part's spot
+    for id in ["carrier_seq_seq", "carrier_kick_voice", "carrier_snare_voice", "carrier_hat_closed_voice", "carrier_hat_open_voice", "carrier_top_voice_voice", "carrier_top_voice_melody"] {
+        node(id);
+    }
+    assert_eq!(node("carrier_seq_seq").kind, "module:drumseq");
+    assert_eq!(node("carrier_kick_voice").kind, "module:analog");
+    // one sink and one being; the drums' lanes and the head's fm voice reach their own graph
+    assert_eq!(r.scene.nodes.iter().filter(|n| n.id == "out").count(), 1, "one sink");
+    assert_eq!(r.scene.nodes.iter().filter(|n| n.kind == "space").count(), 1, "one being");
+    let linked = |from: &str, to: &str| r.scene.links.iter().any(|l| l.from == from && l.to == to);
+    for (lane, voice) in [(1, "kick"), (2, "snare"), (3, "hat_closed"), (4, "hat_open")] {
+        assert!(linked(&format!("carrier_seq_seq.lane{lane}"), &format!("carrier_{voice}_voice.notes")), "lane {lane} → {voice}");
+    }
+    assert!(linked("carrier_top_voice_melody.cv", "carrier_top_voice_voice.cv"), "the head's melody drives its voice");
+    // both plays sum into the carrier's one out: the drums' strip and the head's
+    assert!(linked("carrier_mix1.out", "out.in"), "the drums' strip into the carrier's out");
+    assert!(linked("carrier_top_mix1.out", "out.in"), "the head's strip into the carrier's out");
+    // the carrier's own place for the holder, the head one spot above it (1.6 + 0.45); its own body, the head its being
+    let carrier = node("carrier_look");
+    let head = node("carrier_top_look");
+    assert_eq!(at(carrier), [0.0, 1.6, 0.0], "the holder's at");
+    assert_eq!(at(head), [0.0, 2.05, 0.0], "the carrier's place plus the spot's rest offset");
+    assert_eq!((word(carrier, "who"), word(carrier, "rig"), word(carrier, "body")), (Some("item:drum-machine"), Some("item.drum-machine"), Some(BODY)));
+    assert_eq!((word(head, "who"), word(head, "rig"), word(head, "body")), (Some("item:head"), Some("item.head"), None), "no body: its being");
+    assert_eq!(word(head, "attach"), Some("top"));
+    // the stage has the carrier as its one member; the head is a part look, not a second member
     assert_eq!(r.cast.len(), 1);
+    assert_eq!(r.cast[0].slots.as_deref(), Some("carrier_"));
     assert_eq!(Scene::parse(&toml::to_string(&r.scene).unwrap()).unwrap(), r.scene, "the scene the decks read is the resolved one");
-    // without the body's spots at hand nothing stands at them, and the play is still the carrier's one scene
-    let r = resolve(&document(), &BTreeMap::new(), false, &rigs as Rigs, &no_sets).unwrap();
-    assert!(r.scene.nodes.iter().all(|n| n.id != "carrier_bottom_look" && n.id != "carrier_top_look"), "no spots: no part look");
-    assert!(r.notes.iter().any(|n| n.contains("no spots of the body")), "{:?}", r.notes);
-    assert!(r.scene.nodes.iter().any(|n| n.id == "carrier_bottom_tone_osc"), "the part still plays (#1226 U2)");
+}
+
+/// the head is Cat Pope's voice without her drone, as a being: it extends the core character rig, carries no body, and its
+/// one track is the cathedral voice
+#[test]
+fn the_head_is_catpopes_voice_without_her_drone() {
+    let head = rig_file(HEAD);
+    assert_eq!(head.rig.subject, "item.head");
+    assert_eq!(head.rig.extends.as_deref(), Some("character.catpope"));
+    assert_eq!(head.rig.off, ["drone"]);
+    assert!(head.rig.tracks.is_empty(), "no own track: the extended rig's are the head's");
+    assert!(head.rig.body.is_none() && head.rig.attached.is_empty(), "no body: its being");
+    let played = head.play(None, None).unwrap();
+    assert_eq!(played.tracks.iter().map(|t| t.track.as_str()).collect::<Vec<_>>(), ["voice"], "the voice, not the drone");
+    assert!(played.nodes.iter().any(|n| n.id == "voice_voice" && n.kind == "fm"));
+    assert!(!played.nodes.iter().any(|n| n.id.starts_with("drone_")), "the drone is off");
+}
+
+/// the carrier the document pins is the drum machine, and its rig file is the one that carries the head
+#[test]
+fn the_drum_machine_carries_the_head_at_its_top_spot() {
+    let carrier = rig_file(DRUM_MACHINE);
+    assert_eq!(carrier.rig.subject, "item.drum-machine");
+    assert_eq!(carrier.rig.attached.iter().map(|a| (a.rig.as_str(), a.spot.as_str())).collect::<Vec<_>>(), [("rig:item.head", "top")]);
+    assert_eq!(carrier.rig.body.as_ref().map(|b| b.model.as_str()), Some(BODY));
+    assert_eq!(document().holders.iter().find(|h| h.id == "carrier").and_then(|h| h.rig.as_ref().and_then(|r| r.subject())), Some("item.drum-machine"));
 }

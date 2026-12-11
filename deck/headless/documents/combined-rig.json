@@ -11,17 +11,21 @@
         0.0
       ],
       "rig": {
-        "ref": "rig:item.carrier"
+        "ref": "rig:item.drum-machine"
       }
     }
   ],
   "stage": {
-    "name": "Combined rig"
+    "name": "Combined rig",
+    "render_scale": 1.0,
+    "transition": "fade",
+    "transition_secs": 0.4
   },
   "node": [
     {
       "id": "space",
       "kind": "space"
     }
-  ]
+  ],
+  "link": []
 }

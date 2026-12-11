@@ -1,0 +1,307 @@
+# The combined rig (#1226 U4, research/redesign/default-scene/DEFAULT-SCENE.md §8, D9's first form): the crows rave's
+# drum machine as the carrier – its five tracks (drumseq's groove into four analog drum voices, the Takeyari body),
+# carrying the head (`rig:item.head`: Cat Pope's cathedral voice without her drone, no body – its being) at the body's
+# `top` spot, 0.45 m over its feet. The document (deck/headless/documents/combined-rig.json) pins the carrier at
+# [0, 1.6, 0], hung in the air.
+# Written by deck-space's tests/combined_rig.rs from that document, the two rig files and the Takeyari's hand spots (its
+# asset's are not recorded here) – never by hand:
+#   UPDATE_FIXTURES=1 cargo test -p deck-space --test combined_rig
+# Needs the `modules` build with drumseq and analog in DECK_MODULES:
+#   cargo run --release -p deck-native --features modules -- --dev --scene combined-rig
+
+[stage]
+name = "Combined rig"
+render_scale = 1.0
+transition = "fade"
+transition_secs = 0.4000000059604645
+
+[[node]]
+id = "carrier_seq_seq"
+kind = "module:drumseq"
+rate = 4.0
+steps = 16.0
+swing = 0.0
+
+[[node]]
+id = "carrier_kick_voice"
+kind = "module:analog"
+a1_level = 0.0
+a2_level = 1.0
+a2_vel = 0.4
+ae2_a = 0.001
+ae2_d = 0.32
+ae2_r = 0.08
+ae2_s = 0.0
+f2_cutoff = 8000.0
+f2_drive = 0.35
+fe2_a = 0.001
+fe2_d = 0.045
+fe2_p2 = 24.0
+fe2_r = 0.05
+fe2_s = 0.0
+o1_level = 0.0
+o2_key = 0.0
+o2_level = 1.0
+o2_route = 1.0
+o2_semi = -24.0
+o2_wave = 3.0
+
+[[node]]
+id = "carrier_snare_voice"
+kind = "module:analog"
+a1_level = 0.8
+a2_level = 0.6
+ae1_a = 0.001
+ae1_d = 0.17
+ae1_r = 0.06
+ae1_s = 0.0
+ae2_a = 0.001
+ae2_d = 0.09
+ae2_r = 0.05
+ae2_s = 0.0
+f1_cutoff = 1200.0
+f1_mode = 2.0
+f2_cutoff = 6000.0
+fe2_a = 0.001
+fe2_d = 0.03
+fe2_p2 = 5.0
+fe2_s = 0.0
+noise_level = 0.9
+noise_route = 0.0
+o1_level = 0.0
+o2_key = 0.0
+o2_level = 1.0
+o2_route = 1.0
+o2_semi = -5.0
+o2_wave = 2.0
+
+[[node]]
+id = "carrier_hat_closed_voice"
+kind = "module:analog"
+a1_level = 0.55
+a2_level = 0.0
+ae1_a = 0.001
+ae1_d = 0.045
+ae1_r = 0.03
+ae1_s = 0.0
+f1_cutoff = 7500.0
+f1_mode = 2.0
+f1_res = 0.25
+noise_level = 1.0
+noise_route = 0.0
+o1_key = 0.0
+o1_level = 0.25
+o1_pw = 0.3
+o1_semi = 24.0
+o1_wave = 1.0
+
+[[node]]
+id = "carrier_hat_open_voice"
+kind = "module:analog"
+a1_level = 0.55
+a2_level = 0.0
+ae1_a = 0.001
+ae1_d = 0.35
+ae1_r = 0.2
+ae1_s = 0.0
+f1_cutoff = 7500.0
+f1_mode = 2.0
+f1_res = 0.25
+noise_level = 1.0
+noise_route = 0.0
+o1_key = 0.0
+o1_level = 0.25
+o1_pw = 0.3
+o1_semi = 24.0
+o1_wave = 1.0
+
+[[node]]
+id = "carrier_mix1"
+kind = "mixer"
+gain1 = 0.5012000203132629
+gain2 = 0.5012000203132629
+gain3 = 0.5012000203132629
+gain4 = 0.5012000203132629
+
+[[node]]
+id = "out"
+kind = "audio_out"
+
+[[node]]
+id = "carrier_fft"
+kind = "fft"
+
+[[node]]
+id = "space"
+kind = "space"
+
+[[node]]
+id = "carrier_top_voice_voice"
+kind = "fm"
+freq = 147.0
+gain = 0.16
+index = 2.0
+ratio = 1.5
+
+[[node]]
+id = "carrier_top_voice_melody"
+kind = "walk"
+base = 147.0
+bpm = 84.0
+glide = 0.5
+octaves = 2.0
+rate = 2.0
+seed = 84
+spread = 0.0
+
+[[node]]
+id = "carrier_top_mix1"
+kind = "mixer"
+gain1 = 1.0
+
+[[node]]
+id = "carrier_top_fft"
+kind = "fft"
+
+[[node]]
+id = "carrier_look"
+kind = "look"
+at = [0.0, 1.600000023841858, 0.0]
+body = "characters/takeyari-drum/takeyari-drum-regular.glb"
+height = 1.0
+holder = "carrier"
+rig = "item.drum-machine"
+who = "item:drum-machine"
+
+[node.being]
+breath = 0.0
+bubbles = 1.0
+character = ""
+drift = 0.0
+expose = ["carrier_seq_seq.swing", "carrier_seq_seq.rate", "carrier_kick_voice.ae2_d", "carrier_snare_voice.ae1_d", "carrier_hat_closed_voice.ae1_d", "carrier_hat_open_voice.ae1_d", "carrier_top_voice_voice.ratio", "carrier_top_voice_voice.index", "carrier_top_voice_voice.gain", "carrier_top_voice_melody.spread", "carrier_top_voice_melody.rate", "carrier_top_voice_melody.glide"]
+feel = []
+hose = 1.0
+moods = ["neutral", "thinking", "happy", "laughing", "surprised"]
+react = []
+size = 0.5
+wobble = 0.0
+
+[[node]]
+id = "carrier_top_look"
+kind = "look"
+at = [0.0, 2.049999952316284, 0.0]
+attach = "top"
+carrier = "carrier_look"
+holder = "carrier"
+rig = "item.head"
+who = "item:head"
+
+[node.being]
+breath = 0.0
+bubbles = 1.0
+character = ""
+drift = 0.0
+expose = []
+feel = []
+hose = 1.0
+moods = ["neutral", "thinking", "happy", "laughing", "surprised"]
+react = []
+size = 0.5
+wobble = 0.0
+
+[[link]]
+from = "carrier_kick_voice.out"
+to = "carrier_mix1.in1"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_snare_voice.out"
+to = "carrier_mix1.in2"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_hat_closed_voice.out"
+to = "carrier_mix1.in3"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_hat_open_voice.out"
+to = "carrier_mix1.in4"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_mix1.out"
+to = "out.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_mix1.out"
+to = "carrier_fft.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_seq_seq.lane1"
+to = "carrier_kick_voice.notes"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_seq_seq.lane2"
+to = "carrier_snare_voice.notes"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_seq_seq.lane3"
+to = "carrier_hat_closed_voice.notes"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_seq_seq.lane4"
+to = "carrier_hat_open_voice.notes"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_top_voice_melody.cv"
+to = "carrier_top_voice_voice.cv"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_top_voice_voice.out"
+to = "carrier_top_mix1.in1"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_top_mix1.out"
+to = "out.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_top_mix1.out"
+to = "carrier_top_fft.in"
+scale = 1.0
+offset = 0.0
+
+[being]
+size = 0.5
+drift = 0.0
+breath = 0.0
+wobble = 0.0
+hose = 1.0
+bubbles = 1.0
+expose = []
+character = ""
+moods = ["neutral", "thinking", "happy", "laughing", "surprised"]
+feel = []
+react = []

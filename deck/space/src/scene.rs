@@ -44,7 +44,7 @@ pub fn builtin(name: &str) -> Option<&'static str> {
 }
 
 /// The sandboxes by name (#427): the files of deck/native/scenes/sandbox/ – hardware and engine checks, then demos.
-pub const SANDBOX: [&str; 21] = [
+pub const SANDBOX: [&str; 22] = [
     "channel-walk",
     "cue-34",
     "surround-51",
@@ -64,6 +64,8 @@ pub const SANDBOX: [&str; 21] = [
     "stage-duo",
     "stage-cards",
     "crows-rave",
+    // #1226 U4: the crows rave's drum machine carrying the head – the `modules` build
+    "combined-rig",
     "cloud-light",
     "bamboo-delay",
 ];
@@ -145,6 +147,9 @@ pub fn sandbox(name: &str) -> Option<&'static str> {
         "stage-cards" => include_str!("../../native/scenes/sandbox/stage-cards.toml"),
         // #747: arp, analog, delay and reverb modules – the `modules` build
         "crows-rave" => include_str!("../../native/scenes/sandbox/crows-rave.toml"),
+        // #1226 U4: the crows rave's drum machine carrying the head, drumseq and analog – the `modules` build; written by
+        // deck-space's combined_rig test
+        "combined-rig" => include_str!("../../native/scenes/sandbox/combined-rig.toml"),
         // #780: the cloud, analog and mixer modules – the `modules` build; written by deck-native's cloud_light.rs test
         "cloud-light" => include_str!("../../native/scenes/sandbox/cloud-light.toml"),
         // #780: the bamboo, analog and delay modules – the `modules` build; written by deck-native's bamboo_forest.rs test
