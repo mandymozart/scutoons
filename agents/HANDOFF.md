@@ -10,10 +10,10 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T22:45+01:00 — main 7f345c486, not pushed
+STATE 2026-12-11T22:46+01:00 — main 0e778f82b, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
-- Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
+- Claude A: dispatched #1199 — #1199 u5: the day-theme stage and the pick on shot 25-1 [list-20261211-claude-a-1199u5] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude B: dispatched #1179 — #1179 u6: a creator's way to read and set the bundle uses [list-20261211-claude-b-1179u6] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1194 — #1194 u2 waits on the owner's answer on far event addresses [list-20261211-claude-c-1194cc2]
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
@@ -22,8 +22,8 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Devin B: running #1208 — #1208 #1208 (S) U4: one landing, a deck-spores add for every place [list-20261211-devin-b-1208u4]
 - Devin C: returned #1212 — BLOCKED on devin-a's files, retry after #1211 U2 [list-20261211-devin-c-1212u1] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1215 — #1215 U11 native tracker: MediaPipe Face Landmarker in the camera helper [list-20261211-deepseek-a-1215u11b]
-- DeepSeek B: idle #None —  [-]
-- DeepSeek C: returned #1226 — 1226 U11 waits on the owner [list-20261211-deepseek-c-1226u11]
+- DeepSeek B: dispatched #1198 — #1198 u3: the Stop button and the round on the card in the editor [list-20261211-deepseek-b-1198u3]
+- DeepSeek C: dispatched #1226 — #1226 u12: fix main's four deck-space clippy lints [list-20261211-deepseek-c-1226lint]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
 - Qwen A: parked #None — Parked by the owner: slow and wrong on a one-file test [-]

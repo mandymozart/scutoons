@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1199,
+   "task": "#1199 u5: the day-theme stage and the pick on shot 25-1",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-11T17:59:07+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T22:46:24+01:00",
+   "dispatch_id": "list-20261211-claude-a-1199u5",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1179,
+   "task": "#1179 u6: a creator's way to read and set the bundle uses",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-11T12:14:35+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T22:46:24+01:00",
+   "dispatch_id": "list-20261211-claude-b-1179u6",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1057,12 +1057,12 @@
    "name": "DeepSeek B",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1198,
+   "task": "#1198 u3: the Stop button and the round on the card in the editor",
    "queue": [],
-   "recorded_at": "2026-12-11T18:03:51+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T22:46:19+01:00",
+   "dispatch_id": "list-20261211-deepseek-b-1198u3",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1073,12 +1073,12 @@
    "name": "DeepSeek C",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "returned",
+   "state": "dispatched",
    "current": 1226,
-   "task": "1226 U11 waits on the owner",
+   "task": "#1226 u12: fix main's four deck-space clippy lints",
    "queue": [],
-   "recorded_at": "2026-12-11T21:26:24+01:00",
-   "dispatch_id": "list-20261211-deepseek-c-1226u11",
+   "recorded_at": "2026-12-11T22:46:19+01:00",
+   "dispatch_id": "list-20261211-deepseek-c-1226lint",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1160,24 +1160,10 @@
    "note": "RETURN: main already contains u1; no work needed"
   },
   {
-   "n": 1198,
-   "state": "returned",
-   "title": "(S) #1198 a loop spore, looping on purpose, finite or infinite: first unit",
-   "agent": "Devin A",
-   "note": "RETURN: main already contains u1/u2; no work needed"
-  },
-  {
    "n": 1222,
    "state": "running",
    "title": "#1222 Default scene 1: blocking figure, working floor and key light as core rules",
    "agent": "DeepSeek B",
-   "note": ""
-  },
-  {
-   "n": 1179,
-   "state": "running",
-   "title": "#1179 u4 masters, pinned instances and bundles",
-   "agent": "Claude B",
    "note": ""
   },
   {
@@ -1223,13 +1209,6 @@
    "note": "BLOCKED: U1 collides with devin-a/#1211 show editor area"
   },
   {
-   "n": 1226,
-   "state": "running",
-   "title": "#1226 U11 or close-out",
-   "agent": "DeepSeek C",
-   "note": ""
-  },
-  {
    "n": 1211,
    "state": "running",
    "title": "#1211 (S) U2 of the prep",
@@ -1241,6 +1220,34 @@
    "state": "running",
    "title": "U11 native tracker: MediaPipe Face Landmarker in the camera helper",
    "agent": "DeepSeek A",
+   "note": ""
+  },
+  {
+   "n": 1198,
+   "state": "running",
+   "title": "u3: the Stop button and the round on the card in the editor",
+   "agent": "DeepSeek B",
+   "note": ""
+  },
+  {
+   "n": 1226,
+   "state": "running",
+   "title": "u12: fix main's four deck-space clippy lints",
+   "agent": "DeepSeek C",
+   "note": ""
+  },
+  {
+   "n": 1199,
+   "state": "running",
+   "title": "u5: the day-theme stage and the pick on shot 25-1",
+   "agent": "Claude A",
+   "note": ""
+  },
+  {
+   "n": 1179,
+   "state": "running",
+   "title": "u6: a creator's way to read and set the bundle uses",
+   "agent": "Claude B",
    "note": ""
   }
  ],
