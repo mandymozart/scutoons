@@ -70,7 +70,7 @@ fn a_master_opened_with_no_slot_reads_unresolved_refuses_run_and_offers_the_slot
 #[test]
 fn a_master_without_wildcards_offers_no_try_on_and_its_right_click_says_it_is_shown_as_stored() {
     let mut story = story();
-    assert!(story.open_master(builtin::RENDER));
+    assert!(story.open_master(deck_spores::builtin::RENDER));
     let mut canvas = StoryCanvas::default();
     canvas.sync(&story);
     let master = canvas.master.as_ref().expect("the shipped Render opens as a master");
@@ -188,6 +188,6 @@ fn the_renders_preset_offers_the_presets_and_the_chosen_one_is_stored() {
     let doc = story.canvas_doc().expect("the chapter draft");
     let weave = result_story::project(doc, &chapter, "story-fixture", "render", "render").unwrap();
     let render = weave.spores.iter().find(|spore| spore.id == "render").unwrap();
-    assert_eq!(builtin::render_preset(render), "master-png");
+    assert_eq!(deck_spores::builtin::render_preset(render), "master-png");
 }
 
