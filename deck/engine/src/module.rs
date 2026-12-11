@@ -20,12 +20,16 @@
 //!   The live context (#409, control.rs `Command::Context`: the deck's mood, persona, the being's energy / touch /
 //!   strain) replaces persona, mood and the senses from the block it arrives on; the mood's `mood_index` counts in the
 //!   module's own `moods` list (A1: its place + 1, 0 = not in it – deck-space `context::mood_index`).
+//! - **Sensors.** Before each call the node hands the module the deck's newer readings of the sensors it declares
+//!   (`Handles::sensors`, written by a platform adapter); none written = Unavailable, said once at the start. A `needs`
+//!   sensor that is not live keeps the call from running (the host counts it), the source hears it once.
 //!
 //! The module runtime is a seam: the platform hands the engine a `ModuleSource` (the native deck: wasmtime behind
 //! deck-module-host's `Backend`) and the engine drives the instances it opens through `ModuleInstance` – implemented for
 //! deck-module-host's `Instance<B>`, so the host logic stays in that crate. Nothing here allocates per block (a show's
 //! restart aside: its job is boxed when a trap happened); the module's own code may not allocate either.
 use super::control::Context;
+use super::sensors::{Sensors, MAX_CHANNELS as SENSOR_CHANNELS};
 use super::{Block, Buf, Handles, Param, QUANTUM};
 use anyhow::{anyhow, Result};
 use deck_core::tempo::{BeatReader, TempoMap};
@@ -212,6 +216,8 @@ pub trait ModuleSource: Send + Sync {
     fn open(&self, kind: ModuleKind, rate: f64, seed: u64, assets: Vec<AssetData>) -> Result<Opened>;
     /// an instance was silenced (the platform's HUD and tests can look); called once per instance, from the render
     fn silenced(&self) {}
+    /// a needed sensor without a live reading kept an instance from running; called once per instance, from the render
+    fn unavailable(&self, _sensor: &'static str) {}
 }
 
 /// Where a platform loads a module node's slot assets from: the medium's file for the deck's quality (deck-catalog's
@@ -344,6 +350,8 @@ struct Core {
     /// per control output of the module: its Param (the control half copies it into the output's slot)
     controls: Vec<Param>,
     reported: bool,
+    /// a needed sensor's absence was told to the source
+    lacked: bool,
     jobs: rtrb::Producer<Box<dyn Restart>>,
     done: rtrb::Consumer<Box<dyn Any + Send>>,
     #[cfg(feature = "events")]
@@ -354,6 +362,10 @@ struct Core {
     moods: &'static [&'static str],
     /// where its instance table goes (a module that draws)
     table: Option<Arc<Table>>,
+    /// the deck's sensor readings, and per sensor the module declares the version it last took
+    sensors: Arc<Sensors>,
+    declared: Vec<(Sensor, u64)>,
+    reading: [f32; SENSOR_CHANNELS],
 }
 
 impl Core {
@@ -393,6 +405,8 @@ impl Core {
         let (jobs, rx) = rtrb::RingBuffer::new(RESTART_RING);
         let (tx, done) = rtrb::RingBuffer::new(RESTART_RING);
         h.restarts.push(Restarts { node: node.id.clone(), jobs: rx, done: tx });
+        // every sensor starts Unavailable, said once; the instance answers which it declares
+        let declared = Sensor::ALL.into_iter().filter(|&s| inst.set_sensor(s, Status::Unavailable, &[])).map(|s| (s, 0)).collect();
         let table = (layout.instances > 0).then(|| Table::with_models(&node.id, usize::from(layout.instances), models));
         h.instances.extend(table.clone());
         let core = Core {
@@ -403,6 +417,7 @@ impl Core {
             frame: 0.0,
             controls,
             reported: false,
+            lacked: false,
             jobs,
             done,
             #[cfg(feature = "events")]
@@ -410,6 +425,9 @@ impl Core {
             id,
             moods,
             table,
+            sensors: h.sensors.clone(),
+            declared,
+            reading: [0.0; SENSOR_CHANNELS],
         };
         (core, layout, params)
     }
@@ -433,10 +451,17 @@ impl Core {
         (map, start)
     }
 
-    /// Before a call over [start, start + n): a rebuild that came back is offered, the tempo set, the due events in.
+    /// Before a call over [start, start + n): a rebuild that came back is offered, the declared sensors' new readings,
+    /// the tempo set, the due events in.
     fn begin(&mut self, map: &TempoMap, start: f64, n: usize) {
         while let Ok(done) = self.done.pop() {
             self.inst.offer(done);
+        }
+        for (sensor, seen) in &mut self.declared {
+            if let Some((v, status)) = self.sensors.newer(*sensor, *seen, &mut self.reading) {
+                *seen = v;
+                self.inst.set_sensor(*sensor, status, &self.reading[..sensor.channels() as usize]);
+            }
         }
         self.inst.set_tempo(map);
         #[cfg(feature = "events")]
@@ -467,6 +492,12 @@ impl Core {
         }
         #[cfg(not(feature = "events"))]
         let _ = (map, start, n);
+        if !ran && !self.lacked {
+            if let Some(sensor) = self.inst.unavailable() {
+                self.lacked = true;
+                self.source.unavailable(sensor);
+            }
+        }
         if let Some(job) = self.inst.take_restart() {
             // a full lane cannot happen (one job is out at a time); were it full, the job (and the dead instance) drops
             let _ = self.jobs.push(job);

@@ -30,7 +30,7 @@ fn wasm(file: &str) -> Vec<u8> {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let out = std::process::Command::new(cargo)
             .current_dir(&root)
-            .args(["build", "--release", "--target", "wasm32-unknown-unknown", "-p", "walk-module", "-p", "fixture-module", "-p", "analog-module", "-p", "stepseq-module", "-p", "drumseq-module", "-p", "context-probe-module", "-p", "catpope-rig-module", "--target-dir"])
+            .args(["build", "--release", "--target", "wasm32-unknown-unknown", "-p", "walk-module", "-p", "fixture-module", "-p", "analog-module", "-p", "stepseq-module", "-p", "drumseq-module", "-p", "context-probe-module", "-p", "motion-probe-module", "-p", "catpope-rig-module", "--target-dir"])
             .arg(&dir)
             .output()
             .expect("running cargo");
@@ -462,6 +462,71 @@ fn a_module_reads_the_deck_s_live_mood() {
         [0.0, 0.0, 0.0, 0.0],     // neutral: a mood it does not list
     ];
     assert_eq!(seen, want);
+}
+
+/// The motion probe's source: the unbudgeted modules, and which needed sensor the engine said was missing, how often
+#[derive(Default)]
+struct Watched(std::sync::Mutex<Vec<&'static str>>);
+
+impl ModuleSource for Watched {
+    fn open(&self, kind: deck_space::modreg::ModuleKind, rate: f64, seed: u64, assets: Vec<deck_module_host::AssetData>) -> anyhow::Result<Opened> {
+        Unbudgeted.open(kind, rate, seed, assets)
+    }
+    fn unavailable(&self, sensor: &'static str) {
+        self.0.lock().unwrap().push(sensor);
+    }
+}
+
+/// #1214 (U10): a module node that needs motion takes the deck's newest reading before its next call – a fake sample
+/// written where a platform adapter writes it moves its control outputs; without one the node does not run (its
+/// outputs hold) and the source hears it once
+#[test]
+fn a_module_that_needs_motion_moves_with_the_deck_s_reading() {
+    use deck_engine::sensors::{Sensor, Status};
+    Library::global().load(&wasm("motion_probe_module.wasm")).unwrap();
+    let scene = Scene::parse(
+        "[[node]]\nid=\"p\"\nkind=\"module:motion_probe\"\n\
+         [[node]]\nid=\"o\"\nkind=\"osc\"\ngain=0.01\n[[node]]\nid=\"out\"\nkind=\"audio_out\"\n[[link]]\nfrom=\"o\"\nto=\"out.in\"\n",
+    )
+    .unwrap();
+    let g = Graph::build(&scene).unwrap();
+    let p = g.nodes.iter().position(|n| n.id == "p").unwrap();
+    let watched = Arc::new(Watched::default());
+    let mut seams = Seams::with_deck(DeckConfig::device(2));
+    seams.modules = Some(watched.clone());
+    let (mut e, h) = Engine::build_seams(&g, RATE as f32, 1.0, detect_build(), detect_sequencing(), &seams).unwrap();
+    let quantum = |e: &mut Engine| {
+        let mut buf = vec![0.0f32; deck_native::audio::QUANTUM * 2];
+        e.render(&mut buf, 2, |x| x);
+        // accel x, orientation w – written in the block before (one block late)
+        let o = e.control().outputs(p);
+        [o[0], o[1]]
+    };
+    let mut seen: Vec<[f32; 2]> = (0..3).map(|_| quantum(&mut e)).collect();
+    assert_eq!(*watched.0.lock().unwrap(), ["motion"], "no source: said once, not per block");
+    let mut sample = [0.0f32; 10];
+    sample[0] = 4.9; // accel x
+    sample[9] = 0.5; // orientation w
+    h.sensors.set(Sensor::Motion, Status::Live, &sample);
+    seen.extend((0..2).map(|_| quantum(&mut e)));
+    sample[0] = -2.0;
+    h.sensors.set(Sensor::Motion, Status::Live, &sample);
+    seen.extend((0..2).map(|_| quantum(&mut e)));
+    h.sensors.set(Sensor::Motion, Status::Denied, &[]);
+    seen.extend((0..2).map(|_| quantum(&mut e)));
+    let want = [
+        [0.0, 0.0], // three blocks without a reading: not run, the outputs hold
+        [0.0, 0.0],
+        [0.0, 0.0],
+        [0.0, 0.0], // the block the sample arrives on – written then, read one block late
+        [4.9, 0.5],
+        [4.9, 0.5],
+        [-2.0, 0.5], // the newest sample wins
+        [-2.0, 0.5], // denied: not run again, the last values hold
+        [-2.0, 0.5],
+    ];
+    assert_eq!(seen, want);
+    assert_eq!(watched.0.lock().unwrap().len(), 1, "told once per instance");
 }
 
 /// #410 (T3 of #314): catpope as a code rig on the native deck – its policy the REAL compiled module
