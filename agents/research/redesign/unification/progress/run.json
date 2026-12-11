@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1209,
-   "task": "#1209 #1209 U9 the rig host holds no canvas, then U3",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-11T11:49:03+01:00",
-   "dispatch_id": "list-20261211-claude-b-1209cb3",
+   "recorded_at": "2026-12-11T12:14:35+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1043,10 +1043,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1215,
-   "task": "#1215 #1215 U2 the wasm boundary and the browser contract",
+   "task": "#1215 #1215 U2 take main in, then U3 the Start-tap gate",
    "queue": [],
-   "recorded_at": "2026-12-11T11:58:50+01:00",
-   "dispatch_id": "list-20261211-deepseek-a-1215u2",
+   "recorded_at": "2026-12-11T12:26:16+01:00",
+   "dispatch_id": "list-20261211-deepseek-a-1215u2b",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1059,10 +1059,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1225,
-   "task": "#1225 #1225 U8: the neutral tools list on Item",
+   "task": "#1225 #1225 U8 take main in, then U9 the zip writer",
    "queue": [],
-   "recorded_at": "2026-12-11T11:19:32+01:00",
-   "dispatch_id": "list-20261211-deepseek-b-1225u8",
+   "recorded_at": "2026-12-11T12:09:09+01:00",
+   "dispatch_id": "list-20261211-deepseek-b-1225u8c",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1075,10 +1075,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1214,
-   "task": "#1214 #1214 One canvas: Motion and position as sources, U12 and U13",
+   "task": "#1214 #1214 U12 take main in, then U13",
    "queue": [],
-   "recorded_at": "2026-12-11T10:53:05+01:00",
-   "dispatch_id": "list-20261211-deepseek-c-1214a",
+   "recorded_at": "2026-12-11T12:09:09+01:00",
+   "dispatch_id": "list-20261211-deepseek-c-1214u12c",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1181,13 +1181,6 @@
    "note": ""
   },
   {
-   "n": 1214,
-   "state": "running",
-   "title": "#1214 One canvas: Motion and position as sources, U12 and U13",
-   "agent": "DeepSeek C",
-   "note": ""
-  },
-  {
    "n": 1179,
    "state": "running",
    "title": "#1179 u4 masters, pinned instances and bundles",
@@ -1232,21 +1225,21 @@
   {
    "n": 1225,
    "state": "running",
-   "title": "#1225 U8: the neutral tools list on Item",
+   "title": "#1225 U8 take main in, then U9 the zip writer",
    "agent": "DeepSeek B",
    "note": ""
   },
   {
-   "n": 1209,
+   "n": 1214,
    "state": "running",
-   "title": "#1209 U9 the rig host holds no canvas, then U3",
-   "agent": "Claude B",
+   "title": "#1214 U12 take main in, then U13",
+   "agent": "DeepSeek C",
    "note": ""
   },
   {
    "n": 1215,
    "state": "running",
-   "title": "#1215 U2 the wasm boundary and the browser contract",
+   "title": "#1215 U2 take main in, then U3 the Start-tap gate",
    "agent": "DeepSeek A",
    "note": ""
   }
