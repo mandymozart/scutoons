@@ -22,6 +22,8 @@ pub(super) struct Gate {
     pub stops: Vec<(End, String)>,
     /// a broken expression's problems as the canvas says them: the run is refused
     pub refusals: Vec<String>,
+    /// each condition the event met on its way, with whether it holds
+    pub met: Vec<(String, bool)>,
 }
 
 enum Verdict {
@@ -63,14 +65,19 @@ fn decide(doc: &Value, slot: &Slot, weave: &Weave, fire: &End, only: Option<&str
     }
     let holds = |spore: &sp::Spore| matches!(verdicts.get(&spore.id), Some(Verdict::Holds) | None);
     let mut kept: Vec<String> = Vec::new();
+    let mut met: Vec<(String, bool)> = Vec::new();
     let reached = event_rules::reached_with(weave, fire, |spore| {
         let passes = holds(spore);
+        if !met.iter().any(|(id, _)| *id == spore.id) && matches!(verdicts.get(&spore.id), Some(Verdict::Holds | Verdict::Stops(_))) {
+            met.push((spore.id.clone(), passes));
+        }
         if !passes && !kept.contains(&spore.id) {
             kept.push(spore.id.clone());
         }
         passes
     });
     let mut gate = split(reached);
+    gate.met = met;
     for spore in kept.iter().filter_map(|id| weave.spores.iter().find(|spore| spore.id == *id)) {
         let sentence = match verdicts.get(&spore.id) {
             Some(Verdict::Stops(sentence)) => sentence.clone(),
@@ -89,6 +96,11 @@ fn decide(doc: &Value, slot: &Slot, weave: &Weave, fire: &End, only: Option<&str
         }
     }
     Ok(gate)
+}
+
+/// what the canvas calls the spore: its label, else its id
+fn label_of(weave: &Weave, id: &str) -> String {
+    weave.spores.iter().find(|spore| spore.id == id).map(|spore| spore.label.trim()).filter(|label| !label.is_empty()).unwrap_or(id).to_string()
 }
 
 fn split(reached: Vec<event_rules::Reached>) -> Gate {
@@ -143,7 +155,7 @@ fn verdicts(doc: &Value, slot: &Slot, weave: &Weave, only: Option<&str>) -> Resu
         let verdict = if !problems.is_empty() {
             Verdict::Broken(format!("{spore}: {}", problems.join(" ")))
         } else if stops {
-            Verdict::Stops(event_rules::condition_sentence(spore, text))
+            Verdict::Stops(event_rules::condition_sentence(&label_of(weave, spore), text))
         } else {
             Verdict::Holds
         };

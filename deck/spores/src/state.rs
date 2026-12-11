@@ -110,6 +110,10 @@ pub struct State {
     pub pin_tags: Vec<(usize, Rect)>,
     /// the threads whose value stays shown, by key
     pub pinned: Vec<String>,
+    /// the expressions the last frame drew, a condition's field on screen and the condition's id (#1199)
+    pub expressions: Vec<(Rect, String)>,
+    /// the expression being typed: the condition's id and the caret, a byte of its text (the host sets it each frame)
+    pub typing: Option<(String, usize)>,
     /// the box being drawn
     pub boxing: Option<Boxing>,
     /// the tone asked for (Hz), until the host takes it

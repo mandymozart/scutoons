@@ -184,7 +184,7 @@ pub(crate) fn wire(graph: &Graph, prepared: &mut [Option<Prepared>], ev: &mut Ev
             match &w.source {
                 Source::Hand => {}
                 Source::Canvas(_) => anyhow::bail!("A sound canvas notification needs a patch start inlet."),
-                Source::Midi | Source::Motion | Source::Dmx { .. } => {
+                Source::Midi | Source::Motion | Source::Dmx { .. } | Source::Camera => {
                     let outlet = match world_rings.iter().find(|(at, _)| *at == (b, k, w.filter)) {
                         Some(&(_, t)) => t,
                         None => {

@@ -5,17 +5,21 @@ use deck_spores::results::{Take, Tool};
 use deck_ui::story_editor::{Beside, CanvasCore, CanvasSlot, OwnLine, OwnName, SporeValues, VersionView};
 use serde_json::Value;
 
-pub(crate) const CORE: CanvasCore = CanvasCore { beside, own };
+pub(crate) const CORE: CanvasCore = CanvasCore { beside, own, text };
 
 /// What the Inspector shows for the selected id on the slot's canvas: a prompt spore's values, a version, or nothing.
 fn beside(doc: &Value, chapter: &str, slot: &CanvasSlot, selected: &str) -> Result<Option<Beside>, String> {
     let (scene, rep) = (slot.scene.as_str(), slot.representation.as_str());
     if let Some(read) = result_story::spore_values(doc, chapter, scene, rep, selected)? {
-        let names = read
-            .names
-            .iter()
-            .map(|name| OwnName {
+        let given = read.given.iter().map(|(name, lines)| OwnName {
+            name: name.clone(),
+            lines: lines.iter().map(|(part, value)| OwnLine { part: part.clone(), value: value.clone(), missing: value.is_none() }).collect(),
+            given: true,
+        });
+        let names = given
+            .chain(read.names.iter().map(|name| OwnName {
                 name: name.clone(),
+                given: false,
                 lines: read
                     .parts
                     .iter()
@@ -27,15 +31,18 @@ fn beside(doc: &Value, chapter: &str, slot: &CanvasSlot, selected: &str) -> Resu
                         }),
                     })
                     .collect(),
-            })
+            }))
             .collect();
+        // a wrong expression has no verdict: its problems say what is wrong
+        let verdict = (!read.holds.is_empty() && read.holds.iter().all(|(_, held)| held.is_some()))
+            .then(|| if read.holds.iter().all(|(_, held)| *held == Some(true)) { "holds" } else { "does not hold" }.to_string());
         let mut problems: Vec<String> = Vec::new();
         for p in &read.problems {
             if !problems.contains(&p.problem.text) {
                 problems.push(p.problem.text.clone());
             }
         }
-        return Ok(Some(Beside::Values(SporeValues { spore: selected.into(), label: read.label, names, problems })));
+        return Ok(Some(Beside::Values(SporeValues { spore: selected.into(), label: read.label, names, problems, verdict })));
     }
     let Some(read) = result_story::version(doc, chapter, scene, rep, selected)? else {
         return Ok(None);
@@ -86,6 +93,13 @@ fn own(doc: &mut Value, slot: &CanvasSlot, name: &str, part: Option<&str>, text:
         Some(text) => result_story::set_own(doc, &slot.scene, &slot.representation, name, part, text),
         None => result_story::clear_own(doc, &slot.scene, &slot.representation, name, part),
     }
+}
+
+/// A condition's expression written on the slot's canvas (`SetText`), where the core decides what it is there: at home, an
+/// overwrite on an instance, a copy on a master.
+fn text(doc: &mut Value, chapter: &str, slot: &CanvasSlot, spore: &str, text: &str) -> Result<bool, String> {
+    let command = deck_spores::authoring::edit::Command::SetText { spore: spore.into(), text: text.into() };
+    result_story::canvas_edit(doc, chapter, &slot.scene, &slot.representation, &command)
 }
 
 #[cfg(test)]
