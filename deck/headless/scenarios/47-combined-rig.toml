@@ -1,0 +1,42 @@
+name = "a combined rig: a carrier with no track of its own plays the part hung on it"
+about = "#1226 U2 (owner 2026-12-11, the prep's U2): the carrier's play folds the rigs it carries (deck-space rig/flatten.rs `fold_parts`, read from `Rig.attached`, body.rs): the part's own bundle plays under its spot's prefix (`<holder>_<spot>_<track>_<node>` on the stage), its nodes, links and being merged into the carrier's one scene – the shared `out`, `space` and `tempo` stay single, so the part's audio sums into the carrier's sink and its being wires into the carrier's. A part the lookup does not have is a note, never a refused carrier. The carrier here names no track of its own: its being and its parts are its sound. (The part's look on its spot is U3; the ring is U11.)"
+
+# a placed rig: the carrier, a Takeyari body and one `attach` at its `bottom` spot; the part, one sounding track
+[[step]]
+do = "load"
+document = "headless/documents/combined-rig.json"
+
+[step.rigs."item.carrier".rig]
+subject = "item.carrier"
+track = []
+body = { model = "characters/takeyari-drum/takeyari-drum-regular.glb" }
+attach = [{ rig = "rig:item.part", spot = "bottom" }]
+
+[step.rigs."item.part".rig]
+subject = "item.part"
+track = [{ id = "tone", instrument = "bell_tone", gain = 0.5 }]
+
+[[step.rigs."item.part".instrument]]
+id = "bell_tone"
+kind = "texture"
+name = { en = "Bell tone" }
+out = "osc"
+node = [{ id = "osc", kind = "osc", freq = 330.0, gain = 0.3 }]
+expose = [{ path = "osc.gain", range = [0.0, 0.3] }]
+
+[step.expect]
+# the part plays in the carrier's one scene, its nodes prefixed by the holder and its spot; the carrier's own play is
+# there too (the sink and the being the part shares)
+ids = { has = "carrier_bottom_tone_osc" }
+stage = { notes = [] }
+
+# ... and it sounds: the part's osc into its strip into the carrier's one out
+[[step]]
+do = "run"
+ms = 400
+expect = { sound = true, peak = { min = 0.01 } }
+
+[[step]]
+do = "heard"
+path = "carrier_bottom_tone_osc.freq"
+expect = { value = { near = 330.0, tol = 0.5 } }

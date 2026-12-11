@@ -312,12 +312,15 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
         }
         // the member's layers play in the same per-value application as the rig's own values (#1164): the rig
         // preset's first, the holder's numbers over them, each reported what became of it under the member's own
-        // identity (a lost control `Missing`, a policy's input `PolicyOwned`, a value out of its range)
-        let scene = match bundle.rig.flattened(&bundle.library(), persona.as_deref(), None, &chosen, &member) {
+        // identity (a lost control `Missing`, a policy's input `PolicyOwned`, a value out of its range); the parts the
+        // rig carries come from the same lookup, unpinned (#1226 U2)
+        let parts = |s: &str| rigs(s, None);
+        let scene = match bundle.rig.flattened_parts(&bundle.library(), persona.as_deref(), None, &chosen, &member, &parts) {
             Ok(f) => {
                 if !f.report.is_empty() {
                     reports.push(MemberApplyReport { holder: m.holder.clone(), filler: m.filler.clone(), place: m.place.clone(), entries: f.report });
                 }
+                notes.extend(f.notes);
                 f.scene
             }
             Err(e) => {

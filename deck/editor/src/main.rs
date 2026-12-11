@@ -2883,6 +2883,11 @@ impl App {
                     self.drop_scene();
                     self.stage.path.clear();
                     self.stage.apply.clear_missing();
+                    // #1226 U2: the rigs the opened rig carries, from the catalog the open came from – the stage plays them
+                    if let Some(catalog) = self.rigs.catalog() {
+                        let parts = catalog.parts_of(&plays.rig);
+                        self.stage.set_parts(parts);
+                    }
                     if let Err(err) = self.stage.replay(plays) {
                         self.refuse(format!("{err:#}"), x, y);
                         continue;
@@ -2931,6 +2936,11 @@ impl App {
                 self.drop_scene();
                 self.stage.path.clear();
                 self.stage.apply.clear_missing();
+                // #1226 U2: what the rig carries plays with it (the catalog, when it has answered by now)
+                if let Some(catalog) = self.rigs.catalog() {
+                    let parts = catalog.parts_of(&o.bundle.rig);
+                    self.stage.set_parts(parts);
+                }
                 if let Err(err) = self.stage.replay(o.bundle.clone()) {
                     return self.refuse(format!("{err:#}"), x, y);
                 }

@@ -159,6 +159,9 @@ pub struct Played {
     /// #433: where each of `links` is written (wiring.rs `Home`), one per link – the editor's, not the page's
     #[serde(skip)]
     pub homes: Vec<super::wiring::Home>,
+    /// what plays less than written (#1226 U2): a carried part the lookup does not have, a part that does not play
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
     #[serde(skip)]
     pub(super) authored_homes: Vec<Option<protocol::spore_network::Home>>,
     #[serde(skip)]
@@ -292,7 +295,7 @@ impl Played {
         let mut it = knobs.iter().map(|k| k.path.clone());
         let sticks = [[it.next().unwrap_or_default(), it.next().unwrap_or_default()], [it.next().unwrap_or_default(), it.next().unwrap_or_default()]];
         let character = scene.being_character();
-        let played = Played { public_events: Default::default(), rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), report: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), authored_homes: Vec::new(), authored_faces: BTreeMap::new() };
+        let played = Played { public_events: Default::default(), rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), report: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), notes: Vec::new(), authored_homes: Vec::new(), authored_faces: BTreeMap::new() };
         Ok(played.with_facts())
     }
 
@@ -527,20 +530,35 @@ impl Bundle {
     }
 
     pub fn play(&self, persona: Option<&str>, mood: Option<&str>) -> Result<Played> {
-        self.play_with(persona, mood, &BTreeMap::new())
+        self.play_parts(persona, mood, &super::no_parts)
+    }
+
+    /// `play` with where the rigs it carries come from (`Parts`, body.rs `Attached`, #1226 U2)
+    pub fn play_parts(&self, persona: Option<&str>, mood: Option<&str>, parts: super::Parts) -> Result<Played> {
+        self.play_with_parts(persona, mood, &BTreeMap::new(), parts)
     }
 
     /// `play` with presets chosen per track (track → preset: a code rig's `@preset` outputs, the deck's replay #410)
     pub fn play_with(&self, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>) -> Result<Played> {
-        self.play_member(persona, mood, chosen, &self.member)
+        self.play_with_parts(persona, mood, chosen, &super::no_parts)
+    }
+
+    /// `play_with` with the carried parts (#1226 U2)
+    pub fn play_with_parts(&self, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, parts: super::Parts) -> Result<Played> {
+        self.play_member_parts(persona, mood, chosen, &self.member, parts)
     }
 
     /// `play_with` under a member's layers (#1164): the same `flattened` the resolve builds a member's scene with, so a
     /// replay of a member's rig applies the same values. The bundle's own `member` is what `play`/`play_with` use.
     pub(crate) fn play_member(&self, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers) -> Result<Played> {
+        self.play_member_parts(persona, mood, chosen, member, &super::no_parts)
+    }
+
+    /// `play_member` with the carried parts (#1226 U2)
+    pub(crate) fn play_member_parts(&self, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers, parts: super::Parts) -> Result<Played> {
         if self.rig.extends.is_some() {
             let expanded = self.extended()?;
-            let mut played = expanded.play_member(persona, mood, chosen, member)?;
+            let mut played = expanded.play_member_parts(persona, mood, chosen, member, parts)?;
             let inherited = expanded.rig.routes.len() - self.rig.routes.len();
             for (home, authored) in played.homes.iter().zip(&mut played.authored_homes) {
                 if let super::wiring::Home::Route { index } = home {
@@ -559,7 +577,9 @@ impl Bundle {
             .strip_prefix("character.")
             .map(|c| c.split('.').next().unwrap_or(c).to_string())
             .unwrap_or_default();
-        if self.rig.tracks.is_empty() {
+        // a carrier with no track of its own still plays the parts it carries (#1226 U2); no track and no part is the
+        // silent scene (#425)
+        if self.rig.tracks.is_empty() && self.rig.attached.is_empty() {
             self.rig.check(&lib)?;
             let text = match self.stands_as() {
                 Some(crate::cast::Form::Card) => {
@@ -574,10 +594,12 @@ impl Bundle {
                 None => Played::scene(&text),
             };
         }
-        // the rig's one play (#1166): the scene, its homes, the tracks' presets and the apply report together
-        let flat = self.rig.flattened(&lib, persona, mood, chosen, member)?;
+        // the rig's one play (#1166): the scene, its homes, the tracks' presets and the apply report together; a
+        // carried part's play is folded in there (#1226 U2)
+        let flat = self.rig.flattened_parts(&lib, persona, mood, chosen, member, parts)?;
         let mut scene = flat.scene;
         let homes = flat.homes;
+        let notes = flat.notes;
         scene.stage.background = self.background().cloned();
         let report = flat.report;
         let tracks = flat.tracks.into_iter().map(|t| TrackPlays { track: t.track, preset: t.preset }).collect();
@@ -662,7 +684,7 @@ impl Bundle {
         let engine = super::engine::lower(&scene)?;
         let mut next_link = BTreeMap::new();
         let authored_homes = homes.iter().zip(&scene.links).map(|(home, link)| self.authored_wire_home(&lib, home, link, &mut next_link)).collect();
-        let played = Played { public_events, rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, report, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, authored_homes, authored_faces: self.rig.spore_faces.clone() };
+        let played = Played { public_events, rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, report, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, notes, authored_homes, authored_faces: self.rig.spore_faces.clone() };
         Ok(played.with_facts())
     }
 
