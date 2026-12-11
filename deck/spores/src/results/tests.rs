@@ -881,9 +881,9 @@ fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub()
     assert!(stored.items().is_empty() && stored.picked().is_none(), "nothing lands before the host's video");
 
     // A Frame's landing does not take a Render's run; a picture is no video; the video lands as a passed version.
-    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 1, Ok("image:a.png".into())).is_err());
-    assert!(!story::render::land(&mut doc, chapter, "story-25", "render", 2, Ok("video:a.mp4".into())).unwrap());
-    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 1, Ok("video:catpope/3/render-render-1.mp4".into())).unwrap());
+    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 1, Ok("image:a.png".into()), Vec::new()).is_err());
+    assert!(!story::render::land(&mut doc, chapter, "story-25", "render", 2, Ok("video:a.mp4".into()), Vec::new()).unwrap());
+    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 1, Ok("video:catpope/3/render-render-1.mp4".into()), Vec::new()).unwrap());
     let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
     assert_eq!(stored.items().len(), 1);
     assert!(matches!(&stored.items()[0].take, Take::Passed(artifact) if artifact.work == "video:catpope/3/render-render-1.mp4"));
@@ -894,7 +894,7 @@ fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub()
 
     // A second run that cannot be made fails honestly, with the host's sentence.
     assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
-    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 2, Err("Render needs ffmpeg; none was found.".into())).unwrap());
+    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 2, Err("Render needs ffmpeg; none was found.".into()), Vec::new()).unwrap());
     let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
     assert!(matches!(&stored.items()[1].take, Take::Failed(why) if why.contains("ffmpeg")));
     let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
@@ -948,6 +948,82 @@ fn a_render_makes_its_file_with_the_preset_its_spore_names() {
     assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
     let wanted = story::render::wanted(&doc, chapter, "story-25", "render").unwrap().unwrap();
     assert_eq!(wanted.preset, "edit-prores", "the run reads the preset from the canvas's spore, not a fixed share");
+}
+
+#[test]
+fn an_item_with_tools_round_trips_through_the_stored_document() {
+    // #1225 unit 8: the tools are a fact of the run, stored with the item and read back as they were written.
+    let tools = vec![
+        Tool { name: "ffmpeg".into(), version: "2020-04-17".into() },
+        Tool { name: "libx264".into(), version: String::new() },
+    ];
+    let mut results = Results::new("story:chapter:catpope:3/story-25/render");
+    let ticket = results.restart(Some(spec("generator:walk", 5))).started.unwrap();
+    let done = results.finish_with(&ticket, vec![Take::Passed(artifact("clip"))], tools.clone(), &PickSpore::default());
+    assert!(matches!(done, Finish::Finished { .. }));
+    let text = serde_json::to_string(&results).unwrap();
+    let restored: Results = serde_json::from_str(&text).unwrap();
+    assert_eq!(restored.items()[0].tools, tools);
+    assert_eq!(serde_json::to_string(&restored).unwrap(), text, "the item keeps its shape");
+}
+
+#[test]
+fn an_item_from_before_the_tools_field_loads_with_none_and_writes_no_empty_key() {
+    // A stored document from before the field still loads: no tools, and nothing is written for that absence.
+    let mut results = Results::new("story:chapter:catpope:3/story-25/render");
+    let ticket = results.restart(Some(spec("generator:walk", 5))).started.unwrap();
+    results.finish(&ticket, vec![Take::Passed(artifact("clip"))], &PickSpore::default());
+    let old = serde_json::to_string(&results).unwrap();
+    assert!(!old.contains("tools"), "no empty list is written: {old}");
+    let before: Results = serde_json::from_str(&old).unwrap();
+    assert!(before.items().iter().all(|item| item.tools.is_empty()));
+    assert_eq!(serde_json::to_string(&before).unwrap(), old, "the old document keeps its shape");
+}
+
+#[test]
+fn a_landing_stores_the_tools_it_was_given() {
+    // The Render's landing writes the tools the host ran with on the version, and the picker still takes the newest.
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "canon": "blocking",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    story::render::TEST_HOSTED.with(|hosted| hosted.set(true));
+    let fire = sp::End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    let tools = vec![
+        Tool { name: "ffmpeg".into(), version: "2020-04-17".into() },
+        Tool { name: "libx264".into(), version: String::new() },
+    ];
+    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 1, Ok("video:catpope/3/render-render-1.mp4".into()), tools.clone()).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(stored.items()[0].tools, tools);
+    assert_eq!(stored.picked().map(|item| item.id), Some(ItemId { run: 1, take: None }), "the picker's rule is untouched");
+    let level = story::level("story-25", "render");
+    let json: serde_json::Value = serde_json::from_str(doc["spore_results"][&level].as_str().unwrap()).unwrap();
+    assert_eq!(json["items"][0]["tools"][0]["name"], "ffmpeg");
+    assert_eq!(json["items"][0]["tools"][1]["version"], "");
+}
+
+#[test]
+fn the_pickers_rule_is_untouched_by_tools() {
+    // Tools sit on the item only: the latest rule still picks the newest version, and an earlier item keeps its list.
+    let mut results = Results::new("story:chapter:catpope:3/story-25/render");
+    let first = results.restart(Some(spec("generator:walk", 5))).started.unwrap();
+    let tools = vec![Tool { name: "ffmpeg".into(), version: "7.0".into() }];
+    results.finish_with(&first, vec![Take::Passed(artifact("first"))], tools.clone(), &PickSpore::default());
+    assert_eq!(results.picked().map(|item| item.id), Some(ItemId { run: 1, take: None }));
+    let second = results.restart(Some(spec("generator:walk", 5))).started.unwrap();
+    results.finish(&second, vec![Take::Passed(artifact("second"))], &PickSpore::default());
+    assert_eq!(results.picked().map(|item| item.id), Some(ItemId { run: 2, take: None }), "the latest still wins");
+    assert_eq!(results.items()[0].tools, tools, "an earlier version is not marked stale for its tools");
 }
 
 #[test]

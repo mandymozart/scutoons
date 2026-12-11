@@ -10,8 +10,9 @@ use crate::show::api::Api;
 use deck_kit::base::tokens::Tokens;
 use deck_space::story_stage::{Clip, Stage};
 use deck_spores::results::story::render::{self, Wanted};
+use deck_spores::results::Tool;
 use deck_ui::story_editor::Story;
-use deck_video::{Encoder, Ffmpeg, Job as Encode, Presets, Search};
+use deck_video::{Encoder, Ffmpeg, Job as Encode, Made, Presets, Search};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -56,9 +57,10 @@ struct Drawing {
 
 enum State {
     Drawing(Box<Drawing>),
-    /// the file is made; its bytes go up, and the file it was made as is named for the status line
-    Uploading(Receiver<Result<String, String>>, String),
-    Landing(Result<String, String>),
+    /// the file is made; its bytes go up, the file it was made as is named for the status line, and the tools that made
+    /// it are carried to the landed version (#1225)
+    Uploading(Receiver<Result<String, String>>, String, Vec<Tool>),
+    Landing(Result<String, String>, Vec<Tool>),
 }
 
 struct Running {
@@ -84,32 +86,33 @@ impl Job {
             State::Drawing(drawing) => {
                 spend(BUDGET, drawing, |d| d.k, |d| draw(d, t, paint))
             }
-            State::Uploading(receive, made) => match receive.try_recv() {
+            State::Uploading(receive, made, tools) => match receive.try_recv() {
                 Ok(Ok(path)) => {
                     story.status = Some(format!("Render: {made}."));
-                    Some(State::Landing(Ok(format!("video:{path}"))))
+                    Some(State::Landing(Ok(format!("video:{path}")), tools.clone()))
                 }
-                Ok(Err(why)) => Some(State::Landing(Err(format!("Render: the video could not be stored: {why}")))),
+                Ok(Err(why)) => Some(State::Landing(Err(format!("Render: the video could not be stored: {why}")), tools.clone())),
                 Err(TryRecvError::Empty) => None,
-                Err(TryRecvError::Disconnected) => Some(State::Landing(Err("Render: the video's upload was interrupted.".into()))),
+                Err(TryRecvError::Disconnected) => Some(State::Landing(Err("Render: the video's upload was interrupted.".into()), tools.clone())),
             },
-            State::Landing(_) => None,
+            State::Landing(..) => None,
         };
         if let Some(next) = next {
             running.state = next;
         }
-        if matches!(running.state, State::Landing(_)) {
+        if matches!(running.state, State::Landing(..)) {
             self.land(story);
         }
     }
 
     /// the result onto the slot through the chapter draft; tried again on a later frame while the draft cannot take it
     fn land(&mut self, story: &mut Story) {
-        let Some(Running { slot, run, state: State::Landing(result) }) = &self.running else { return };
-        let (chapter, scene, representation, run, result) = (slot.chapter.clone(), slot.scene.clone(), slot.representation.clone(), *run, result.clone());
+        let Some(Running { slot, run, state: State::Landing(result, tools) }) = &self.running else { return };
+        let (chapter, scene, representation, run, result, tools) =
+            (slot.chapter.clone(), slot.scene.clone(), slot.representation.clone(), *run, result.clone(), tools.clone());
         let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
         let why_too = why.clone();
-        let taken = story.edit_chapter("Render's video", move |doc| match render::land(doc, &chapter, &scene, &representation, run, result) {
+        let taken = story.edit_chapter("Render's video", move |doc| match render::land(doc, &chapter, &scene, &representation, run, result, tools) {
             Ok(true) => Some(()),
             Ok(false) => None,
             Err(e) => {
@@ -168,13 +171,13 @@ impl Job {
                                 tries: 0,
                             }))
                         }
-                        Err(why) => State::Landing(Err(why)),
+                        Err(why) => State::Landing(Err(why), Vec::new()),
                     }
                 }
-                Err(why) => State::Landing(Err(why)),
+                Err(why) => State::Landing(Err(why), Vec::new()),
             },
             Ok(None) => return None,
-            Err(why) => State::Landing(Err(why)),
+            Err(why) => State::Landing(Err(why), Vec::new()),
         };
         Some(Running { slot: Slot { chapter, scene: slot.scene, representation: slot.representation }, run, state })
     }
@@ -202,7 +205,7 @@ fn draw(d: &mut Drawing, t: &Tokens, paint: &mut Paint<'_>) -> Option<State> {
     let give_up = |d: &mut Drawing, why: String| {
         d.encoder = None;
         let _ = std::fs::remove_file(&d.file);
-        Some(State::Landing(Err(why)))
+        Some(State::Landing(Err(why), Vec::new()))
     };
     if let Some((path, receive)) = &d.read {
         match receive.try_recv() {
@@ -272,10 +275,10 @@ fn draw(d: &mut Drawing, t: &Tokens, paint: &mut Paint<'_>) -> Option<State> {
     let _ = std::fs::remove_file(&d.file);
     let bytes = match bytes {
         Ok(bytes) => bytes,
-        Err(why) => return Some(State::Landing(Err(format!("Render: the made file cannot be read: {why}")))),
+        Err(why) => return Some(State::Landing(Err(format!("Render: the made file cannot be read: {why}")), Vec::new())),
     };
     let Some(path) = (paint.upload_to)(&d.name) else {
-        return Some(State::Landing(Err("Render: there is no Library folder to keep the video in.".into())));
+        return Some(State::Landing(Err("Render: there is no Library folder to keep the video in.".into()), Vec::new()));
     };
     let api = Api::new(paint.api.into());
     let (send, receive) = mpsc::channel();
@@ -283,7 +286,16 @@ fn draw(d: &mut Drawing, t: &Tokens, paint: &mut Paint<'_>) -> Option<State> {
         let _ = send.send(api.upload_asset(&path, &bytes));
     });
     let note = format!("{} frames at {} fps by {} ({}), preset {}", made.frames, made.fps, made.encoder, made.ffmpeg, made.preset);
-    Some(State::Uploading(receive, note))
+    Some(State::Uploading(receive, note, tools(&made)))
+}
+
+/// The tools a finished encode ran with (#1225): ffmpeg and its version, and the encoder by its name – the build names no
+/// x264 version, so that one is empty and the Inspector shows the name alone.
+fn tools(made: &Made) -> Vec<Tool> {
+    vec![
+        Tool { name: "ffmpeg".into(), version: made.ffmpeg.clone() },
+        Tool { name: made.encoder.clone(), version: String::new() },
+    ]
 }
 
 #[cfg(test)]
@@ -335,5 +347,25 @@ mod tests {
         });
         assert_eq!(out, Some("done"));
         assert_eq!(k, 3);
+    }
+
+    #[test]
+    fn the_tools_that_made_the_clip_name_ffmpeg_its_version_and_the_encoder() {
+        let made = Made {
+            output: PathBuf::from("render-render-1.mp4"),
+            preset: "share".into(),
+            encoder: "libx264".into(),
+            ffmpeg: "2020-04-17".into(),
+            frames: 3,
+            fps: render::FPS,
+        };
+        // #1225: ffmpeg says which build ran; the encoder is named without a version, because the build names none
+        assert_eq!(
+            tools(&made),
+            [
+                Tool { name: "ffmpeg".into(), version: "2020-04-17".into() },
+                Tool { name: "libx264".into(), version: String::new() },
+            ]
+        );
     }
 }

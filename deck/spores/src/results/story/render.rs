@@ -5,6 +5,7 @@
 use protocol::spore_network as sp;
 use serde_json::Value;
 
+use super::super::Tool;
 use crate::{builtin, inputs};
 
 /// frames a second of a rendered video (the animatic's own rate)
@@ -125,7 +126,8 @@ pub fn file_name(representation: &str, run: u32, container: &str) -> String {
 
 /// The video of Render's run `run` lands: `Ok` the Library file it was stored as (`video:<path>`), the slot's new version
 /// of kind video; `Err` why it could not be made, a failed version that says so. Same events as Frame's `land`. Refused,
-/// the document unchanged, when the slot no longer waits for that run. `true` = landed.
-pub fn land(doc: &mut Value, chapter: &str, scene: &str, representation: &str, run: u32, video: Result<String, String>) -> Result<bool, String> {
-    super::frame::land_file(doc, chapter, scene, representation, run, video, ("Render", "video:", "video"))
+/// the document unchanged, when the slot no longer waits for that run. `tools` is what the encode ran with (#1225).
+/// `true` = landed.
+pub fn land(doc: &mut Value, chapter: &str, scene: &str, representation: &str, run: u32, video: Result<String, String>, tools: Vec<Tool>) -> Result<bool, String> {
+    super::frame::land_file(doc, chapter, scene, representation, run, video, ("Render", "video:", "video"), tools)
 }
