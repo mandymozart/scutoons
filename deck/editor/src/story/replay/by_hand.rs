@@ -76,13 +76,13 @@ impl App {
     }
 
     fn by_hand_play(&self) -> Result<Rect, String> {
-        let hits = &self.story_editor.canvas.hits;
+        let hits = &self.story_editor.canvas.host.hits;
         hits.iter().find(|(_, hit)| matches!(hit, Hit::Play(_))).map(|(r, _)| *r).ok_or_else(|| "No drawn play on By hand".into())
     }
 
     /// the choice's rows on the card, as drawn
     fn by_hand_rows(&self) -> Vec<Rect> {
-        let hits = &self.story_editor.canvas.hits;
+        let hits = &self.story_editor.canvas.host.hits;
         hits.iter().filter(|(_, hit)| matches!(hit, Hit::Control(_, _, Control::Button))).map(|(r, _)| *r).collect()
     }
 
