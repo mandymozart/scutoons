@@ -346,6 +346,27 @@ final class PlacementVersions
     }
 
     /**
+     * Keep the master versions a show's cell slots are pinned to: a play cell whose piece is `generator:<id>`
+     * carries its use in `canvas`, with `pin` beside it. On publish (`$freeze`) a missing or broken exact one is refused
+     * by its cell path; a draft may hold one its later publish will refuse, as a chapter may.
+     */
+    public function show(mixed $doc, bool $freeze): void
+    {
+        $list = static fn(mixed $of, string $field): array => $of instanceof stdClass && is_array($of->$field ?? null) ? $of->$field : [];
+        foreach ($list($doc, 'rows') as $i => $row) {
+            $cells = $row instanceof stdClass && ($row->cells ?? null) instanceof stdClass ? get_object_vars($row->cells) : [];
+            foreach ($cells as $column => $cell) {
+                if (!$cell instanceof stdClass || !isset($cell->canvas->pin)) continue;
+                $key = $cell->piece ?? null;
+                if (!is_string($key) || !str_starts_with($key, 'generator:')) continue;
+                $path = "/rows/$i/cells/$column/canvas/pin";
+                if ($freeze && !isset($cell->canvas->pin->version)) self::missing($path, $key, 'invalid version pin');
+                $this->pick($key, $cell->canvas->pin, $path, $freeze, true);
+            }
+        }
+    }
+
+    /**
      * One use's version: its pin's, or – on publish – the newest. Null: nothing to pin.
      * @return ?array<string, mixed>
      */

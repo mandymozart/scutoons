@@ -114,15 +114,19 @@ final class EntityStore
     }
 
     /**
-     * Makes one version the only published one of its entity. A chapter's master versions are frozen with it: 422
+     * Makes one version the only published one of its entity. A chapter's or show's master versions are frozen with it: 422
      * invalid_placement_pin { problems } names a missing one by its path.
      * @param array<string, mixed> $row id, entity_key
      */
     public function setPublished(array $row): void
     {
-        if (str_starts_with((string) $row['entity_key'], 'chapter:')) {
+        if (str_starts_with((string) $row['entity_key'], 'chapter:') || str_starts_with((string) $row['entity_key'], 'show:')) {
             $json = (string) $this->db->value('SELECT json FROM entity_versions WHERE id = ?', [$row['id']]);
-            if (str_contains($json, '"pin"')) $this->placements->chapter(json_decode($json), true);
+            if (str_contains($json, '"pin"')) {
+                $doc = json_decode($json);
+                if (str_starts_with((string) $row['entity_key'], 'chapter:')) $this->placements->chapter($doc, true);
+                else $this->placements->show($doc, true);
+            }
         }
         $this->db->run("UPDATE entity_versions SET status = 'draft' WHERE entity_key = ? AND status = 'published' AND id <> ?", [$row['entity_key'], $row['id']]);
         $this->db->run("UPDATE entity_versions SET status = 'published' WHERE id = ?", [$row['id']]);
@@ -224,6 +228,7 @@ final class EntityStore
             }
             if ($latest && $latest['json'] === $json) return [$latest, true];
             if ($key->kind === 'chapter') $this->placements->chapter($body->content, false);
+            if ($key->kind === 'show') $this->placements->show($body->content, false);
             $id = $this->insert($key, $json, (string) $user['id'], 'draft', $message);
             return [$this->byId($id), false];
         });
