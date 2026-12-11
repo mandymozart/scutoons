@@ -114,7 +114,8 @@ export function cameraWorkerEnv(stream: CameraStream, options: CameraWorkerOptio
 }
 
 /** the gate's `tracker`: a fresh worker per start (the page passes `() => new Worker(new URL('./deck-camera.worker.ts',
- *  import.meta.url), { type: 'module' })`), closed with the deck */
+ *  import.meta.url))` – classic, not `type: 'module'`, because tasks-vision's wasm loader installs a global via
+ *  `importScripts`), closed with the deck */
 export function cameraTracker(makeWorker: () => CameraWorkerLike, options: Omit<CameraWorkerOptions, 'worker'> = {}) {
 	return (stream: CameraStream): CameraEnv => cameraWorkerEnv(stream, { ...options, worker: makeWorker() });
 }
