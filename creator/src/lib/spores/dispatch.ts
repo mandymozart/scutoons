@@ -1,7 +1,7 @@
 import type { Spores } from '@scutoons/api';
 import type { WireOptions } from './view.ts';
 
-export type SporeOp = Extract<Spores.Gesture, { kind: 'weave' | 'cut' | 'reconnect' | 'set' | 'fire' | 'group' | 'add_spore' }>;
+export type SporeOp = Extract<Spores.Gesture, { kind: 'weave' | 'cut' | 'reconnect' | 'set' | 'fire' | 'group' | 'add_spore' | 'move_spores' }>;
 
 export interface SporeHandlers {
 	enter?: (address: string) => void;
@@ -51,6 +51,7 @@ export function dispatchSporeGesture(offer: SporeHandlers | null, gesture: Spore
 		case 'cut':
 		case 'reconnect':
 		case 'add_spore':
+		case 'move_spores':
 		case 'group':
 		case 'set':
 		case 'fire':

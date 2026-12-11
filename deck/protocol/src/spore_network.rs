@@ -614,6 +614,13 @@ pub struct AddAction {
 	pub reason: Option<String>,
 }
 
+/// One spore carried to a place: the canvas rems the host writes into the document's placed places.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SporeMove {
+	pub spore: String,
+	pub at: Point,
+}
+
 /// The wire an added spore brings with it (deck-protocol spore_checks.rs `SporeJoin`): from which end it comes, into which inlet.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SporeJoin {
@@ -806,6 +813,11 @@ pub enum Gesture {
 		spore: String,
 		at: Vec<f64>,
 	},
+	/// Spores carried and let go: each to its place (canvas rems), for the host that owns the document to write.
+	#[serde(rename = "move_spores")]
+	MoveSpores {
+		moves: Vec<SporeMove>,
+	},
 	/// A spore's inside to fetch (the level at `address`) and hand back to unfold in place.
 	#[serde(rename = "unfold")]
 	Unfold {
@@ -885,6 +897,7 @@ impl Gesture {
 			Gesture::EditNote { .. } => "editNote",
 			Gesture::TakePort { .. } => "takePort",
 			Gesture::TakeSpore { .. } => "takeSpore",
+			Gesture::MoveSpores { .. } => "move_spores",
 			Gesture::Unfold { .. } => "unfold",
 			Gesture::Refused { .. } => "refused",
 			Gesture::Menu { .. } => "menu",

@@ -1171,10 +1171,7 @@ impl Canvas for Edits<'_> {
 /// `id` is a spore the canvas authors – not a use's own results laid over it (those move, group and delete through
 /// `result_edit` whatever the use).
 fn authored(drawn: &Drawn, id: &str) -> bool {
-    !id.starts_with("result.")
-        && !id.starts_with("result-group.")
-        && id != result_edit::PICKER
-        && drawn.weave.spores.iter().any(|spore| spore.id == id)
+    deck_spores::host::authored(drawn, id)
 }
 
 /// The head's words (`Said`) as the host draws them, the buttons they lay out kept for the presses.

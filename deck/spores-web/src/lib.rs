@@ -16,7 +16,7 @@ use deck_kit::base::tokens::{Theme, Tokens, BASE};
 use deck_spores::results::edit as result_edit;
 use deck_kit::editor::controls::Rect;
 use deck_spores::input::{Event, Gesture, Key};
-use deck_spores::{menu, view, Hit, State};
+use deck_spores::{authoring::edit as canvas_edit, host, menu, view, Hit, State};
 use deck_spores::weave::Drawn;
 use protocol::spore_checks::{Candidate, WireRefusal};
 use protocol::spore_network::{Canvas, End, Startup, Weave};
@@ -46,6 +46,8 @@ pub struct Spores {
     /// counts every change of what is drawn (a weave set, an inside unfolded or folded): the page re-reads its lists
     revision: u32,
     hand: WireDrag,
+    /// authored spores held by the pointer, where the page edits the canvas: their ghost is drawn and the let-go is one `move_spores`
+    carry: Option<host::Carry>,
     wire_provider: Option<Function>,
     wire_preview: Option<WirePreview>,
     add_menu: Option<(u32, std::rc::Rc<menu::AddList>)>,
@@ -74,6 +76,7 @@ impl Spores {
             level: None,
             revision: 0,
             hand: WireDrag::default(),
+            carry: None,
             wire_provider: None,
             wire_preview: None,
             add_menu: None,
@@ -307,6 +310,7 @@ impl Spores {
 
     fn reset_wiring(&mut self) {
         self.hand.cancel();
+        self.carry = None;
         self.control_edit = None;
         self.state.cancel_control_drag();
         self.wire_preview = None;
@@ -425,6 +429,14 @@ impl Spores {
     pub fn pointer_up(&mut self, x: f32, y: f32) {
         self.cursor = (x, y);
         self.handle(Event::Release);
+        if let Some(carry) = self.carry.take() {
+            if let Some(moves) = carry.moves(self.cursor, self.tokens.size.rem(1.0) * self.state.view.zoom) {
+                let moves: Vec<_> = moves.iter().map(|(spore, at)| serde_json::json!({ "spore": spore, "at": at })).collect();
+                self.gestures.push(serde_json::json!({ "kind": "move_spores", "moves": moves }));
+            }
+            self.result_pointer.cancel();
+            return;
+        }
         let move_result = self.result_pointer.release(self.cursor);
         if let Some(command) = self.result_command.take().or(move_result) {
             if self.can_edit_results() && self.state.over(x, y) {
@@ -467,6 +479,7 @@ impl Spores {
         self.result_pointer.cancel();
         self.result_command = None;
         self.hand.cancel();
+        self.carry = None;
         self.wire_preview = None;
         self.control_edit = None;
         self.handle(Event::Release);
@@ -499,7 +512,7 @@ impl Spores {
             _ => return false,
         };
         if matches!(key, Key::Escape) { self.result_menu = None; }
-        if matches!(key, Key::Escape) && (self.hand.key(Key::Escape) | self.control_edit.take().is_some() | self.state.cancel_control_drag() | self.result_pointer.cancel() | self.result_command.take().is_some()) {
+        if matches!(key, Key::Escape) && (self.hand.key(Key::Escape) | self.carry.take().is_some() | self.control_edit.take().is_some() | self.state.cancel_control_drag() | self.result_pointer.cancel() | self.result_command.take().is_some()) {
             self.wire_preview = None;
             self.handle(Event::Release);
             return true;
@@ -607,6 +620,13 @@ impl Spores {
                     self.wire_preview = self.preview_wire();
                 }
             }
+            if let (Gesture::TakeSpore { id, from }, true, Some(drawn)) = (&g, self.has_wire_provider(), &self.weave) {
+                let rem = self.tokens.size.rem(1.0);
+                if let Some(carry) = host::take(drawn, &self.state, rem, id.clone(), *from, &host::authored) {
+                    self.carry = Some(carry);
+                    return took;
+                }
+            }
             let json = self.json(&g);
             self.gestures.push(json);
         }
@@ -630,7 +650,9 @@ impl Spores {
         let canvas = Rect { x: 0.0, y: t.size.row, w: area.w, h: (area.h - t.size.row).max(0.0) };
         let weave = self.weave.as_ref().map(|drawn| &drawn.weave);
         let preview = self.result_pointer.preview(self.cursor).and_then(|edit| result_edit::preview_canvas(weave?, edit));
-        let doc = preview.as_ref().unwrap_or(doc);
+        let carried = self.carry.as_ref().and_then(|carry| carry.moves(self.cursor, t.size.rem(1.0) * self.state.view.zoom))
+            .map(|moves| canvas_edit::preview(doc, &moves));
+        let doc = carried.as_ref().or(preview.as_ref()).unwrap_or(doc);
         let laid = view::lay(t, &mut self.state, (g, frames, doc, weave), self.cursor, canvas);
         let none = |_: &str| None;
         let lent = view::Lent { weave, german: matches!(self.language, Language::German), flow: Some(secs as f32), lifted: self.hand.hand().and_then(|hand| hand.lifted), marked: &[], editing: &none };

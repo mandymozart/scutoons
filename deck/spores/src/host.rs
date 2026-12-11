@@ -70,6 +70,47 @@ impl Carry {
     }
 }
 
+/// `id` is a spore the canvas authors, not a use's own results laid over it (those move, group and delete through
+/// `result_edit` whatever the use).
+pub fn authored(drawn: &Drawn, id: &str) -> bool {
+    !id.starts_with("result.")
+        && !id.starts_with("result-group.")
+        && id != crate::results::edit::PICKER
+        && drawn.weave.spores.iter().any(|spore| spore.id == id)
+}
+
+/// The canvas-rem place a spore stands: its hand-placed point, else where the layout put it (`rem` pixels per rem).
+pub fn place_of(drawn: &Drawn, state: &State, rem: f32, id: &str) -> Option<Point> {
+    drawn
+        .weave
+        .canvas
+        .as_ref()
+        .and_then(|doc| doc.placed.as_ref())
+        .and_then(|placed| placed.get(id))
+        .cloned()
+        .or_else(|| {
+            state.drawn.iter().find(|(known, _)| known == id).map(|(_, rect)| Point {
+                x: f64::from(rect.x / rem.max(1.0)),
+                y: f64::from(rect.y / rem.max(1.0)),
+            })
+        })
+}
+
+/// The carry a press on spore `id` at `from` starts: the spore, or every selected one when it is one of them, each
+/// where it stands; none when `authors` does not own it.
+pub fn take(drawn: &Drawn, state: &State, rem: f32, id: String, from: (f32, f32), authors: &dyn Fn(&Drawn, &str) -> bool) -> Option<Carry> {
+    if !authors(drawn, &id) {
+        return None;
+    }
+    let ids: Vec<String> = if state.selected.contains(&id) {
+        state.selected.iter().filter(|id| authors(drawn, id)).cloned().collect()
+    } else {
+        vec![id]
+    };
+    let bases = ids.iter().filter_map(|id| place_of(drawn, state, rem, id).map(|point| (id.clone(), point))).collect();
+    Some(Carry { from, bases })
+}
+
 /// One spore canvas's state.
 #[derive(Default)]
 pub struct Host {
@@ -84,6 +125,10 @@ pub struct Host {
     pub carry: Option<Carry>,
     /// the pointer at the last press, drag or move
     pub last_at: (f32, f32),
+    /// the language the cards are painted in
+    pub german: bool,
+    /// the show clock the wires flow by, where the canvas shows a live rig
+    pub flow: Option<f32>,
 }
 
 impl Host {
@@ -106,20 +151,7 @@ impl Host {
 
     /// The canvas-rem place a spore stands: its hand-placed point, else where the layout put it.
     pub fn place_of(&self, id: &str) -> Option<Point> {
-        let drawn = self.drawn.as_ref()?;
-        drawn
-            .weave
-            .canvas
-            .as_ref()
-            .and_then(|doc| doc.placed.as_ref())
-            .and_then(|placed| placed.get(id))
-            .cloned()
-            .or_else(|| {
-                self.state.drawn.iter().find(|(known, _)| known == id).map(|(_, rect)| Point {
-                    x: f64::from(rect.x / self.rem.max(1.0)),
-                    y: f64::from(rect.y / self.rem.max(1.0)),
-                })
-            })
+        place_of(self.drawn.as_ref()?, &self.state, self.rem, id)
     }
 
     /// The canvas-rem place under a screen point.
@@ -135,6 +167,16 @@ impl Host {
     pub fn draw(
         &mut self, d: &mut DrawList, t: &Tokens, area: Rect, cursor: (f32, f32),
         preview: Option<&protocol::spore_network::Canvas>, head_words: &mut dyn Head,
+    ) -> Option<Rect> {
+        self.draw_over(d, t, area, cursor, preview, head_words, &mut |_, _, _| {})
+    }
+
+    /// `draw`, with what the app paints over the laid canvas (inside the canvas clip), given the layout and the host.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_over(
+        &mut self, d: &mut DrawList, t: &Tokens, area: Rect, cursor: (f32, f32),
+        preview: Option<&protocol::spore_network::Canvas>, head_words: &mut dyn Head,
+        over: &mut dyn FnMut(&mut DrawList, &view::Laid<'_>, &Host),
     ) -> Option<Rect> {
         self.rem = t.size.rem(1.0);
         self.hits.clear();
@@ -165,13 +207,14 @@ impl Host {
         let laid = view::lay(t, &mut self.state, (&drawn.graph, &drawn.frames, doc, Some(&drawn.weave)), cursor, canvas);
         let lent = view::Lent {
             weave: Some(&drawn.weave),
-            german: false,
-            flow: None,
-            lifted: None,
+            german: self.german,
+            flow: self.flow,
+            lifted: self.hand.hand().and_then(|hand| hand.lifted),
             marked: &[],
             editing: &|_| None,
         };
         self.hits.extend(view::paint(d, t, &mut self.state, (&drawn.graph, &laid, doc), lent, cursor));
+        over(d, &laid, &*self);
         d.clip(None);
         Some(canvas)
     }
@@ -224,15 +267,31 @@ impl Host {
     /// is taken into the hand, the widget's selection and pan follow. The gesture the widget made of it comes back for
     /// what only the app knows (a text, a fire, a spore taken).
     pub fn press(&mut self, canvas: &mut dyn Canvas, hit: Hit, at: (f32, f32), shift: bool) -> Option<Gesture> {
-        self.last_at = at;
-        let drawn = self.drawn.as_ref()?;
-        if self.hand.press_wire(&drawn.graph, &self.state.wires, Some(hit), shift, at) {
-            if canvas.read_only() {
-                self.hand.cancel();
-            }
+        if self.press_wire(canvas, hit, at, shift) {
             return None;
         }
-        let (_, gesture) = self.state.handle_weave(Event::Press { hit, at }, Some(&drawn.weave));
+        self.press_event(canvas, Event::Press { hit, at }, at)
+    }
+
+    /// A shift press on the bare canvas lifts the closest wire into the hand (a read-only canvas lets it go again).
+    pub fn press_wire(&mut self, canvas: &mut dyn Canvas, hit: Hit, at: (f32, f32), shift: bool) -> bool {
+        self.last_at = at;
+        let Some(drawn) = self.drawn.as_ref() else { return false };
+        if !self.hand.press_wire(&drawn.graph, &self.state.wires, Some(hit), shift, at) {
+            return false;
+        }
+        if canvas.read_only() {
+            self.hand.cancel();
+        }
+        true
+    }
+
+    /// The widget's own press (or double press) `event` at `at`: a pin is taken into the hand, a spore the document
+    /// authors into the carry; every other gesture comes back for the app.
+    pub fn press_event(&mut self, canvas: &mut dyn Canvas, event: Event, at: (f32, f32)) -> Option<Gesture> {
+        self.last_at = at;
+        let drawn = self.drawn.as_ref()?;
+        let (_, gesture) = self.state.handle_weave(event, Some(&drawn.weave));
         match gesture {
             Some(Gesture::TakePin(pin)) => {
                 if !canvas.read_only() {
@@ -242,15 +301,7 @@ impl Host {
             }
             // a carry lands at home as a weave change, on an instance as the use's place overwrite
             Some(Gesture::TakeSpore { id, from }) => {
-                if canvas.authored(drawn, &id) {
-                    let ids: Vec<String> = if self.state.selected.contains(&id) {
-                        self.state.selected.iter().filter(|id| canvas.authored(drawn, id)).cloned().collect()
-                    } else {
-                        vec![id]
-                    };
-                    let bases = ids.iter().filter_map(|id| self.place_of(id).map(|point| (id.clone(), point))).collect();
-                    self.carry = Some(Carry { from, bases });
-                }
+                self.carry = take(drawn, &self.state, self.rem, id, from, &|drawn, id| canvas.authored(drawn, id));
                 None
             }
             other => other,
@@ -299,14 +350,24 @@ impl Host {
     /// The hand's let-go: the connect, cut or reconnect the drop asks, the add offer of a wire let go on the empty
     /// canvas, or the check's sentence where it was refused.
     fn finish_wire(&mut self) -> Option<LetGo> {
-        let drawn = self.drawn.as_ref()?;
-        let lifted = self.hand.hand().and_then(|hand| hand.lifted);
-        let target = DropTarget::at(&self.hits, &self.state.wires, self.last_at, lifted);
-        let opened: &HashSet<String> = &self.state.opened_ports;
-        self.hand.finish_checked(drawn, opened, target, self.last_at, Language::English, |from, to, lifted| {
-            spore_checks::check_wire(&drawn.weave, from, to, |id| Some(id) == lifted)
+        let weave = self.drawn.as_ref()?.weave.clone();
+        self.finish_wire_with(None, Language::English, |from, to, lifted| {
+            spore_checks::check_wire(&weave, from, to, |id| Some(id) == lifted)
                 .map_err(|why| why.sentence(Language::English))
         })
+    }
+
+    /// The hand's let-go at the last pointer place, under an app's own check; `target` stands in for the drop target
+    /// found under the pointer (a place the app owns, such as a face laid over the canvas).
+    pub fn finish_wire_with(
+        &mut self, target: Option<DropTarget>, language: Language,
+        check: impl FnOnce(&End, &End, Option<&str>) -> Result<(), String>,
+    ) -> Option<LetGo> {
+        let drawn = self.drawn.as_ref()?;
+        let lifted = self.hand.hand().and_then(|hand| hand.lifted);
+        let target = target.unwrap_or_else(|| DropTarget::at(&self.hits, &self.state.wires, self.last_at, lifted));
+        let opened: &HashSet<String> = &self.state.opened_ports;
+        self.hand.finish_checked(drawn, opened, target, self.last_at, language, check)
     }
 
     /// A drag is held by the host: a wire in the hand or the widget's box.
@@ -322,10 +383,15 @@ impl Host {
 
     /// A wheel over the canvas: the widget zooms and pans.
     pub fn wheel(&mut self, at: (f32, f32), delta: (f32, f32)) -> bool {
+        self.wheel_with(at, delta, false, false)
+    }
+
+    /// A wheel or a pinch from a trackpad: `fingers` says two fingers pan, `pinch` that it zooms.
+    pub fn wheel_with(&mut self, at: (f32, f32), delta: (f32, f32), fingers: bool, pinch: bool) -> bool {
         if self.drawn.is_none() {
             return false;
         }
-        self.state.handle(Event::Wheel { at, delta, fingers: false, pinch: false });
+        self.state.handle(Event::Wheel { at, delta, fingers, pinch });
         true
     }
 }
@@ -394,5 +460,36 @@ mod tests {
         assert_eq!(host.last_at, (7.0, 9.0));
         host.moved((8.0, 9.0));
         assert_eq!(host.last_at, (8.0, 9.0));
+    }
+
+    fn drawn_pair() -> (Drawn, State) {
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let weave: protocol::spore_network::Weave = serde_json::from_value(file["weaves"][0].clone()).unwrap();
+        let mut state = State::default();
+        let rect = Rect { x: 40.0, y: 20.0, w: 10.0, h: 10.0 };
+        state.drawn = weave.spores.iter().map(|spore| (spore.id.clone(), rect)).collect();
+        (crate::weave::graph(&weave), state)
+    }
+
+    #[test]
+    fn a_press_on_an_authored_spore_takes_it_where_it_stands_and_a_selected_set_together() {
+        let (drawn, mut state) = drawn_pair();
+        let ids: Vec<String> = drawn.weave.spores.iter().map(|spore| spore.id.clone()).collect();
+        let yes = |_: &Drawn, _: &str| true;
+        let one = take(&drawn, &state, 10.0, ids[0].clone(), (3.0, 4.0), &yes).unwrap();
+        assert_eq!(one.from, (3.0, 4.0));
+        assert_eq!(one.bases, vec![(ids[0].clone(), Point { x: 4.0, y: 2.0 })]);
+        state.selected = ids.clone();
+        let all = take(&drawn, &state, 10.0, ids[0].clone(), (3.0, 4.0), &yes).unwrap();
+        assert_eq!(all.bases.len(), ids.len());
+        assert!(take(&drawn, &state, 10.0, ids[0].clone(), (3.0, 4.0), &|_: &Drawn, _: &str| false).is_none());
+    }
+
+    #[test]
+    fn only_a_spore_of_the_weave_is_authored_never_a_laid_over_result() {
+        let (drawn, _) = drawn_pair();
+        assert!(authored(&drawn, &drawn.weave.spores[0].id));
+        assert!(!authored(&drawn, "result.s1"));
+        assert!(!authored(&drawn, "nobody"));
     }
 }
