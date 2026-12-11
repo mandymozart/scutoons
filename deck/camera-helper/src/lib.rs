@@ -5,10 +5,11 @@
 //! it only when a mapped camera source asks for it, stops it when none does, and never waits for it – one JSON line per
 //! sample on stdout, latest wins, no frames, no network.
 //!
-//! This crate is that wire's one definition (the helper writes it, the deck reads it: RULES A4) and the process half: the
-//! spawn, the reader thread, the stop, and a crash that becomes the deck's report line instead of a stall. It holds no
-//! camera and no model: the fold into `camera.face` and `camera.motion` is `deck-core`'s (`#1215 U1`), the seam into the
-//! deck is `deck/native/src/sensors.rs` (`#1215 U9`), and the program's frame with a `--fake` source is `src/main.rs`.
+//! This crate is that wire's one definition (the helper writes it, the deck reads it: RULES A4), the process half (the
+//! spawn, the reader thread, the stop, and a crash that becomes the deck's report line instead of a stall), and the
+//! tracker behind it (`tracker`: the Face Landmarker bundle through `tract` and the platform's camera, #1215 U11). The fold
+//! into `camera.face` and `camera.motion` is `deck-core`'s (`#1215 U1`), the seam into the deck is
+//! `deck/native/src/sensors.rs` (`#1215 U9`), and the program's frame with a `--fake` source is `src/main.rs`.
 //!
 //! The deck's half is `deck/native/src/camera_helper.rs`: where the program is, whether a camera source is mapped, and the
 //! idle step that starts and stops this. A6: one wire and one writer, not one per platform.
@@ -22,6 +23,9 @@ use std::thread::JoinHandle;
 
 use deck_core::sensors::CameraSample;
 use serde::{Deserialize, Serialize};
+
+/// #1215 U11: the tracker behind the wire – the Face Landmarker's graphs and the platform's camera, one frame at a time.
+pub mod tracker;
 
 /// The longest line the wire allows. A sample's line is about 700 bytes (52 numbers and the frame's four); a longer line is
 /// not this wire and is refused by name.
