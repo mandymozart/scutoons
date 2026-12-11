@@ -1,0 +1,24 @@
+# deck-camera-helper – #1215 U10: the camera helper's one wire and the deck's side of its pipe (the camera as a sensor).
+# One JSON line per sample on stdout, latest wins, no frames, no network; the deck starts this program only when a mapped
+# camera source asks for it and stops it when none does (deck/native/src/camera_helper.rs). The tracker itself – the model
+# and the platform's capture – is #1215 U11: U10 lands the program's frame and a `--fake` source that this crate's own
+# checks and the deck's drive without a camera.
+[package]
+name = "deck-camera-helper"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# the decks that ship it find it beside their own binary (deck/native/src/camera_helper.rs `program()`)
+[[bin]]
+name = "deck-camera-helper"
+path = "src/main.rs"
+
+[dependencies]
+# the sample's shape – #1215 U1's type, so the wire copies no rule (52 blendshapes, the head's pose, the frame's analysis)
+deck-core = { workspace = true }
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
