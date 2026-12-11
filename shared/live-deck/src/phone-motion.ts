@@ -15,7 +15,7 @@ import {
 import { browserMotionAsk, motionCoreFromWasm, type MotionCoreSource, type MotionStartOptions } from './motion-start.ts';
 import type { HandLink } from './hand.ts';
 
-/** the relay's `hand.motion` rate (deck/relay/src/session.rs `MOTION_RATE`) */
+/** the relay's `hand.motion` rate (deck/relay/src/session.rs `MOTION_RATE`, #1214) */
 export const PHONE_MOTION_HZ = 60;
 /** the smallest gap between two samples the phone sends (ms) */
 export const PHONE_MOTION_GAP_MS = 1000 / PHONE_MOTION_HZ;

@@ -80,7 +80,8 @@ test('U12: no sample before the tap; the first one after it is live with the 10 
 	assert.equal(sent[0].t, 100);
 	assert.equal(sent[0].v.length, 10, 'accel xyz, rotation xyz, orientation xyzw');
 	const D = Math.PI / 180;
-	assert.deepEqual([...sent[0].v], [1, 2, 3, 0, 0, 90 * D, 0, 0, 0, 1]);
+	// DeviceMotion's alpha is around z, beta around x, gamma around y; the sample takes x/y/z in rad/s
+	assert.deepEqual([...sent[0].v], [1, 2, 3, 0, 90 * D, 0, 0, 0, 0, 1]);
 
 	phone.close();
 	fake.motion({ accelerationIncludingGravity: { x: 9, y: 9, z: 9 } });
