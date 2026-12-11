@@ -12,7 +12,9 @@ pub mod inputs;
 pub mod menu;
 pub mod paint;
 pub mod pick;
+pub mod registry;
 pub mod results;
+pub mod startup;
 pub mod state;
 pub mod view;
 pub mod weave;
@@ -38,6 +40,8 @@ pub enum Hit {
     HiddenPorts(usize),
     Play(usize),
     Control(usize, usize, protocol::spore_network::Control),
+    /// a text an authored spore holds (Frame's or Render's look): the spore and item indexes
+    Text(usize, usize),
     /// the empty canvas: the selection goes
     Canvas,
     /// a spore drawn (its index in the graph shown), alone or added

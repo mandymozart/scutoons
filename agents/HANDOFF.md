@@ -4,79 +4,45 @@ A fresh orchestrator session starts here (`C:\Development\ORCHESTRATION.md` §1,
 updates this file before it ends; it is the only state that carries over. Long sessions are expensive (the deck
 orchestrator ≈ $445 list over 2026-10-29 … 11-01, `agents/costs.json`), so sessions are short and this file is complete.
 
-## CURRENT — shepherd: Claude since 2026-12-08 06:20 (Devin out of weekly allowance; Codex out until the 10th) (Refs #1069)
+## CURRENT — the shepherd's page (Refs #1069)
 
-**Next takeover:** the owner, 2026-12-08: run until 2 percent of the Claude allowance is left, then hand over to "the next
-sheppard in line, codex or mistral". The reading is the app's usage tool (weekly, all models; 22 percent used at 06:30).
-This section is kept current after every cycle. A new shepherd reads it, `progress/shepherd-learnings.md`, then the outbox tails.
-
-**Owner's rules for this run (2026-12-08):** each vendor runs 2 to 3 lanes, one item per lane at a time. Claude takes the complex
-tickets, Mistral the smaller ones and audits. Devin and Codex stay empty. One worktree per lane; worktree and build output are
-purged right after the merge (`git worktree remove`, then `npm run deck:target -- --clear`), so disk space never stops the run.
-Everything on C: under `C:/Development`, nothing on D: (slow). Claude workers are the shepherd's own subagents (Agent tool) and are
-NOT posted to `to-claude.md`: the Claude watcher session still polls it and would start them twice. Their common brief:
-`.git/lines/claude-lane-brief.md`. They write ACK, PROGRESS and RETURN to `from-claude.md`. Mistral runs through its watcher and `to-mistral.md`.
-Progress page: http://localhost:8777/progress.html, rebuilt from run.json every 30 s by `build.py --watch`.
-
-**Lane plan (2026-12-08, the owner: "plan the stages for the new work coming in . to make depencies and devleopment efficeint"):**
-one track per lane, cut by files, so lanes meet only at merges. Gates are GitHub blocked-by links; the stages are on the page.
-- Masters (Claude A): #1180 u4, u5, then #1179 u4, u5, #1183, #1185. Closes the Unification order's last big stage.
-- Canvas core (Claude B): #1202, #1193, #1196, #1204, #1205 (a picture for the owner first), #1208, #1209. Waits for #1180 from #1204 on.
-- XR, then the show (Claude C): #1117 first, so the owner can test on the phones; then #1206, #1207, #1211. #1206 and a show row's wires
-  starting to play: show the owner first.
-- Small units (Mistral): #1203 (opens #1206), #1178, #1210. Inputs after #1202: #1213 (Art-Net first), #1214, #1212 (the weave half of
-  #1140), #1215 last. #1140's look as a module after #1117.
-- Last: #1199, #1198, #1194, #1197, then the Fable audit #1200. Outside the stages: #1192.
-- Builds are the bottleneck (one at a time): write first, one check script per unit, a merge gate that covers several returns at once.
-
-**Run:** merge target `main` in `C:/Development/scutoons` (run.json `merge_target`), nothing pushed. Lane workspaces
-`C:/Development/scutoons-lanes/<vendor>-<lane>`, one per lane, made on demand, cleared after the merge
-(vendor-lane-watcher skill, agents 54031fb + 4f02ace). Builds only in `.git/deck-target`; one heavy job at a time.
-Orders on the progress page: #1069 (stages A–X, M), #1156, #1016 (6 stages), #626 (6 stages); gates are GitHub
-blocked-by links.
-
-**Shepherd loop (each cycle):** read every outbox tail (`from-devin/claude/mistral.md`) → for each RETURN: review the
-diff, merge into main (`--no-ff`, gate = the worker's checks if `deck/` didn't move since its base, else re-run under
-`heavy-lock.mjs run … -- bash <file.sh>`), close/comment the issue, move the card (merged+closed → Review on staging;
-never Done/Deployed), clear the lane workspace (`git worktree remove`, `git branch -d`) → post the lane's next queue
-item in the same cycle → update run.json lanes + `python agents/research/redesign/unification/progress/build.py`
-→ refresh this section. State commits always name their paths (`git commit -m … -- run.json HANDOFF.md`), so they can never take an open merge; check `.git/MERGE_HEAD` first. Mistral takes ~3 read-only/doc items per lane at once; code lanes one at a time.
-Owner stops only for: data loss, production moves, public API surface changes, unbooked costs.
-
-**Backlog audit (Mistral, read-only), running:** open tickets are audited in batches of ~15, max 4 markers per round
-(the watcher reads only the inbox's last ~15 lines). Not yet posted: `.git/lines/backlog-audit-rest.txt`. On RETURN:
-`python .git/lines/backlog-verdicts.py <numbers>` reads each issue's own verdict comment; close CLOSE (and move the
-card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
+The rules, the loop and the order of the work are on one page: `agents/research/redesign/unification/progress/SHEPHERD.md`.
+A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-08T08:13+01:00 — main 1d8b2feae, not pushed
+STATE 2026-12-11T03:58+01:00 — main db6a5a9d6, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: working #1179 — #1179 u3: the pin of a master on a slot [list-20261208-claude-a-1179u3] → #1180 u4 tab menu and New master, u5 the review, #1179 u4 new slots start from a master, u5 Library by bundle, #1183 the proof on story scene 25, #1185 Shot picture
-- Claude B: working #1180 — #1180 u3; joining #1176 u2, #1182 and #1179 u3 for one check run [list-20261208-claude-b-1180u3] → #1202 one add list in the core, #1193 event rules, then #1196 the trail, #1204 startup context, then #1205 and #1208
-- Claude C: working #1117 — #1117 XR prototype: the deck draws, 8th Wall tracks [list-20261208-claude-c-1117] → #1206 show row from a weave, then #1207 and #1211
-- Mistral A: dispatched #1125 — #1125 browser run of the chapter check; pictures for #665 and #668 [list-20261208-mistral-a-1125shots]
-- Mistral B: working #672 — #672: remove the creator's PWA [list-20261208-mistral-b-672] → #1178 optional sketch input: the shipped spore and its control
-- Mistral C: working #659 — #659 built; in the shepherd's web gate with #672 [list-20261208-mistral-c-659] → #1203 one signal table, #1210 generated canvas types
-- Devin A: parked #None — Weekly allowance used up [-]
-- Devin B: parked #None — Weekly allowance used up [-]
-- Devin C: parked #None — Weekly allowance used up [-]
+- Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude B: dispatched #1184 — #1184 #1184 Story: the shot's Inspector (action, view, its picture slot) and the Action lane [list-20261211-claude-b-CODE] → #1204 startup context, when the Claude slot is free
+- Claude C: dispatched #1117 — #1117 #1117 way-b prototype: main into the branch, checks again [list-20261211-claude-c-CODE]
+- Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
+- Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
+- Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
+- Devin A: returned #1205 — #1205 (S) #1205 leftovers: type as pin plus word in the typeahead row, first header while typing on a wire menu, Toon and Universe rows, pictures [list-20261211-devin-a-CODE] → #1193 u2: one loop search
+- Devin B: returned #1208 — #1208 (S) #1208 next unit: one way to add a spore, on every canvas [list-20261211-devin-b-CODE]
+- Devin C: returned #1224 — #1224 (S) #1224 next unit: the look Ink on the stage and as a still [list-20261211-devin-c-CODE] → #1206 u1: the show row as a weave, after #1203
+- DeepSeek A: dispatched #1233 — #1233 #1233 deck-editor stack overflow: box the stage frames, test first [list-20261210-deepseek-a-CODE]
+- DeepSeek B: dispatched #1216 — #1216 #1216 a run for one shot also takes the figures' keys of that shot's time [list-20261211-deepseek-b-CODE]
+- DeepSeek C: idle #None —  [-]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
+- Qwen A: parked #None — Parked by the owner: slow and wrong on a one-file test [-]
 Waiting on the owner:
+- With the next push: remove the host's push cron job: #672 removed /api/push/cron with the creator's PWA; the host's cron entry that calls it does nothing after the push
 - #272 crossfade: parked by the owner (12-02): dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop
 - #1087 production migration: READY: Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
-- 1d8b2feae Merge #1182 unit 3: By hand runs the shot picked on the timeline or all shots; a refused run says why; a one-shot run brings its camera's keys. Refs #1182
-- 62409bc18 Merge #1191 with #1180 unit 2, #1181 and #1186 unit 2: main green again (deck-spores 121, deck-story 73, deck-ui 109, deck-editor 402, clippy -D warnings, wasm32, core-only, deck-deps). Refs #1191 #1180 #1181 #1186
-- 3cbccb8a7 Merge #1190: after the dev seed every migration since its day runs again; a fresh stack has story scenes and no groups. Refs #1190
-- 694ea33dd Merge #1186 unit 2: MCP masters, bundles, overwrites and a one-shot scene merge. Refs #1186 #1191
-- fe545e8a1 Merge #1181: the Inspector beside a canvas follows the canvas's selection. Refs #1181
-- 21b43a0f8 Merge #1180 unit 2: a spore added on an instance lies over its master. Refs #1180
-- e9b348fcf Merge branch 'main' into fix/1191-main-red
-- 8dcd6bfd1 Merge main (08d1fec67: #1189) into feature/1180-u2-added-spores. Refs #1180
-Heavy lock: held by claude-a-1179 since 08:13 · waiting, in order: ·   1. shepherd-web-659 ·   2. claude-b-1180u3 ·   3. mistral-b-672 ·   4. mistral-a-1125
+- 3b257e29f Merge #1224 u6: stage and pick UI, Library look pill, Factory master wiring. Refs #1224
+- 202b50219 Merge #1208 u2: spore registry and weave. Refs #1208
+- 7b6fa5eb7 Merge #1224 u5: look features. Refs #1224
+- 1b2dc7b0e Merge main into feature/1208-u2
+- 3b61906a4 Merge main into feature/1208-u2
+- d53a7fe0f Merge latest main into feature/1224-u5. Refs #1224
+- ab96dde45 Merge current main into feature/1224-u5 again. Refs #1224
+- c356ffd15 Merge #1205: the add menu is one typeahead over the registry on every canvas. Refs #1205
+Heavy lock: free · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

@@ -2,8 +2,10 @@
 //! their renderer – stacked top-down for `vertical`, side by side for `horizontal` (a choice per
 //! webtoon scene, MODEL.md §2.7). Each cell says what the slice shows: another representation
 //! through a camera (`from: { rep, camera }` – a scene, a still, a picture rep), the slice's own
-//! picture, or nothing; a slice without a shot under it is allowed. The head's Vertical /
-//! Horizontal choice writes `renderer.type` through the chapter draft like every chapter edit.
+//! picture, or nothing; a slice without a shot under it is allowed, and the cell draws what it
+//! shows live (#1111 u6): the picture's thumbnail, or the file the `from` resolves to – the same
+//! rule the server serves. The head's Vertical / Horizontal choice writes `renderer.type` through
+//! the chapter draft like every chapter edit.
 use super::{Pick, Read, SliceKey, Story};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
@@ -47,11 +49,55 @@ fn shows_text(slice: &deck_story::story::PageSlice<'_>) -> String {
     }
 }
 
+/// a page cell's live picture key in the kit atlas: its own range under the lettering text boxes',
+/// clear of the media book's `u64::MAX - serial * 12 - i` keys and the library's stills
+pub fn page_picture_key(path: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    path.hash(&mut hasher);
+    0x7D00_0000_0000_0000 | (hasher.finish() & 0x00FF_FFFF_FFFF_FFFF)
+}
+
 impl Story {
     /// the page of the selected webtoon representation, if one is shown
     pub fn page(&self) -> Option<Page<'_>> {
         let (scene, rep) = self.selection()?;
         scene.page(rep.id())
+    }
+
+    /// the picture file a page cell draws live (#1111 u6): what its `from` resolves to (the same
+    /// rule the server serves, `StoryScene::from_picture`), or – when `from` names nothing with a
+    /// file to serve – the slice's own `image`, as the reader reads it served as stored
+    fn slice_picture(&self, slice: &deck_story::story::PageSlice<'_>) -> Option<String> {
+        let (scene, _) = self.selection()?;
+        Some(match scene.from_picture(slice.value) {
+            Some(path) => path,
+            None => slice.image?.to_string(),
+        })
+    }
+
+    /// the picture files the shown page's cells want (#1111 u6), once each: the host feeds every
+    /// one; a slice whose `from` serves nothing and has no picture of its own asks for none
+    pub fn page_picture_refs(&self) -> Vec<String> {
+        let mut refs = Vec::new();
+        let Some(page) = self.page() else { return refs };
+        for slice in &page.slices {
+            if let Some(path) = self.slice_picture(slice) {
+                if !refs.contains(&path) {
+                    refs.push(path);
+                }
+            }
+        }
+        refs
+    }
+
+    /// the cells' live pictures for the kit atlas, after the host fed them: (key, w, h, pixels)
+    pub fn page_cell_pictures(&self) -> Vec<(u64, [u32; 2], &[u8])> {
+        self.page_picture_refs()
+            .iter()
+            .filter_map(|path| {
+                self.page_pictures.get(path).map(|(w, h, pixels)| (page_picture_key(path), [*w, *h], pixels.as_slice()))
+            })
+            .collect()
     }
 
     /// how tall the Page panel's content wants to be: a vertical page asks for its slices stacked,
@@ -301,7 +347,9 @@ impl Story {
         hits.push((r, PagePress::Add));
     }
 
-    /// one slice on the page: a framed cell with its number and what it shows; the focused one
+    /// one slice on the page: a framed cell with its number and what it shows – drawn live (#1111
+    /// u6) when the host has fed its picture: its own image, or the file its `from` resolves to,
+    /// fitted between the number and the caption, the letters over it; the focused one
     /// carries the slice tools of the creator's row menu – earlier / later one place (its drag, a
     /// step at a time), + a new empty slice after it, × removes it
     fn cell(&self, d: &mut DrawList, r: Rect, slice: &deck_story::story::PageSlice<'_>, focused: bool, row_of: CellRow, hits: &mut Vec<(Rect, PagePress)>) {
@@ -313,6 +361,22 @@ impl Story {
         d.rect(r.x, r.y, r.w, r.h, ground);
         let ink = if focused { t.color.text } else { t.color.line };
         d.outline(r.x, r.y, r.w, r.h, (t.size.edge, t.size.edge * if focused { 2.0 } else { 1.0 }), ink);
+        // the live picture over the label (#1111 u6): what the slice shows – its own image, or the
+        // file its `from` resolves to – fitted between the cell's number and its caption; the slice's
+        // letters draw over it, the label says what it is
+        if let Some(path) = self.slice_picture(slice) {
+            if let Some((w, h, _)) = self.page_pictures.get(&path) {
+                let pad = t.size.pad;
+                let top = r.y + t.size.font * 1.25 + pad * 0.5;
+                let bottom = r.y + r.h - t.size.font * 1.25 - pad * 0.5;
+                let (aw, ah) = ((r.w - 2.0 * pad).max(0.0), (bottom - top).max(0.0));
+                if aw > 0.0 && ah > 0.0 && *w > 0 && *h > 0 {
+                    let aspect = *w as f32 / *h as f32;
+                    let (fw, fh) = if aw / ah > aspect { (ah * aspect, ah) } else { (aw, aw / aspect) };
+                    d.picture(r.x + pad + (aw - fw) * 0.5, top + (ah - fh) * 0.5, fw, fh, page_picture_key(&path));
+                }
+            }
+        }
         if let Some(dialogs) = slice.value["dialog"].as_array() {
             for i in 0..dialogs.len() {
                 let key = Self::lettering_key(slice.index, i);

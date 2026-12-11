@@ -140,6 +140,10 @@ pub struct CharacterContent {
     /// the model's first clip
     #[serde(default)]
     pub clip: Option<String>,
+    /// its persona's body preset (#1222): the mannequin its blocking figure stands as when it names no model
+    /// (`two-legs` the default, not stored on the document); none = the default
+    #[serde(default)]
+    pub body: Option<crate::cast::Body>,
 }
 
 impl CharacterContent {
@@ -238,7 +242,7 @@ impl Content {
 
     /// The character whose 3D model draws `character` (`drawn_as`), when the answer names a model; one drawn as the
     /// default character before the default was answered counts on the default's (it has one, in 2D and 3D) – a fetch
-    /// that fails leaves the member its being.
+    /// that fails leaves the member the blocking figure (#1222).
     pub fn model_of<'a>(&self, character: &'a str) -> Option<&'a str> {
         let by = self.drawn_as(character);
         match self.characters.get(by) {
@@ -250,6 +254,15 @@ impl Content {
     /// the form `character`'s own look takes on a stage (cast.rs `form`'s `look`) – never the default character's
     pub fn look_form(&self, character: &str) -> Option<crate::cast::Form> {
         self.characters.get(character).and_then(|c| c.form)
+    }
+
+    /// The mannequin of `character`'s persona's body preset (#1222): the file its blocking figure stands as once
+    /// scene-content has answered and names no model – the answer's own character (`drawn_as` does not apply: a
+    /// member without art at all is drawn as the default character wholesale), `two-legs` (the default) when the
+    /// answer names no preset. None = not answered yet.
+    pub fn mannequin_of(&self, character: &str) -> Option<&'static str> {
+        let a = self.art(character)?;
+        a.model.is_none().then(|| a.body.unwrap_or(crate::cast::Body::TwoLegs).mannequin())
     }
 
     /// a character answered without art is drawn as the default character, which the API has not answered yet
@@ -1116,7 +1129,7 @@ mod tests {
     #[test]
     fn a_character_keeps_its_full_views_form_and_model() {
         use crate::cast::Form;
-        let c = characters();
+        let mut c = characters();
         let pope = &c.characters["catpope"];
         assert_eq!((pope.full["neutral"].path.as_str(), pope.form, pope.model.as_ref().map(|f| f.path.as_str())), ("characters/catpope/catpope_full-neutral.webp", Some(Form::Card), Some("characters/catpope/catpope-robe.glb")));
         assert_eq!((c.look_form("catpope"), c.look_form("toptoy"), c.look_form("ghost")), (Some(Form::Card), None, None));
@@ -1126,6 +1139,10 @@ mod tests {
         assert_eq!(p.wants().cloned().collect::<Vec<_>>(), [Want::Portrait { character: "catpope".into(), mood: "neutral".into() }, full, Want::Model { character: "catpope".into() }, idle.clone()], "portraits, full views, the model, its idle");
         assert_eq!(c.file(&idle).unwrap().map(|f| f.path.as_str()), Some("characters/animations/catpope-idle.glb"), "#817: the persona's idle");
         assert_eq!(c.characters["toptoy"].clip.as_deref(), Some("walk"), "#817: an idle clip of its own model");
+        assert_eq!((c.characters["catpope"].body, c.characters["toptoy"].body, c.characters["boy"].body), (Some(crate::cast::Body::TwoLegs), Some(crate::cast::Body::Wings), Some(crate::cast::Body::TwoLegs)), "#1222: the persona's body preset travels the answer, the default resolved");
+        assert_eq!(c.mannequin_of("toptoy"), None, "its model wins over its preset");
+        c.characters.get_mut("toptoy").unwrap().model = None;
+        assert_eq!(c.mannequin_of("toptoy"), Some("scutoons/3d/mannequin-wings.glb"), "#1222: the wings mannequin by its preset");
     }
 
     #[test]
@@ -1148,10 +1165,12 @@ mod tests {
     fn a_member_s_model_is_its_own_else_the_default_character_s() {
         let mut c = characters();
         assert_eq!((c.model_of("catpope"), c.model_of("boy"), c.model_of("ghost")), (Some("catpope"), Some(crate::cast::DEFAULT_CHARACTER), None));
+        assert_eq!((c.mannequin_of("catpope"), c.mannequin_of("ghost")), (None, None), "a model, or not answered: no mannequin (#1222)");
         c.characters.remove(crate::cast::DEFAULT_CHARACTER);
         assert_eq!(c.model_of("boy"), Some(crate::cast::DEFAULT_CHARACTER), "the default not answered yet: its model is fetched by its own entry");
         c.characters.get_mut("catpope").unwrap().model = None;
-        assert_eq!(c.model_of("catpope"), None, "pictures only: its being");
+        assert_eq!(c.model_of("catpope"), None, "pictures only: the blocking figure stands");
+        assert_eq!(c.mannequin_of("catpope"), Some("scutoons/3d/mannequin.glb"), "#1222: the two-legs mannequin, the preset the answer does not name");
     }
 
     #[test]

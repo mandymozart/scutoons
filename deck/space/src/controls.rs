@@ -22,10 +22,11 @@
 //!   MIDI bindings and the sticks' assignments as plain lines; the browser keeps them per deck in localStorage until a
 //!   preset carries them.
 //!
-//! The event path (`stick_move`, `midi` on a bound control, `pad`) never allocates; learning, loading and cycling do.
+//! The event path (`stick_move`, `midi` on a bound control, `motion`, `pad`) never allocates; learning, loading and cycling do.
 use crate::deck::Slider;
 use crate::gamepad::{Pad, PadEvent, PadEvents};
 use crate::params::Spec;
+use deck_core::sensors::{fold_motion, MotionSample, MOTION_ACCEL, MOTION_TILT_X, MOTION_TILT_Y, MOTION_TURN};
 
 /// a knob dragged or stepped with fine on (Shift) moves a tenth as fast
 pub const FINE: f32 = 0.1;
@@ -108,6 +109,61 @@ pub struct Binding {
 /// a binding's `control` for the pitch bend wheel
 pub const BEND: u16 = 0x100;
 
+/// A folded motion value a mapping can bind (`motion <axis> <path>` in the controls' text).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MotionAxis {
+    TiltX,
+    TiltY,
+    Turn,
+    Accel,
+}
+
+impl MotionAxis {
+    fn parse(s: &str) -> Option<MotionAxis> {
+        match s {
+            "tilt.x" => Some(MotionAxis::TiltX),
+            "tilt.y" => Some(MotionAxis::TiltY),
+            "turn" => Some(MotionAxis::Turn),
+            "accel" => Some(MotionAxis::Accel),
+            _ => None,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            MotionAxis::TiltX => "tilt.x",
+            MotionAxis::TiltY => "tilt.y",
+            MotionAxis::Turn => "turn",
+            MotionAxis::Accel => "accel",
+        }
+    }
+
+    fn address(self) -> &'static str {
+        match self {
+            MotionAxis::TiltX => MOTION_TILT_X,
+            MotionAxis::TiltY => MOTION_TILT_Y,
+            MotionAxis::Turn => MOTION_TURN,
+            MotionAxis::Accel => MOTION_ACCEL,
+        }
+    }
+
+    /// the source's range as a control's 0..1: signed values rest in the middle, acceleration already is 0..1
+    fn norm(self, value: f32) -> f32 {
+        match self {
+            MotionAxis::TiltX | MotionAxis::TiltY | MotionAxis::Turn => (value + 1.0) * 0.5,
+            MotionAxis::Accel => value,
+        }
+        .clamp(0.0, 1.0)
+    }
+}
+
+/// A folded motion value bound to a path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MotionBinding {
+    pub axis: MotionAxis,
+    pub path: String,
+}
+
 /// What a MIDI message did.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Midi<'a> {
@@ -127,7 +183,7 @@ struct Stick {
     down: bool,
 }
 
-/// The controls' state: the deck's paths, the selection, the sticks, the MIDI bindings.
+/// The controls' state: the deck's paths, the selection, the sticks, the MIDI and motion bindings.
 #[derive(Debug, Clone)]
 pub struct Controls {
     /// the paths the deck has (the page's knobs, in its order)
@@ -142,6 +198,7 @@ pub struct Controls {
     assigned: [[Option<usize>; 2]; 2],
     sticks: [Stick; 2],
     bindings: Vec<Binding>,
+    motion_bindings: Vec<MotionBinding>,
     learning: Option<usize>,
     pad: Pad,
 }
@@ -152,7 +209,7 @@ impl Controls {
         let paths: Vec<String> = paths.iter().map(|p| p.as_ref().to_string()).collect();
         let being = Self::default_pairs(&paths);
         let (specs, labels) = (vec![Spec::UNIT; paths.len()], paths.clone());
-        Controls { paths, specs, labels, selection: Selection::Master, being, assigned: [[None; 2]; 2], sticks: Default::default(), bindings: Vec::new(), learning: None, pad: Pad::default() }
+        Controls { paths, specs, labels, selection: Selection::Master, being, assigned: [[None; 2]; 2], sticks: Default::default(), bindings: Vec::new(), motion_bindings: Vec::new(), learning: None, pad: Pad::default() }
     }
 
     /// #369: the deck's knobs as its sliders (deck.rs – their ranges and labels) and the being's pairs on them: `set_deck`
@@ -190,6 +247,7 @@ impl Controls {
         let new: Vec<String> = paths.iter().map(|p| p.as_ref().to_string()).collect();
         let assigned = self.assigned.map(|axes| axes.map(|a| a.map(|i| self.paths[i].clone())));
         self.bindings.retain(|b| new.contains(&b.path));
+        self.motion_bindings.retain(|b| new.contains(&b.path));
         (self.specs, self.labels) = (vec![Spec::UNIT; new.len()], new.clone());
         self.paths = new;
         self.being = match pairs {
@@ -454,22 +512,37 @@ impl Controls {
         &self.bindings
     }
 
+    pub fn motion_bindings(&self) -> &[MotionBinding] {
+        &self.motion_bindings
+    }
+
+    /// One motion sample: each bound axis' path and its control value 0..1, like a bound MIDI control. Never allocates.
+    pub fn motion<'a>(&'a self, sample: &MotionSample) -> impl Iterator<Item = (&'a str, f32)> + 'a {
+        let values = fold_motion(sample);
+        self.motion_bindings.iter().filter_map(move |b| values.get(b.axis.address()).map(|v| (b.path.as_str(), b.axis.norm(v))))
+    }
+
     /// what drives `path`: `CC 7 · 1` (controller · channel 1..16), `BEND · 1`, or None
     pub fn mapped(&self, path: &str) -> Option<String> {
-        self.bindings.iter().find(|b| b.path == path).map(|b| match b.control {
-            BEND => format!("BEND · {}", b.channel + 1),
-            c => format!("CC {c} · {}", b.channel + 1),
-        })
+        self.bindings
+            .iter()
+            .find(|b| b.path == path)
+            .map(|b| match b.control {
+                BEND => format!("BEND · {}", b.channel + 1),
+                c => format!("CC {c} · {}", b.channel + 1),
+            })
+            .or_else(|| self.motion_bindings.iter().find(|b| b.path == path).map(|b| format!("motion {}", b.axis.name())))
     }
 
     pub fn unmap(&mut self, path: &str) {
         self.bindings.retain(|b| b.path != path);
+        self.motion_bindings.retain(|b| b.path != path);
     }
 
     // ── the preset hook (#191) ──
 
     /// The mappings as plain lines – what a preset saves: `cc <channel 1..16> <controller> <path>`, `bend <channel>
-    /// <path>`, `stick <left|right> <x|y> <path>`.
+    /// <path>`, `motion <tilt.x|tilt.y|turn|accel> <path>`, `stick <left|right> <x|y> <path>`.
     pub fn to_text(&self) -> String {
         let mut out = String::new();
         for b in &self.bindings {
@@ -477,6 +550,9 @@ impl Controls {
                 BEND => out.push_str(&format!("bend {} {}\n", b.channel + 1, b.path)),
                 c => out.push_str(&format!("cc {} {c} {}\n", b.channel + 1, b.path)),
             }
+        }
+        for b in &self.motion_bindings {
+            out.push_str(&format!("motion {} {}\n", b.axis.name(), b.path));
         }
         for (s, axes) in self.assigned.iter().enumerate() {
             for (a, p) in axes.iter().enumerate() {
@@ -492,6 +568,7 @@ impl Controls {
     /// have, a malformed line) – the host says so (RULES: no silent conversion).
     pub fn load_text(&mut self, text: &str) -> Vec<String> {
         self.bindings.clear();
+        self.motion_bindings.clear();
         self.assigned = [[None; 2]; 2];
         let mut bad = Vec::new();
         for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
@@ -507,6 +584,13 @@ impl Controls {
                 ["bend", ch, path] => match (ch.parse::<u8>(), self.index(path)) {
                     (Ok(ch @ 1..=16), Some(_)) => {
                         self.bindings.push(Binding { channel: ch - 1, control: BEND, path: path.to_string() });
+                        true
+                    }
+                    _ => false,
+                },
+                ["motion", axis, path] => match (MotionAxis::parse(axis), self.index(path)) {
+                    (Some(axis), Some(_)) => {
+                        self.motion_bindings.push(MotionBinding { axis, path: path.to_string() });
                         true
                     }
                     _ => false,
@@ -672,6 +756,40 @@ mod tests {
         let bad = d.load_text("cc 1 1 voice.index\ncc 17 1 voice.gain\nstick up x voice.gain\ncc 1 2 nowhere.x\n");
         assert_eq!(bad, ["cc 17 1 voice.gain", "stick up x voice.gain", "cc 1 2 nowhere.x"]);
         assert_eq!(d.bindings().len(), 1);
+    }
+
+    /// #1214: a motion mapping round-trips in the controls' text and one sample drives its paths as control values;
+    /// nothing mapped, nothing moved
+    #[test]
+    fn motion_mappings_round_trip_and_drive_their_paths() {
+        let paths = ["voice.cutoff", "voice.index", "sway.rate", "voice.gain"];
+        let mut c = Controls::new(&paths);
+        assert!(c.load_text("motion tilt.x voice.cutoff").is_empty());
+        assert!(c.load_text("motion tilt.x voice.cutoff\nmotion tilt.y voice.index\nmotion turn sway.rate\nmotion accel voice.gain").is_empty());
+        let text = c.to_text();
+        assert_eq!(text, "motion tilt.x voice.cutoff\nmotion tilt.y voice.index\nmotion turn sway.rate\nmotion accel voice.gain\n");
+        let mut d = Controls::new(&paths);
+        assert!(d.load_text(&text).is_empty());
+        assert_eq!(d.to_text(), text);
+
+        let sample = MotionSample::new([4.905, -2.4525, 9.81], [0.0, 0.0, 3.0], [0.0, 0.0, 0.0, 1.0], 1_000.0);
+        let folded = fold_motion(&sample);
+        let got: Vec<(&str, f32)> = c.motion(&sample).collect();
+        let want = [
+            ("voice.cutoff", (folded.tilt_x + 1.0) * 0.5),
+            ("voice.index", (folded.tilt_y + 1.0) * 0.5),
+            ("sway.rate", (folded.turn + 1.0) * 0.5),
+            ("voice.gain", folded.accel),
+        ];
+        assert_eq!(got.len(), want.len());
+        for ((path, value), (want_path, want_value)) in got.into_iter().zip(want) {
+            assert_eq!(path, want_path);
+            assert!((value - want_value).abs() < 1e-5, "{path}: {value} != {want_value}");
+        }
+        assert_eq!(Controls::new(&paths).motion(&sample).count(), 0, "an unmapped sample changes nothing");
+
+        let bad = d.load_text("motion shake voice.cutoff\nmotion tilt.x nowhere.x\nmotion tilt.x voice.cutoff extra\n");
+        assert_eq!(bad, ["motion shake voice.cutoff", "motion tilt.x nowhere.x", "motion tilt.x voice.cutoff extra"]);
     }
 
     /// #191: in a rig the knobs are `<track>_<node>.<port>` – the sticks follow the rig's pairs, the master section

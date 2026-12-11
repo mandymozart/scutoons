@@ -145,6 +145,7 @@ pub fn spore(id: String, address: String, signal: Signal, kind: WireKind) -> Opt
         unit: None,
         text: None,
         optional: None,
+        also: None,
     };
     let items = vec![
         item(
@@ -198,6 +199,7 @@ pub fn spore(id: String, address: String, signal: Signal, kind: WireKind) -> Opt
         enter: None,
         can_open_editor: None,
         picture: None,
+        home: None,
     };
     let output = socket(&node, OUTPUT, Direction::Out).ok()?;
     (signal != Signal::Event

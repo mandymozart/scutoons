@@ -215,6 +215,7 @@ final class ExtendedLibraryApiTest extends TestCase
         // the shipped spore canvases are generator things (#1114): "Scene to video", the built-in Render canvas
         $byAddress = array_column($mine['entries'], 'name', 'address');
         self::assertSame('Scene to video', $byAddress['generator:render'] ?? null);
+        self::assertSame('Ink', $byAddress['generator:ink'] ?? null);
 
         // the creator's deck reads exactly what the creator reads
         $deck = $this->deck($creator);

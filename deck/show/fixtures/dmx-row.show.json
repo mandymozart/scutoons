@@ -1,0 +1,13 @@
+{
+  "id": "dmx-row-show",
+  "version": 1,
+  "toons": ["catpope"],
+  "outlets": [{ "id": "left" }],
+  "rows": [
+    {
+      "id": "dmx-row",
+      "fire": { "event": "dmx.cross", "how": "auto" },
+      "cells": { "left": { "mode": "play", "piece": "scene:dmx" } }
+    }
+  ]
+}

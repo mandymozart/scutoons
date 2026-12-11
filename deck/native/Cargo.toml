@@ -27,6 +27,9 @@ media = ["deck-space/media", "deck-space/native", "dep:deck-media-hw"]
 # the 3D space and the deck's being (#188): glTF rooms (meshopt, WebP), the orbit camera, the 3D buttons and their labels –
 # deck-space's (deck/space, #198), with its GPU passes and its loaders on threads
 space = ["deck-space/being", "deck-engine/space", "deck-space/gpu", "deck-space/native", "dep:serde_json", "image/webp"]
+# the Library look Ink (deck-space's `ink`: the scene's passes and its picture module), a full-tier feature; a build
+# without it refuses the look by its name (RULES L3), never draws it as another look
+ink = ["space", "deck-space/ink"]
 # the deck's sync (#195): what the scene needs – its sets' 3D, its beings' portraits – from the API (scene-content) into
 # the cache, only what is missing or changed, offline from the cache (sync.rs)
 # and the conductor's pushes (`scene.sync` → `deck.synced`, #195)

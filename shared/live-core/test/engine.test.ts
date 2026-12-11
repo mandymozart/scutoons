@@ -52,6 +52,44 @@ test('load: the table comes out, a broken scene or a kind the browser lacks is a
 	assert.throws(() => c.applyBytes(new Uint8Array([1, 0, 0])), /truncated header/);
 });
 
+test('#1214: one motion sample burst crosses the wasm boundary as one rate-capped shake at a time', { skip }, async () => {
+	const scene = `
+[[node]]
+id = "move"
+kind = "world"
+source = "motion"
+listen = ["motion.shake"]
+[[node]]
+id = "patch"
+kind = "events"
+start = "notes.notes"
+out = "notes.notes"
+generator = [{ id = "notes", kind = "arp", rate = 8.0 }]
+[[node]]
+id = "voice"
+kind = "fm"
+gain = 0.2
+[[node]]
+id = "out"
+kind = "audio_out"
+[[link]]
+from = "move.events"
+to = "patch.start"
+[[link]]
+from = "patch.cv"
+to = "voice.cv"
+[[link]]
+from = "voice"
+to = "out.in"
+`;
+	const c = await core();
+	c.load(scene);
+	const spike = (atMs: number) => c.x.lc_motion_input(0, 0, 9.81 + 9, 0, 0, 0, 0, 0, 0, 1, atMs);
+	assert.equal(spike(100), 1);
+	assert.equal(spike(200), 0, "inside deck-core's cap");
+	assert.equal(spike(600), 1, 'the cap boundary fires the next shake');
+});
+
 test('#321: two browser decks on one anchor play the same beat (the show clock in the real wasm)', { skip }, async () => {
 	const t0 = 1_762_000_000_000; // the page's ms
 	const beatAtMs = async (relayAhead: number, skew: number, audioAt: number) => {

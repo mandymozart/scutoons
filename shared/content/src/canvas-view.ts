@@ -22,16 +22,36 @@ export type CanvasRequest =
 	| ({ op: 'clear_own'; name: string; part?: string } & CanvasSlot)
 	| ({ op: 'drive'; fire?: { spore: string; port: string }; shot?: string; takes: CanvasTake[] } & CanvasSlot)
 	| ({ op: 'pick'; run: number; take?: number } & CanvasSlot)
+	/** a master's draft as the slot's instance, without a pin */
 	| ({ op: 'take_master'; master: unknown } & CanvasSlot)
+	/** a master's published version (its scene-content `placements` entry) as the slot's instance, pinned to it; on a slot
+	 *  that follows this master already the answer is its `review` until every change is answered */
+	| ({ op: 'take_version'; placement: unknown; answers?: CanvasAnswers } & CanvasSlot)
 	| ({ op: 'clone' } & CanvasSlot)
 	| ({ op: 'edit'; command: unknown } & CanvasSlot)
-	| ({ op: 'take_back'; at?: string[]; spore?: string } & CanvasSlot)
+	| ({ op: 'take_back'; at?: string[]; spore?: string; thread?: string } & CanvasSlot)
 	/** a Library master's weave changed at its home (the chapter is not read: pass null) */
 	| { op: 'edit_master'; master: unknown; command: unknown }
 	/** a master added to or taken out of a bundle, against the universe's other bundles and the masters there are */
 	| { op: 'bundle_master'; bundle: unknown; master: string; add: boolean; others: unknown[]; masters?: string[] }
 	/** a run for one shot of a blocked scene merged into the picked version (deck-space shot_run::write_shot) */
-	| { op: 'merge_shot'; picked: unknown; shot: string; run: unknown };
+	| { op: 'merge_shot'; picked: unknown; shot: string; run: unknown }
+	/** a new canvas for the slot, its output locked to what the slot takes */
+	| ({ op: 'weave' } & CanvasSlot)
+	/** the slot's canvas kept as the master `generator:<id>` in `bundle`; the answer carries the master and the bundle */
+	| ({ op: 'new_master'; id: string; name: string; bundle: unknown; others: unknown[]; masters: string[] } & CanvasSlot)
+	/** a new bundle named `name` among the universe's `others` (the chapter is not read: pass null) */
+	| { op: 'new_bundle'; name: string; others: unknown[] }
+	/** a slot that holds nothing starts as an instance of its bundle's master, pinned to `placement` */
+	| ({ op: 'start'; placement: unknown } & CanvasSlot)
+	/** an event spore's play in the app (the built-in Frame makes its still here); answers `refusals`, `picked`, `shown` */
+	| ({ op: 'press'; fire?: { spore: string; port: string }; shot?: string } & CanvasSlot);
+
+/** a master's review answered: single changes by their place, and what becomes of the `rest` (left out: they wait) */
+export interface CanvasAnswers {
+	changes?: { at: string[]; take: boolean }[];
+	rest?: boolean;
+}
 
 /** a run's result as the driver hands it: a work it made (passed / rejected) or why it failed */
 export type CanvasTake = { passed: { work: string; preview: string | null } } | { rejected: { work: string; preview: string | null } } | { failed: string };

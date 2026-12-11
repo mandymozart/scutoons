@@ -1,5 +1,5 @@
 name = "the cast in 2D: a member without 3D stands as its card, an item's card moved by its own wire"
-about = "#495 (owner 2026-11-12 [scenes]: \"We fall back to 2d in all cases\"): the core decides each cast member's form (deck-space cast.rs) – its 3D look where 3D exists for it (a character on a stage whose set is 3D), else its 2D card (its picture at its holder's spot). The document deck/headless/documents/nave-cast.json is a stage in the cathedral's 3D set with Cat Pope and an incense burner: she stands as her look, the burner – an item, no 3D – as its card, and only its own rig's wire (`sound:level → being:pulse`) moves it. The same pair on scene:stage with no set: both cards. The decks (native, browser) draw what these forms say (space/mod.rs `write_cards`, `write_figures`, gpu.rs); a look whose character has a 3D model draws that model, else its being"
+about = "#495 (owner 2026-11-12 [scenes]: \"We fall back to 2d in all cases\"): the core decides each cast member's form (deck-space cast.rs) – its 3D look where 3D exists for it (a character on a stage whose set is 3D), else its 2D card (its picture at its holder's spot). The document deck/headless/documents/nave-cast.json is a stage in the cathedral's 3D set with Cat Pope and an incense burner: she stands as her look, the burner – an item, no 3D – as its card, and only its own rig's wire (`sound:level → being:pulse`) moves it. The same pair on scene:stage with no set: both cards. The decks (native, browser) draw what these forms say (space/mod.rs `write_cards`, `write_figures`, gpu.rs); a look whose character has a 3D model draws that model, else the blocking figure stands (#1222 rule 1: the mannequin of its persona's body preset – two legs, more legs or wings – not the being) and a holder set to Being draws the being of its rig"
 
 [[step]]
 do = "load"
@@ -16,7 +16,7 @@ out = "osc"
 node = [{ id = "osc", kind = "osc", freq = 220.0, gain = 0.1 }]
 [step.expect]
 page = []
-stage = { stage_3d = true, cast = [{ holder = "pope", look = "pope_look", character = "catpope", who = "character:catpope", form = "look", drawing = "being" }, { holder = "burner", look = "burner_look", character = "", who = "item:incense_burner", form = "card", picture = "items.incense_burner.picture" }], notes = [] }
+stage = { stage_3d = true, cast = [{ holder = "pope", look = "pope_look", character = "catpope", who = "character:catpope", form = "look", drawing = "figure" }, { holder = "burner", look = "burner_look", character = "", who = "item:incense_burner", form = "card", picture = "items.incense_burner.picture" }], notes = [] }
 
 [[step]]
 do = "run"
@@ -34,6 +34,16 @@ expect = { value = { min = 0.001 } }
 do = "heard"
 path = "pope_look.pulse"
 expect = { value = 0.0 }
+
+# a holder set to Being asks to see the rig: its member stands as its being, model or none (#1222 rule 1)
+[[step]]
+do = "reset"
+
+[[step]]
+do = "load"
+document = "headless/documents/nave-being.json"
+[step.expect]
+stage = { stage_3d = true, cast = [{ holder = "pope", look = "pope_look", character = "catpope", who = "character:catpope", form = "being", drawing = "being" }, { holder = "burner", look = "burner_look", character = "", who = "item:incense_burner", form = "card", picture = "items.incense_burner.picture" }], notes = [] }
 
 # the holder chose a card: Cat Pope stands as her picture even in the cathedral's 3D set
 [[step]]
@@ -89,3 +99,16 @@ document = "headless/documents/nave-cast.json"
 content = "headless/documents/nave-model-content.json"
 [step.expect]
 stage = { stage_3d = true, cast = [{ holder = "pope", look = "pope_look", character = "catpope", who = "character:catpope", form = "look", drawing = "model" }, { holder = "burner", look = "burner_look", character = "", who = "item:incense_burner", form = "card", picture = "items.incense_burner.picture" }] }
+
+# #1222 U2: a look whose character has pictures but no model stands as the blocking figure – the mannequin of its
+# persona's body preset, here more legs (two legs the default, wings the third); the decks' figure loader asks for
+# the file like any model
+[[step]]
+do = "reset"
+
+[[step]]
+do = "load"
+document = "headless/documents/nave-cast.json"
+content = "headless/documents/nave-mannequin-content.json"
+[step.expect]
+stage = { stage_3d = true, cast = [{ holder = "pope", look = "pope_look", character = "catpope", who = "character:catpope", form = "look", drawing = "figure", mannequin = "scutoons/3d/mannequin-more-legs.glb" }, { holder = "burner", look = "burner_look", character = "", who = "item:incense_burner", form = "card", picture = "items.incense_burner.picture" }], notes = [] }

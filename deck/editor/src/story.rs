@@ -8,6 +8,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 mod beside;
 mod by_hand;
 mod make;
+pub(crate) mod masters;
 pub(crate) mod canvas;
 mod replay;
 mod stage;
@@ -44,6 +45,8 @@ pub struct Native {
     /// the slot canvas's widget state (canvas.rs, #1114) and the serial it last reopened the float for
     canvas: canvas::StoryCanvas,
     canvas_seen: u64,
+    /// the masters and bundles of the catalog, the review of a newer version (masters.rs)
+    masters: masters::Masters,
     linked_scene: Option<(ChapterKey, String)>,
     awaiting_login: Option<ChapterKey>,
     pub(crate) fixture: bool,
@@ -67,15 +70,17 @@ impl Native {
         })
         .with_canvas_core(beside::CORE);
         let mut stage = stage::NativeStage::default();
+        let mut masters = masters::Masters::default();
         if let Some(file) = fixture {
             if let Err(why) = std::fs::read_to_string(file).map_err(|why| why.to_string()).and_then(|text| {
                 stage.scene.load_fixture(&text)?;
+                masters.load_fixture(&text)?;
                 story.load_native_fixture(&text)
             }) {
                 story.status = Some(format!("Story fixture: {why}"));
             }
         }
-        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, canvas: canvas::StoryCanvas::default(), canvas_seen: 0, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
+        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, canvas: canvas::StoryCanvas::default(), canvas_seen: 0, masters, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
     }
 
     pub(crate) fn cancel_scene_link(&mut self) {
@@ -220,6 +225,7 @@ impl Native {
         self.poll_scripts();
         self.poll_make(paint.api);
         self.poll_timeline(paint.api);
+        self.poll_masters(paint.api);
         if !self.fixture {
             for read in self.story.timeline_history_reads() {
                 self.request(read, &show::api::Api::new(paint.api.into()));
@@ -230,6 +236,7 @@ impl Native {
         let stage = self.controls.draw_native_timeline(&self.story, d, t, area, pointer, paint.clock_seconds);
         let animatic = self.controls.animatic(&self.story);
         self.poll_media(paint.api, animatic.as_ref());
+        self.poll_page_pictures(paint.api);
         self.play_song(animatic.as_ref(), paint.volume, paint.live);
         let mut shown: Vec<(&'static str, f32, Option<f32>)> = self.story.panels(d, t).into_iter().map(|p| (p.id, p.content.0, Some(p.content.1))).collect();
         if paint.picking {
@@ -240,7 +247,8 @@ impl Native {
         if paint.dark {
             self.stage.hits.clear();
         } else {
-            self.stage.draw(&mut self.story, d, t, (stage, &self.panels.floats), paint, animatic.as_ref());
+            let backdrop = Rect { x: 0.0, y: 0.0, w, h };
+            self.stage.draw(&mut self.story, d, t, (stage, backdrop, &self.panels.floats), paint, animatic.as_ref());
         }
         self.animatic_frame = animatic;
         if self.script_seen != self.story.script_serial() {
@@ -253,7 +261,7 @@ impl Native {
         self.canvas.listen(&mut self.story);
         if self.canvas_seen != self.story.canvas_serial() {
             self.canvas_seen = self.story.canvas_serial();
-            if self.story.canvas_slot().is_some() {
+            if self.story.canvas_open() {
                 self.panels.floats.reopen(view::CANVAS_PANEL.id);
             }
         }
@@ -399,6 +407,9 @@ impl App {
         if story.canvas.press(&mut story.story, (x, y), self.mods.shift_key()) {
             // beside a canvas the Inspector follows its selection; a press elsewhere gives it back
             story.story.canvas_selected(story.canvas.selected());
+            if let Some(ask) = story.canvas.asked.take() {
+                self.canvas_asked(ask);
+            }
             return true;
         }
         if !matches!(float, Some(id) if id == view::INSPECTOR_PANEL.id || id == view::CANVAS_PANEL.id) {
@@ -424,6 +435,21 @@ impl App {
         }
         if self.story_request(request) { return true; }
         !panel && self.story_stage_press(x, y)
+    }
+
+    /// The add menu the slot canvas asked for, opened as the kit's typeahead where it was asked.
+    pub(crate) fn open_story_add_menu(&mut self) {
+        let Some(ask) = self.story_editor.canvas.take_add() else { return };
+        let at = crate::adding::AddAt::Story(ask.near);
+        self.menu = Some(crate::Menu {
+            ta: ask.list.typeahead(ask.at.0, ask.at.1, false, ""), from: None, far: None, rigs: false,
+            add: crate::adding::spore_choices(&at, &ask.list), far_new: None, scene: None, preset: None,
+        });
+    }
+
+    pub(crate) fn story_add(&mut self, near: protocol::spore_network::Point, addition: protocol::spore_checks::SporeAddition) -> bool {
+        let story = &mut self.story_editor;
+        story.canvas.add_row(&mut story.story, near, addition)
     }
 
     pub(crate) fn story_context(&mut self, x: f32, y: f32) -> bool {
@@ -522,7 +548,7 @@ impl App {
 
     pub(crate) fn script_story_gesture(&mut self) -> bool {
         let (Some(frames), Some((from, representation))) = (self.args.frames, &self.args.gesture) else { return false };
-        if !self.story_editor.fixture || from != "story" { return false; }
+        if from != "story" || (!self.story_editor.fixture && representation != "proof-live" && representation != "blocking-live") { return false; }
         let representation = representation.clone();
         if self.exit == 0 {
             let result = match representation.as_str() {
@@ -538,7 +564,15 @@ impl App {
                 "inspector" => self.replay_story_inspector(frames),
                 "shot" => self.replay_story_shot(frames),
                 "canvas" => self.replay_story_canvas(frames),
+                "masters" => self.replay_story_masters(frames),
+                "bundles" => self.replay_story_bundles(frames),
+                "proof" => self.replay_story_proof(frames),
+                "proof-live" => self.replay_story_proof_live(),
+                "blocking-live" => self.replay_story_blocking_live(),
+                "copy" => self.replay_story_copy(frames),
+                "wildcards" => self.replay_story_wildcards(frames),
                 "by-hand" => self.replay_story_by_hand(frames),
+                "shot-picture" | "shot-frame" | "shot-unblocked" => self.replay_story_picture(frames, &representation),
                 _ => self.replay_story_gesture(frames, &representation),
             };
             if let Err(why) = result {

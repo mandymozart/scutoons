@@ -1010,6 +1010,8 @@
 		"midi_no_inputs": "MIDI: no controller connected",
 		"midi_none": "No Web MIDI in this browser",
 		"midi_denied": "MIDI: {reason}",
+		"motion_denied": "Motion: denied",
+		"motion_unavailable": "Motion: unavailable",
 		"midi_unmap": "Remove the MIDI mapping",
 		"midi_problems": "Mappings not loaded: {lines}",
 		"knob_hint": "{label}: drag up / down · Shift fine · double click resets",

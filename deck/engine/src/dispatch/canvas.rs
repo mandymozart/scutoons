@@ -41,7 +41,7 @@ impl CanvasInlet {
 
 impl Events {
     pub(super) fn canvas_listeners(&mut self, graph: &deck_space::graph::Graph) -> anyhow::Result<HashMap<usize, CanvasInlet>> {
-        use deck_space::world::{Source, World, CANVAS_TRACK};
+        use deck_space::world::{canvas_events, Source, World, CANVAS_TRACK};
         use deck_space::graph::{Kind, PortType};
         let mut signals = HashMap::<String, CanvasSignals>::new();
         let mut listeners = HashMap::new();
@@ -62,7 +62,7 @@ impl Events {
                     "No active {} publisher at track:{origin}.", world.listen[0]);
                 let signal = signals.entry(origin).or_default();
                 let pending = Arc::new(AtomicUsize::new(0));
-                if world.listen[0] == "canvas.started" { signal.started.push(pending.clone()); }
+                if world.listen[0] == canvas_events::STARTED { signal.started.push(pending.clone()); }
                 else { signal.refused.push(pending.clone()); }
                 let start = self.button_event(deck_space::world::HAND_START)?;
                 listeners.insert(index, CanvasInlet { pending, start });

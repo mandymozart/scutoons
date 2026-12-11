@@ -7,6 +7,10 @@
 //! - `hand` – the GUI play control, with no address or subscription
 //! - `midi` – the MIDI adapter's events through the dispatcher, `listen = ["midi.note"]` (a live note's `midi.note_off`
 //!   rides with it); `port` (the input, 1 …) and `channel` (1–16, or `"omni"`) say what it hears, both open when unset
+//! - `motion` – the motion adapter's rate-capped device shake as `motion.shake`; the continuous values stay control
+//!   sources (`motion:tilt.x` and its kin), not events
+//! - `dmx` – a DMX input channel (1–512): its newest level on `value`, crossings of `threshold` as `dmx.cross` on
+//!   `events`; `universe` is only the spore's suggestion to the device layer's routing, never address grammar
 //! - `generator` – the deck-events patch in its `patch` table run by the node itself (the engine's `Host`), its notes
 //!   going down its cables and nowhere else, so two generators stay apart; `listen` names what leaves it (`music.note`)
 //! - `far` – another scene, character, rig or deck, named by its `address` (rig/address.rs: a place before the leaf,
@@ -20,6 +24,7 @@ use crate::rig::address::Address;
 use anyhow::{anyhow, bail, Result};
 use deck_events::patch::{NoteNames, Patch};
 use deck_events::Names;
+pub use protocol::canvas_events;
 
 /// What a far source's holder may be from the toon's address book (#477; owner 2026-11-10: an address is real only where a
 /// receiver of that type exists): the kinds a deck answers as a holder today – far.rs `offers` matches a `character` or an
@@ -55,18 +60,30 @@ pub enum Source {
     /// A sound canvas in this loaded rig. Its notifications never enter a relay table.
     Canvas(String),
     Midi,
+    /// the motion adapter's rate-capped device events
+    Motion,
     Generator,
+    /// a DMX input channel: `channel` 1…512, `universe` the device-layer routing this spore suggests (never address
+    /// grammar, owner 2026-12-08), `threshold` the DMX level whose crossings are `dmx.cross` events
+    Dmx { channel: u16, universe: Option<u16>, threshold: u8 },
     /// another place's events (#432), carried over the relay by the deck's link (far.rs, #442)
     Far(Address),
 }
 
-/// Which MIDI input and channel a MIDI world node hears; None = any (omni).
+/// Which MIDI input and channel a MIDI world node hears; None = any (omni). For a DMX world node the DMX fields carry
+/// its universe suggestion, channel and threshold so the event host lets only its own crossings through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Filter {
     /// the input, 1 = the first
     pub port: Option<u8>,
     /// 1–16
     pub channel: Option<u8>,
+    /// the routed universe a DMX spore suggests; None = no suggestion
+    pub universe: Option<u16>,
+    /// a DMX channel, 1…512
+    pub dmx_channel: Option<u16>,
+    /// the crossing threshold this spore listens to
+    pub threshold: Option<u8>,
 }
 
 impl Filter {
@@ -75,6 +92,16 @@ impl Filter {
     pub fn passes(&self, port: Option<f32>, ch: Option<f32>) -> bool {
         let fits = |want: Option<u8>, got: Option<f32>| want.is_none_or(|w| got == Some(f32::from(w)));
         fits(self.port, port) && fits(self.channel, ch.map(|c| c + 1.0))
+    }
+
+    /// whether a `dmx.cross` event belongs to this node's channel, universe suggestion and threshold. With no DMX
+    /// channel in the filter (MIDI, hand, far) every event passes this half.
+    pub fn passes_dmx(&self, universe: Option<f32>, ch: Option<f32>, threshold: Option<f32>) -> bool {
+        let Some(want_ch) = self.dmx_channel else { return true };
+        let fits = |want: Option<u16>, got: Option<f32>| want.is_none_or(|w| got == Some(f32::from(w)));
+        fits(self.universe, universe)
+            && ch == Some(f32::from(want_ch))
+            && self.threshold.is_none_or(|w| threshold == Some(f32::from(w)))
     }
 }
 
@@ -86,7 +113,10 @@ pub struct World {
     pub filter: Filter,
 }
 
-pub const SOUND_LIFECYCLE: [&str; 2] = ["canvas.started", "canvas.refused"];
+/// what a sound canvas can publish of `canvas_events`: it makes no result and has no pick
+pub const SOUND_LIFECYCLE: [&str; 2] = [canvas_events::STARTED, canvas_events::REFUSED];
+/// the one event a motion world node sends
+pub const MOTION_EVENTS: [&str; 1] = [deck_events::adapters::motion::SHAKE];
 /// Set by the rig compiler from track membership, including tracks with underscores.
 pub const CANVAS_TRACK: &str = "_canvas_track";
 
@@ -94,8 +124,10 @@ pub const CANVAS_TRACK: &str = "_canvas_track";
 pub fn sound_events(kind: &str, params: &toml::Table) -> &'static [&'static str] {
     if kind == "events" && params.get("start").and_then(|v| v.as_str()).is_some() {
         &SOUND_LIFECYCLE
+    } else if kind == "world" && params.get("source").and_then(|v| v.as_str()) == Some("motion") {
+        &MOTION_EVENTS
     } else if kind == "world" && matches!(params.get("source").and_then(|v| v.as_str()), Some("hand" | "midi" | "canvas")) {
-        &["canvas.refused"]
+        &[canvas_events::REFUSED]
     } else {
         &[]
     }
@@ -103,7 +135,9 @@ pub fn sound_events(kind: &str, params: &toml::Table) -> &'static [&'static str]
 
 impl World {
     pub fn local_note_start(&self) -> bool {
-        matches!(self.source, Source::Hand | Source::Canvas(_)) || (self.source == Source::Midi && self.listen.iter().any(|name| name == "midi.note"))
+        matches!(self.source, Source::Hand | Source::Canvas(_))
+            || (self.source == Source::Midi && self.listen.iter().any(|name| name == "midi.note"))
+            || (self.source == Source::Motion && self.listen.iter().any(|name| name == deck_events::adapters::motion::SHAKE))
     }
 
     /// `node`'s world params, checked: a known `source`, a `listen` of valid names that this source can send, a
@@ -125,6 +159,14 @@ impl World {
                 Source::Canvas(track.into())
             }
             Some("midi") => Source::Midi,
+            Some("motion") => Source::Motion,
+            Some("dmx") => {
+                let channel = integer(params, "channel", 1, 512).map_err(at)?
+                    .ok_or_else(|| at("a DMX source needs its `channel` (1…512)".into()))? as u16;
+                let universe = integer(params, "universe", 0, i64::from(protocol::artnet::MAX_UNIVERSE)).map_err(at)?.map(|n| n as u16);
+                let threshold = integer(params, "threshold", 0, 255).map_err(at)?.unwrap_or(128) as u8;
+                Source::Dmx { channel, universe, threshold }
+            }
             Some("generator") => Source::Generator,
             Some("far") => match str("address") {
                 Some(text) => {
@@ -136,29 +178,41 @@ impl World {
                 }
                 None => return Err(at("a far source needs an `address` (character:<id>/<track>:<node>.<port>, /deck:<id>/scene:<id>/…)".into())),
             },
-            Some(other) => return Err(at(format!("unknown source '{other}' (hand, midi, generator, far, canvas)"))),
-            None => return Err(at("it needs a `source` (hand, midi, generator, far, canvas)".into())),
+            Some(other) => return Err(at(format!("unknown source '{other}' (hand, midi, motion, dmx, generator, far, canvas)"))),
+            None => return Err(at("it needs a `source` (hand, midi, motion, dmx, generator, far, canvas)".into())),
         };
         let listen: Vec<String> = match params.get("listen") {
             Some(toml::Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect(),
             _ => Vec::new(),
         };
-        // #1159: a far node used for its `value` output alone lets no events through – `listen` may stay empty
-        if listen.is_empty() && !matches!(source, Source::Far(_)) {
+        // #1159: a far or DMX node used for its `value` output alone lets no events through – `listen` may stay empty
+        if listen.is_empty() && !matches!(source, Source::Far(_) | Source::Dmx { .. }) {
             return Err(at("it needs a `listen`: the names it lets through".into()));
         }
         let mut names = Names::new();
         for n in &listen {
             names.event(n).map_err(|e| at(format!("`listen` names '{n}': {e:?}")))?;
         }
-        let filter = Filter { port: number(params, "port", "any", 1, u8::MAX).map_err(at)?, channel: number(params, "channel", "omni", 1, 16).map_err(at)? };
-        if source != Source::Midi && filter != Filter::default() {
-            bail!("world node '{id}': `port` and `channel` are a MIDI source's");
+        let port = number(params, "port", "any", 1, u8::MAX).map_err(at)?;
+        if source != Source::Midi && port.is_some() {
+            bail!("world node '{id}': `port` is a MIDI source's");
+        }
+        let midi_channel = match source {
+            Source::Midi => number(params, "channel", "omni", 1, 16).map_err(at)?,
+            Source::Dmx { .. } => None,
+            _ if params.contains_key("channel") => bail!("world node '{id}': `channel` belongs to a MIDI or DMX source"),
+            _ => None,
+        };
+        let mut filter = Filter { port, channel: midi_channel, ..Filter::default() };
+        if let Source::Dmx { channel, universe, threshold } = &source {
+            filter.universe = *universe;
+            filter.dmx_channel = Some(*channel);
+            filter.threshold = Some(*threshold);
         }
         match source {
             Source::Canvas(_) => {
                 if listen.len() != 1 || !SOUND_LIFECYCLE.contains(&listen[0].as_str()) {
-                    bail!("world node '{id}': this sound canvas publishes canvas.started and canvas.refused");
+                    bail!("world node '{id}': this sound canvas publishes {}", SOUND_LIFECYCLE.join(" and "));
                 }
             }
             Source::Hand => {
@@ -169,6 +223,16 @@ impl World {
             Source::Midi => {
                 if let Some(n) = listen.iter().find(|n| !n.starts_with("midi.")) {
                     bail!("world node '{id}': MIDI sends midi.* names, not '{n}'");
+                }
+            }
+            Source::Motion => {
+                if listen != [deck_events::adapters::motion::SHAKE] {
+                    bail!("world node '{id}': motion sends {}, not {}", deck_events::adapters::motion::SHAKE, listen.join(", "));
+                }
+            }
+            Source::Dmx { .. } => {
+                if let Some(n) = listen.iter().find(|n| n.as_str() != deck_events::adapters::dmx::CROSS) {
+                    bail!("world node '{id}': DMX sends {}, not '{n}'", deck_events::adapters::dmx::CROSS);
                 }
             }
             Source::Generator => {
@@ -185,6 +249,15 @@ impl World {
             Source::Far(_) => {}
         }
         Ok(World { source, listen, filter })
+    }
+}
+
+/// `key` as a whole number in `min ..= max`, or None when unset
+fn integer(params: &toml::Table, key: &str, min: i64, max: i64) -> std::result::Result<Option<i64>, String> {
+    match params.get(key) {
+        None => Ok(None),
+        Some(toml::Value::Integer(n)) if (min..=max).contains(n) => Ok(Some(*n)),
+        Some(v) => Err(format!("`{key}` is {min}–{max}, not {v}")),
     }
 }
 
@@ -215,6 +288,21 @@ mod tests {
         assert_eq!(World::of(&g.nodes[0]).unwrap(), World { source: Source::Midi, listen: vec!["midi.note".to_string()], filter: Filter::default() });
     }
 
+    /// #1214 U6: a motion world node is the shake event's vocabulary; continuous tilt stays a control source.
+    #[test]
+    fn a_motion_world_node_sends_motion_shake_only() {
+        let g = build("[[node]]\nid=\"move\"\nkind=\"world\"\nsource=\"motion\"\nlisten=[\"motion.shake\"]\n").unwrap();
+        let w = World::of(&g.nodes[0]).unwrap();
+        assert_eq!(w.source, Source::Motion);
+        assert_eq!(w.listen, ["motion.shake"]);
+        assert_eq!(sound_events("world", &g.nodes[0].params), [deck_events::adapters::motion::SHAKE]);
+        for name in ["motion.tilt", "motion.turn", "midi.note"] {
+            let bad = format!("[[node]]\nid=\"move\"\nkind=\"world\"\nsource=\"motion\"\nlisten=[\"{name}\"]\n");
+            let e = build(&bad).unwrap_err().to_string();
+            assert!(e.contains("motion sends motion.shake"), "{e}");
+        }
+    }
+
     #[test]
     fn a_world_node_is_refused_with_a_sentence() {
         for (text, says) in [
@@ -227,7 +315,7 @@ mod tests {
             ("source=\"midi\"\nlisten=[\"midi.note\"]\nchannel=17\n", "`channel` is 1–16 or \"omni\""),
             ("source=\"midi\"\nlisten=[\"midi.note\"]\nport=0\n", "`port` is 1–255 or \"any\""),
             ("source=\"midi\"\nlisten=[\"midi.note\"]\nchannel=\"all\"\n", "`channel` is 1–16"),
-            ("source=\"far\"\naddress=\"character:a/b:c.d\"\nlisten=[\"music.note\"]\nchannel=1\n", "a MIDI source's"),
+            ("source=\"far\"\naddress=\"character:a/b:c.d\"\nlisten=[\"music.note\"]\nchannel=1\n", "`channel` belongs to a MIDI or DMX source"),
         ] {
             let e = build(&format!("[[node]]\nid=\"w\"\nkind=\"world\"\n{text}")).unwrap_err().to_string();
             assert!(e.contains("world node 'w'") && e.contains(says), "{e}");
@@ -268,7 +356,7 @@ mod tests {
     fn a_midi_world_node_takes_a_port_and_a_channel_or_hears_them_all() {
         let w = |extra: &str| World::of(&build(&format!("[[node]]\nid=\"keys\"\nkind=\"world\"\nsource=\"midi\"\nlisten=[\"midi.note\"]\n{extra}")).unwrap().nodes[0]).unwrap().filter;
         let one = w("port=1\nchannel=1\n");
-        assert_eq!(one, Filter { port: Some(1), channel: Some(1) });
+        assert_eq!(one, Filter { port: Some(1), channel: Some(1), ..Filter::default() });
         assert!(one.passes(Some(1.0), Some(0.0)), "input 1, channel 1 (the adapter's ch 0)");
         assert!(!one.passes(Some(1.0), Some(1.0)) && !one.passes(Some(2.0), Some(0.0)));
         assert!(!one.passes(None, Some(0.0)), "an event with no port passes only an open port");
@@ -277,6 +365,33 @@ mod tests {
         let open = w("");
         assert_eq!(open, w("port=\"any\"\nchannel=\"omni\"\n"));
         assert!(open.passes(None, None) && open.passes(Some(9.0), Some(3.0)));
+    }
+
+    /// #1213: a DMX world node owns its channel and threshold; `universe` is only a routing suggestion. The event
+    /// filter passes exactly its own crossings, and a value-only DMX node may leave `listen` empty.
+    #[test]
+    fn a_dmx_world_node_takes_a_channel_threshold_and_universe_suggestion() {
+        let w = |extra: &str| World::of(&build(&format!("[[node]]\nid=\"lamp\"\nkind=\"world\"\nsource=\"dmx\"\nchannel=12\n{extra}")).unwrap().nodes[0]).unwrap();
+        let one = w("universe=2\nthreshold=128\nlisten=[\"dmx.cross\"]\n");
+        assert!(matches!(one.source, Source::Dmx { channel: 12, universe: Some(2), threshold: 128 }));
+        assert_eq!(one.filter, Filter { universe: Some(2), dmx_channel: Some(12), threshold: Some(128), ..Filter::default() });
+        assert!(one.filter.passes_dmx(Some(2.0), Some(12.0), Some(128.0)));
+        assert!(!one.filter.passes_dmx(Some(1.0), Some(12.0), Some(128.0)));
+        assert!(!one.filter.passes_dmx(Some(2.0), Some(13.0), Some(128.0)));
+        assert!(!one.filter.passes_dmx(Some(2.0), Some(12.0), Some(64.0)));
+        let open = w("");
+        assert!(matches!(open.source, Source::Dmx { channel: 12, universe: None, threshold: 128 }));
+        assert_eq!(open.listen, Vec::<String>::new(), "a value-only DMX spore needs no event subscription");
+        assert!(open.filter.passes_dmx(Some(9.0), Some(12.0), Some(128.0)), "no universe suggestion: any routed universe");
+        for (text, says) in [
+            ("source=\"dmx\"\nlisten=[\"dmx.cross\"]\n", "needs its `channel`"),
+            ("source=\"dmx\"\nchannel=0\n", "`channel`"),
+            ("source=\"dmx\"\nchannel=513\n", "`channel`"),
+            ("source=\"dmx\"\nchannel=12\nlisten=[\"midi.note\"]\n", "DMX sends dmx.cross"),
+        ] {
+            let e = build(&format!("[[node]]\nid=\"w\"\nkind=\"world\"\n{text}")).unwrap_err().to_string();
+            assert!(e.contains(says), "{e}");
+        }
     }
 
     #[test]

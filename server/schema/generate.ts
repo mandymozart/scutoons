@@ -75,7 +75,10 @@ export const paths = {
 	librarySchema: join(here, 'api', 'library.schema.json'),
 	libraryTs: join(repo, 'shared', 'api', 'src', 'library-types.ts'),
 	libraryPhp: join(repo, 'server', 'src', 'Generated', 'LibraryTypes.php'),
-	libraryRs: join(repo, 'deck', 'protocol', 'src', 'library.rs')
+	libraryRs: join(repo, 'deck', 'protocol', 'src', 'library.rs'),
+	stillRs: join(repo, 'deck', 'editor', 'src', 'library.rs'),
+	stillTs: join(repo, 'shared', 'api', 'src', 'thumb-size.ts'),
+	stillPhp: join(repo, 'server', 'src', 'Generated', 'ThumbnailSize.php')
 };
 
 const header = (source: string) => `GENERATED from ${source} by server/schema/generate.ts – edit the source, run \`npm run generate\`.`;
@@ -639,6 +642,22 @@ export function storyEventTypesPhp(chapter: Draft07): string {
 
 const read = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T;
 
+/** the core's STILL: deck/editor/src/library.rs's still size, emitted to TS and PHP so 264 × 168 stands in one place (#1039) */
+const STILL_SOURCE = 'deck/editor/src/library.rs';
+export function stillSize(rs: string): [number, number] {
+	const m = /pub const STILL: \(u32, u32\) = \((\d+), (\d+)\);/.exec(rs);
+	if (!m) throw new Error(`${STILL_SOURCE}: no pub const STILL: (u32, u32) = (w, h);`);
+	return [Number(m[1]), Number(m[2])];
+}
+export function stillTs(rs: string): string {
+	const [w, h] = stillSize(rs);
+	return `// ${header(STILL_SOURCE)}\n\n/** the still's width × height (the core's STILL) */\nexport const THUMB_WIDTH = ${w};\nexport const THUMB_HEIGHT = ${h};\n`;
+}
+export function stillPhp(rs: string): string {
+	const [w, h] = stillSize(rs);
+	return `<?php\n// ${header(STILL_SOURCE)}\ndeclare(strict_types=1);\n\nnamespace Scutoons\\Generated;\n\n/** the still's size (the core's STILL, deck/editor/src/library.rs) */\nfinal class ThumbnailSize\n{\n    public const WIDTH = ${w};\n    public const HEIGHT = ${h};\n}\n`;
+}
+
 export function generate(): Record<string, string> {
 	const root = read<ContractRoot>(paths.schema);
 	const legacy = read<LegacyIds>(paths.legacyIds);
@@ -648,8 +667,11 @@ export function generate(): Record<string, string> {
 	const view = read<ContractRoot>(paths.viewSchema);
 	const library = read<Draft07>(paths.librarySchema);
 	const languages = read<Languages>(paths.languages);
+	const still = readFileSync(paths.stillRs, 'utf8').replace(/\r\n/g, '\n');
 	return {
 		[paths.enumsTs]: enumsTs(languages, readFileSync(paths.enumsTs, 'utf8').replace(/\r\n/g, '\n')),
+		[paths.stillTs]: stillTs(still),
+		[paths.stillPhp]: stillPhp(still),
 		[paths.languagesRs]: languagesRs(languages),
 		[paths.libraryTs]: libraryTs(library),
 		[paths.libraryPhp]: libraryPhp(library),

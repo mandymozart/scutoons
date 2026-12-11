@@ -11,13 +11,16 @@ use serde_json::Value;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 mod compare;
+mod render;
+mod still;
 
-const SCENE: &str = "story-scene";
 const CAMERA: &str = "story-camera";
 
 pub(crate) struct Paint<'a> {
     pub pointer: (f32, f32),
     pub api: &'a str,
+    /// the Library's CDN: the shown scene's model files that are not in the cache come from there
+    pub cdn: &'a str,
     pub device: &'a wgpu::Device,
     pub queue: &'a wgpu::Queue,
     pub encoder: &'a mut wgpu::CommandEncoder,
@@ -29,6 +32,8 @@ pub(crate) struct Paint<'a> {
     /// the Library pick of a Story piece is open: the panel is shown and takes the room
     pub picking: bool,
     pub time: f32,
+    /// where a file of this name goes in the Library (the open item's folder), for Frame's still
+    pub upload_to: &'a dyn Fn(&str) -> Option<String>,
 }
 
 type SceneRead = (String, Receiver<Result<Value, String>>);
@@ -43,6 +48,8 @@ pub(super) struct NativeStage {
     reads: Vec<SceneRead>,
     save: Option<Saving>,
     stills: compare::Stills,
+    frame_still: still::Job,
+    render: render::Job,
 }
 
 impl NativeStage {
@@ -101,14 +108,17 @@ impl NativeStage {
         story: &mut Story,
         d: &mut Ui,
         t: &Tokens,
-        (area, panels): (Rect, &Floats),
+        (area, backdrop, panels): (Rect, Rect, &Floats),
         mut paint: Paint<'_>,
         animatic: Option<&AnimaticFrame>,
     ) {
         self.poll(story);
+        self.frame_still.step(story, t, &mut paint);
+        self.render.step(story, t, &mut paint);
         self.hits.clear();
         self.animatic = animatic.is_some();
-        let reference = animatic.map_or_else(|| story.stage_scene(), |frame| frame.reference.as_deref());
+        let shown = stage_reference(story);
+        let reference = animatic.map_or(shown.as_deref(), |frame| frame.reference.as_deref());
         if let Some(path) = self.scene.prepare(reference) {
             self.request(path, paint.api);
         }
@@ -119,7 +129,7 @@ impl NativeStage {
         }
         let has_scene = reference.is_some();
         story.receive_stage_curves(self.scene.curves());
-        let room = StageLayout::new(t, area, panels);
+        let room = StageLayout::new(t, backdrop, area, panels);
         if self.draw_compare(story, d, t, room, &mut paint, animatic) {
             return;
         }
@@ -130,33 +140,34 @@ impl NativeStage {
             }
             return;
         };
-        let mut marks = Vec::new();
+        let (mut marks, mut floor) = (Vec::new(), Vec::new());
         let through = animatic.map_or_else(|| story.through(), |frame| {
             frame.camera.as_deref().map_or(Through::Unassigned, Through::Shot)
         });
         if let Some(frame) = self.scene.frame() {
             let cache = crate::cache_dir();
             frame.set_playhead(playhead(animatic));
-            let picture = frame.draw(&mut target(&mut paint, t, &cache.join("sets")), (Some(layout.scene), layout.camera), through, story.stage_look(), || {
-                let (portraits, _, figures) =
-                    deck_native::space::figures::local(&cache.join("portraits"));
-                (portraits, figures)
+            let cdn = paint.cdn;
+            let picture = frame.draw(&mut target(&mut paint, t, &cache.join("sets")), (Some(layout.scene), layout.camera), through, &story.stage_look(), |files| {
+                crate::part_files::loaders_for(&cache, cdn, files)
             });
-            let put = |d: &mut Ui, id, rect: Rect, (texture, fresh)| {
-                d.set_card(paint.device, id, texture, fresh);
-                d.card(id, rect.x, rect.y, rect.w, rect.h);
-            };
-            if let Some(overview) = picture.overview {
-                put(d, SCENE, layout.scene, overview);
+            // the same mechanism as the Scene workspace: the stage texture under the whole window,
+            // with the bar, timeline and floating panels in the UI layer over it
+            if let Some((texture, _)) = picture.overview {
+                d.set_stage(paint.device, texture);
+                d.stage(layout.scene.x, layout.scene.y, layout.scene.w, layout.scene.h);
             }
-            if let Some(camera) = picture.camera {
-                put(d, CAMERA, layout.camera, camera);
+            if let Some((texture, fresh)) = picture.camera {
+                d.set_card(paint.device, CAMERA, texture, fresh);
+                d.card(CAMERA, layout.camera.x, layout.camera.y, layout.camera.w, layout.camera.h);
             }
             marks = picture.marks;
+            floor = picture.floor;
         }
         let picture = StagePicture {
             cameras: self.scene.cameras(),
             marks: &marks,
+            floor: &floor,
             error: self.scene.status(),
         };
         if self.animatic {
@@ -168,9 +179,20 @@ impl NativeStage {
     }
 }
 
-fn target<'a>(paint: &'a mut Paint<'_>, t: &Tokens, sets: &'a std::path::Path) -> Target<'a> {
+pub(super) fn target<'a>(paint: &'a mut Paint<'_>, t: &Tokens, sets: &'a std::path::Path) -> Target<'a> {
     let [r, g, b, _] = t.color.stage;
     Target { device: paint.device, queue: paint.queue, encoder: paint.encoder, scale: paint.scale, time: paint.time, ground: [r, g, b], sets }
+}
+
+/// The scene the stage shows for its selection: a canvas slot's picked version (`results::story::shown`), else the
+/// representation's own scene.
+fn stage_reference(story: &Story) -> Option<String> {
+    let reference = story.stage_scene()?;
+    if !reference.starts_with("generator:") {
+        return Some(reference.to_string());
+    }
+    let ((scene, representation), doc, chapter) = (story.stage_slot()?, story.canvas_doc()?, story.chapter_key()?.address());
+    deck_spores::results::story::shown(doc, &chapter, scene, representation).ok().flatten()
 }
 
 fn playhead(animatic: Option<&AnimaticFrame>) -> Option<PlayheadTime> {
@@ -180,7 +202,7 @@ fn playhead(animatic: Option<&AnimaticFrame>) -> Option<PlayheadTime> {
 impl Native {
     fn stage_press(&mut self, x: f32, y: f32, base: &str) -> bool {
         let panel = self.panels.floats.covers(x, y);
-        if !panel && !self.stage.animatic && !self.stage.scene.is_selected(self.story.stage_scene()) {
+        if !panel && !self.stage.animatic && !self.stage.scene.is_selected(stage_reference(&self.story).as_deref()) {
             return false;
         }
         let Some(action) = view::stage_hit(if panel { &self.stage.look_hits } else { &self.stage.hits }, x, y) else {

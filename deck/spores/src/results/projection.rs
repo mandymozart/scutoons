@@ -63,8 +63,25 @@ impl Results {
         {
             return Err("A result card or group already has this canvas ID.".into());
         }
-        if owned.is_empty() {
+        for run in self.loops() {
+            let Some(spore) = weave.spores.iter_mut().find(|spore| spore.id == run.spore) else { continue };
+            let of = crate::builtin::loop_text(spore).and_then(protocol::event_rules::loop_rounds);
+            spore.detail = Some(match (run.phase, of) {
+                (super::LoopPhase::Running, Some(rounds)) => format!("round {} of {rounds}", run.round),
+                (super::LoopPhase::Running, None) => format!("round {}, running", run.round),
+                (super::LoopPhase::Done, _) => format!("ran {} rounds", run.round),
+                (super::LoopPhase::Stopped, _) => format!("stopped by hand after {} rounds", run.round),
+            });
+        }
+        if owned.is_empty() && self.event_stops().is_empty() {
             return Ok(());
+        }
+        for stop in self.event_stops() {
+            weave.problems.push(Problem {
+                at: stop.spore.clone(),
+                severity: Severity::Warning,
+                text: stop.text.clone(),
+            });
         }
         let doc = weave.canvas.get_or_insert_with(Default::default);
         let placed = doc.placed.get_or_insert_with(HashMap::new);
@@ -173,6 +190,7 @@ fn card(
         ports: Vec::new(),
         enter: None,
         can_open_editor: None,
+        home: None,
     }
 }
 

@@ -41,6 +41,7 @@ use crate::mood::Energy;
 use crate::space::camera::{Frame, Ray};
 use crate::space::dop::track::{bezier, bezier_tangent};
 use crate::space::feel::{self, Feel, Senses};
+use crate::space::object::{ObjectId, Thing};
 use crate::space::values::{Knobs, Path, Values};
 use crate::params::{self, Spec};
 use crate::tempo;
@@ -600,7 +601,8 @@ pub enum Hit {
     Point(usize),
 }
 
-/// one sphere for the GPU (48 bytes): position, radius, colour (rgb + alpha), extra = (kind, glow, hover, value)
+/// one sphere for the GPU (52 bytes): position, radius, colour (rgb + alpha), extra = (kind, glow, hover, value), the
+/// thing it belongs to (object.rs; the space stamps it once its owner has written)
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Sphere {
@@ -608,6 +610,7 @@ pub struct Sphere {
     pub radius: f32,
     pub color: [f32; 4],
     pub extra: [f32; 4],
+    pub object: ObjectId,
 }
 
 /// the sphere kinds (extra[0])
@@ -627,7 +630,7 @@ pub mod kind {
     pub const GAUGE: f32 = 7.0;
 }
 
-/// one tube vertex (40 bytes): position, normal, t along the tube, its flow (activity), hue tint, kind (0 hose,
+/// one tube vertex (44 bytes, the thing it belongs to last, stamped like a sphere's): position, normal, t along the tube, its flow (activity), hue tint, kind (0 hose,
 /// 1 tendril, 2 neck cable, 3 a hose between beings, 4 + 0.9 × motion a button's tether – its flow = its value, its
 /// tint the parameter's own hue, not the being's)
 #[repr(C)]
@@ -639,10 +642,13 @@ pub struct TubeVertex {
     pub flow: f32,
     pub tint: f32,
     pub kind: f32,
+    pub object: ObjectId,
 }
 
 pub struct Being {
     pub look: Look,
+    /// the thing it is (object.rs): its core node's – the space node for the scene's own, the look node for a member
+    pub object: ObjectId,
     /// an editor's hand is on it (#454): no drift, no sway, no breath; the points hold still
     still: bool,
     /// 0..1, how far it has settled
@@ -989,6 +995,7 @@ impl Being {
         let feel = Feel::new(graph, &look.feel, &look.react, &mut moods, (hash(&look.character) * 16_777_216.0) as u32 ^ 0x9e37_79b9);
         let mut b = Being {
             look: look.clone(),
+            object: ObjectId::of(Thing::Node(core.map_or("", |c| graph.nodes[c].id.as_str()))),
             still: false,
             held: 0.0,
             outlets: Vec::new(),
@@ -1831,14 +1838,14 @@ impl Being {
             // hovered: lit; one of its buttons moving: it flashes (what the button reaches); its sound: it glows
             let lit: f32 = if self.hover == Some(Hit::Point(i)) { 1.0 } else { 0.0 };
             let r = p.radius * 0.45 * (1.0 + 0.3 * p.flash + 0.35 * p.level);
-            spheres.push(Sphere { pos: p.pos.into(), radius: r, color: [c[0], c[1], c[2], 1.0], extra: [kind::NUCLEUS, self.glow, lit.max(p.flash * 0.8).max(p.level * 0.9), 0.0] });
+            spheres.push(Sphere { pos: p.pos.into(), radius: r, color: [c[0], c[1], c[2], 1.0], extra: [kind::NUCLEUS, self.glow, lit.max(p.flash * 0.8).max(p.level * 0.9), 0.0], object: ObjectId::NONE });
         }
         self.write_knobs(spheres);
         // the sockets: dark metal where the cables plug into the neck, lit up by the energy
         let c = rgb(0.0, 0.3, 0.3 + 0.7 * self.head.walk.energy);
         for i in 0..self.neck.len() {
             let pos = self.head.socket(i, self.neck.len());
-            spheres.push(Sphere { pos: pos.into(), radius: self.look.size * 0.03, color: [c[0], c[1], c[2], 1.0], extra: [kind::NUCLEUS, self.glow, 0.0, 0.0] });
+            spheres.push(Sphere { pos: pos.into(), radius: self.look.size * 0.03, color: [c[0], c[1], c[2], 1.0], extra: [kind::NUCLEUS, self.glow, 0.0, 0.0], object: ObjectId::NONE });
         }
     }
 
@@ -1849,7 +1856,7 @@ impl Being {
             let locked = if b.turnable { 0.0 } else { 1.0 };
             // hover swells it, a grip a little more; extra.z: 0..1 hover, 1..2 the hand on it
             let r = b.radius * (1.0 + 0.35 * b.hot + 0.15 * b.grip);
-            spheres.push(Sphere { pos: b.pos.into(), radius: r, color: [c[0], c[1], c[2], locked], extra: [kind::BUTTON, self.glow, b.hot + b.grip, b.shown] });
+            spheres.push(Sphere { pos: b.pos.into(), radius: r, color: [c[0], c[1], c[2], locked], extra: [kind::BUTTON, self.glow, b.hot + b.grip, b.shown], object: ObjectId::NONE });
         }
     }
 
@@ -1867,13 +1874,13 @@ impl Being {
         // the thin ring: hover's, the selection's (#209: the sticks drive it – always, white), or the dashed lock
         // of one that can't be turned (always)
         if self.selected == Some(Hit::Button(i)) {
-            spheres.push(Sphere { pos: b.pos.into(), radius: r * 1.55, color: [1.0, 1.0, 1.0, 0.9], extra: [kind::RING, self.glow, 1.0, 0.0] });
+            spheres.push(Sphere { pos: b.pos.into(), radius: r * 1.55, color: [1.0, 1.0, 1.0, 0.9], extra: [kind::RING, self.glow, 1.0, 0.0], object: ObjectId::NONE });
         } else if !b.turnable || b.hot > 0.02 {
             let a = if b.turnable { b.hot } else { 0.55 + 0.45 * b.hot };
-            spheres.push(Sphere { pos: b.pos.into(), radius: r * 1.4, color: [c[0], c[1], c[2], a], extra: [kind::RING, self.glow, b.hot, if b.turnable { 0.0 } else { 1.0 }] });
+            spheres.push(Sphere { pos: b.pos.into(), radius: r * 1.4, color: [c[0], c[1], c[2], a], extra: [kind::RING, self.glow, b.hot, if b.turnable { 0.0 } else { 1.0 }], object: ObjectId::NONE });
         }
         let (radius, color, extra) = self.ring(i);
-        spheres.push(Sphere { pos: b.pos.into(), radius, color, extra });
+        spheres.push(Sphere { pos: b.pos.into(), radius, color, extra, object: ObjectId::NONE });
     }
 
     /// Button `i`'s value ring (always on – the value at rest, #188): (radius, colour with its alpha, extra) – the
@@ -1891,14 +1898,14 @@ impl Being {
     pub fn write_ghosts(&self, spheres: &mut Vec<Sphere>) {
         let rgb = |tint: f32, sat: f32, val: f32| hsv(self.hue + tint, sat, val);
         let c = rgb(0.0, 0.5, 1.0);
-        spheres.push(Sphere { pos: self.center.into(), radius: self.core_radius * self.swell, color: [c[0], c[1], c[2], 0.5], extra: [kind::CORE, self.glow, 0.0, 0.0] });
+        spheres.push(Sphere { pos: self.center.into(), radius: self.core_radius * self.swell, color: [c[0], c[1], c[2], 0.5], extra: [kind::CORE, self.glow, 0.0, 0.0], object: ObjectId::NONE });
         // #209: the whole being selected (the sticks drive its main pairs) – a white ring around the core
         if matches!(self.selected, Some(Hit::Point(_))) {
-            spheres.push(Sphere { pos: self.center.into(), radius: self.core_radius * self.swell * 1.35, color: [1.0, 1.0, 1.0, 0.8], extra: [kind::RING, self.glow, 1.0, 0.0] });
+            spheres.push(Sphere { pos: self.center.into(), radius: self.core_radius * self.swell * 1.35, color: [1.0, 1.0, 1.0, 0.8], extra: [kind::RING, self.glow, 1.0, 0.0], object: ObjectId::NONE });
         }
         for p in self.points.iter().filter(|p| p.rest != Vec3::ZERO && !p.hidden) {
             let c = self.point_rgb(p, 0.6);
-            spheres.push(Sphere { pos: p.pos.into(), radius: p.radius, color: [c[0], c[1], c[2], 0.45], extra: [kind::SHELL, self.glow, p.flash.max(p.level * 0.5), 0.0] });
+            spheres.push(Sphere { pos: p.pos.into(), radius: p.radius, color: [c[0], c[1], c[2], 0.45], extra: [kind::SHELL, self.glow, p.flash.max(p.level * 0.5), 0.0], object: ObjectId::NONE });
         }
         let hose = self.look.hose;
         for (i, b) in self.buttons.iter().enumerate().filter(|(_, b)| !b.hidden) {
@@ -1912,7 +1919,7 @@ impl Being {
                 let fade = (t * 6.0).min(1.0) * ((1.0 - t) * 6.0).min(1.0);
                 // the tether narrows to 0.7 of its radius toward its end (write_tubes)
                 let r = tube_r * (1.0 - 0.3 * t) * BUBBLE_FILL * (0.5 + 0.5 * x.size) * fade.max(0.25);
-                spheres.push(Sphere { pos: pos.into(), radius: r, color: [bc[0], bc[1], bc[2], 0.9], extra: [kind::BUBBLE, self.glow, 0.0, x.size] });
+                spheres.push(Sphere { pos: pos.into(), radius: r, color: [bc[0], bc[1], bc[2], 0.9], extra: [kind::BUBBLE, self.glow, 0.0, x.size], object: ObjectId::NONE });
             }
         }
         for h in self.hoses.iter().filter(|h| !h.hidden) {
@@ -1922,14 +1929,14 @@ impl Being {
                 let pos = bezier(&h.ctrl, b.t);
                 let fade = (b.t * 8.0).min(1.0) * ((1.0 - b.t) * 8.0).min(1.0);
                 let r = h.radius * BUBBLE_FILL * (0.45 + 0.55 * b.size) * fade.max(0.2);
-                spheres.push(Sphere { pos: pos.into(), radius: r, color: [c[0], c[1], c[2], 0.9], extra: [kind::BUBBLE, self.glow, 0.0, b.size] });
+                spheres.push(Sphere { pos: pos.into(), radius: r, color: [c[0], c[1], c[2], 0.9], extra: [kind::BUBBLE, self.glow, 0.0, b.size], object: ObjectId::NONE });
             }
         }
         // the skin: redder and denser as the limiter strains (the face plate flushes too – gpu.rs)
         let k = self.strain * 0.85;
         let s = rgb(-0.05, 0.35, 1.0);
         let c = [s[0] + (1.0 - s[0]) * k, s[1] + (0.2 - s[1]) * k, s[2] + (0.15 - s[2]) * k];
-        spheres.push(Sphere { pos: self.head.pos.into(), radius: self.head.radius, color: [c[0], c[1], c[2], 0.5 + 0.3 * self.strain], extra: [kind::SKIN, self.glow, 0.0, self.head.walk.energy.max(self.strain)] });
+        spheres.push(Sphere { pos: self.head.pos.into(), radius: self.head.radius, color: [c[0], c[1], c[2], 0.5 + 0.3 * self.strain], extra: [kind::SKIN, self.glow, 0.0, self.head.walk.energy.max(self.strain)], object: ObjectId::NONE });
     }
 
     /// the tubes: the hoses, the tendrils, the neck's cables
@@ -2122,7 +2129,7 @@ pub fn tube(out: &mut Vec<TubeVertex>, c: &[Vec3; 4], r0: f32, r1: f32, flow: f3
         for k in 0..SIDES {
             let a = TAU * k as f32 / SIDES as f32;
             let normal = n * a.cos() + bn * a.sin();
-            out.push(TubeVertex { pos: (p + normal * r).into(), normal: normal.into(), t, flow, tint, kind });
+            out.push(TubeVertex { pos: (p + normal * r).into(), normal: normal.into(), t, flow, tint, kind, object: ObjectId::NONE });
         }
     }
 }

@@ -20,8 +20,7 @@ const KINDS: Record<string, { workspace: WorkspaceKind; icon: string }> = {
 	scenes: { workspace: 'scene', icon: 'box' },
 	spores: { workspace: 'spores', icon: 'share-2' },
 	kanon: { workspace: 'text', icon: 'file-text' },
-	guide: { workspace: 'help', icon: 'help-circle' },
-	notifications: { workspace: 'help', icon: 'bell' }
+	guide: { workspace: 'help', icon: 'help-circle' }
 };
 const CATALOG = { workspace: 'catalog' as const, icon: 'package' };
 /** a file's kind (the Library's `image`, `video` …) → its icon */
@@ -41,7 +40,7 @@ export function iconOf(address: string): string {
 }
 
 /** Stored tabs, picks and uses naming retired editor addresses are dropped (`generator:new` was the Generate workspace's tab; a Library generator a slot holds stays; `storyboard:` was the Storyboard workspace's, `rig:` and `module:` Sound design's). */
-const GONE_ADDRESSES: readonly string[] = ['characters:wanted', 'experiences:all', 'catalog:experiences', 'generator:new'];
+const GONE_ADDRESSES: readonly string[] = ['characters:wanted', 'experiences:all', 'catalog:experiences', 'generator:new', 'notifications:push'];
 export const isGone = (address: string): boolean => GONE_ADDRESSES.includes(address) || ['experience', 'storyboard', 'rig', 'module'].includes(kindOf(address));
 
 /** the kinds the deck edits and the creator only keeps a record of: their old editor URL (`/edit/<address>`) shows that record */
@@ -63,8 +62,7 @@ export const AREAS = {
 	map: 'map:world',
 	scenes: 'scenes:all',
 	spores: 'spores:universe',
-	guide: 'guide:style',
-	notifications: 'notifications:push'
+	guide: 'guide:style'
 } as const;
 
 /** an area's list tab (`scenes:all`) opened one of its items (`scene:x`): the tab becomes that item, no second tab beside it */
@@ -84,7 +82,7 @@ export function startsAtTop(from: URL | null | undefined, to: URL | null | undef
 }
 
 const TOON = /^[a-z0-9][a-z0-9_-]*$/;
-const RESERVED = new Set(['workspace', 'characters', 'map', 'scenes', 'spores', 'guide', 'notifications', 'catalog', 'edit', 'kanon', 'generate', 'toons', 'docs', 'h', 'kit']);
+const RESERVED = new Set(['workspace', 'characters', 'map', 'scenes', 'spores', 'guide', 'catalog', 'edit', 'kanon', 'generate', 'toons', 'docs', 'h', 'kit']);
 
 /**
  * The address a creator URL edits: one item per tab, so a toon's own pages (its board, script, credits,
@@ -110,8 +108,6 @@ export function addressOf(pathname: string, search = ''): string | null {
 			return AREAS.spores;
 		case 'guide':
 			return AREAS.guide;
-		case 'notifications':
-			return AREAS.notifications;
 		case 'catalog': {
 			if (second === 'items' && third && fourth === 'collage') return `item:${third}`;
 			const page = (second && second in CATALOG_DOC_KINDS ? second : 'items') as CatalogDocKind;
@@ -142,7 +138,6 @@ export function hrefOf(address: string): string | null {
 	if (address === AREAS.scenes) return '/scenes';
 	if (address === AREAS.spores) return '/spores';
 	if (address === AREAS.guide) return '/guide';
-	if (address === AREAS.notifications) return '/notifications';
 	if (kind === 'catalog' && id && Object.hasOwn(CATALOG_DOC_KINDS, id)) return `/catalog/${encodeURIComponent(id)}`;
 	const record = recordHref(address);
 	if (record) return record;

@@ -13,6 +13,8 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 type SaveReply = (TimelineSave, Receiver<Result<u64, TimelineSaveError>>);
 type MediaReply = (String, Receiver<Result<(String, Preview), String>>);
+/// a page cell's live picture (#1111 u6): its path and the decoded RGBA the read answers
+type PictureReply = (String, Receiver<Result<(String, (u32, u32, Vec<u8>)), String>>);
 
 struct Preview {
     media: StoryMedia,
@@ -31,6 +33,9 @@ pub(super) struct Host {
     saves: Vec<SaveReply>,
     media: Option<MediaReply>,
     refused_media: BTreeSet<String>,
+    /// the page cells' live picture read in flight (#1111 u6) and the paths that answered none
+    page_picture: Option<PictureReply>,
+    refused_pictures: BTreeSet<String>,
     cdn: Option<String>,
     sounds: BTreeMap<String, Arc<SoundClip>>,
     song: SongVoice,
@@ -151,6 +156,55 @@ impl Native {
         self.timeline.media = Some((reference, receive));
     }
 
+    /// the page cells' live pictures (#1111 u6): every picture file the shown page wants is read
+    /// once (a slice's own `image`, or the file its `from` resolves to), thumbnailed and fed to the
+    /// Story; a read that answers nothing is refused once, like the timeline's media previews
+    pub(super) fn poll_page_pictures(&mut self, base: &str) {
+        if self.fixture {
+            return;
+        }
+        let refs = self.story.page_picture_refs();
+        self.story.retain_page_pictures(&refs);
+        self.timeline.refused_pictures.retain(|path| refs.contains(path));
+        if let Some((path, receive)) = &self.timeline.page_picture {
+            let result = match receive.try_recv() {
+                Ok(result) => result,
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => Err("Story page picture read was interrupted".into()),
+            };
+            if refs.contains(path) {
+                let ready = result.and_then(|(cdn, (w, h, rgba))| {
+                    self.timeline.cdn = Some(cdn);
+                    self.story.receive_page_picture(path, w, h, rgba)
+                });
+                if let Err(why) = ready {
+                    self.timeline.refused_pictures.insert(path.clone());
+                    self.story.status = Some(format!("{path}: {why}"));
+                }
+            }
+            self.timeline.page_picture = None;
+        }
+        let Some(path) = refs
+            .into_iter()
+            .find(|path| !self.story.has_page_picture(path) && !self.timeline.refused_pictures.contains(path))
+        else {
+            return;
+        };
+        let (send, receive) = mpsc::channel();
+        let api = api::Api::new(base.into());
+        let cdn = self.timeline.cdn.clone();
+        let request = path.clone();
+        std::thread::spawn(move || {
+            let result = (|| {
+                let (cdn, bytes) = library_bytes(&api, cdn, &format!("image:{request}"))?;
+                let img = image::load_from_memory(&bytes).map_err(|why| why.to_string())?.to_rgba8();
+                Ok((cdn, page_thumbnail(img)))
+            })();
+            let _ = send.send(result);
+        });
+        self.timeline.page_picture = Some((path, receive));
+    }
+
     pub(super) fn play_song(&mut self, frame: Option<&AnimaticFrame>, volume: f32, live: bool) {
         let song = &mut self.timeline.song;
         if frame.is_some_and(|frame| frame.seeked) {
@@ -208,6 +262,15 @@ impl Native {
 
     pub(crate) fn lettering_pictures(&self) -> Vec<(u64, [u32; 2], &[u8])> {
         self.story.lettering_pictures()
+    }
+
+    /// the page cells' live pictures (#1111 u6): the atlas is repacked when the host fed new ones
+    pub(crate) fn page_cell_pictures(&self) -> Vec<(u64, [u32; 2], &[u8])> {
+        self.story.page_cell_pictures()
+    }
+
+    pub(crate) fn take_page_pictures_changed(&mut self) -> bool {
+        self.story.take_page_pictures_changed()
     }
 
     pub(crate) fn take_media_pictures_changed(&mut self) -> bool {
@@ -290,6 +353,17 @@ fn preview(kind: &str, bytes: Vec<u8>) -> Result<Preview, String> {
         frames,
     };
     Ok(Preview { media, sound: None })
+}
+
+/// a page cell's live picture (#1111 u6): its own aspect, fitted into the reader's standard slice
+/// (390 × 624 – the wasm atlas's 512-wide rows hold it)
+fn page_thumbnail(img: image::RgbaImage) -> (u32, u32, Vec<u8>) {
+    let (w, h) = img.dimensions();
+    let scale = (390.0 / w.max(1) as f64).min(624.0 / h.max(1) as f64).min(1.0);
+    let (tw, th) = ((w as f64 * scale) as u32, (h as f64 * scale) as u32);
+    let (tw, th) = (tw.max(1), th.max(1));
+    let thumb = image::imageops::resize(&img, tw, th, image::imageops::FilterType::Triangle);
+    (tw, th, thumb.into_raw())
 }
 
 impl App {

@@ -1061,6 +1061,8 @@ struct App {
 const LOCALE: &str = "en";
 
 fn main() {
+    // this deck draws and encodes Render's video itself (story/stage/render.rs): its runs wait for it
+    deck_spores::results::story::render::host();
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
     use tracing_subscriber::Layer;
@@ -3000,6 +3002,19 @@ impl App {
     /// a row chosen: connected from the armed port, or the port found is armed
     fn pick(&mut self, id: usize) {
         if self.menu.as_ref().is_some_and(|menu| !menu.ta.enabled(id)) { return; }
+        if let Some(open) = self.menu.as_mut() {
+            let (x, y) = (open.ta.x, open.ta.y);
+            match open.add.get(id).cloned() {
+                // a refused row says its one sentence and leaves the menu where it is
+                Some(adding::Choice::Refused(why)) => return self.refuse(why, x, y),
+                Some(adding::Choice::ShowAll { at, list }) => {
+                    open.ta = list.typeahead(x, y, true, open.ta.query());
+                    open.add = adding::spore_choices(&at, &list);
+                    return;
+                }
+                _ => {}
+            }
+        }
         let Some(menu) = self.menu.take() else { return };
         let (x, y) = (menu.ta.x, menu.ta.y);
         if let Some(list) = menu.preset {
@@ -3653,6 +3668,9 @@ impl App {
         self.follow_nodes();
         let story_fixture_seconds = self.story_fixture_seconds();
         let tree_add = self.tree_add_available();
+        if self.workspace == show::Workspace::Story {
+            self.open_story_add_menu();
+        }
         let (Some(window), Some(gpu), Some(ui)) = (self.window.clone(), self.gpu.as_mut(), self.ui.as_mut()) else { return };
         self.stage.space.being.hold(self.wire, false);
         // Wire shows a level of the tree, Play every node
@@ -3941,13 +3959,17 @@ impl App {
             match self.workspace {
                 show::Workspace::Show => show::author::draw(ui, t, &mut self.show, wf, hf, self.cursor),
                 show::Workspace::Story => self.story_editor.draw(ui, t, (wf, hf), bar_bottom, story::Paint {
-                    pointer: self.cursor, api: &self.args.api, device: &gpu.device, queue: &gpu.queue, encoder: &mut enc, scale,
+                    pointer: self.cursor, api: &self.args.api, cdn: self.library.cdn(), device: &gpu.device, queue: &gpu.queue, encoder: &mut enc, scale,
                     clock_seconds: story_seconds,
                     volume: self.stage.volume(),
                     live: self.stage.live,
                     dark: self.stage.dark,
                     picking: self.library.story_picking(),
                     time: self.started.elapsed().as_secs_f32(),
+                    upload_to: &{
+                        let (fixture, library) = (self.story_editor.fixture, &self.library);
+                        move |name: &str| if fixture { None } else { library.upload_target(name) }
+                    },
                 }),
                 show::Workspace::Home => {
                     self.home_panels.layout(ui, t, ((wf, hf), bar_bottom), &[], &[(library::PANEL, library::WIDTH, None)]);
@@ -4805,8 +4827,8 @@ impl App {
         // the pass: logical pixels → the surface's, through the screen uniform
         let view = frame.texture.create_view(&Default::default());
         let lettering_changed = self.story_editor.refresh_lettering();
-        if std::mem::take(&mut self.library.pictures.changed) | self.story_editor.take_media_pictures_changed() | lettering_changed {
-            ui.set_thumbs(&self.library.pictures.images, self.story_editor.media_pictures(), self.story_editor.lettering_pictures());
+        if std::mem::take(&mut self.library.pictures.changed) | self.story_editor.take_media_pictures_changed() | self.story_editor.take_page_pictures_changed() | lettering_changed {
+            ui.set_thumbs(&self.library.pictures.images, self.story_editor.media_pictures(), self.story_editor.lettering_pictures(), self.story_editor.page_cell_pictures());
         }
         ui.flush(&gpu.device, &gpu.queue, &mut enc, &view, (wf, hf), t.color.stage);
         self.ui_ms.push(t0.elapsed().as_secs_f32() * 1000.0);

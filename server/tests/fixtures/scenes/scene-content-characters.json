@@ -27,7 +27,8 @@
                 "path": "characters/animations/catpope-idle.glb",
                 "size": null
             },
-            "clip": null
+            "clip": null,
+            "body": "two-legs"
         },
         "toptoy": {
             "character": "toptoy",
@@ -51,7 +52,8 @@
                 "size": null
             },
             "idle": null,
-            "clip": "walk"
+            "clip": "walk",
+            "body": "wings"
         },
         "boy": {
             "character": "boy",
@@ -62,7 +64,8 @@
             "form": null,
             "model": null,
             "idle": null,
-            "clip": null
+            "clip": null,
+            "body": "two-legs"
         },
         "mellowmantis": {
             "character": "mellowmantis",
@@ -86,7 +89,8 @@
                 "size": null
             },
             "idle": null,
-            "clip": null
+            "clip": null,
+            "body": "two-legs"
         }
     },
     "items": {},

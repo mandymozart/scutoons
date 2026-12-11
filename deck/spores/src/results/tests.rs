@@ -47,6 +47,7 @@ fn weave() -> sp::Weave {
         stubs: Vec::new(),
         problems: Vec::new(),
         canvas: None,
+        home: None,
     }
 }
 
@@ -122,6 +123,27 @@ fn superseded_runs_cannot_finish_in_this_use_or_another() {
     );
     assert_eq!(right.fail(&b), Finish::Stale);
     assert!(right.items().is_empty());
+}
+
+#[test]
+fn a_run_stores_its_event_trail_until_it_finishes() {
+    let mut results = Results::new("story:chapter:catpope:3/story-25/render");
+    let mut trail = protocol::event_rules::Trail::new();
+    trail.push(TrailEntry {
+        slot: "story:chapter:catpope:3/story-25/render".into(),
+        end: sp::End { spore: "render".into(), port: "start".into() },
+    });
+    let ticket = results
+        .restart_for_trail(Some(spec("generator:render", 2)), None, Some(trail.clone()))
+        .started
+        .unwrap();
+    assert_eq!(results.running_trail(), Some(&trail));
+
+    let restored: Results = serde_json::from_str(&serde_json::to_string(&results).unwrap()).unwrap();
+    assert_eq!(restored.running_trail(), Some(&trail), "the stored run keeps its trail over a reload");
+
+    results.finish(&ticket, vec![Take::Passed(artifact("done"))], &PickSpore::default());
+    assert_eq!(results.running_trail(), None);
 }
 
 #[test]
@@ -565,7 +587,7 @@ fn results_in_an_unfolded_inside_do_not_hide_the_group_menu() {
     use crate::{menu::Action, Hit, State};
 
     let mut inside = weave();
-    inside.scope = sp::Scope::Rig;
+    inside.home = Some(sp::Home { doc: "rig:test".into(), path: "/spore_groups/0".into() });
     inside.context = "rig/group:group-1".into();
     let mut results = Results::new("one-use");
     run(
@@ -577,7 +599,7 @@ fn results_in_an_unfolded_inside_do_not_hide_the_group_menu() {
     results.project(&mut inside).unwrap();
 
     let mut parent = weave();
-    parent.scope = sp::Scope::Rig;
+    parent.home = Some(sp::Home { doc: "rig:test".into(), path: String::new() });
     let mut outer = video_picker();
     outer.id = "group-1".into();
     outer.kind = "group".into();
@@ -817,7 +839,7 @@ fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub()
     assert!(spore("by-hand").family == sp::Family::Event && spore("render").kind == "render");
     assert_eq!(spore("pick").kind, "pick");
     assert_eq!(spore("output").label, "render");
-    assert!(spore("render").detail.as_deref() == Some(crate::builtin::NOT_WIRED));
+    assert!(spore("render").detail.as_deref() == Some(crate::builtin::RENDER_DETAIL));
     assert_eq!(crate::weave::event_outlet(spore("by-hand")).unwrap().id, "events");
     let ends = |from: &str, to: &str| {
         weave.threads.iter().any(|t| t.from.spore == from && t.to.spore == to)
@@ -827,15 +849,54 @@ fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub()
         protocol::spore_checks::check_thread(&weave, t).unwrap_or_else(|why| panic!("{}: {why:?}", t.id));
     }
 
-    // The event spore's play runs the stub: a failed version, honestly marked, lands in the chapter draft.
+    // Without a native host the run fails by name rather than waiting for a stage that is not there.
+    assert!(matches!(story::render::made(&weave, "render"), Some(Err(why)) if why == story::render::NOT_HOSTED));
+    story::render::TEST_HOSTED.with(|hosted| hosted.set(true));
+
+    // A look this build does not carry refuses the run by name, as a failed version rather than a wait.
+    let mut odd = weave.clone();
+    let render = odd.spores.iter_mut().find(|spore| spore.id == "render").unwrap();
+    render.interface.as_mut().unwrap().items.iter_mut().find(|item| item.id == crate::builtin::FRAME_LOOK).unwrap().text = Some("no-such-look".into());
+    assert!(matches!(story::render::made(&odd, "render"), Some(Err(why)) if why.contains("Render") || why.contains("look")));
+    assert!(matches!(story::render::made(&weave, "render"), Some(Ok(scene)) if scene == "scene:blocking"));
+
+    // The event spore's play starts Render's run, which waits for the host's video (#1225 unit 5).
     let fire = sp::End { spore: "by-hand".into(), port: "events".into() };
     assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    assert_eq!(story::render::waiting(&doc, chapter, "story-25", "render").unwrap(), Some(1));
+    assert_eq!(story::frame::waiting(&doc, chapter, "story-25", "render").unwrap(), None, "no Frame waits here");
+    let wanted = story::render::wanted(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!((wanted.run, wanted.scene.as_str(), wanted.shot.as_deref()), (1, "scene:blocking", None));
+    assert_eq!(wanted.preset, "share", "the shipped canvas names the default, so the run shares");
+    let preset = spore("render").interface.as_ref().unwrap().items.iter().find(|item| item.id == crate::builtin::RENDER_PRESET).unwrap();
+    assert_eq!((preset.text.as_deref(), preset.optional), (Some("share"), Some(true)), "the Interface names the default and takes no wire");
+    let mut old = spore("render").clone();
+    for interface in old.interface.iter_mut() {
+        interface.items.retain(|item| item.id != crate::builtin::RENDER_PRESET);
+    }
+    assert_eq!(crate::builtin::render_preset(&old), "share", "a Render stored before the preset item makes the default");
+    assert_eq!(story::render::file_name("render", 1, "mp4"), "render-render-1.mp4");
+    assert_eq!(story::render::file_name("render", 1, "mov"), "render-render-1.mov", "the preset's container names the file");
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert!(stored.items().is_empty() && stored.picked().is_none(), "nothing lands before the host's video");
+
+    // A Frame's landing does not take a Render's run; a picture is no video; the video lands as a passed version.
+    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 1, Ok("image:a.png".into())).is_err());
+    assert!(!story::render::land(&mut doc, chapter, "story-25", "render", 2, Ok("video:a.mp4".into())).unwrap());
+    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 1, Ok("video:catpope/3/render-render-1.mp4".into())).unwrap());
     let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
     assert_eq!(stored.items().len(), 1);
-    assert!(matches!(&stored.items()[0].take, Take::Failed(why) if why == crate::builtin::NOT_WIRED));
+    assert!(matches!(&stored.items()[0].take, Take::Passed(artifact) if artifact.work == "video:catpope/3/render-render-1.mp4"));
     assert_eq!(stored.items()[0].made_by.canvas, "generator:render");
     assert_eq!(stored.items()[0].made_by.from, 6);
-    assert!(stored.picked().is_none());
+    assert!(stored.picked().is_some());
+    assert_eq!(story::render::waiting(&doc, chapter, "story-25", "render").unwrap(), None);
+
+    // A second run that cannot be made fails honestly, with the host's sentence.
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 2, Err("Render needs ffmpeg; none was found.".into())).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert!(matches!(&stored.items()[1].take, Take::Failed(why) if why.contains("ffmpeg")));
     let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
     assert!(weave.spores.iter().any(|spore| spore.kind == "failed-result"));
     assert!(weave.spores.iter().any(|spore| spore.id == edit::PICKER));
@@ -850,6 +911,43 @@ fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub()
         story::run(&mut doc, chapter, "story-25", "blocking", &fire, Point { x: 0.0, y: 0.0 }),
         Err("The slot has no canvas to run.".into())
     );
+}
+
+#[test]
+fn a_render_makes_its_file_with_the_preset_its_spore_names() {
+    // #1225 unit 7: the preset is a setting on the Render spore, so the canvas version pins it; the run reads it there.
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "canon": "blocking",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    let mut canvas = story::canvas_doc(&doc, &id).unwrap().unwrap();
+    let render = canvas.spores.iter_mut().find(|spore| spore.id == "render").unwrap();
+    let preset = render
+        .interface
+        .as_mut()
+        .unwrap()
+        .items
+        .iter_mut()
+        .find(|item| item.id == crate::builtin::RENDER_PRESET)
+        .expect("a Render's Interface names its preset");
+    assert_eq!(preset.text.as_deref(), Some("share"), "a new canvas starts at the default");
+    preset.text = Some("edit-prores".into());
+    crate::authoring::store(&mut doc, &canvas).unwrap();
+
+    story::render::TEST_HOSTED.with(|hosted| hosted.set(true));
+    let fire = sp::End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    let wanted = story::render::wanted(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(wanted.preset, "edit-prores", "the run reads the preset from the canvas's spore, not a fixed share");
 }
 
 #[test]
@@ -1042,7 +1140,7 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
     });
 
     // On an instance a place is an overwrite the use holds (MASTERS.md rule 7): the shipped canvas stays as it ships,
-    // the slot stays an instance; a change of the master's own weave is still refused with "Clone it first".
+    // the slot stays an instance; a change of the master's own weave makes it a copy, the overwrite folded in.
     let hand = |spore: &str| Command::Move {
         at: vec![(spore.into(), Point { x: 3.0, y: 4.0 })],
     };
@@ -1055,10 +1153,13 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
         story::project(doc, chapter, "story-25", "render", "render").unwrap().canvas.and_then(|c| c.placed).and_then(|p| p.get("render").cloned())
     };
     assert_eq!(placed(&doc), Some(Point { x: 3.0, y: 4.0 }));
+    let mut copied = doc.clone();
+    assert!(story::canvas_edit(&mut copied, chapter, "story-25", "render", &Command::Remove { ids: vec!["pick".into()] }).unwrap());
     assert_eq!(
-        story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Remove { ids: vec!["render".into()] }),
-        Err(canvas_edit::CLONE_FIRST.into())
+        story::canvas_label(&copied, chapter, "story-25", "render").unwrap(),
+        Some("copy of Scene to video v1".into())
     );
+    assert_eq!(placed(&copied), Some(Point { x: 3.0, y: 4.0 }));
 
     // The clone's home is this slot and it takes the use's overwrite as its own weave; the same command lands and
     // bumps the version.
@@ -1067,7 +1168,7 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
     assert_eq!(placed(&doc), Some(Point { x: 3.0, y: 4.0 }));
     assert_eq!(
         story::canvas_label(&doc, chapter, "story-25", "render").unwrap(),
-        Some("clone of Scene to video v1".into())
+        Some("copy of Scene to video v1".into())
     );
     assert_eq!(story::canvas_doc(&doc, &id).unwrap().unwrap().version, 1);
     assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &hand("render")).unwrap());
@@ -1081,7 +1182,7 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
     // A spore added and wired in one step; a wire drawn, moved and cut; a spore removed.
     let by_hand = canvas_edit::Command::Add {
         spore: Box::new(crate::builtin::candidate_spore(
-            &crate::builtin::candidates().into_iter().find(|c| c.id == "event:hand").unwrap(),
+            &crate::registry::shipped().into_iter().find(|c| c.id == "event:hand").unwrap(),
             "by-hand-2",
             &id,
         )),
@@ -1127,7 +1228,7 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
     );
 
     // Another slot holding the clone as an instance keeps a place as its overwrite, the clone untouched; its own
-    // weave change is refused.
+    // weave change lands on a copy of its own.
     let mut other = doc.clone();
     other["scenes"][0]["representations"].as_array_mut().unwrap().push(serde_json::json!(
         { "kind": "video", "id": "second", "ref": id }
@@ -1137,10 +1238,13 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
         at: vec![("output".into(), Point { x: 9.0, y: 1.0 })],
     }).unwrap());
     assert_eq!(story::canvas_doc(&other, &id).unwrap().unwrap().version, version);
-    assert_eq!(
-        story::canvas_edit(&mut other, chapter, "story-25", "second", &Command::Cut { thread: "wire".into() }),
-        Err(canvas_edit::CLONE_FIRST.into())
-    );
+    let shared = story::canvas_doc(&other, &id).unwrap().unwrap();
+    let cut = Command::Cut { thread: shared.threads[0].id.clone() };
+    assert!(story::canvas_edit(&mut other, chapter, "story-25", "second", &cut).unwrap());
+    assert_eq!(story::canvas_doc(&other, &id).unwrap().unwrap(), shared);
+    let own = story::canvas(&other, "story-25", "second").unwrap().to_string();
+    assert_ne!(own, id);
+    assert_eq!(story::canvas_doc(&other, &own).unwrap().unwrap().threads.len(), shared.threads.len() - 1);
 }
 
 #[test]
@@ -1164,7 +1268,7 @@ fn an_event_spore_added_from_the_menu_plays_the_run_it_is_wired_to() {
     // Every event-spore kind the add menu offers lands on the canvas with its play outlet (#1151).
     let added = |kind: &str, at_x: f64| Command::Add {
         spore: Box::new(crate::builtin::candidate_spore(
-            &crate::builtin::candidates().into_iter().find(|c| c.id == kind).unwrap(),
+            &crate::registry::shipped().into_iter().find(|c| c.id == kind).unwrap(),
             &kind.replace(':', "-"),
             &id,
         )),
@@ -1194,6 +1298,248 @@ fn an_event_spore_added_from_the_menu_plays_the_run_it_is_wired_to() {
     let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
     let results = weave.spores.iter().filter(|s| s.id.starts_with("result.")).count();
     assert_eq!(results, 2, "each pressed event left its marked version on the canvas");
+}
+
+#[test]
+fn an_event_fires_every_wire_leaving_it_by_hand() {
+    use crate::authoring::edit::Command;
+    use protocol::spore_network::End;
+
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    let add_render = |doc: &mut serde_json::Value, name: &str, at: f64| {
+        assert!(story::canvas_edit(doc, chapter, "story-25", "render", &Command::Add {
+            spore: Box::new(crate::builtin::candidate_spore(
+                &crate::registry::shipped().into_iter().find(|c| c.id == "render").unwrap(),
+                name,
+                &id,
+            )),
+            at: Point { x: at, y: 0.0 },
+            join: None,
+        }).unwrap());
+    };
+    let connect = |doc: &mut serde_json::Value, from: End, to: End| {
+        assert!(story::canvas_edit(doc, chapter, "story-25", "render", &Command::Connect { from, to }).unwrap());
+    };
+    add_render(&mut doc, "render-two", 20.0);
+    add_render(&mut doc, "unconnected", 30.0);
+    connect(&mut doc,
+        End { spore: crate::builtin::SOURCE.into(), port: "out".into() },
+        End { spore: "render-two".into(), port: "scene".into() });
+    connect(&mut doc,
+        End { spore: crate::builtin::SOURCE.into(), port: "out".into() },
+        End { spore: "unconnected".into(), port: "scene".into() });
+    connect(&mut doc,
+        End { spore: "by-hand".into(), port: "events".into() },
+        End { spore: "render-two".into(), port: "start".into() });
+
+    let fire = End { spore: "by-hand".into(), port: "events".into() };
+    let refusals = story::by_hand::press(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }, None).unwrap();
+    assert!(refusals.is_empty(), "fan-out is the event's rule, not a refusal: {refusals:?}");
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    let producers: Vec<&str> = stored.items().iter().map(|item| item.producer.as_str()).collect();
+    assert_eq!(producers, ["render", "render-two"], "both wires leaving the event start, in weave order");
+    assert!(!producers.contains(&"unconnected"), "a spore the event does not reach stays silent");
+}
+
+#[test]
+fn a_chain_of_three_producers_runs_in_weave_order() {
+    use protocol::spore_network::End;
+
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    let mut canvas = story::canvas_doc(&doc, &id).unwrap().unwrap();
+    let render = canvas.spores.iter().find(|spore| spore.id == "render").unwrap().clone();
+    for name in ["render-two", "render-three"] {
+        let mut spore = render.clone();
+        spore.id = name.into();
+        spore.kind = "chain".into();
+        spore.label = name.into();
+        spore.address = format!("{id}/{name}");
+        // a chain test spore takes the picture the one before it makes (Render itself takes a scene)
+        for item in spore.interface.iter_mut().flat_map(|interface| interface.items.iter_mut()).filter(|item| item.id == "scene") {
+            item.signal = sp::Signal::Picture;
+            item.kinds = Some(vec![sp::CarriedKind::Video]);
+        }
+        for port in spore.ports.iter_mut().filter(|port| port.id == "scene") {
+            port.signal = sp::Signal::Picture;
+        }
+        canvas.spores.push(spore);
+    }
+    for (wire, from, to) in [
+        ("chain-two", "render", "render-two"),
+        ("chain-three", "render-two", "render-three"),
+    ] {
+        canvas.threads.push(sp::Thread {
+            id: wire.into(),
+            from: End { spore: from.into(), port: "out".into() },
+            to: End { spore: to.into(), port: "scene".into() },
+            signal: sp::Signal::Picture,
+            label: None,
+            home: None,
+            crosses: None,
+            count: None,
+        });
+    }
+    // a direct wire to the last producer, ahead of the first one's wire, still runs after what feeds it
+    canvas.threads.insert(0, sp::Thread {
+        id: "start-three".into(),
+        from: End { spore: "by-hand".into(), port: "events".into() },
+        to: End { spore: "render-three".into(), port: "start".into() },
+        signal: sp::Signal::Event,
+        label: None,
+        home: None,
+        crosses: None,
+        count: None,
+    });
+    crate::authoring::store(&mut doc, &canvas).unwrap();
+
+    let fire = End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    let producers: Vec<&str> = stored.items().iter().map(|item| item.producer.as_str()).collect();
+    assert_eq!(producers, ["render", "render-two", "render-three"], "the fired spore and the spores after it run as the weave goes");
+}
+
+#[test]
+fn two_branches_of_one_event_meeting_at_one_spore_are_not_a_loop() {
+    use protocol::spore_network::End;
+
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    let mut canvas = story::canvas_doc(&doc, &id).unwrap().unwrap();
+    let render = canvas.spores.iter().find(|spore| spore.id == "render").unwrap().clone();
+    for name in ["left", "right", "meeting"] {
+        let mut spore = render.clone();
+        spore.id = name.into();
+        spore.kind = "chain".into();
+        spore.label = name.into();
+        spore.address = format!("{id}/{name}");
+        for item in spore.interface.iter_mut().flat_map(|interface| interface.items.iter_mut()).filter(|item| item.id == "scene") {
+            item.signal = sp::Signal::Picture;
+            item.kinds = Some(vec![sp::CarriedKind::Video]);
+        }
+        for port in spore.ports.iter_mut().filter(|port| port.id == "scene") {
+            port.signal = sp::Signal::Picture;
+        }
+        canvas.spores.push(spore);
+    }
+    canvas.threads.retain(|thread| !(thread.from.spore == "by-hand" && thread.to.spore == "render"));
+    let mut wire = |id: &str, from: &str, from_port: &str, to: &str, to_port: &str, signal: sp::Signal| {
+        canvas.threads.push(sp::Thread {
+            id: id.into(),
+            from: End { spore: from.into(), port: from_port.into() },
+            to: End { spore: to.into(), port: to_port.into() },
+            signal,
+            label: None,
+            home: None,
+            crosses: None,
+            count: None,
+        });
+    };
+    wire("feed-left", "render", "out", "left", "scene", sp::Signal::Picture);
+    wire("feed-right", "render", "out", "right", "scene", sp::Signal::Picture);
+    wire("meet-left", "left", "out", "meeting", "scene", sp::Signal::Picture);
+    wire("meet-right", "right", "out", "meeting", "scene", sp::Signal::Picture);
+    wire("start-left", "by-hand", "events", "left", "start", sp::Signal::Event);
+    wire("start-right", "by-hand", "events", "right", "start", sp::Signal::Event);
+    crate::authoring::store(&mut doc, &canvas).unwrap();
+
+    let fire = End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    let producers: Vec<&str> = stored.items().iter().map(|item| item.producer.as_str()).collect();
+    assert_eq!(producers, ["left", "right", "meeting"], "the branches meet once, not as a loop");
+    assert!(stored.event_stops().is_empty(), "no end is stopped: {:?}", stored.event_stops());
+}
+
+#[test]
+fn a_delivered_event_fires_every_wire_leaving_its_listener() {
+    use crate::authoring::edit::Command;
+    use protocol::spore_network::End;
+
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Add {
+        spore: Box::new(crate::builtin::candidate_spore(
+            &crate::registry::shipped().into_iter().find(|c| c.id == "event:canvas:refused").unwrap(),
+            "on-refused",
+            &id,
+        )),
+        at: Point { x: 10.0, y: 0.0 },
+        join: None,
+    }).unwrap());
+    for (name, at) in [("render-two", 20.0), ("render-three", 30.0)] {
+        assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Add {
+            spore: Box::new(crate::builtin::candidate_spore(
+                &crate::registry::shipped().into_iter().find(|c| c.id == "render").unwrap(),
+                name,
+                &id,
+            )),
+            at: Point { x: at, y: 0.0 },
+            join: None,
+        }).unwrap());
+    }
+    let mut connect = |from: End, to: End| {
+        story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Connect { from, to }).unwrap()
+    };
+    for target in ["render-two", "render-three"] {
+        assert!(connect(
+            End { spore: crate::builtin::SOURCE.into(), port: "out".into() },
+            End { spore: target.into(), port: "scene".into() }));
+    }
+    // the first play's own render is on the trail now; the fan-out uses two ends it has not fired
+    for target in ["render-two", "render-three"] {
+        assert!(connect(
+            End { spore: "on-refused".into(), port: "events".into() },
+            End { spore: target.into(), port: "start".into() }));
+    }
+
+    let fire = End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: f64::NAN, y: 0.0 }).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    let producers: Vec<&str> = stored.items().iter().map(|item| item.producer.as_str()).collect();
+    assert_eq!(producers, ["render-two", "render-three"], "the delivered refusal starts both wired producers");
 }
 
 #[test]
@@ -1503,7 +1849,7 @@ fn a_canvas_own_event_fires_the_here_start_spore_listening_to_it() {
         let listener = canvas.free_spore_id(kind);
         assert!(story::canvas_edit(doc, chapter, "story-25", "render", &Command::Add {
             spore: Box::new(crate::builtin::candidate_spore(
-                &crate::builtin::candidates().into_iter().find(|c| c.id == kind).unwrap(),
+                &crate::registry::shipped().into_iter().find(|c| c.id == kind).unwrap(),
                 &listener,
                 id,
             )),
@@ -1547,7 +1893,7 @@ fn a_canvas_own_event_fires_the_here_start_spore_listening_to_it() {
     let second = canvas.free_spore_id("Render");
     assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Add {
         spore: Box::new(crate::builtin::candidate_spore(
-            &crate::builtin::candidates().into_iter().find(|c| c.id == "render").unwrap(),
+            &crate::registry::shipped().into_iter().find(|c| c.id == "render").unwrap(),
             &second,
             &id,
         )),
@@ -1570,7 +1916,7 @@ fn a_canvas_own_event_fires_the_here_start_spore_listening_to_it() {
 }
 
 #[test]
-fn a_canvas_event_loop_ends_at_the_hop_cap() {
+fn a_canvas_event_loop_stops_at_the_trail() {
     use crate::authoring::edit::Command;
     use protocol::spore_network::End;
 
@@ -1588,14 +1934,14 @@ fn a_canvas_event_loop_ends_at_the_hop_cap() {
     let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
     assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Add {
         spore: Box::new(crate::builtin::candidate_spore(
-            &crate::builtin::candidates().into_iter().find(|c| c.id == "event:canvas:failed").unwrap(),
+            &crate::registry::shipped().into_iter().find(|c| c.id == "event:canvas:failed").unwrap(),
             "on-failed",
             &id,
         )),
         at: Point { x: 10.0, y: 0.0 },
         join: None,
     }).unwrap());
-    // the stub always fails: a listener on canvas.failed reruns it – the hop cap ends the loop
+    // the stub always fails: a listener on canvas.failed would rerun it – the trail stops the loop
     assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Connect {
         from: End { spore: "on-failed".into(), port: "events".into() },
         to: End { spore: "render".into(), port: "start".into() },
@@ -1603,7 +1949,15 @@ fn a_canvas_event_loop_ends_at_the_hop_cap() {
     let fire = End { spore: "by-hand".into(), port: "events".into() };
     assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
     let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
-    assert_eq!(stored.items().len(), 17, "the play's run plus the 16 hops the cap allows");
+    assert_eq!(stored.items().len(), 1, "the play's run fires once; the rerun is the loop the trail stops");
+    assert_eq!(
+        stored.event_stops().iter().map(|stop| stop.text.as_str()).collect::<Vec<_>>(),
+        ["stopped, this would run render again: render > render"]
+    );
+    let projected = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+    assert!(projected.problems.iter().any(|problem| {
+        problem.at == "render" && problem.text == "stopped, this would run render again: render > render"
+    }), "the canvas shows the stopped sentence");
 }
 
 /// A chapter of two canvas uses (#1151 u3): `story-25/render` publishes, `story-26/render` listens –
@@ -1630,37 +1984,27 @@ fn two_uses(chapter: &str) -> (serde_json::Value, String, String) {
 
 #[test]
 fn the_chapter_scope_browses_the_other_canvases_events_with_their_addresses() {
-    use crate::menu::{add_rows, AddPage};
+    use crate::menu::{add_rows, Access};
     use protocol::spore_text::Language;
 
     let chapter = "chapter:catpope:3";
     let (doc, _, second) = two_uses(chapter);
-    let offered = story::chapter_events(&doc, chapter, "story-26", "render");
-    assert_eq!(offered.len(), story::CANVAS_EVENTS.len(), "the other use's own events, not this one's");
+    let candidates = on_story_26(&doc, chapter, &|_| Vec::new());
+    let offered = addressed(&candidates);
+    assert_eq!(offered.len(), protocol::canvas_events::ALL.len(), "the other use's own events, not this one's");
     assert!(offered.iter().all(|c| c.id.starts_with("event:address:story:chapter:catpope:3/story-25/render#canvas.")));
-    let mut candidates = crate::builtin::candidates();
-    candidates.extend(offered);
     let weave = story::project(&doc, chapter, "story-26", "render", "render").unwrap();
-    let scopes = add_rows(&weave, None, &candidates, Language::English, AddPage::Scopes).unwrap();
-    let row = scopes.iter().find(|row| row.label == "Chapter").unwrap();
-    assert_eq!((row.addition.spore_kind.as_str(), row.reason.as_deref()), ("@chapter", None));
-    let rows = add_rows(&weave, None, &candidates, Language::English, AddPage::Chapter).unwrap();
+    let list = add_rows(&weave, None, &candidates, Language::English, &Access::default()).unwrap();
+    let rows: Vec<_> = list.rows.iter().filter(|row| row.group == crate::menu::Group::Fits && row.addition.spore_kind.starts_with(crate::builtin::ADDRESSED)).collect();
     assert_eq!(rows.len(), 5);
+    assert!(rows.iter().all(|row| row.reason.is_none()), "the other canvases' events are plain rows, listed and added like any other");
     assert!(rows.iter().any(|row| row.label == "story-25/render \u{2014} canvas.failed"));
-    // the palette does not list the addressed events loose
-    let palette = add_rows(&weave, None, &candidates, Language::English, AddPage::Palette).unwrap();
-    assert!(!palette.iter().any(|row| row.addition.spore_kind.starts_with(crate::builtin::ADDRESSED)));
     // the instantiated spore keeps the stored address and is an addressed event spore
-    let failed = candidates.iter().find(|c| c.id.ends_with("#canvas.failed")).unwrap();
+    let failed = offered.iter().find(|c| c.id.ends_with("#canvas.failed")).unwrap();
     let spore = crate::builtin::candidate_spore(failed, "on-25-failed", &second);
     assert_eq!(spore.kind, "event:address");
     assert_eq!(spore.address, story::listen_address(chapter, "story-25", "render", "canvas.failed"));
     assert!(crate::weave::event_outlet(&spore).is_some(), "it carries its play");
-
-    // no other use offered (a chapter of one canvas, a rig): the scope stays grey with its reason
-    let scopes = add_rows(&weave, None, &crate::builtin::candidates(), Language::English, AddPage::Scopes).unwrap();
-    let row = scopes.iter().find(|row| row.label == "Chapter").unwrap();
-    assert!(row.addition.spore_kind.is_empty() && row.reason.is_some());
 }
 
 #[test]
@@ -1670,12 +2014,13 @@ fn an_addressed_listener_on_another_canvas_runs_when_the_publisher_runs() {
 
     let chapter = "chapter:catpope:3";
     let (mut doc, _, second) = two_uses(chapter);
-    let failed = story::chapter_events(&doc, chapter, "story-26", "render")
+    let candidates = on_story_26(&doc, chapter, &|_| Vec::new());
+    let failed = addressed(&candidates)
         .into_iter()
         .find(|c| c.id.ends_with("#canvas.failed"))
         .unwrap();
     assert!(story::canvas_edit(&mut doc, chapter, "story-26", "render", &Command::Add {
-        spore: Box::new(crate::builtin::candidate_spore(&failed, "on-25-failed", &second)),
+        spore: Box::new(crate::builtin::candidate_spore(failed, "on-25-failed", &second)),
         at: Point { x: 10.0, y: 0.0 },
         join: None,
     }).unwrap());
@@ -1698,13 +2043,13 @@ fn an_addressed_listener_on_another_canvas_runs_when_the_publisher_runs() {
 }
 
 #[test]
-fn a_cross_canvas_loop_ends_at_the_hop_cap() {
+fn a_cross_canvas_loop_stops_at_the_trail() {
     use crate::authoring::edit::Command;
     use protocol::spore_network::End;
 
     let chapter = "chapter:catpope:3";
     let (mut doc, first, second) = two_uses(chapter);
-    // each use reruns on the other's failure: a ping-pong the cap ends
+    // each use would rerun on the other's failure: the trail ends the ping-pong where it closes
     for (scene, other, canvas) in [("story-25", "story-26", &first), ("story-26", "story-25", &second)] {
         let candidate = crate::builtin::address_candidate(
             &story::listen_address(chapter, other, "render", "canvas.failed"),
@@ -1723,8 +2068,10 @@ fn a_cross_canvas_loop_ends_at_the_hop_cap() {
     let fire = End { spore: "by-hand".into(), port: "events".into() };
     assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
     let count = |scene| story::results(&doc, chapter, scene, "render").unwrap().unwrap().items().len();
-    assert_eq!(count("story-25") + count("story-26"), 17, "the play's run plus the 16 hops the cap allows");
-    assert_eq!((count("story-25"), count("story-26")), (9, 8));
+    assert_eq!(count("story-25") + count("story-26"), 2, "the play's run and the other canvas's first answer");
+    assert_eq!((count("story-25"), count("story-26")), (1, 1));
+    let first = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert!(first.event_stops().iter().any(|stop| stop.text == "stopped, this would run render again: render > render > render"));
 }
 
 #[test]
@@ -1734,7 +2081,7 @@ fn a_base_draft_version_bump_fires_the_changed_listener_once() {
 
     let chapter = "chapter:catpope:3";
     let (mut doc, first, _) = two_uses(chapter);
-    let changed = crate::builtin::candidates().into_iter().find(|c| c.id == "event:changed").unwrap();
+    let changed = crate::registry::shipped().into_iter().find(|c| c.id == "event:changed").unwrap();
     let version = |at: u32| move |address: &str| (address == "scene:blocking").then_some(at);
 
     // no listener wired: a bump is nobody's business, the document stays
@@ -1841,12 +2188,19 @@ fn a_far_listener_is_unreachable_even_when_switched_on() {
         assert!(far.detail.as_deref().unwrap().contains("source unreachable"));
         story::switch_listener(&mut doc, chapter, "story-26", "render", "far").unwrap();
     }
-    let scopes = crate::menu::add_rows(&story::project(&doc, chapter, "story-26", "render", "Render").unwrap(),
-        None, &crate::builtin::candidates(), protocol::spore_text::Language::English, crate::menu::AddPage::Scopes).unwrap();
-    let toon = scopes.iter().find(|row| row.label == "Toon").unwrap();
-    assert!(toon.reason.as_deref().unwrap().contains("canvas"));
-    assert!(!toon.reason.as_deref().unwrap().contains("rig"));
-    assert!(scopes.iter().find(|row| row.label == "Universe").unwrap().reason.as_deref().unwrap().contains("two-toon"));
+}
+
+/// the add list on story-26's render, with the chapter open
+fn on_story_26(doc: &serde_json::Value, chapter: &str, targets: &dyn Fn(&str) -> Vec<String>) -> Vec<protocol::spore_checks::Candidate> {
+    use crate::registry::{candidates, Chapter, Place, Sources};
+    let sources = Sources { chapter: Some(Chapter { doc, address: chapter, targets }), rig: None };
+    candidates(&sources, &Place::Slot { chapter, scene: "story-26", representation: "render" })
+}
+
+/// the addressed events relevant there
+fn addressed(candidates: &[protocol::spore_checks::Candidate]) -> Vec<&protocol::spore_checks::Candidate> {
+    use protocol::spore_checks::Relevance;
+    candidates.iter().filter(|c| c.relevance == Relevance::Here && c.id.starts_with(crate::builtin::ADDRESSED)).collect()
 }
 
 #[test]
@@ -1858,7 +2212,8 @@ fn chapter_scope_includes_webtoon_slice_picture_canvases() {
             { "image": "generator:render" }, { "image": "asset:plain.webp" }
         ]
     }));
-    let events = story::chapter_events(&doc, chapter, "story-26", "render");
+    let candidates = on_story_26(&doc, chapter, &|_| Vec::new());
+    let events = addressed(&candidates);
     assert_eq!(events.len(), 10);
     assert_eq!(events.iter().filter(|event| event.id.contains("/comic/slices/0/image#")).count(), 5);
     assert!(!events.iter().any(|event| event.id.contains("/slices/1/")));
@@ -1911,7 +2266,7 @@ fn wire_listener(doc: &mut serde_json::Value, chapter: &str, (scene, rep, canvas
 
 #[test]
 fn the_chapter_scope_offers_a_scenes_targets_found_lost_and_tap() {
-    use crate::menu::{add_rows, AddPage};
+    use crate::menu::{add_rows, Access};
     use protocol::spore_text::Language;
 
     let chapter = "chapter:catpope:3";
@@ -1924,17 +2279,13 @@ fn the_chapter_scope_offers_a_scenes_targets_found_lost_and_tap() {
     assert!(!offered.iter().any(|c| c.id.contains("/disabled#")));
     assert!(offered.iter().any(|c| c.label == "poster/wall \u{2014} catpope \u{2014} target.tap"));
 
-    // the targets alone open the Chapter scope, beside the canvases' own events
-    let mut candidates = crate::builtin::candidates();
+    // the targets are rows beside the canvases' own events
+    let mut candidates = crate::registry::shipped();
     candidates.extend(offered);
     let weave = story::project(&doc, chapter, "story-26", "render", "render").unwrap();
-    let scopes = add_rows(&weave, None, &candidates, Language::English, AddPage::Scopes).unwrap();
-    let row = scopes.iter().find(|row| row.label == "Chapter").unwrap();
-    assert_eq!((row.addition.spore_kind.as_str(), row.reason.as_deref()), ("@chapter", None));
-    let rows = add_rows(&weave, None, &candidates, Language::English, AddPage::Chapter).unwrap();
-    assert_eq!(rows.len(), 6);
-    let palette = add_rows(&weave, None, &candidates, Language::English, AddPage::Palette).unwrap();
-    assert!(!palette.iter().any(|row| row.addition.spore_kind.starts_with(crate::builtin::ADDRESSED)));
+    let list = add_rows(&weave, None, &candidates, Language::English, &Access::default()).unwrap();
+    let rows = list.rows.iter().filter(|row| row.group == crate::menu::Group::Fits && row.addition.spore_kind.starts_with(crate::builtin::ADDRESSED)).count();
+    assert_eq!(rows, 6);
 
     // the made spore is an addressed event listener with its play, local to the chapter
     let found = candidates.iter().find(|c| c.id.ends_with("/catpope#target.found")).unwrap();
@@ -2053,7 +2404,7 @@ fn a_master_with_wildcards_resolves_them_from_each_slot_and_refuses_to_run_witho
     master.name = "Script to video".into();
     master.home = LIBRARY.into();
     let add = |kind: &str, id: &str| {
-        let candidate = crate::builtin::candidates().into_iter().find(|c| c.id == kind).unwrap();
+        let candidate = crate::registry::shipped().into_iter().find(|c| c.id == kind).unwrap();
         crate::builtin::candidate_spore(&candidate, id, "generator:script-to-video")
     };
     master.spores.push(add("wildcard:canon", "canon"));

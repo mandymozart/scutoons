@@ -1,5 +1,6 @@
 //! Prepared scene parts. Meshes and pictures use the same asset slots as rig
 //! bodies and stage media, including decoded video frames.
+use super::object::{ObjectId, Thing};
 use super::{figure::FigureDraw, Space};
 #[cfg(any(feature = "gpu", test))]
 use super::layers::Plane;
@@ -23,6 +24,8 @@ pub(super) enum Draw {
 
 pub(super) struct Placed {
     id: String,
+    /// the thing it is (object.rs), taken from `id` once
+    object: ObjectId,
     world: Mat4,
     parent: Mat4,
     draw: Draw,
@@ -83,7 +86,7 @@ impl Space {
                 PartContent::Group | PartContent::Geo { .. } => Draw::Group,
                 PartContent::Light { colour, intensity, soft, shots } => Draw::Light { rgb: colour.map(|c| c * intensity), soft: *soft, shots: shots.clone() },
             };
-            self.parts.push(Placed { id: part.id.clone(), world, parent, draw, hidden: hidden(i) });
+            self.parts.push(Placed { id: part.id.clone(), object: ObjectId::of(Thing::Part(&part.id)), world, parent, draw, hidden: hidden(i) });
         }
         if self.cast.iter().any(|member| member.parent.is_some()) {
             self.place_cast();
@@ -120,7 +123,7 @@ impl Space {
         for p in self.parts.iter().filter(|p| !p.hidden) {
             if let Draw::Figure(slot) = p.draw {
                 if self.figures.ready(slot) {
-                    out.push(FigureDraw { slot, clip: None, world: p.world, glow: 0., hue: 0., pulse: 0. });
+                    out.push(FigureDraw { slot, clip: None, world: p.world, glow: 0., hue: 0., pulse: 0., object: p.object });
                 }
             }
         }
@@ -135,7 +138,7 @@ impl Space {
                     out.push(Plane {
                         layer: usize::MAX, picture: *picture, middle: p.world.transform_point3(Vec3::ZERO),
                         across: p.world.transform_vector3(Vec3::X * half[0]),
-                        up: p.world.transform_vector3(Vec3::NEG_Z * half[1]), uv: [0., 0., 1., 1.],
+                        up: p.world.transform_vector3(Vec3::NEG_Z * half[1]), uv: [0., 0., 1., 1.], object: p.object,
                     });
                 }
             }
@@ -145,7 +148,7 @@ impl Space {
                     out.push(Plane {
                         layer: usize::MAX, picture: Some(slot), middle: p.world.transform_point3(Vec3::ZERO),
                         across: p.world.transform_vector3(Vec3::X * aspect * 0.5),
-                        up: p.world.transform_vector3(Vec3::Y * 0.5), uv: [0., 0., 1., 1.],
+                        up: p.world.transform_vector3(Vec3::Y * 0.5), uv: [0., 0., 1., 1.], object: p.object,
                     });
                 }
             }

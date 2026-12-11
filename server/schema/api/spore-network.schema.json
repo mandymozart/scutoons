@@ -2,7 +2,7 @@
 	"$schema": "http://json-schema.org/draft-07/schema#",
 	"$id": "https://scutoons.com/schema/api/spore-network.v1.json",
 	"title": "SporeNetwork",
-	"description": "One level of the spore network as a weave (#763, agents/research/redesign/NETWORK.md §4; owner 2026-11-21: the tab is \"Spores\", connecting is \"weaving\"): the spores and threads a scope's projector computes from its documents, drawn by every canvas – the creator's Spores tab, the native deck editor, the Reception tab, the MCP. The documents stay the truth; a weave is never stored (only its canvas). Each scope's projector lives where that scope's rules live (story: shared/content; XR: the OSCT logic package; show and rig: the Rust core). Edit this file, run `npm run generate` (server/schema/generate.ts writes the Rust and TS types), commit the outputs; spore-network.vectors.json holds the weaves every language reads.",
+	"description": "One level of the spore network as a weave (#763, agents/research/redesign/NETWORK.md §4; owner 2026-11-21: the tab is \"Spores\", connecting is \"weaving\"): the spores and threads a scope's projector computes from its documents, drawn by every canvas – the creator's Spores tab, the native deck editor, the Reception tab, the MCP. The documents stay the truth; a weave is never stored (only its canvas). Each scope's projector lives where that scope's rules live (story: shared/content; XR: the OSCT logic package; show and rig: the Rust core). Edit this file, run `npm run generate` (server/schema/generate.ts writes the Rust and TS types), commit the outputs; spore-network.vectors.json holds the weaves every language reads. The `Gesture` union (#1210) is the widget's wire: what the canvas's widget (deck-spores in wasm, deck/spores-web/src/lib.rs) hands its host, the page reads with these types.",
 	"$ref": "#/definitions/Weave",
 	"definitions": {
 		"Signal": {
@@ -23,7 +23,7 @@
 			]
 		},
 		"Scope": {
-			"description": "Which documents a weave projects: `story` chapters and toons, `xr` experiences, `show` rows and cells, `rig` rigs and instruments, `scene` deck scenes, `creator` the creator's own events that can trigger spores (a night run, a publish, a draft saved, a job triggered, a picture arriving in another spore, a budget authorized, a Kanon text or script approved, a storyboard cut, a chapter's status changed – owner 2026-11-21), `network` the spore network's levels above them all.",
+			"description": "Which documents a weave projects: `story` chapters and toons, `xr` experiences, `show` rows and cells, `rig` rigs and instruments, `scene` deck scenes, `creator` the creator's own events that can trigger spores (a night run, a publish, a draft saved, a job triggered, a picture arriving in another spore, a budget authorized, a Kanon text or script approved, a storyboard cut, a chapter's status changed – owner 2026-11-21), `network` the spore network's levels above them all. Only a projector writes it: a canvas never asks it what kind it is, it is opened with a `Startup` (#1204).",
 			"type": "string",
 			"enum": [
 				"story",
@@ -190,12 +190,19 @@
 					"type": "string"
 				},
 				"text": {
-					"description": "The item's own text, where it holds one instead of a number: a prompt spore's prompt (#1177), read through the core's text engine in its PROMPT dialect. Omit for an item without a text.",
+					"description": "The item's own text, where it holds one instead of a number: a prompt spore's prompt (#1177), read through the core's text engine in its PROMPT dialect, or Frame's and Render's look (#1224). Omit for an item without a text.",
 					"type": "string"
 				},
 				"optional": {
 					"description": "An inlet the run can go without (#1178, MASTERS rule 9: a hand-drawn sketch for a shot): unwired, the spore gets an empty input and the canvas still runs. Omit for a required inlet; only an In item may set it.",
 					"type": "boolean"
+				},
+				"also": {
+					"description": "Signals this inlet also takes, in place of its own: an answer's vote feeds a value, a job ends a run (#1206). Omit for an inlet that takes only its own signal; only an In item may list them.",
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/Signal"
+					}
 				},
 				"accepts": {
 					"$ref": "#/definitions/InterfaceAccepts"
@@ -334,6 +341,10 @@
 				"picture": {
 					"type": "string",
 					"description": "An asset reference for the spore's image (a world spore's origin, a preview)."
+				},
+				"home": {
+					"$ref": "#/definitions/Home",
+					"description": "The document field that stores this spore; none: derived by the projector."
 				}
 			},
 			"required": [
@@ -641,6 +652,10 @@
 				},
 				"canvas": {
 					"$ref": "#/definitions/Canvas"
+				},
+				"home": {
+					"$ref": "#/definitions/Home",
+					"description": "The document and the pointer that store this level; none: a projection no document stores as such."
 				}
 			},
 			"required": [
@@ -651,6 +666,815 @@
 				"threads",
 				"stubs",
 				"problems"
+			]
+		},
+		"Required": {
+			"description": "A spore the canvas is opened with: an in spore that feeds it (a slot's source) or an out spore it ends in (a slot's output, a rig's outlet, a row's fire). Its id is the spore's on the canvas; its one item says what it carries.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"address": {
+					"type": "string",
+					"description": "What the spore is, in the one grammar; omit when it is the canvas's own (an output)."
+				},
+				"item": {
+					"$ref": "#/definitions/InterfaceItem"
+				},
+				"locked": {
+					"type": "boolean",
+					"description": "The canvas cannot take it off."
+				}
+			},
+			"required": [
+				"id",
+				"label",
+				"item"
+			]
+		},
+		"Who": {
+			"description": "The member's rights on this canvas.",
+			"type": "object",
+			"properties": {
+				"edit": {
+					"type": "boolean",
+					"description": "The member may change what the canvas's home stores."
+				}
+			},
+			"required": [
+				"edit"
+			]
+		},
+		"Startup": {
+			"description": "The facts a canvas is opened with (#1204): nothing past opening asks what kind of canvas it is.",
+			"type": "object",
+			"properties": {
+				"on": {
+					"type": "string",
+					"description": "The address the canvas is opened on: a slot, a rig level, a show's row."
+				},
+				"requires": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/Required"
+					}
+				},
+				"home": {
+					"$ref": "#/definitions/Home"
+				},
+				"instance": {
+					"type": "boolean",
+					"description": "This use shares a weave whose home is elsewhere."
+				},
+				"who": {
+					"$ref": "#/definitions/Who"
+				}
+			},
+			"required": [
+				"on",
+				"requires",
+				"home",
+				"who"
+			]
+		},
+		"MenuAction": {
+			"description": "A line of a spore's menu as the core lists it (deck-spores menu.rs): its id, its words, whether it can be done now.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"enabled": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"id",
+				"label",
+				"enabled"
+			]
+		},
+		"AddAction": {
+			"description": "A row of the canvas's add menu (deck-spores menu.rs `add_rows`): what adding it would do, its family, and why it cannot be added now (null: it can).",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"label": {
+					"type": "string"
+				},
+				"detail": {
+					"type": "string"
+				},
+				"family": {
+					"type": "string"
+				},
+				"reason": {
+					"type": "string",
+					"nullable": true
+				}
+			},
+			"required": [
+				"id",
+				"label",
+				"detail",
+				"family",
+				"reason"
+			]
+		},
+		"SporeJoin": {
+			"description": "The wire an added spore brings with it (deck-protocol spore_checks.rs `SporeJoin`): from which end it comes, into which inlet.",
+			"type": "object",
+			"properties": {
+				"from": {
+					"$ref": "#/definitions/End"
+				},
+				"inlet": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"from",
+				"inlet"
+			]
+		},
+		"Connection": {
+			"description": "One of a spore's connections as the Inspector lists it (deck-spores weave.rs `connections`): in or out, the spore's own port, the far end as a person reads it, and where it goes – a spore of this level, or a far address to follow.",
+			"type": "object",
+			"properties": {
+				"dir": {
+					"$ref": "#/definitions/Direction"
+				},
+				"port": {
+					"type": "string"
+				},
+				"far": {
+					"type": "string"
+				},
+				"spore": {
+					"type": "string"
+				},
+				"address": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"dir",
+				"port",
+				"far"
+			]
+		},
+		"PickPolicy": {
+			"description": "Which version of a spore's results a canvas shows (deck-spores results/pick.rs `Policy`): `latest` (the newest), `manual` (picked by hand), `condition` (the first that meets one), `judge` (a judge spore decides).",
+			"type": "string",
+			"enum": [
+				"latest",
+				"manual",
+				"condition",
+				"judge"
+			]
+		},
+		"ResultCommand": {
+			"description": "An edit of a canvas's results (deck-spores results/edit.rs `Command`), named by its `op`.",
+			"oneOf": [
+				{
+					"description": "Move these results by this many canvas units.",
+					"type": "object",
+					"properties": {
+						"op": {
+							"const": "move"
+						},
+						"ids": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"dx": {
+							"type": "number"
+						},
+						"dy": {
+							"type": "number"
+						}
+					},
+					"required": [
+						"op",
+						"ids",
+						"dx",
+						"dy"
+					]
+				},
+				{
+					"description": "Group these results.",
+					"type": "object",
+					"properties": {
+						"op": {
+							"const": "group"
+						},
+						"ids": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"required": [
+						"op",
+						"ids"
+					]
+				},
+				{
+					"description": "Pick this result by hand.",
+					"type": "object",
+					"properties": {
+						"op": {
+							"const": "pick"
+						},
+						"id": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"op",
+						"id"
+					]
+				},
+				{
+					"description": "Delete this result.",
+					"type": "object",
+					"properties": {
+						"op": {
+							"const": "delete"
+						},
+						"id": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"op",
+						"id"
+					]
+				},
+				{
+					"description": "Fold this result.",
+					"type": "object",
+					"properties": {
+						"op": {
+							"const": "fold"
+						},
+						"id": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"op",
+						"id"
+					]
+				},
+				{
+					"description": "Ungroup this group.",
+					"type": "object",
+					"properties": {
+						"op": {
+							"const": "ungroup"
+						},
+						"id": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"op",
+						"id"
+					]
+				},
+				{
+					"description": "Change which version of the results the canvas shows.",
+					"type": "object",
+					"properties": {
+						"op": {
+							"const": "policy"
+						},
+						"policy": {
+							"$ref": "#/definitions/PickPolicy"
+						}
+					},
+					"required": [
+						"op",
+						"policy"
+					]
+				}
+			]
+		},
+		"Gesture": {
+			"description": "What the canvas's widget hands its host (#1210): one gesture of deck-spores input.rs, a menu with the core's lines, a wiring the host carries out, or an edit of the results. The widget decides; the host does what only it can do to its documents.",
+			"oneOf": [
+				{
+					"description": "Open a level on the breadcrumb path.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "level"
+						},
+						"address": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"kind",
+						"address"
+					]
+				},
+				{
+					"description": "Open the address in its editor.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "openEditor"
+						},
+						"address": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"kind",
+						"address"
+					]
+				},
+				{
+					"description": "Open a spore's inside.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "enter"
+						},
+						"address": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"kind",
+						"address"
+					]
+				},
+				{
+					"description": "Follow the address carried by a border row.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "follow"
+						},
+						"address": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"kind",
+						"address"
+					]
+				},
+				{
+					"description": "A control's value set.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "set"
+						},
+						"spore": {
+							"type": "string"
+						},
+						"item": {
+							"type": "string"
+						},
+						"value": {
+							"type": "number"
+						}
+					},
+					"required": [
+						"kind",
+						"spore",
+						"item",
+						"value"
+					]
+				},
+				{
+					"description": "A spore's held text pressed (Frame's or Render's look): the host offers what it may become.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "text"
+						},
+						"spore": {
+							"type": "string"
+						},
+						"item": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"kind",
+						"spore",
+						"item"
+					]
+				},
+				{
+					"description": "A button pressed.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "fire"
+						},
+						"spore": {
+							"type": "string"
+						},
+						"item": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"kind",
+						"spore",
+						"item"
+					]
+				},
+				{
+					"description": "Fold or open a spore, or a group's pill (`group:<id>`).",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "fold"
+						},
+						"spore": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"kind",
+						"spore"
+					]
+				},
+				{
+					"description": "Group these spores.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "group"
+						},
+						"spores": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"required": [
+						"kind",
+						"spores"
+					]
+				},
+				{
+					"description": "A note beside this spore (null: after the weave), to be typed.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "note"
+						},
+						"near": {
+							"type": "string",
+							"nullable": true
+						}
+					},
+					"required": [
+						"kind",
+						"near"
+					]
+				},
+				{
+					"description": "A group's label to be typed, by its index in the canvas.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "renameGroup"
+						},
+						"group": {
+							"type": "integer",
+							"minimum": 0
+						}
+					},
+					"required": [
+						"kind",
+						"group"
+					]
+				},
+				{
+					"description": "A group's colour to change, by its index in the canvas.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "recolourGroup"
+						},
+						"group": {
+							"type": "integer",
+							"minimum": 0
+						}
+					},
+					"required": [
+						"kind",
+						"group"
+					]
+				},
+				{
+					"description": "A group to fold, by its index in the canvas.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "foldGroup"
+						},
+						"group": {
+							"type": "integer",
+							"minimum": 0
+						}
+					},
+					"required": [
+						"kind",
+						"group"
+					]
+				},
+				{
+					"description": "A note to be typed, by its index in the canvas.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "editNote"
+						},
+						"note": {
+							"type": "integer",
+							"minimum": 0
+						}
+					},
+					"required": [
+						"kind",
+						"note"
+					]
+				},
+				{
+					"description": "A port pressed: a thread starts or lifts there.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "takePort"
+						},
+						"spore": {
+							"type": "integer",
+							"minimum": 0
+						},
+						"outlet": {
+							"type": "boolean"
+						},
+						"port": {
+							"type": "integer",
+							"minimum": 0
+						}
+					},
+					"required": [
+						"kind",
+						"spore",
+						"outlet",
+						"port"
+					]
+				},
+				{
+					"description": "A spore pressed at `at`: the host may carry it.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "takeSpore"
+						},
+						"spore": {
+							"type": "string"
+						},
+						"at": {
+							"type": "array",
+							"items": {
+								"type": "number"
+							}
+						}
+					},
+					"required": [
+						"kind",
+						"spore",
+						"at"
+					]
+				},
+				{
+					"description": "A spore's inside to fetch (the level at `address`) and hand back to unfold in place.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "unfold"
+						},
+						"spore": {
+							"type": "string"
+						},
+						"address": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"kind",
+						"spore",
+						"address"
+					]
+				},
+				{
+					"description": "A change asked of this spore was refused: `text` says why.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "refused"
+						},
+						"spore": {
+							"type": "string"
+						},
+						"text": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"kind",
+						"text"
+					]
+				},
+				{
+					"description": "A spore's menu to open at `at` (its lines as the core lists them).",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "menu"
+						},
+						"spore": {
+							"type": "string"
+						},
+						"at": {
+							"type": "array",
+							"items": {
+								"type": "number"
+							}
+						},
+						"actions": {
+							"type": "array",
+							"items": {
+								"$ref": "#/definitions/MenuAction"
+							}
+						}
+					},
+					"required": [
+						"kind",
+						"spore",
+						"at",
+						"actions"
+					]
+				},
+				{
+					"description": "The add menu to open at `at` (its rows as the provider offers them).",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "addMenu"
+						},
+						"menu": {
+							"type": "integer",
+							"minimum": 0
+						},
+						"at": {
+							"type": "array",
+							"items": {
+								"type": "number"
+							}
+						},
+						"actions": {
+							"type": "array",
+							"items": {
+								"$ref": "#/definitions/AddAction"
+							}
+						}
+					},
+					"required": [
+						"kind",
+						"menu",
+						"at",
+						"actions"
+					]
+				},
+				{
+					"description": "The spore chosen from the add menu, with the wire it brings (null: none).",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "add_spore"
+						},
+						"spore_kind": {
+							"type": "string"
+						},
+						"wire": {
+							"$ref": "#/definitions/SporeJoin",
+							"nullable": true
+						}
+					},
+					"required": [
+						"kind",
+						"spore_kind",
+						"wire"
+					]
+				},
+				{
+					"description": "A thread woven from one end to another.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "weave"
+						},
+						"from": {
+							"$ref": "#/definitions/End"
+						},
+						"to": {
+							"$ref": "#/definitions/End"
+						}
+					},
+					"required": [
+						"kind",
+						"from",
+						"to"
+					]
+				},
+				{
+					"description": "A thread cut.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "cut"
+						},
+						"thread": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"kind",
+						"thread"
+					]
+				},
+				{
+					"description": "A thread reconnected to another end.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "reconnect"
+						},
+						"thread": {
+							"type": "string"
+						},
+						"to": {
+							"$ref": "#/definitions/End"
+						}
+					},
+					"required": [
+						"kind",
+						"thread",
+						"to"
+					]
+				},
+				{
+					"description": "An edit of the results the canvas's home stores, carried out by the host that owns the document.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "result_edit"
+						},
+						"home": {
+							"type": "string"
+						},
+						"level": {
+							"type": "string"
+						},
+						"command": {
+							"$ref": "#/definitions/ResultCommand"
+						}
+					},
+					"required": [
+						"kind",
+						"home",
+						"level",
+						"command"
+					]
+				}
 			]
 		}
 	}

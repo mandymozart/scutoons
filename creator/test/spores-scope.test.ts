@@ -45,7 +45,7 @@ test('wire-to-blank opens the menu and only a confirmed addition reaches the edi
 	const offer = { apply: (op: SporeOp) => edits.push(op) };
 	dispatchSporeGesture(offer, {
 		kind: 'addMenu', menu: 4, at: [80, 120],
-		actions: [{ id: 0, label: 'mixer', detail: 'in1 (audio)', family: 'sound' }]
+		actions: [{ id: 0, label: 'mixer', detail: 'in1 (audio)', family: 'sound', reason: null }]
 	}, { menu: (request) => { if (request.kind === 'addMenu') menus.push(request.menu); } });
 	assert.deepEqual(menus, [4]);
 	assert.deepEqual(edits, []);

@@ -1,5 +1,5 @@
 // GENERATED from deck/protocol/schema.json by deck/protocol/generate.ts – edit the schema, run `npm run generate -w shared/live`.
-// agents/research/LIVE.md B.6. One envelope per message, JSON over one WebSocket per client. The generator (deck/protocol/generate.ts) reads only the subset used here: object / string / integer / number / boolean / array / $ref / enum / const / oneOf discriminated by `kind` / additionalProperties maps. Edit this file, run `npm run generate -w shared/live`, commit both outputs.
+// agents/research/LIVE.md B.6. One envelope per message, JSON over one WebSocket per client. The generator (deck/protocol/generate.ts) reads only the subset used here: object / string / integer / number / boolean / array / $ref / enum / const / oneOf discriminated by `kind` / anyOf of string alternatives (a pattern that starts an address prefix is TypeScript's template literal type) / additionalProperties maps. Edit this file, run `npm run generate -w shared/live`, commit both outputs.
 #![allow(clippy::all)]
 use serde::{Deserialize, Serialize};
 

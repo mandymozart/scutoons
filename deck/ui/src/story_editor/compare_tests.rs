@@ -23,7 +23,8 @@ fn act(story: &mut Story, action: CompareAction) -> Option<StageRequest> { story
 fn shown(story: &Story) -> Option<[&str; 2]> { Some(story.comparing(None)?.1.map(|rep| rep.id())) }
 
 fn stage(t: &Tokens) -> StageLayout {
-    StageLayout::new(t, Rect { x: 0.0, y: 0.0, w: 1200.0, h: 700.0 }, &deck_kit::editor::floats::Floats::new(&[])).unwrap()
+    let area = Rect { x: 0.0, y: 0.0, w: 1200.0, h: 700.0 };
+    StageLayout::new(t, area, area, &deck_kit::editor::floats::Floats::new(&[])).unwrap()
 }
 
 /// the stage's controls as they are drawn, compare's when it is open
@@ -88,6 +89,23 @@ fn both_sides_follow_the_selected_shot_and_the_animatic() {
     assert!(story.comparing(Some(&frame)).is_none(), "the next story scene plays on the stage");
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn a_library_look_is_a_pill_of_its_own_after_the_builtins_and_ink() {
+    let mut story = story_with(|scene| {
+        scene["picks"].as_array_mut().unwrap().push(json!({"by":"show:painterly","rep":"blocking","look":"generator:painterly"}));
+    });
+    story.stage_action(StageAction::Storyfront("show:painterly".into()), &[]);
+    press(&mut story, |a| matches!(a, CompareAction::Show(_)));
+    let looks: Vec<deck_story::story::Look> = drawn(&story).0.into_iter().filter_map(|(_, action)| match action {
+        StageAction::ViewLook(look) => Some(look),
+        _ => None,
+    }).collect();
+    let want: Vec<deck_story::story::Look> = vec![SceneLook::Blocking.into(), SceneLook::Previs.into(), SceneLook::Detail.into(),
+        deck_story::story::Look::parse(deck_story::story::INK).unwrap(), deck_story::story::Look::parse("generator:painterly").unwrap()];
+    assert_eq!(looks, want);
+}
+
 #[test]
 fn a_pick_from_compare_moves_the_fronts_pick_and_is_stored() {
     let mut story = story_with(|_| {});
@@ -98,13 +116,14 @@ fn a_pick_from_compare_moves_the_fronts_pick_and_is_stored() {
     assert_eq!(save.content["scenes"][0]["picks"], json!([
         {"by": "show:rehearsal", "rep": "blocking", "look": "blocking"},
         {"by": "show:matinee", "rep": "alternate", "look": "previs"},
-        {"by": "experience:poster", "rep": "blocking", "look": "detail"}
+        {"by": "experience:poster", "rep": "blocking", "look": "detail"},
+        {"by": "show:inked", "rep": "blocking", "look": "generator:ink"}
     ]));
     let open = |story: &Story| drawn(story).0.iter().filter(|(_, a)| matches!(a, StageAction::Compare(CompareAction::Pick { .. }))).count();
     assert_eq!(open(&story), 0, "one save at a time");
     story.finish_fixture_save();
     assert_eq!(shown(&story), Some(["blocking", "alternate"]), "the save leaves compare open");
-    assert_eq!(open(&story), 3, "each front can pick the side it has not");
+    assert_eq!(open(&story), 4, "each front can pick the side it has not");
     let mut reopened = Story::default();
     reopened.load_native_fixture(&story.saved_fixture().unwrap()).unwrap();
     reopened.open_chapter(ChapterKey::parse(CHAPTER).unwrap());
@@ -120,7 +139,7 @@ fn a_front_without_a_pick_here_takes_the_look_on_the_stage_and_a_still_has_none(
         scene["representations"].as_array_mut().unwrap().push(json!({"kind": "script", "id": "words", "ref": "season-script:catpope:1", "scene": 1}));
         scene["picks"] = json!([{"by": "show:matinee", "rep": "words"}]);
     });
-    story.stage_action(StageAction::ViewLook(SceneLook::Detail), &[]);
+    story.stage_action(StageAction::ViewLook(SceneLook::Detail.into()), &[]);
     let compare = |a: &str, b: &str| CompareAction::Show(Compare { scene: "story-fixture".into(), reps: [a.into(), b.into()] });
     act(&mut story, compare("alternate", "drawn"));
     let picks = |request| match request { Some(StageRequest::Save(save)) => { let save: SaveCamera = save; save.content["scenes"][0]["picks"].clone() } _ => panic!("no pick to save") };

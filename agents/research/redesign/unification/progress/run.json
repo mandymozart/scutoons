@@ -867,29 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "working",
-   "current": 1179,
-   "task": "#1179 u3: the pin of a master on a slot",
+   "state": "dispatched",
+   "current": 1199,
+   "task": "#1199 #1199 u4: main into the branch, checks again",
    "queue": [
     {
-     "n": 1180,
-     "note": "u4 tab menu and New master, u5 the review"
-    },
-    {
-     "n": 1179,
-     "note": "u4 new slots start from a master, u5 Library by bundle"
-    },
-    {
      "n": 1183,
-     "note": "the proof on story scene 25"
-    },
-    {
-     "n": 1185,
-     "note": "Shot picture"
+     "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "list-20261208-claude-a-1179u3",
+   "recorded_at": "2026-12-10T18:25:04+01:00",
+   "dispatch_id": "list-20261210-claude-a-CODE",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -900,25 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "working",
-   "current": 1180,
-   "task": "#1180 u3; joining #1176 u2, #1182 and #1179 u3 for one check run",
+   "state": "dispatched",
+   "current": 1184,
+   "task": "#1184 #1184 Story: the shot's Inspector (action, view, its picture slot) and the Action lane",
    "queue": [
     {
-     "n": 1202,
-     "note": "one add list in the core"
-    },
-    {
-     "n": 1193,
-     "note": "event rules, then #1196 the trail"
-    },
-    {
      "n": 1204,
-     "note": "startup context, then #1205 and #1208"
+     "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-08T08:13:58+01:00",
-   "dispatch_id": "list-20261208-claude-b-1180u3",
+   "recorded_at": "2026-12-11T03:57:24+01:00",
+   "dispatch_id": "list-20261211-claude-b-CODE",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -929,17 +909,12 @@
    "name": "Claude C",
    "role": "worker",
    "color": "#d97757",
-   "state": "working",
+   "state": "dispatched",
    "current": 1117,
-   "task": "#1117 XR prototype: the deck draws, 8th Wall tracks",
-   "queue": [
-    {
-     "n": 1206,
-     "note": "show row from a weave, then #1207 and #1211"
-    }
-   ],
-   "recorded_at": "2026-12-08T08:13:58+01:00",
-   "dispatch_id": "list-20261208-claude-c-1117",
+   "task": "#1117 #1117 way-b prototype: main into the branch, checks again",
+   "queue": [],
+   "recorded_at": "2026-12-11T03:58:50+01:00",
+   "dispatch_id": "list-20261211-claude-c-CODE",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -950,12 +925,12 @@
    "name": "Mistral A",
    "role": "worker",
    "color": "#fa520f",
-   "state": "dispatched",
-   "current": 1125,
-   "task": "#1125 browser run of the chapter check; pictures for #665 and #668",
+   "state": "parked",
+   "current": null,
+   "task": "out of allowance; its work is in main, nothing left in this lane",
    "queue": [],
-   "recorded_at": "2026-12-08T07:06:38+01:00",
-   "dispatch_id": "list-20261208-mistral-a-1125shots",
+   "recorded_at": "2026-12-10T10:48:41+01:00",
+   "dispatch_id": "list-20261209-mistral-a-u3",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -966,17 +941,17 @@
    "name": "Mistral B",
    "role": "worker",
    "color": "#fa520f",
-   "state": "working",
-   "current": 672,
-   "task": "#672: remove the creator's PWA",
+   "state": "parked",
+   "current": null,
+   "task": "out of allowance; its work is in main, nothing left in this lane",
    "queue": [
     {
      "n": 1178,
-     "note": "optional sketch input: the shipped spore and its control"
+     "note": "optional sketch input, after #1202"
     }
    ],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "list-20261208-mistral-b-672",
+   "recorded_at": "2026-12-10T10:48:41+01:00",
+   "dispatch_id": "list-20261209-mistral-b-u3",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -987,21 +962,17 @@
    "name": "Mistral C",
    "role": "worker",
    "color": "#fa520f",
-   "state": "working",
-   "current": 659,
-   "task": "#659 built; in the shepherd's web gate with #672",
+   "state": "parked",
+   "current": null,
+   "task": "out of allowance; its work is in main, nothing left in this lane",
    "queue": [
-    {
-     "n": 1203,
-     "note": "one signal table"
-    },
     {
      "n": 1210,
      "note": "generated canvas types"
     }
    ],
-   "recorded_at": "2026-12-08T07:50:00+01:00",
-   "dispatch_id": "list-20261208-mistral-c-659",
+   "recorded_at": "2026-12-10T10:48:42+01:00",
+   "dispatch_id": "list-20261209-mistral-c-prep2",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -1010,49 +981,107 @@
    "id": "devin-a",
    "vendor": "Devin",
    "name": "Devin A",
-   "role": "Unused lane",
+   "role": "worker",
    "color": "#2f6feb",
-   "state": "parked",
-   "current": null,
-   "task": "Weekly allowance used up",
-   "queue": [],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "",
+   "state": "returned",
+   "current": 1205,
+   "task": "#1205 (S) #1205 leftovers: type as pin plus word in the typeahead row, first header while typing on a wire menu, Toon and Universe rows, pictures",
+   "queue": [
+    {
+     "n": 1193,
+     "note": "u2: one loop search"
+    }
+   ],
+   "recorded_at": "2026-12-11T01:29:17+01:00",
+   "dispatch_id": "list-20261211-devin-a-CODE",
    "mailbox": "from-devin.md",
-   "worker": "",
-   "note": "Open work moved to the Claude and Mistral lanes, 2026-12-08"
+   "worker": "SWE 2.1",
+   "note": "RETURN: feature/1205-u2 @ da32359f6, contains main 0f4e700c; checks green; shepherd merge must account for overlap with #1208-u1 in registry.rs"
   },
   {
    "id": "devin-b",
    "vendor": "Devin",
    "name": "Devin B",
-   "role": "Unused lane",
+   "role": "worker",
    "color": "#2f6feb",
-   "state": "parked",
-   "current": null,
-   "task": "Weekly allowance used up",
+   "state": "returned",
+   "current": 1208,
+   "task": "#1208 (S) #1208 next unit: one way to add a spore, on every canvas",
    "queue": [],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T01:01:02+01:00",
+   "dispatch_id": "list-20261211-devin-b-CODE",
    "mailbox": "from-devin.md",
-   "worker": "",
-   "note": "Open work moved to the Claude and Mistral lanes, 2026-12-08"
+   "worker": "SWE 2.1",
+   "note": "RETURN: feature/1208-u1 @ d6ea1ec3d, contains main 0f4e700c; checks green; shepherd review/merge remains"
   },
   {
    "id": "devin-c",
    "vendor": "Devin",
    "name": "Devin C",
-   "role": "Unused lane",
+   "role": "worker",
    "color": "#2f6feb",
-   "state": "parked",
-   "current": null,
-   "task": "Weekly allowance used up",
-   "queue": [],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "dispatch_id": "",
+   "state": "returned",
+   "current": 1224,
+   "task": "#1224 (S) #1224 next unit: the look Ink on the stage and as a still",
+   "queue": [
+    {
+     "n": 1206,
+     "note": "u1: the show row as a weave, after #1203"
+    }
+   ],
+   "recorded_at": "2026-12-11T00:37:15+01:00",
+   "dispatch_id": "list-20261211-devin-c-CODE",
    "mailbox": "from-devin.md",
-   "worker": "",
-   "note": "Open work moved to the Claude and Mistral lanes, 2026-12-08"
+   "worker": "SWE 2.1",
+   "note": "RETURN: local main 0f4e700c already contains u5/u6; no cheap-lane unit remained; no code or checks needed"
+  },
+  {
+   "id": "deepseek-a",
+   "vendor": "DeepSeek",
+   "name": "DeepSeek A",
+   "role": "worker",
+   "color": "#4d6bfe",
+   "state": "dispatched",
+   "current": 1233,
+   "task": "#1233 #1233 deck-editor stack overflow: box the stage frames, test first",
+   "queue": [],
+   "recorded_at": "2026-12-10T19:56:53+01:00",
+   "dispatch_id": "list-20261210-deepseek-a-CODE",
+   "mailbox": "from-deepseek.md",
+   "worker": "V4.1 Flash high",
+   "note": "free model only"
+  },
+  {
+   "id": "deepseek-b",
+   "vendor": "DeepSeek",
+   "name": "DeepSeek B",
+   "role": "worker",
+   "color": "#4d6bfe",
+   "state": "dispatched",
+   "current": 1216,
+   "task": "#1216 #1216 a run for one shot also takes the figures' keys of that shot's time",
+   "queue": [],
+   "recorded_at": "2026-12-11T00:32:20+01:00",
+   "dispatch_id": "list-20261211-deepseek-b-CODE",
+   "mailbox": "from-deepseek.md",
+   "worker": "V4.1 Flash high",
+   "note": "free model only"
+  },
+  {
+   "id": "deepseek-c",
+   "vendor": "DeepSeek",
+   "name": "DeepSeek C",
+   "role": "worker",
+   "color": "#4d6bfe",
+   "state": "idle",
+   "current": null,
+   "task": "",
+   "queue": [],
+   "recorded_at": "2026-12-08T22:43:01+01:00",
+   "dispatch_id": "",
+   "mailbox": "from-deepseek.md",
+   "worker": "V4.1 Flash high",
+   "note": "free model only"
   },
   {
    "id": "codex-a",
@@ -1083,53 +1112,115 @@
    "note": "Second Codex lane explicitly unused. Historical exhausted allowance is not a current balance reading; no automatic paid restart.",
    "dispatch_id": "",
    "worker": ""
+  },
+  {
+   "id": "qwen-a",
+   "vendor": "Qwen",
+   "name": "Qwen A",
+   "role": "Local model: tiny read-only tasks",
+   "color": "#7a5cd6",
+   "state": "parked",
+   "current": null,
+   "task": "Parked by the owner: slow and wrong on a one-file test",
+   "queue": [],
+   "recorded_at": "2026-12-08T11:27:05+01:00",
+   "dispatch_id": "",
+   "mailbox": "from-qwen.md",
+   "worker": "",
+   "note": "qwen3.5:9b on Ollama, this PC. Started by .git/lines/qwen-lane.py; no watcher."
   }
  ],
  "running": [
   {
-   "n": 1179,
+   "n": 1209,
    "state": "running",
-   "title": "The pin on a slot",
+   "title": "DeepSeek B, READ-ONLY: prep for #1209",
+   "agent": "DeepSeek B",
+   "note": ""
+  },
+  {
+   "n": 1185,
+   "state": "running",
+   "title": "DeepSeek C, READ-ONLY: prep for #1185",
+   "agent": "DeepSeek C",
+   "note": ""
+  },
+  {
+   "n": 1193,
+   "state": "running",
+   "title": "Devin A, READ-ONLY: check the done-when of #1193",
+   "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1222,
+   "state": "running",
+   "title": "#1222 unit 6: close-out",
    "agent": "Claude A",
    "note": ""
   },
   {
-   "n": 1180,
+   "n": 1199,
    "state": "running",
-   "title": "A weave change makes a copy",
+   "title": "#1199 u4: main into the branch, checks again",
+   "agent": "Claude A",
+   "note": ""
+  },
+  {
+   "n": 1233,
+   "state": "running",
+   "title": "#1233 deck-editor stack overflow: box the stage frames, test first",
+   "agent": "DeepSeek A",
+   "note": ""
+  },
+  {
+   "n": 1205,
+   "state": "returned",
+   "title": "(S) #1205 leftovers: type as pin plus word in the typeahead row, first header while typing on a wire menu, Toon and Universe rows, pictures",
+   "agent": "Devin A",
+   "note": "RETURN: feature/1205-u2 @ da32359f6; checks green; overlaps #1208-u1 in registry.rs"
+  },
+  {
+   "n": 1208,
+   "state": "returned",
+   "title": "(S) #1208 next unit: one way to add a spore, on every canvas",
+   "agent": "Devin B",
+   "note": "RETURN: feature/1208-u1 @ d6ea1ec3d; checks green; shepherd review/merge remains"
+  },
+  {
+   "n": 1224,
+   "state": "returned",
+   "title": "(S) #1224 next unit: the look Ink on the stage and as a still",
+   "agent": "Devin C",
+   "note": "RETURN: no missing cheap-lane unit; main already contains u5/u6"
+  },
+  {
+   "n": 1216,
+   "state": "running",
+   "title": "#1216 a run for one shot also takes the figures' keys of that shot's time",
+   "agent": "DeepSeek B",
+   "note": ""
+  },
+  {
+   "n": 1184,
+   "state": "running",
+   "title": "#1184 Story: the shot's Inspector (action, view, its picture slot) and the Action lane",
    "agent": "Claude B",
-   "note": ""
-  },
-  {
-   "n": 672,
-   "state": "running",
-   "title": "The creator's PWA goes",
-   "agent": "Mistral B",
-   "note": ""
-  },
-  {
-   "n": 659,
-   "state": "running",
-   "title": "Last phone leftover",
-   "agent": "Mistral C",
-   "note": ""
-  },
-  {
-   "n": 1125,
-   "state": "running",
-   "title": "Chapter check in the browser",
-   "agent": "Mistral A",
    "note": ""
   },
   {
    "n": 1117,
    "state": "running",
-   "title": "XR prototype, one target",
+   "title": "#1117 way-b prototype: main into the branch, checks again",
    "agent": "Claude C",
    "note": ""
   }
  ],
  "waiting": [
+  {
+   "title": "With the next push: remove the host's push cron job",
+   "holds": "#672 removed /api/push/cron with the creator's PWA; the host's cron entry that calls it does nothing after the push"
+  },
   {
    "title": "#272 crossfade: parked by the owner (12-02)",
    "holds": "dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop"

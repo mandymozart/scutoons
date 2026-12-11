@@ -1,9 +1,18 @@
 use std::collections::{HashMap, HashSet};
 
+use crate::event_rules::reach;
 use crate::spore_network::{
-    CarriedKind, Direction, End, Family, InterfaceAccepts, InterfaceItem, Port, Problem, Severity,
+    CarriedKind, Direction, Driver, End, Family, InterfaceAccepts, InterfaceItem, Port, Problem, Scope, Severity,
     Signal, Spore, Thread, Transport, Weave,
 };
+
+/// Whether `spore` runs on the canvas scope it is drawn in. The minimal fact is the sound engine's:
+/// sound spores are deck-driven and a rig is the scope whose deck compiles and plays them; stored on
+/// another canvas they only stand there until the ticket that makes them run. Other families keep the
+/// driver's present meaning on their canvas.
+pub fn spore_runs_in_scope(scope: Scope, spore: &Spore) -> bool {
+    spore.family != Family::Sound || (spore.driver == Driver::Deck && scope == Scope::Rig)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WireKind {
@@ -46,6 +55,7 @@ pub struct Socket<'a> {
     pub direction: Direction,
     pub signal: Signal,
     pub kinds: &'a [CarriedKind],
+    pub also: &'a [Signal],
     pub accepts: InterfaceAccepts,
 }
 
@@ -55,6 +65,7 @@ impl<'a> From<&'a InterfaceItem> for Socket<'a> {
             direction: item.dir,
             signal: item.signal,
             kinds: item.kinds.as_deref().unwrap_or_default(),
+            also: item.also.as_deref().unwrap_or_default(),
             accepts: item.accepts,
         }
     }
@@ -66,19 +77,28 @@ impl From<&Port> for Socket<'_> {
             direction: port.dir,
             signal: port.signal,
             kinds: &[],
+            also: &[],
             accepts: if port.many == Some(true) { InterfaceAccepts::Many } else { InterfaceAccepts::One },
         }
     }
 }
 
 impl<'a> Socket<'a> {
-    fn declaration_valid(self) -> bool {
+    fn kinds_valid(self) -> bool {
         let media = |signal| matches!(signal, Signal::Picture | Signal::Scene);
         (self.direction == Direction::In || self.kinds.len() <= 1)
             && self.kinds.iter().all(|kind| {
                 kind.signal() == self.signal
                     || (self.direction == Direction::In && media(self.signal) && media(kind.signal()))
             })
+    }
+
+    fn also_valid(self) -> bool {
+        self.also.iter().all(|signal| self.direction == Direction::In && *signal != self.signal)
+    }
+
+    fn declaration_valid(self) -> bool {
+        self.kinds_valid() && self.also_valid()
     }
 
     pub fn wire_kinds(self) -> impl Iterator<Item = WireKind> + 'a {
@@ -97,6 +117,32 @@ pub struct Candidate {
     pub label: String,
     pub family: Family,
     pub items: Vec<InterfaceItem>,
+    pub relevance: Relevance,
+    /// The clearance a member must hold to add it (a paid spore's); none: any member may.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clearance: Option<String>,
+    /// Whether the place this list was made for runs the spore. True for candidates carried from
+    /// before the fact was named and for places the unit has not opened yet.
+    #[serde(default = "runs_here")]
+    pub runs_here: bool,
+}
+
+fn runs_here() -> bool {
+    true
+}
+
+impl Candidate {
+    pub fn new(id: impl Into<String>, label: impl Into<String>, family: Family, items: Vec<InterfaceItem>) -> Self {
+        Self { id: id.into(), label: label.into(), family, items, relevance: Relevance::Here, clearance: None, runs_here: true }
+    }
+}
+
+/// How a candidate fits the place its canvas is opened on: guidance for a menu's order and filter. It refuses nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Relevance {
+    Here,
+    Elsewhere,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -145,6 +191,10 @@ pub fn check_pair(output: Socket<'_>, input: Socket<'_>) -> Result<(), WireRefus
     }
     let kind = output.wire_kinds().next().expect("an outlet has one kind");
     if !input.wire_kinds().any(|candidate| candidate == kind) {
+        // a signal-level alternative the inlet names takes the wire in place of its own signal
+        if input.also.contains(&output.signal) {
+            return Ok(());
+        }
         return Err(WireRefusal::Mismatch { output: kind, input: input.wire_kinds().collect() });
     }
     Ok(())
@@ -186,15 +236,10 @@ pub fn check_wire(
             links.entry(&thread.from.spore).or_default().push(&thread.to.spore);
         }
     }
-    let mut todo = vec![to.spore.as_str()];
-    let mut visited = HashSet::new();
-    while let Some(node) = todo.pop() {
-        if node == from.spore.as_str() {
-            return Err(WireRefusal::Cycle);
-        }
-        if visited.insert(node) {
-            todo.extend(links.get(node).into_iter().flatten().copied());
-        }
+    if reach(&to.spore.as_str(), &from.spore.as_str(), |node| {
+        links.get(*node).into_iter().flatten().copied()
+    }) {
+        return Err(WireRefusal::Cycle);
     }
     Ok(())
 }
@@ -205,12 +250,22 @@ pub fn interface_problems(spore: &Spore) -> Vec<Problem> {
     let mut report = |text| problems.push(Problem { at: spore.id.clone(), severity: Severity::Error, text });
     let items = spore.interface.as_ref().map_or(&[][..], |interface| interface.items.as_slice());
     for item in items {
-        if !Socket::from(item).declaration_valid() {
+        if !Socket::from(item).kinds_valid() {
             report(format!("{}: invalid carried kinds for this Interface item.", item.id));
+        }
+        if !Socket::from(item).also_valid() && item.dir == Direction::In {
+            report(format!("{}: lists its own signal.", item.id));
         }
         // only an inlet can go without (#1178): an outlet always gives what it gives
         if item.optional == Some(true) && item.dir != Direction::In {
             report(format!("{}: only an inlet can be optional.", item.id));
+        }
+        if item.also.as_deref().is_some_and(|also| !also.is_empty()) {
+            if item.dir != Direction::In {
+                report(format!("{}: only an inlet can list alternatives.", item.id));
+            } else if item.also.as_deref().is_some_and(|also| also.contains(&item.signal)) {
+                report(format!("{}: lists its own signal.", item.id));
+            }
         }
         if matches!((item.min, item.max), (Some(min), Some(max)) if min > max) {
             report(format!("{}: minimum is above maximum.", item.id));
@@ -241,7 +296,7 @@ mod tests {
     use serde_json::json;
 
     fn socket_of(signal: Signal, kinds: &[CarriedKind], direction: Direction) -> Socket<'_> {
-        Socket { signal, kinds, direction, accepts: InterfaceAccepts::One }
+        Socket { signal, kinds, also: &[], direction, accepts: InterfaceAccepts::One }
     }
 
     #[test]
@@ -267,6 +322,34 @@ mod tests {
         }
         assert_eq!(check_pair(video, scene), Err(WireRefusal::Direction));
         assert_eq!(check_pair(out(Signal::Audio, &[CarriedKind::Still]), frame), Err(WireRefusal::InvalidDeclaration));
+    }
+
+    #[test]
+    fn an_inlet_naming_an_alternative_signal_takes_it_in_place_of_its_own() {
+        // #1206: the two looser wires declared on the inlet – an answer's vote feeds a value, a job ends a run
+        let answer = socket_of(Signal::Vote, &[], Direction::Out);
+        let job = socket_of(Signal::Job, &[], Direction::Out);
+        let value = Socket { signal: Signal::Control, kinds: &[], also: &[Signal::Vote], direction: Direction::In, accepts: InterfaceAccepts::One };
+        let on_event = Socket { signal: Signal::Event, kinds: &[], also: &[Signal::Job], direction: Direction::In, accepts: InterfaceAccepts::Many };
+        assert_eq!(check_pair(answer, value), Ok(()), "a vote into the value inlet it feeds");
+        assert_eq!(check_pair(job, on_event), Ok(()), "a job into the event inlet it ends");
+        // its own signal still goes in, another does not
+        assert_eq!(check_pair(socket_of(Signal::Control, &[], Direction::Out), value), Ok(()));
+        assert!(matches!(check_pair(job, value), Err(WireRefusal::Mismatch { .. })));
+        // only an inlet may name one, and never its own signal
+        let misdeclared = Socket { direction: Direction::Out, signal: Signal::Control, kinds: &[], also: &[Signal::Vote], accepts: InterfaceAccepts::One };
+        assert_eq!(check_pair(misdeclared, value), Err(WireRefusal::InvalidDeclaration));
+        assert_eq!(check_pair(answer, Socket { signal: Signal::Vote, kinds: &[], also: &[Signal::Vote], direction: Direction::In, accepts: InterfaceAccepts::One }), Err(WireRefusal::InvalidDeclaration));
+        let item: InterfaceItem = serde_json::from_value(serde_json::json!({
+            "id": "answer", "label": "Answer", "signal": "control", "dir": "in", "also": ["vote"], "accepts": "one"
+        })).unwrap();
+        assert_eq!(serde_json::to_value(&item).unwrap()["also"], serde_json::json!(["vote"]));
+        assert!(interface_problems(&optional_spore(serde_json::json!([item]))).is_empty());
+        let bad = serde_json::from_value::<InterfaceItem>(serde_json::json!({
+            "id": "out", "label": "Out", "signal": "control", "dir": "out", "also": ["vote"], "accepts": "one"
+        })).unwrap();
+        let problems = interface_problems(&optional_spore(serde_json::json!([bad])));
+        assert_eq!(problems.iter().map(|p| p.text.as_str()).collect::<Vec<_>>(), ["out: only an inlet can list alternatives."]);
     }
 
     fn end(spore: &str, port: &str) -> End {
@@ -342,8 +425,8 @@ mod tests {
 
     #[test]
     fn an_optional_inlet_takes_only_its_kinds_like_a_required_one() {
-        let video = Socket { signal: Signal::Picture, kinds: &[CarriedKind::Video], direction: Direction::Out, accepts: InterfaceAccepts::One };
-        let still = Socket { signal: Signal::Picture, kinds: &[CarriedKind::Still], direction: Direction::Out, accepts: InterfaceAccepts::One };
+        let video = Socket { signal: Signal::Picture, kinds: &[CarriedKind::Video], also: &[], direction: Direction::Out, accepts: InterfaceAccepts::One };
+        let still = Socket { signal: Signal::Picture, kinds: &[CarriedKind::Still], also: &[], direction: Direction::Out, accepts: InterfaceAccepts::One };
         let sketch: InterfaceItem = serde_json::from_value(json!({"id": "sketch", "label": "Sketch", "signal": "picture",
             "dir": "in", "kinds": ["still"], "accepts": "one", "optional": true})).unwrap();
         assert_eq!(check_pair(still, Socket::from(&sketch)), Ok(()));

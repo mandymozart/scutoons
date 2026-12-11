@@ -1,5 +1,5 @@
 // This machine's settings of the creator (research/redesign/PLAN.md §2.5, the deck's settings.rs): the look, motion,
-// the layout – kept in this browser. Member settings (language, AI, notifications) live with the member. Pure:
+// the layout – kept in this browser. Member settings (language, AI) live with the member. Pure:
 // test/shell.test.ts.
 import { clampSplit } from './stage.ts';
 

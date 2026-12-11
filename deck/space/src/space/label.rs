@@ -70,6 +70,8 @@ pub struct Label {
     pub line: f32,
     /// drawn over everything (no pillar in front hides it): a knob's hover name among its neighbours (#424)
     pub top: bool,
+    /// whose words they are (object.rs)
+    pub object: super::object::ObjectId,
 }
 
 /// a value in ≤ 6 characters (as the HUD writes it): 1234 · 12.3 · 0.60

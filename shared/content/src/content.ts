@@ -15,7 +15,7 @@ import type { LocaleText } from './credits.ts';
 import type { Anchor } from './anchor.ts';
 import type { CollagePiece } from './collage.ts';
 import type { FreeTail } from './dialog-tail.ts';
-import type { Based, Representation, StoryScene, Timing } from './story.ts';
+import type { Based, Pin, Representation, StoryScene, Timing } from './story.ts';
 
 export interface KeyVisual {
 	image: string;
@@ -382,6 +382,21 @@ export interface SliceItem {
 }
 
 /**
+ * What a slice shows instead of its own picture (#1111): another representation of the same story scene –
+ * a scene through a camera, a still, a picture rep. When `from` is set, `image` / `width` / `height` are not
+ * required (the core's check, deck-story validate/group.rs; the schema allows them absent). The server resolves
+ * it when the chapter is served (#1111 unit 3): the served slice carries the concrete picture as its `image` and
+ * no `from` – the reader never reads it; a slice whose `from` names nothing with a file to serve (a script, song,
+ * video or generator ref) is served as stored.
+ */
+export interface SliceFrom {
+	/** the representation's id in this story scene */
+	rep: string;
+	/** the camera shot a scene rep is seen through (required there – the core's story check) */
+	camera?: string;
+}
+
+/**
  * One slice. `sensitive: true` (SensitiveFlag, the same in every language) = while the reader's "Hide sensitive content"
  * is on, the image / video is blurred, the slice's sounds stay silent and a small note sits on it (agents/ITEMS.md
  * "Sensitive slices").
@@ -389,6 +404,10 @@ export interface SliceItem {
 export interface Slice extends SensitiveFlag {
 	/** CDN path of the slice image (1x WebP, 390 px wide) relative to the toon's folder; the poster of a video slice */
 	image: string;
+	/** the master's version the picture's canvas instance took (`image` a `generator:<id>` only, deck-story `Pin`). The reader ignores it. */
+	pin?: Pin;
+	/** another representation of the same story scene this slice shows (#1111); then the picture fields below are not required. The reader ignores it: the server resolves it when the chapter is served */
+	from?: SliceFrom;
 	/** Size of the image in px (1x): the reader reserves the space before the lazy image loads. */
 	width: number;
 	height: number;

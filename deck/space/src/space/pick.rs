@@ -17,6 +17,7 @@
 //! The decks only pass the click (native: the pointer's press and release; the browser's scene: `tap`) and draw what the
 //! core writes. The editor's stage (#244) takes the same API: `pick_at`, `pick`, `pick_named`, `picked`, `pick_holder`.
 use super::being::{kind, Being, Hit, Sphere};
+use super::object::ObjectId;
 use super::camera::Ray;
 use super::{Card, Cast, Drag, Space};
 use crate::cast::Form;
@@ -112,7 +113,7 @@ impl Space {
     fn member_hit(&self, c: &Cast, ray: &Ray, eye: Vec3) -> Option<f32> {
         match c.form {
             Form::Card => ray_card(ray, &self.card(c, eye)),
-            Form::Look => {
+            Form::Look | Form::Being => {
                 let b = &c.being;
                 let body = ray.sphere(b.center, b.look.size * LOOK_BOUNDS);
                 body.into_iter().chain(ray.sphere(b.head.pos, b.head.radius)).min_by(f32::total_cmp)
@@ -195,7 +196,7 @@ impl Space {
                 let card = self.card(c, self.camera.eye());
                 card.feet + card.up * 0.5
             }
-            Form::Look => c.being.center,
+            Form::Look | Form::Being => c.being.center,
         };
         self.to_pixel(at)
     }
@@ -207,7 +208,7 @@ impl Space {
                 let card = self.card(c, self.camera.eye());
                 (card.feet + card.up * 0.5, (card.up.length() * 0.5).max(card.right.length()))
             }
-            Form::Look => (c.being.center, c.being.look.size * LOOK_BOUNDS),
+            Form::Look | Form::Being => (c.being.center, c.being.look.size * LOOK_BOUNDS),
         }
     }
 
@@ -221,7 +222,7 @@ impl Space {
     pub fn mark(&self) -> Option<(Vec3, f32)> {
         let c = &self.cast[self.picked?];
         let r = match c.form {
-            Form::Look => c.being.look.size * LOOK_RING,
+            Form::Look | Form::Being => c.being.look.size * LOOK_RING,
             Form::Card => (self.card(c, self.camera.eye()).right.length() * CARD_RING).max(MIN_RING),
         };
         Some((c.feet, r))
@@ -234,7 +235,7 @@ impl Space {
         for k in 0..MARK_BEADS {
             let a = k as f32 / MARK_BEADS as f32 * std::f32::consts::TAU + self.clock * SPIN;
             let pos = feet + Vec3::new(a.cos() * r, BEAD, a.sin() * r);
-            spheres.push(Sphere { pos: pos.into(), radius: BEAD, color: [1.0, 1.0, 1.0, 1.0], extra: [kind::NUCLEUS, 1.0, 1.5, 0.0] });
+            spheres.push(Sphere { pos: pos.into(), radius: BEAD, color: [1.0, 1.0, 1.0, 1.0], extra: [kind::NUCLEUS, 1.0, 1.5, 0.0], object: ObjectId::NONE });
         }
     }
 
@@ -277,7 +278,7 @@ mod tests {
 
     #[test]
     fn a_card_is_hit_inside_its_rectangle_from_either_side() {
-        let c = Card { feet: Vec3::ZERO, right: Vec3::X * 0.4, up: Vec3::Y * 1.7, picture: None, glow: 0.0, hue: 0.0, pulse: 0.0 };
+        let c = Card { feet: Vec3::ZERO, right: Vec3::X * 0.4, up: Vec3::Y * 1.7, picture: None, glow: 0.0, hue: 0.0, pulse: 0.0, object: ObjectId::NONE };
         let at = |x: f32, y: f32, z: f32| Ray { origin: Vec3::new(x, y, z), dir: Vec3::new(0.0, 0.0, -z.signum()) };
         assert_eq!(ray_card(&at(0.0, 1.0, 5.0), &c), Some(5.0));
         assert_eq!(ray_card(&at(0.3, 0.1, -2.0), &c), Some(2.0), "from behind");

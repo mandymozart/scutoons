@@ -221,7 +221,7 @@
 					}
 				]
 			},
-			"problems": ["story-25: the pick by show:feilchen-live of \"story-25-blocking\": a pick of a scene needs its look (blocking, previs or detail)", "story-25: the pick by webtoon of \"scene-25\": only a pick of a scene has a look, this is a webtoon"]
+			"problems": ["story-25: the pick by show:feilchen-live of \"story-25-blocking\": a pick of a scene needs its look (blocking, previs, detail or a Library look)", "story-25: the pick by webtoon of \"scene-25\": only a pick of a scene has a look, this is a webtoon"]
 		},
 		{
 			"name": "a look that does not exist",
@@ -235,7 +235,7 @@
 					}
 				]
 			},
-			"problems": ["unknown variant `toon`, expected one of `blocking`, `previs`, `detail`"]
+			"problems": ["the look \"toon\" is neither blocking, previs, detail nor a Library look's generator:<id>"]
 		},
 		{
 			"name": "the webtoon picking a scene, and a base that is a story scene",
@@ -295,6 +295,110 @@
 			},
 			"problems": [],
 			"webtoon": ["scene-1-b", "scene-1", "scene-3"]
+		},
+		{
+			"name": "a page without a renderer reads vertical, and a from-slice needs no image of its own; a from with nothing to serve stays as stored",
+			"chapter": {
+				"number": 4,
+				"scenes": [
+					{
+						"id": "story-31",
+						"canon": "scene-31",
+						"representations": [
+							{ "kind": "script", "id": "story-31-script", "ref": "season-script:catpope:4", "scene": 31 },
+							{ "kind": "scene", "id": "story-31-blocking", "ref": "scene:catpope-4-31-blocking" },
+							{ "kind": "still", "id": "story-31-still", "ref": "image:winter-still" },
+							{
+								"kind": "webtoon",
+								"id": "scene-31",
+								"slices": [
+									{ "from": { "rep": "story-31-blocking", "camera": "wide" }, "shot": "sb-31-1", "width": 390, "height": 624 },
+									{ "from": { "rep": "story-31-still" } },
+									{ "image": "catpope/4/31-1.webp", "width": 390, "height": 624 },
+									{ "from": { "rep": "story-31-script" } }
+								]
+							}
+						],
+						"picks": [{ "by": "webtoon", "rep": "scene-31" }],
+						"shots": [{ "id": "sb-31-1", "camera": "wide", "asset": "image:catpope/4/31-1-still.webp" }]
+					}
+				]
+			},
+			"problems": [],
+			"webtoon": ["scene-31"],
+			"fromPictures": { "scene-31": ["catpope/4/31-1-still.webp", "winter-still", null, null] }
+		},
+		{
+			"name": "the proof chapter (#1111 u7): the page Story places and orders is the page the reader is served — per slice in reading order the flow, the from-resolution and the size agree (`servedPage`), pinned live on the seed's catpope ch3 story scene 25 by scripts/dev/story-reader-check.mjs",
+			"chapter": {
+				"number": 3,
+				"scenes": [
+					{
+						"id": "story-25",
+						"canon": "story-25-blocking",
+						"representations": [
+							{ "kind": "script", "id": "story-25-script", "ref": "season-script:catpope:1", "scene": 25 },
+							{ "kind": "scene", "id": "story-25-blocking", "ref": "scene:catpope-3-25-blocking" },
+							{
+								"kind": "webtoon",
+								"id": "scene-25",
+								"renderer": { "type": "horizontal" },
+								"slices": [
+									{ "image": "catpope/3/25-1.webp", "width": 390, "height": 624 },
+									{ "from": { "rep": "story-25-blocking", "camera": "sb-25-1" }, "shot": "sb-25-1", "image": "catpope/3/25-2.webp", "imageVariants": { "low": "catpope/3/25-2.webp" }, "width": 390, "height": 624 },
+									{ "from": { "rep": "story-25-still" }, "width": 390, "height": 624 },
+									{ "from": { "rep": "story-25-script" }, "image": "catpope/3/25-4.webp", "width": 390, "height": 624 }
+								]
+							},
+							{ "kind": "still", "id": "story-25-still", "ref": "image:winter-still" }
+						],
+						"picks": [{ "by": "webtoon", "rep": "scene-25" }],
+						"shots": [{ "id": "sb-25-1", "camera": "sb-25-1", "asset": "image:catpope/3/25-blocking.webp" }]
+					}
+				]
+			},
+			"problems": [],
+			"webtoon": ["scene-25"],
+			"fromPictures": { "scene-25": [null, "catpope/3/25-blocking.webp", "winter-still", null] },
+			"servedPage": {
+				"scene-25": {
+					"flow": "horizontal",
+					"slices": [
+						{ "image": "catpope/3/25-1.webp", "width": 390, "height": 624 },
+						{ "image": "catpope/3/25-blocking.webp", "width": 390, "height": 624 },
+						{ "image": "winter-still", "width": 390, "height": 624 },
+						{ "image": "catpope/3/25-4.webp", "width": 390, "height": 624 }
+					]
+				}
+			}
+		},
+		{
+			"name": "a pick of a scene in a Library look",
+			"chapter": {
+				"scenes": [
+					{
+						"id": "story-25",
+						"canon": "story-25-blocking",
+						"representations": [{ "kind": "scene", "id": "story-25-blocking", "ref": "scene:catpope-3-25-blocking" }],
+						"picks": [{ "by": "show:feilchen-live", "rep": "story-25-blocking", "look": "generator:ink" }]
+					}
+				]
+			},
+			"problems": []
+		},
+		{
+			"name": "a Library look without its canvas's id",
+			"chapter": {
+				"scenes": [
+					{
+						"id": "story-25",
+						"canon": "story-25-blocking",
+						"representations": [{ "kind": "scene", "id": "story-25-blocking", "ref": "scene:catpope-3-25-blocking" }],
+						"picks": [{ "by": "show:feilchen-live", "rep": "story-25-blocking", "look": "generator:Ink" }]
+					}
+				]
+			},
+			"problems": ["the look \"generator:Ink\" is neither blocking, previs, detail nor a Library look's generator:<id>"]
 		}
 	]
 }

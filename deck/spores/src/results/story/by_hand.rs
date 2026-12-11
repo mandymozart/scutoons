@@ -2,10 +2,11 @@
 //! shots in order. The core says whether there is a choice, which of the two the press runs and why a run was refused;
 //! the host passes the picked shot and shows the answer on the event spore's card. A file always runs whole, so there is
 //! no choice; an event that is not "by hand" runs whole too.
+use protocol::event_rules;
 use protocol::spore_network::{Control, Direction, End, FaceEntry, Faces, Interface, InterfaceAccepts, InterfaceItem, Signal, Spore, Weave};
 use serde_json::Value;
 
-use super::{authored, canvas, canvas_output, driver, run_for, shots, Point};
+use super::{authored, canvas, driver, master_of, output_of, run_for, shots, Point};
 use crate::results::pick;
 
 /// the card's rows of the choice, by the interface item a press on one names
@@ -45,7 +46,7 @@ pub struct ByHand {
 pub fn offer(doc: &Value, scene: &str, representation: &str, picked: Option<(&str, &str)>, wanted: RunFor) -> Result<Option<ByHand>, String> {
     let Some(canvas) = canvas(doc, scene, representation) else { return Ok(None) };
     let shots = shots(doc, scene);
-    if shots.is_empty() || deck_space::masters::part_run_problem(canvas_output(doc, canvas)?.as_deref()).is_some() {
+    if shots.is_empty() || deck_space::masters::part_run_problem(output_of(&master_of(doc, scene, representation, canvas)?).as_deref()).is_some() {
         return Ok(None);
     }
     let picked = picked.filter(|(of, shot)| *of == scene && shots.iter().any(|s| s == shot)).map(|(_, shot)| shot.to_string());
@@ -89,6 +90,7 @@ fn row(id: &str, label: String, on: bool) -> InterfaceItem {
         unit: None,
         text: None,
         optional: None,
+        also: None,
         accepts: InterfaceAccepts::Many,
     }
 }
@@ -107,7 +109,7 @@ fn starts_run(weave: &Weave, spore: &Spore) -> bool {
 /// `shot` counts when the event is "by hand"; any other runs whole, and one wired to "Pick now" runs nothing.
 pub fn refusals(doc: &Value, chapter: &str, scene: &str, representation: &str, fire: &End, shot: Option<&str>) -> Result<Vec<String>, String> {
     let Some((shot, false)) = started(doc, chapter, scene, representation, fire, shot)? else { return Ok(Vec::new()) };
-    Ok(driver::inputs(doc, chapter, scene, representation, Some(fire), shot)?.refusals)
+    Ok(driver::inputs_for(doc, chapter, scene, representation, Some(fire), shot, false)?.refusals)
 }
 
 /// the shot `fire`'s play runs for, and whether it starts a pick instead of a run; `None` = the slot has no canvas
@@ -115,7 +117,8 @@ fn started<'a>(doc: &Value, chapter: &str, scene: &str, representation: &str, fi
     let Some(canvas) = canvas(doc, scene, representation) else { return Ok(None) };
     let weave = authored(doc, chapter, scene, representation, canvas, representation)?;
     let shot = shot.filter(|_| weave.spores.iter().any(|s| s.id == fire.spore && starts_run(&weave, s)));
-    let picks = weave.threads.iter().find(|t| &t.from == fire).is_some_and(|t| t.to.port == pick::EVENT);
+    let ends = event_rules::ends_reached(&weave, fire);
+    let picks = !ends.is_empty() && ends.iter().all(|end| end.port == pick::EVENT);
     Ok(Some((shot, picks)))
 }
 

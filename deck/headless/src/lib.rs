@@ -12,10 +12,12 @@
 //!
 //! | do | arguments | answer |
 //! |---|---|---|
-//! | `load` | `scene` (a deck/ path; `lower`: the browser's split, default on), `toml` (a small scene as it is), `rig` (`character.catpope`) + `mood`, `silent = true` (no rig plays, #425), or `document` (a scene document, #492) with `with` (its fillers) or `use` (`{ scene, with }`, checked first by the core – in `book`, the toon's references, when given; #504), `rigs`, `previews` | nodes, page (ids the engine does not carry), channels; a document: its stage |
+//! | `load` | `scene` (a deck/ path; `lower`: the browser's split, default on), `toml` (a small scene as it is), `rig` (`character.catpope`) or `rig_toml` (a small rig bundle) + `mood`, `silent = true` (no rig plays, #425), or `document` (a scene document, #492) with `with` (its fillers) or `use` (`{ scene, with }`, checked first by the core – in `book`, the toon's references, when given; #504), `rigs`, `previews` | nodes, page (ids the engine does not carry), channels; a document: its stage |
 //! | `warm` | as `load`, `quanta` | – |
 //! | `run` | `ms`; `mark` (keep the audio hash); `trace` (#467: a line per clock frame) | audio (hash), peak, frames, the clock state (+ the transport's `epoch`), line, clock_out, anchors, pings, signals, piece, crossfade, gliding |
 //! | `send` | `path`, `value`, `mode` (force / blend / base), `amount` | applied |
+//! | `dmx` | `universe`, `ch` (its first 1-based channel), `value` or `values` | written (control inlet writes), events (threshold crossings); a crossing also fires a show row listening to `dmx.cross` |
+//! | `motion` | `accel` (x/y/z), optional `rotation` (x/y/z), `orientation` (x/y/z/w), `at` ms | events (rate-capped shakes); a shake also fires a show row listening to `motion.shake` |
 //! | `heard` | `path` | value (the analysis frame's) |
 //! | `choose` | `source`, `lead` | the clock state |
 //! | `mode` | `mode` (show, own, lead, midi – the page's picker, #370; the next `run` shows it) | – |
@@ -47,6 +49,7 @@ pub mod deck;
 pub mod stage;
 
 use deck::{round, Deck, T0};
+use deck_core::sensors::MotionSample;
 use deck_show::conductor::{Conductor, Now, Out};
 use deck_space::piece::{Found, What};
 use deck_space::rig::address::Place;
@@ -237,6 +240,36 @@ pub fn run_paced(bundle: &Bundle, pace: Option<Box<dyn FnMut(f64)>>) -> Report {
     report.status = status;
     report.reason = reason;
     report
+}
+
+/// One DMX frame from a device adapter into this deck. live-core decides the levels and threshold crossings; when a
+/// crossing happened the host hands the one event name to the show conductor, which alone decides whether a row fires.
+/// The conductor's outs are returned for the host to deliver like a hand-fired row's.
+pub fn dmx_input(deck: &mut Deck, conductor: Option<&mut Conductor>, universe: u16, ch: u16, values: &[u8]) -> Result<(live_core::DmxInputReport, Vec<Out>), String> {
+    let report = deck.dmx_report(universe, ch, values)?;
+    let outs = if report.events > 0 {
+        conductor
+            .map(|c| c.on_event(deck_events::adapters::dmx::CROSS, Now::at((deck.now - T0).max(0.0) as u64)))
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    Ok((report, outs))
+}
+
+/// One motion sample from a device adapter into this deck. live-core decides the rate-capped shake; when one happened
+/// the host hands the one event name to the show conductor, which alone decides whether a row fires. The conductor's
+/// outs are returned for the host to deliver like a hand-fired row's.
+pub fn motion_input(deck: &mut Deck, conductor: Option<&mut Conductor>, sample: &MotionSample) -> Result<(usize, Vec<Out>), String> {
+    let events = deck.motion(sample)?;
+    let outs = if events > 0 {
+        conductor
+            .map(|c| c.on_event(deck_events::adapters::motion::SHAKE, Now::at((deck.now - T0).max(0.0) as u64)))
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    Ok((events, outs))
 }
 
 impl Run<'_> {
@@ -478,6 +511,15 @@ impl Run<'_> {
             let facts = json!({ "knobs": played.knobs.len(), "tracks": played.tracks.len(), "character": played.character });
             return Ok((played.engine.scene, page, facts));
         }
+        if let Some(text) = step.get("rig_toml").and_then(|v| v.as_str()) {
+            // a scenario's own rig bundle: the core plays it exactly as a named core rig, without a fixture file
+            let rig: Rig = toml::from_str(text).map_err(|e| err(format!("rig_toml: {e}")))?;
+            let mood = step.get("mood").and_then(|v| v.as_str());
+            let played = rig.play(None, mood).map_err(|e| err(format!("{e:#}")))?;
+            let page = played.engine.page.iter().map(|n| n.id.clone()).collect();
+            let facts = json!({ "knobs": played.knobs.len(), "tracks": played.tracks.len(), "character": played.character });
+            return Ok((played.engine.scene, page, facts));
+        }
         // #492: a scene document resolved by the core (scene_resolve.rs) with a use's fillers (`with`) and the rigs – the
         // core's, or bundles written into the scenario (`rigs`: subject → bundle); the stage's cast comes back as facts
         let story_fixture = if let Some(path) = step.get("story_fixture").and_then(toml::Value::as_str) {
@@ -494,7 +536,13 @@ impl Run<'_> {
             let mut doc = if let Some((pick, value)) = story_fixture {
                 let mut doc = SceneDocument::from_value(value).map_err(|why| err(why.to_string()))?;
                 if doc.id != pick.reference.id { return Err(err(format!("Expected {}", pick.reference))); }
-                pick.apply_stage(&mut doc.stage);
+                // The headless host draws no GPU look at all; its render-plan vectors plan Ink without linking its
+                // implementation. A rendering deck still takes `apply_stage`'s refusal through `look::carried`.
+                if pick.look.word() == deck_space::story::INK {
+                    doc.stage.pick_look = Some(pick.look.clone());
+                } else {
+                    pick.apply_stage(&mut doc.stage).map_err(err)?;
+                }
                 doc
             } else {
                 let path = step["document"].as_str().unwrap();
@@ -710,6 +758,46 @@ impl Run<'_> {
                 let path = text("path").unwrap_or_default();
                 let n = d.send(&path, num("value", 0.0) as f32, mode, num("amount", 1.0) as f32).map_err(Fault::Error)?;
                 json!({ "applied": n })
+            }
+            "dmx" => {
+                let universe = num("universe", 0.0) as u16;
+                let ch = num("ch", 1.0) as u16;
+                let values: Vec<u8> = step.get("values").and_then(|v| v.as_array())
+                    .map(|a| a.iter().filter_map(|v| v.as_integer()).map(|n| n.clamp(0, 255) as u8).collect())
+                    .unwrap_or_else(|| vec![num("value", 0.0).clamp(0.0, 255.0) as u8]);
+                let conductor = self.show.as_mut().map(|on| &mut on.conductor);
+                let (report, outs) = dmx_input(&mut self.deck, conductor, universe, ch, &values).map_err(Fault::Error)?;
+                let fired = !outs.is_empty();
+                let mut out = if fired { self.deliver(outs)? } else { json!({}) };
+                out["written"] = json!(report.written);
+                out["events"] = json!(report.events);
+                if fired {
+                    out["row"] = json!(self.show.as_ref().and_then(|on| on.conductor.current()));
+                }
+                out
+            }
+            "motion" => {
+                let vector = |key: &str, len: usize, default: &[f32]| -> Vec<f32> {
+                    let mut v: Vec<f32> = step.get(key).and_then(|v| v.as_array())
+                        .map(|a| a.iter().filter_map(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64))).map(|n| n as f32).collect())
+                        .unwrap_or_else(|| default.to_vec());
+                    v.resize(len, 0.0);
+                    v.truncate(len);
+                    v
+                };
+                let accel: [f32; 3] = vector("accel", 3, &[0.0, 0.0, deck_core::sensors::GRAVITY]).try_into().expect("three acceleration parts");
+                let rotation: [f32; 3] = vector("rotation", 3, &[0.0; 3]).try_into().expect("three rotation parts");
+                let orientation: [f32; 4] = vector("orientation", 4, &[0.0, 0.0, 0.0, 1.0]).try_into().expect("four orientation parts");
+                let sample = MotionSample::new(accel, rotation, orientation, num("at", 0.0));
+                let conductor = self.show.as_mut().map(|on| &mut on.conductor);
+                let (events, outs) = motion_input(&mut self.deck, conductor, &sample).map_err(Fault::Error)?;
+                let fired = !outs.is_empty();
+                let mut out = if fired { self.deliver(outs)? } else { json!({}) };
+                out["events"] = json!(events);
+                if fired {
+                    out["row"] = json!(self.show.as_ref().and_then(|on| on.conductor.current()));
+                }
+                out
             }
             "heard" => {
                 let v = d.heard(&text("path").unwrap_or_default()).map_err(Fault::Error)?;
@@ -945,10 +1033,17 @@ fn stage_facts(r: &deck_space::scene_resolve::Resolved, content: &deck_space::pu
                 _ => None,
             }
             .map(|p| format!("{}.{}.{}", p.kind, p.id, p.field()));
-            // a member in its look: drawn as its model when scene-content names one (a card says so by its form)
+            // a member in its look: drawn as its model when scene-content names one, else the blocking figure (#1222);
+            // one set to Being draws its rig's being whatever its model (a card says so by its form)
             let model = body.is_some() || who.as_ref().is_some_and(|w| content.model_of(w.character()).is_some());
-            let drawing = form.filter(|f| *f == Form::Look).map(|f| cast::drawing(f, model).word());
-            let fact = json!({ "holder": word(n, "holder"), "look": n.id, "character": character, "spot": word(n, "spot"), "who": word(n, "who"), "form": form.map(Form::word), "drawing": drawing, "picture": picture, "rig": placed, "body": body });
+            let drawing = form.filter(|f| *f != Form::Card).map(|f| cast::drawing(f, model).word());
+            // #1222 U2: without a model the blocking figure stands – the mannequin of its persona's body preset, its
+            // file by the preset (two legs the default, more legs or wings)
+            let mannequin = match (&who, form, &body) {
+                (Some(w), Some(Form::Look), None) => content.mannequin_of(w.character()),
+                _ => None,
+            };
+            let fact = json!({ "holder": word(n, "holder"), "look": n.id, "character": character, "spot": word(n, "spot"), "who": word(n, "who"), "form": form.map(Form::word), "drawing": drawing, "picture": picture, "mannequin": mannequin, "rig": placed, "body": body });
             // what a member does not have is left out (a scenario's TOML has no null to expect)
             Value::Object(fact.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k.clone(), v.clone())).collect())
         })

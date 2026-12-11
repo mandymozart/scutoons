@@ -143,10 +143,19 @@ impl StoryWorkspace {
     }
 
     pub fn frame(&mut self) -> Result<bool, JsValue> {
-        // the slice text boxes' rastered letters (#1112): the atlas is repacked when they changed
-        if self.story.refresh_lettering() {
+        // the slice text boxes' rastered letters (#1112) and the cells' live pictures (#1111 u6):
+        // the atlas is repacked when either changed
+        if self.story.refresh_lettering() | self.story.take_page_pictures_changed() {
+            let mut atlas = pictures();
             let letters = self.story.lettering_pictures();
-            self.surface.set_pictures(pictures().pack(PICTURES_W as usize, letters));
+            if !letters.is_empty() {
+                atlas = atlas.pack(PICTURES_W as usize, letters);
+            }
+            let page = self.story.page_cell_pictures();
+            if !page.is_empty() {
+                atlas = atlas.pack(PICTURES_W as usize, page);
+            }
+            self.surface.set_pictures(atlas);
         }
         self.stage.prepare(self.story.stage_scene());
         let mut d = self.surface.draw_list();
@@ -156,13 +165,13 @@ impl StoryWorkspace {
         if let Some(layout) = layout {
             let status = self.stage.status().map(str::to_string);
             let cameras = self.stage.cameras().to_vec();
-            let mut marks = Vec::new();
+            let (mut marks, mut floor) = (Vec::new(), Vec::new());
             if let Some(frame) = self.stage.frame() {
                 let (device, queue, scale) = self.surface.graphics();
                 let mut encoder = device.create_command_encoder(&Default::default());
                 let [r, g, b, _] = self.tokens.color.stage;
                 let mut target = Target { device, queue, encoder: &mut encoder, scale, ground: [r, g, b], sets: Path::new("") };
-                let picture = frame.draw(&mut target, (Some(layout.scene), layout.camera), self.story.through(), self.story.stage_look(), || {
+                let picture = frame.draw(&mut target, (Some(layout.scene), layout.camera), self.story.through(), &self.story.stage_look(), |_| {
                     use deck_space::space::{figure::Figures, portrait::Portraits};
                     (Portraits::manual(), Figures::manual())
                 });
@@ -174,8 +183,9 @@ impl StoryWorkspace {
                     images.push((layout.camera, view, fresh));
                 }
                 marks = picture.marks;
+                floor = picture.floor;
             }
-            let picture = StagePicture { cameras: &cameras, marks: &marks, error: status.as_deref() };
+            let picture = StagePicture { cameras: &cameras, marks: &marks, floor: &floor, error: status.as_deref() };
             self.view.draw_scene(&self.story, &mut d, &self.tokens, layout, picture, self.pointer);
         } else {
             self.story.draw_stage(&mut d, &self.tokens, stage_area);

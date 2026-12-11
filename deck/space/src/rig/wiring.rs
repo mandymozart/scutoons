@@ -71,6 +71,15 @@ pub struct WireWorld {
     /// a MIDI source's channel (1–16); none = omni
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel: Option<u8>,
+    /// a DMX source's channel (1–512)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dmx_channel: Option<u16>,
+    /// the universe a DMX source suggests to the device layer
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub universe: Option<u16>,
+    /// a DMX crossing threshold (0–255)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub threshold: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -481,10 +490,12 @@ impl Played {
                         crate::world::Source::Canvas(track) => ("canvas", Some(format!("track:{track}"))),
                         crate::world::Source::Hand => ("hand", None),
                         crate::world::Source::Midi => ("midi", None),
+                        crate::world::Source::Motion => ("motion", None),
+                        crate::world::Source::Dmx { .. } => ("dmx", None),
                         crate::world::Source::Generator => ("generator", None),
                         crate::world::Source::Far(a) => ("far", Some(a.to_string())),
                     };
-                    WireWorld { source, local_note_start: w.local_note_start(), listen: w.listen, address, port: w.filter.port, channel: w.filter.channel }
+                    WireWorld { source, local_note_start: w.local_note_start(), listen: w.listen, address, port: w.filter.port, channel: w.filter.channel, dmx_channel: w.filter.dmx_channel, universe: w.filter.universe, threshold: w.filter.threshold }
                 }),
             })
             .collect::<Vec<WireNode>>();

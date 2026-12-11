@@ -24,6 +24,9 @@ export type Follow = {
 /** What a change of the base does here: take applies it, ask holds it back for the review, never holds it back. */
 export type FollowMode = "take" | "ask" | "never";
 
+/** How a picked scene is drawn: a built-in look by its word, or a Library look by its canvas's `generator:<id>`. */
+export type Look = SceneLook | `generator:${string}`;
+
 /** A canvas run's provenance, including the version of the base the run used. */
 export type MadeBy = {
 	/** the canvas's `generator:<id>` address */
@@ -49,9 +52,15 @@ export type Pick = {
 	/** `webtoon`, `show:<id>` or `experience:<id>` */
 	by: string;
 	/** how a picked scene is drawn; on a pick of a scene only, and required there */
-	look?: SceneLook | null;
+	look?: Look | null;
 	/** a representation's id in this story scene */
 	rep: string;
+};
+
+export type Pin = {
+	bundle_version?: string | null;
+	id: string;
+	version: string;
 };
 
 /** One representation of a story scene; `kind` tells which. */
@@ -59,6 +68,8 @@ export type Representation = {
 	based?: Based | null;
 	id: string;
 	kind: "script";
+	/** the master's version the canvas instance took (`generator:<id>` only) */
+	pin?: Pin | null;
 	/** the season script: `season-script:<toon>:<n>`, or `generator:<id>` */
 	ref: string;
 	/** the script scene's number */
@@ -72,6 +83,8 @@ export type Representation = {
 	based?: Based | null;
 	id: string;
 	kind: "song";
+	/** the master's version the canvas instance took (`generator:<id>` only) */
+	pin?: Pin | null;
 	/** a Library address: `audio:<id>`, `generator:<id>` */
 	ref: string;
 	timing?: Timing | null;
@@ -79,6 +92,8 @@ export type Representation = {
 	based?: Based | null;
 	id: string;
 	kind: "sketch";
+	/** the master's version the canvas instance took (`generator:<id>` only) */
+	pin?: Pin | null;
 	/** a Library address: `image:<id>`, `generator:<id>` */
 	ref: string;
 	timing?: Timing | null;
@@ -86,6 +101,8 @@ export type Representation = {
 	based?: Based | null;
 	id: string;
 	kind: "still";
+	/** the master's version the canvas instance took (`generator:<id>` only) */
+	pin?: Pin | null;
 	/** a Library address: `image:<id>`, `generator:<id>` */
 	ref: string;
 	timing?: Timing | null;
@@ -95,12 +112,16 @@ export type Representation = {
 	based?: Based | null;
 	id: string;
 	kind: "video";
+	/** the master's version the canvas instance took (`generator:<id>` only) */
+	pin?: Pin | null;
 	/** a Library address: `video:<id>`, `generator:<id>` */
 	ref: string;
 	timing?: Timing | null;
 } | {
 	id: string;
 	kind: "scene";
+	/** the master's version the canvas instance took (`generator:<id>` only) */
+	pin?: Pin | null;
 	/** `scene:<id>` */
 	ref: string;
 	timing?: Timing | null;
@@ -119,6 +140,8 @@ export type SceneLook = "blocking" | "previs" | "detail";
 export type Shot = {
 	camera?: string | null;
 	id: string;
+	/** the master's version the picture slot's canvas instance took (`asset` a `generator:<id>` only) */
+	pin?: Pin | null;
 	/** the tempo of this shot; its own length is its `length` */
 	timing?: Timing | null;
 	[key: string]: unknown;

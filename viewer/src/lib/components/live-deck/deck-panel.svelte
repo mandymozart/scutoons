@@ -26,6 +26,7 @@
 		learn = false,
 		learning = '',
 		midi = '',
+		motion = '',
 		mapped,
 		turns = null,
 		onset,
@@ -65,6 +66,8 @@
 		learning?: string;
 		/** MIDI's state: the inputs, or why there is none */
 		midi?: string;
+		/** #1214 U3: motion's state when the sensor is denied or unavailable */
+		motion?: string;
 		mapped: (path: string) => string;
 		/** #369: the core's controls the knobs turn by (null: none yet) */
 		turns?: KnobTurns | null;
@@ -124,6 +127,7 @@
 			{#if quality}<DeckQuality {quality} {onquality} {onsettings} />{/if}
 			{#if started}<DeckClock {clock} modes={clockModes} {strobe} onchoose={onclock} {onclick} {onstrobe} {onmidiout} />{/if}
 			{#if learn || midi}<p class="line">{learning ? m['live_deck.midi_waiting']({ knob: (all.find(([p]) => p === learning)?.[1].label ?? learning) }) : midi || m['live_deck.midi_learn_hint']()}</p>{/if}
+			{#if motion === 'denied' || motion === 'unavailable'}<p class="line" data-testid="deck-motion">{motion === 'denied' ? m['live_deck.motion_denied']() : m['live_deck.motion_unavailable']()}</p>{/if}
 			<div class="knobs">
 				{#each all as [path, spec] (path)}
 					<DeckKnob {path} {spec} value={values[path]} {turns} mapped={mapped(path)} selected={selected === path} learning={learning === path} {onset} {onpick} {ontouch} />

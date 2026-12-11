@@ -32,6 +32,9 @@ egui = { version = "0.37", default-features = false }
 # (deck-outlet, deck-space's labels), so the browser deck carries no second rasteriser
 ab_glyph = "0.2"
 font8x8 = { version = "0.3", default-features = false, features = ["unicode"], optional = true }
+# #1203: the one signal enum is the contract's (protocol::spore_network::Signal, generated; no I/O – allowed for a
+# core crate in scripts/deck-deps.json); the kit re-exports it and keeps the table around it (colours, shapes, rules)
+protocol.workspace = true
 serde.workspace = true
 # the editor's library browser draws the library's entries and previews
 deck-catalog = { path = "../catalog", optional = true }

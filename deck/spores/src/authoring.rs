@@ -5,7 +5,7 @@
 //! (§6a.2: "a canvas woven for a slot has its home there"), the same map on the Library's document
 //! for the rest. Source, runs, versions, pick and instance listener switches stay with the use.
 //! At home, outside listener switches are authored settings keyed by the spore's identity.
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use protocol::spore_network as sp;
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,7 @@ use crate::builtin::{self, Base};
 use deck_space::scene_based::{self, Marked, Overwrite};
 
 pub mod edit;
+pub mod review;
 
 /// the canvas document format's version
 pub const FORMAT: u32 = 1;
@@ -29,13 +30,13 @@ pub const CANVASES: &str = "canvases";
 /// the `generator:` prefix a canvas's Library address carries (`generator:render`)
 const GENERATOR: &str = "generator:";
 
-/// A "clone of" note (§6a.4): the name and version the canvas came from – a note, not a link, so
+/// A "copy of" note (§6a.4): the name and version the canvas came from – a note, not a link, so
 /// nothing dangles however deep the chain of clones goes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Provenance {
     /// the canvas's address it was cloned from
     pub canvas: String,
-    /// its name at clone time ("clone of <name> v<version>")
+    /// its name at copy time ("copy of <name> v<version>")
     pub name: String,
     pub version: u32,
 }
@@ -125,7 +126,8 @@ pub fn spore_of(at: &[String]) -> Option<&str> {
 
 /// What an instance lays over its master (MASTERS.md rule 7), kept with the use: its overwrites, and what it adds –
 /// spores and the wires that are its own (a wire to or from an added spore, either end) – as an entity added to a
-/// variant lies over its base. The places of its added spores are overwrites like any other place.
+/// variant lies over its base. The places of its added spores are overwrites like any other place. `without_*`: the
+/// spores and wires a newer version of the master added and this use left in its review (`review::settle`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Over {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -134,11 +136,15 @@ pub struct Over {
     pub spores: Vec<sp::Spore>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub threads: Vec<sp::Thread>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub without_spores: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub without_threads: BTreeSet<String>,
 }
 
 impl Over {
     pub fn is_empty(&self) -> bool {
-        self.overwrites.is_empty() && self.spores.is_empty() && self.threads.is_empty()
+        *self == Over::default()
     }
 
     /// whether `id` is a spore this use added
@@ -153,11 +159,12 @@ impl Over {
 }
 
 /// The spores of `master` and the ones `own` adds that it lays over: an added spore under an id the master took
-/// since is kept by the use and not laid over (`Added::clash`).
+/// since is kept by the use and not laid over (`Added::clash`). One the use left out is not there.
 fn laid_ids<'a>(master: &'a CanvasDoc, own: &'a Over) -> HashSet<&'a str> {
     let mut ids: HashSet<&str> = master.spores.iter().map(|spore| spore.id.as_str()).collect();
     let added: Vec<&str> = own.spores.iter().map(|spore| spore.id.as_str()).filter(|id| !ids.contains(id)).collect();
     ids.extend(added);
+    ids.retain(|id| !own.without_spores.contains(*id));
     ids.insert(builtin::SOURCE);
     ids
 }
@@ -185,13 +192,18 @@ pub fn overlaid(master: &CanvasDoc, own: &Over) -> Result<CanvasDoc, String> {
         return Ok(master.clone());
     }
     let mut read = master.clone();
+    read.spores.retain(|spore| !own.without_spores.contains(&spore.id));
+    read.threads.retain(|thread| !own.without_threads.contains(&thread.id));
     let spores: HashSet<String> = master.spores.iter().map(|spore| spore.id.clone()).collect();
     read.spores.extend(own.spores.iter().filter(|spore| !spores.contains(&spore.id)).cloned());
     let threads: HashSet<String> = master.threads.iter().map(|thread| thread.id.clone()).collect();
     read.threads.extend(own.threads.iter().filter(|thread| !threads.contains(&thread.id)).cloned());
     let ids = laid_ids(master, own);
     let mut json = serde_json::to_value(&read).map_err(|why| why.to_string())?;
-    for overwrite in own.overwrites.iter().filter(|overwrite| still_there(&ids, &overwrite.at)) {
+    let mut overwrites: Vec<&Overwrite> = own.overwrites.iter().filter(|overwrite| still_there(&ids, &overwrite.at)).collect();
+    // a spore overwritten as a whole goes under the overwrites of its fields
+    overwrites.sort_by_key(|overwrite| overwrite.at.len());
+    for overwrite in overwrites {
         scene_based::put(&mut json, &overwrite.at, overwrite.value.clone());
     }
     serde_json::from_value(json).map_err(|why| format!("The canvas's overwrites leave no readable canvas: {why}"))
@@ -264,12 +276,18 @@ pub fn added(master: &CanvasDoc, own: &Over) -> Vec<Added> {
 /// `None` for another kind of ref or a canvas the document does not hold (a shipped canvas then, or
 /// none); a broken or foreign document is refused, never read.
 pub fn read(holder: &Value, canvas: &str) -> Result<Option<CanvasDoc>, String> {
+    read_at(holder, canvas, canvas)
+}
+
+/// `read`, the document kept under `key`: a pinned master's version is kept beside the others as
+/// `generator:<id>@<version>` (`results::story::pinned`).
+pub(crate) fn read_at(holder: &Value, key: &str, canvas: &str) -> Result<Option<CanvasDoc>, String> {
     if !canvas.starts_with(GENERATOR) {
         return Ok(None);
     }
     let Some(text) = holder
         .get(CANVASES)
-        .and_then(|map| map.get(canvas))
+        .and_then(|map| map.get(key))
         .and_then(Value::as_str)
     else {
         return Ok(None);
@@ -296,6 +314,11 @@ pub fn read(holder: &Value, canvas: &str) -> Result<Option<CanvasDoc>, String> {
 /// The canvas document back into the home document under `canvases`, key order stable across
 /// equivalent edits (as `results::story::store`).
 pub fn store(holder: &mut Value, doc: &CanvasDoc) -> Result<(), String> {
+    store_at(holder, &doc.id, doc)
+}
+
+/// `store`, the document kept under `key` (`read_at`).
+pub(crate) fn store_at(holder: &mut Value, key: &str, doc: &CanvasDoc) -> Result<(), String> {
     if doc.canvas != FORMAT || !doc.id.starts_with(GENERATOR) || doc.id.len() == GENERATOR.len() {
         return Err("The canvas document has no canvas address.".into());
     }
@@ -308,7 +331,7 @@ pub fn store(holder: &mut Value, doc: &CanvasDoc) -> Result<(), String> {
         .or_insert_with(|| Value::Object(Default::default()));
     map.as_object_mut()
         .ok_or("The home document's canvases is no object.")?
-        .insert(doc.id.clone(), Value::String(document.to_string()));
+        .insert(key.into(), Value::String(document.to_string()));
     Ok(())
 }
 
@@ -330,35 +353,22 @@ pub fn resolve(
     if !builtin::ships(canvas) {
         return Err(format!("{canvas} is no canvas."));
     }
-    let mut weave = sp::Weave {
-        scope: sp::Scope::Story,
-        context: canvas.into(),
-        levels: Vec::new(),
-        spores: Vec::new(),
-        threads: Vec::new(),
-        stubs: Vec::new(),
-        problems: Vec::new(),
-        canvas: None,
-    };
-    builtin::author(&mut weave, canvas, base, output);
+    let makes = if canvas == builtin::INK { "still" } else { "video" };
+    let (spores, threads) = builtin::shipped(canvas, &crate::startup::slot(base, output, makes));
     Ok(CanvasDoc {
         canvas: FORMAT,
         id: canvas.into(),
-        name: builtin::RENDER_NAME.into(),
+        name: if canvas == builtin::INK { builtin::INK_NAME } else { builtin::RENDER_NAME }.into(),
         home: LIBRARY.into(),
         version: 1,
         clone_of: None,
         archived: false,
         listeners_off: Default::default(),
         variables: Default::default(),
-        spores: weave
-            .spores
-            .into_iter()
-            .filter(|spore| spore.id != builtin::SOURCE)
-            .collect(),
-        threads: weave.threads,
-        stubs: weave.stubs,
-        layout: weave.canvas,
+        spores,
+        threads,
+        stubs: Vec::new(),
+        layout: None,
     })
 }
 
@@ -387,13 +397,12 @@ pub fn clone(
         }
     }
     let kept: HashSet<&str> = spores.iter().map(|spore| spore.id.as_str()).collect();
+    // a wire to a result card or the picker is the use's; every other comes along, a broken one as the broken wire it is
+    let of_the_use = |id: &str| id.starts_with(crate::results::canvas::ITEM) || id == crate::results::edit::PICKER;
     let threads = doc
         .threads
         .iter()
-        .filter(|thread| {
-            (kept.contains(thread.from.spore.as_str()) || thread.from.spore == builtin::SOURCE)
-                && (kept.contains(thread.to.spore.as_str()) || thread.to.spore == builtin::SOURCE)
-        })
+        .filter(|thread| !of_the_use(&thread.from.spore) && !of_the_use(&thread.to.spore))
         .cloned()
         .collect();
     let mut layout = doc.layout.clone();
@@ -425,46 +434,46 @@ pub fn clone(
     })
 }
 
-/// The canvas document's authored weave into `weave` for this slot's use: the stored spores, threads
-/// and stubs, the slot's own source injected where the stored wires expect `source`, the output spore
-/// relabelled to the slot's output, the hand layout laid over. A stored wire whose end has no spore
-/// stays as the broken wire it is (§types) and says so.
-pub fn author(weave: &mut sp::Weave, doc: &CanvasDoc, base: Option<&Base>, output: &str) {
+/// The canvas document's authored weave into `weave` for a use requiring `requires` (`startup::slot`): the stored
+/// spores, threads and stubs, each required spore that feeds the canvas (the slot's source, never stored) injected
+/// where the stored wires expect it, each it ends in (the output) labelled as the use, the hand layout laid over. A
+/// stored wire whose end has no spore stays as the broken wire it is (§types) and says so.
+pub fn author(weave: &mut sp::Weave, doc: &CanvasDoc, requires: &[sp::Required]) {
     let mut ids: HashSet<&str> = doc.spores.iter().map(|spore| spore.id.as_str()).collect();
     let mut spores: Vec<sp::Spore> = doc
         .spores
         .iter()
         .map(|spore| {
             let mut spore = spore.clone();
-            if spore.id == builtin::OUTPUT {
-                spore.label = output.into();
+            if let Some(out) = crate::startup::required(requires, &spore.id).filter(|r| r.item.dir == sp::Direction::In) {
+                spore.label = out.label.clone();
             }
             spore
         })
         .collect();
-    // the slot's own source first: where the stored wire from `source` points at, else before the rest
-    if let Some(base) = base {
-        if !ids.contains(builtin::SOURCE) {
-            let (source, fed) = builtin::source(base);
-            let at = doc
-                .threads
-                .iter()
-                .find(|thread| thread.from.spore == builtin::SOURCE)
-                .and_then(|thread| {
-                    doc.spores.iter().position(|spore| spore.id == thread.to.spore)
-                })
-                .unwrap_or(0);
-            spores.insert(at.min(spores.len()), source);
-            ids.insert(builtin::SOURCE);
-            if !fed {
-                weave.problems.push(sp::Problem {
-                    at: builtin::SOURCE.into(),
-                    severity: sp::Severity::Warning,
-                    text: "the built-in Render takes a scene; this base cannot feed it yet".into(),
-                });
-            }
+    // a required in spore first: where the stored wire from it points at, else before the rest
+    for required in requires.iter().filter(|r| r.item.dir == sp::Direction::Out) {
+        if ids.contains(required.id.as_str()) {
+            continue;
         }
-    } else if doc
+        let (spore, fed) = builtin::required_spore(required);
+        let at = doc
+            .threads
+            .iter()
+            .find(|thread| thread.from.spore == required.id)
+            .and_then(|thread| doc.spores.iter().position(|spore| spore.id == thread.to.spore))
+            .unwrap_or(0);
+        spores.insert(at.min(spores.len()), spore);
+        ids.insert(required.id.as_str());
+        if !fed {
+            weave.problems.push(sp::Problem {
+                at: required.id.clone(),
+                severity: sp::Severity::Warning,
+                text: "the built-in Render takes a scene; this base cannot feed it yet".into(),
+            });
+        }
+    }
+    if crate::startup::required(requires, builtin::SOURCE).is_none() && doc
         .threads
         .iter()
         .any(|thread| thread.from.spore == builtin::SOURCE)
@@ -498,7 +507,7 @@ fn is_false(flag: &bool) -> bool {
 }
 
 /// a `generator:` id slug of a name ("Cat Pope walk v3" → `cat-pope-walk-v3`)
-fn slug(name: &str) -> String {
+pub fn slug(name: &str) -> String {
     let mut slug = String::new();
     let mut dash = false;
     for c in name.trim().chars() {
@@ -525,11 +534,12 @@ pub fn free_id(holder: &Value, name: &str) -> String {
         } else {
             format!("{GENERATOR}{base}-{n}")
         };
-        let taken = id == builtin::RENDER
+        // a pinned master's address is taken as well
+        let taken = builtin::ships(&id)
             || holder
                 .get(CANVASES)
-                .and_then(|map| map.get(&id))
-                .is_some();
+                .and_then(Value::as_object)
+                .is_some_and(|map| map.keys().any(|key| key.split('@').next() == Some(id.as_str())));
         if !taken {
             return id;
         }
@@ -561,7 +571,7 @@ pub fn free_name(holder: &Value, name: &str) -> String {
         } else {
             format!("{name} {n}")
         };
-        if free != builtin::RENDER_NAME && !names.contains(&free) {
+        if free != builtin::RENDER_NAME && free != builtin::INK_NAME && !names.contains(&free) {
             return free;
         }
         n += 1;

@@ -5,7 +5,7 @@
 //! address := ["/"] { place "/" } leaf
 //! place   := <kind> ":" <id>              deck:left · scene:nave · character:catpope · item:incense (later toon:, chapter:, set: …)
 //! leaf    := <track>:<node>.<port> · <track>:@gain · <track>:@preset · <track>:@open · being:<input> · policy:<port> · <node>.<port> · @<member>
-//!            · spot:<name>
+//!            · spot:<name> · dmx:ch<n>
 //! ```
 //! `spot:<name>` is a point on a model (deck-catalog spot.rs): `character:catpope/spot:hand_l`, `item:lantern/spot:flame`,
 //! and relative `spot:hand_l` inside the document that holds the model ([`SpotRef`]).
@@ -35,6 +35,9 @@ pub const CAMERA: &str = "camera";
 /// the reserved scope of what starts a subject from outside (`trigger:sing`, 0 shut … 1 open): the player's held button or
 /// key on the picked one, a story's text line of its character (space/sing.rs) – the stage sets it every frame
 pub const TRIGGER: &str = "trigger";
+/// the reserved scope of a DMX input channel (`dmx:ch<n>`, 1…512): the universe is not part of the address;
+/// it is routing at the device layer (owner 2026-12-08, #1213)
+pub const DMX: &str = "dmx";
 /// a track's reserved member that opens its sequencers' gates (`voice:@open`): a route to it reaches the `open` input of
 /// every walk, seq and events node of the track; a track that takes another over takes its routes to it along
 pub const OPEN: &str = "open";
@@ -371,8 +374,8 @@ pub enum Leaf {
     Member { track: String, member: String },
     /// `being:<input>` – an input of the being's look (hue, glow, light, pulse, bounce)
     Being(String),
-    /// `sound:<name>`, `clock:<name>`, `camera:<name>`, `trigger:<name>` – what a rig reads from outside its tracks
-    /// (`SOURCES`), a source only
+    /// `sound:<name>`, `clock:<name>`, `camera:<name>`, `trigger:<name>` (`SOURCES`) or `dmx:ch<n>` – what a rig reads
+    /// from outside its tracks, a source only
     Source(String, String),
     /// `policy:<port>` – a port or parameter of a code rig's policy node
     Policy(String),
@@ -411,6 +414,12 @@ impl fmt::Display for Leaf {
     }
 }
 
+/// `ch<n>` as a DMX channel number, 1…512; None when the source suffix is not exactly that shape.
+pub fn dmx_channel_number(name: &str) -> Option<u16> {
+    let n = name.strip_prefix("ch")?.parse::<u16>().ok()?;
+    (1..=512).contains(&n).then_some(n)
+}
+
 /// A parsed address. `Display` writes it back (a bare node as `node.out`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Address {
@@ -434,7 +443,11 @@ impl Address {
         let last = segments.pop().expect("split gives one");
         let mut places = Vec::new();
         for p in segments {
-            places.push(Place::parse(p)?);
+            let place = Place::parse(p)?;
+            if place.kind == DMX {
+                return Err("dmx is a source, never a place; the universe is routing at the device layer".into());
+            }
+            places.push(place);
         }
         if absolute && places.is_empty() {
             return Err("an absolute address names at least one place before its leaf (/deck:<id>/…)".into());
@@ -483,6 +496,19 @@ impl fmt::Display for Address {
     }
 }
 
+/// a DMX input channel's name: `ch<n>`, n 1…512; the universe stays outside the address
+fn dmx_channel(s: &str) -> Result<String, String> {
+    let digits = s.strip_prefix("ch").filter(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_digit()));
+    let Some(digits) = digits else {
+        return Err(format!("dmx has no '{s}' (ch<n>, a channel 1…512)"));
+    };
+    let n = digits.parse::<u32>().map_err(|_| format!("dmx has no '{s}' (ch<n>, a channel 1…512)"))?;
+    if !(1..=512).contains(&n) {
+        return Err(format!("dmx channel {n} is outside 1…512"));
+    }
+    Ok(s.to_string())
+}
+
 /// a leaf's text
 fn leaf(s: &str) -> Result<Leaf, String> {
     if let Some(member) = s.strip_prefix('@') {
@@ -509,6 +535,9 @@ fn leaf(s: &str) -> Result<Leaf, String> {
                     return Err(format!("{scope} has no '{rest}' ({})", names.join(", ")));
                 }
                 return Ok(Leaf::Source(scope.to_string(), rest.to_string()));
+            }
+            if scope == DMX {
+                return Ok(Leaf::Source(scope.to_string(), dmx_channel(rest)?));
             }
             if scope == POLICY {
                 word(rest, "the policy's port")?;
@@ -705,6 +734,23 @@ mod tests {
         assert_eq!(Address::parse("drone:mix").unwrap().to_string(), "drone:mix.out", "a bare node writes back as its out");
         assert_eq!(node_port("fft.bass"), ("fft", "bass"));
         assert_eq!(node_port("music"), ("music", "out"));
+    }
+
+    #[test]
+    fn dmx_names_a_channel_and_refuses_a_universe_place() {
+        for (text, channel) in [("dmx:ch1", "ch1"), ("dmx:ch512", "ch512")] {
+            assert_eq!(Address::leaf(text), Ok(Leaf::Source(DMX.into(), channel.into())));
+            assert_eq!(Address::parse(text).unwrap().to_string(), text);
+        }
+        for (text, says) in [
+            ("dmx:ch0", "outside 1…512"),
+            ("dmx:ch513", "outside 1…512"),
+            ("dmx:foo", "ch<n>"),
+            ("dmx:u0/ch12", "never a place"),
+        ] {
+            let e = Address::parse(text).unwrap_err();
+            assert!(e.contains(says), "{text:?}: {e}");
+        }
     }
 
     #[test]

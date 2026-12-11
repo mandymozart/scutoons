@@ -53,6 +53,10 @@ bench = ["dep:deck-module", "dep:arp-module", "dep:analog-module", "dep:drumseq-
 [dev-dependencies]
 # tests/wasm.rs: the same scenarios in wasm32 and wasm32 + simd128 (the conformance suite's runtime and version)
 wasmtime = { version = "38", default-features = false, features = ["cranelift", "runtime", "std"] }
+# tests/dmx_show.rs: the real Art-Net adapter on loopback in the headless host (test-only; the host library stays socket-free)
+adapters-core.workspace = true
+adapters-dmx-artnet.workspace = true
+tokio.workspace = true
 
 # the runner (a thin CLI: reads the scenarios, prints a line each); its own name – the cdylib's .pdb would collide
 [[bin]]

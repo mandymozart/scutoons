@@ -183,6 +183,17 @@
 							"type": "string",
 							"const": "script"
 						},
+						"pin": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Pin"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "the master's version the canvas instance took (`generator:<id>` only)"
+						},
 						"ref": {
 							"type": "string",
 							"description": "the season script: `season-script:<toon>:<n>`, or `generator:<id>`"
@@ -190,6 +201,13 @@
 						"scene": {
 							"type": "number",
 							"description": "the script scene's number"
+						},
+						"text": {
+							"type": "object",
+							"additionalProperties": {
+								"type": "string"
+							},
+							"description": "The story scene's edited script text per locale; absent locales read the referenced script."
 						},
 						"timing": {
 							"anyOf": [
@@ -236,6 +254,17 @@
 							"type": "string",
 							"const": "song"
 						},
+						"pin": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Pin"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "the master's version the canvas instance took (`generator:<id>` only)"
+						},
 						"ref": {
 							"type": "string",
 							"description": "a Library address: `audio:<id>`, `generator:<id>`"
@@ -277,6 +306,17 @@
 							"type": "string",
 							"const": "sketch"
 						},
+						"pin": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Pin"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "the master's version the canvas instance took (`generator:<id>` only)"
+						},
 						"ref": {
 							"type": "string",
 							"description": "a Library address: `image:<id>`, `generator:<id>`"
@@ -317,6 +357,17 @@
 						"kind": {
 							"type": "string",
 							"const": "still"
+						},
+						"pin": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Pin"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "the master's version the canvas instance took (`generator:<id>` only)"
 						},
 						"ref": {
 							"type": "string",
@@ -366,6 +417,17 @@
 							"type": "string",
 							"const": "video"
 						},
+						"pin": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Pin"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "the master's version the canvas instance took (`generator:<id>` only)"
+						},
 						"ref": {
 							"type": "string",
 							"description": "a Library address: `video:<id>`, `generator:<id>`"
@@ -396,6 +458,17 @@
 						"kind": {
 							"type": "string",
 							"const": "scene"
+						},
+						"pin": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Pin"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "the master's version the canvas instance took (`generator:<id>` only)"
 						},
 						"ref": {
 							"type": "string",
@@ -520,6 +593,27 @@
 			],
 			"description": "A canvas run's provenance, including the version of the base the run used."
 		},
+		"Pin": {
+			"type": "object",
+			"properties": {
+				"bundle_version": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"id": {
+					"type": "string"
+				},
+				"version": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"id",
+				"version"
+			]
+		},
 		"Timing": {
 			"type": "object",
 			"properties": {
@@ -623,6 +717,15 @@
 		"SliceDoc": {
 			"type": "object",
 			"properties": {
+				"image": {
+					"type": "string"
+				},
+				"width": {
+					"type": "number"
+				},
+				"height": {
+					"type": "number"
+				},
 				"dialog": {
 					"type": "array",
 					"items": {
@@ -645,16 +748,13 @@
 					"type": "boolean",
 					"description": "hidden while \"Hide sensitive content\" is on (members: on by default, guests: always on)"
 				},
-				"image": {
-					"type": "string",
-					"description": "CDN path of the slice image (1x WebP, 390 px wide) relative to the toon's folder; the poster of a video slice"
+				"pin": {
+					"$ref": "#/definitions/Pin",
+					"description": "the master's version the picture's canvas instance took (`image` a `generator:<id>` only, deck-story `Pin`). The reader ignores it."
 				},
-				"width": {
-					"type": "number",
-					"description": "Size of the image in px (1x): the reader reserves the space before the lazy image loads."
-				},
-				"height": {
-					"type": "number"
+				"from": {
+					"$ref": "#/definitions/SliceFrom",
+					"description": "another representation of the same story scene this slice shows (#1111); then the picture fields below are not required. The reader ignores it: the server resolves it when the chapter is served"
 				},
 				"shot": {
 					"type": "string",
@@ -677,12 +777,7 @@
 					},
 					"description": "collage pieces on the picture (collage.ts, agents/research/COLLAGE.md §3): under every text box, item and area, clipped to the picture, in array order back → front – no `layer`; picture slices only"
 				}
-			},
-			"required": [
-				"height",
-				"image",
-				"width"
-			]
+			}
 		},
 		"DialogDoc": {
 			"type": "object",
@@ -3121,6 +3216,23 @@
 			],
 			"description": "Every page view (`visit`: a new page or a reload starts a new one), or every n minutes / hours / days."
 		},
+		"SliceFrom": {
+			"type": "object",
+			"properties": {
+				"rep": {
+					"type": "string",
+					"description": "the representation's id in this story scene"
+				},
+				"camera": {
+					"type": "string",
+					"description": "the camera shot a scene rep is seen through (required there – the core's story check)"
+				}
+			},
+			"required": [
+				"rep"
+			],
+			"description": "What a slice shows instead of its own picture (#1111): another representation of the same story scene – a scene through a camera, a still, a picture rep. When `from` is set, `image` / `width` / `height` are not required (the core's check, deck-story validate/group.rs; the schema allows them absent). The server resolves it when the chapter is served (#1111 unit 3): the served slice carries the concrete picture as its `image` and no `from` – the reader never reads it; a slice whose `from` names nothing with a file to serve (a script, song, video or generator ref) is served as stored."
+		},
 		"QualityVariants": {
 			"type": "object",
 			"properties": {
@@ -3723,7 +3835,7 @@
 				"look": {
 					"anyOf": [
 						{
-							"$ref": "#/definitions/SceneLook"
+							"$ref": "#/definitions/Look"
 						},
 						{
 							"type": "null"
@@ -3741,6 +3853,17 @@
 				"rep"
 			],
 			"description": "A storyfront's pick: which representation stands for the story scene there."
+		},
+		"Look": {
+			"anyOf": [
+				{
+					"$ref": "#/definitions/SceneLook"
+				},
+				{
+					"type": "string"
+				}
+			],
+			"description": "How a picked scene is drawn: a built-in look by its word, or a Library look by its canvas's `generator:<id>`."
 		},
 		"SceneLook": {
 			"type": "string",
@@ -3762,6 +3885,17 @@
 				},
 				"id": {
 					"type": "string"
+				},
+				"pin": {
+					"anyOf": [
+						{
+							"$ref": "#/definitions/Pin"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "the master's version the picture slot's canvas instance took (`asset` a `generator:<id>` only)"
 				},
 				"timing": {
 					"anyOf": [

@@ -15,8 +15,9 @@ use deck_kit::base::graph::Graph;
 use deck_kit::base::text::Field;
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::Rect;
-use deck_show::canvas::{self, Edit, GROUP};
+use deck_show::weave::{self, Edit, GROUP};
 use deck_spores::input::{Event, Gesture, Key as SporeKey};
+use protocol::spore_network::{Canvas, Weave};
 use winit::keyboard::{Key, NamedKey};
 
 /// the settings' switches, the frames of the groups: the Spores widget's
@@ -31,6 +32,8 @@ pub use deck_spores::Hit as NodeHit;
 pub struct NodeView {
     pub state: deck_spores::State,
     pub hand: Option<Hand>,
+    /// one canvas rem in logical pixels as drawn last (the stored places are rems)
+    pub unit: f32,
 }
 
 impl std::ops::Deref for NodeView {
@@ -45,18 +48,6 @@ impl std::ops::DerefMut for NodeView {
         &mut self.state
     }
 }
-
-/// a row's canvas as the Spores widget paints it (the spore contract's shape; deck-show keeps its own on the row)
-fn spore_canvas(c: &canvas::Canvas) -> protocol::spore_network::Canvas {
-    use protocol::spore_network as sp;
-    sp::Canvas {
-        groups: Some(c.groups.iter().map(|g| sp::Group { id: g.id.clone(), label: g.label.clone(), colour: Some(g.colour.clone()), spores: g.nodes.clone(), folded: Some(g.folded) }).collect()),
-        notes: Some(c.notes.iter().map(|n| sp::Note { id: n.id.clone(), text: n.text.clone(), author: Some(n.author.clone()), near: n.node.clone() }).collect()),
-        folded: Some(c.folded.iter().map(|(k, v)| (k.clone(), *v)).collect()),
-        placed: None,
-    }
-}
-
 
 impl Host {
     /// the view may take input: drawn in 2D with no sheet over it, or taken full
@@ -134,9 +125,9 @@ impl Host {
 
     /// what the widget hands back, done to the row: its canvas through the core, the hand, the typing
     fn nodes_gesture(&mut self, g: Gesture) {
-        let c = self.shown().rows.get(self.row).map(|r| r.nodes.clone()).unwrap_or_default();
+        let c = self.shown().rows.get(self.row).map(|r| r.weave.canvas.clone()).unwrap_or_default();
         match g {
-            Gesture::OpenEditor(_) | Gesture::Level(_) | Gesture::Enter(_) | Gesture::Follow(_) | Gesture::Set { .. } | Gesture::Fire { .. } | Gesture::Menu { .. } | Gesture::Unfold { .. } | Gesture::Refused(_) => {}
+            Gesture::OpenEditor(_) | Gesture::Level(_) | Gesture::Enter(_) | Gesture::Follow(_) | Gesture::Set { .. } | Gesture::Text { .. } | Gesture::Fire { .. } | Gesture::Menu { .. } | Gesture::Unfold { .. } | Gesture::Refused(_) => {}
             Gesture::TakeSpore { id, from } => self.nodes.hand = Some(Hand::Node { node: id, from }),
             Gesture::TakePin(at) => self.pin_press(at),
             Gesture::Fold(node) => {
@@ -148,27 +139,49 @@ impl Host {
             Gesture::Note(node) => {
                 let author = self.api.who();
                 if self.edit_canvas(&Edit::Note { node, author }) {
-                    let id = self.shown().rows.get(self.row).and_then(|r| r.nodes.notes.last()).map(|x| x.id.clone());
+                    let id = self.shown().rows.get(self.row).and_then(|r| r.weave.canvas.notes.as_deref()).and_then(|n| n.last()).map(|x| x.id.clone());
                     self.typing = id.map(|id| (Typing::Note(id), Field::with("")));
                 }
             }
             Gesture::RenameGroup(k) => {
-                self.typing = c.groups.get(k).map(|g| (Typing::NodeGroup(g.id.clone()), Field::with(&g.label)));
+                self.typing = c.groups.as_deref().and_then(|g| g.get(k)).map(|g| (Typing::NodeGroup(g.id.clone()), Field::with(&g.label)));
             }
             Gesture::RecolourGroup(k) => {
-                if let Some(g) = c.groups.get(k) {
+                if let Some(g) = c.groups.as_deref().and_then(|g| g.get(k)) {
                     self.edit_canvas(&Edit::GroupColour { group: g.id.clone() });
                 }
             }
             Gesture::FoldGroup(k) => {
-                if let Some(g) = c.groups.get(k) {
+                if let Some(g) = c.groups.as_deref().and_then(|g| g.get(k)) {
                     self.edit_canvas(&Edit::Fold { node: format!("{GROUP}{}", g.id) });
                 }
             }
             Gesture::EditNote(k) => {
-                self.typing = c.notes.get(k).map(|x| (Typing::Note(x.id.clone()), Field::with(&x.text)));
+                self.typing = c.notes.as_deref().and_then(|n| n.get(k)).map(|x| (Typing::Note(x.id.clone()), Field::with(&x.text)));
             }
         }
+    }
+
+    /// the canvas place under a screen point, in the rems the row's canvas stores
+    pub(super) fn row_canvas_point(&self, x: f32, y: f32) -> protocol::spore_network::Point {
+        let local = self.nodes.local(x, y);
+        let world = self.nodes.view.to_world(local);
+        let unit = if self.nodes.unit.is_finite() && self.nodes.unit > 0.0 { self.nodes.unit } else { 16.0 };
+        protocol::spore_network::Point { x: f64::from(world.0 / unit), y: f64::from(world.1 / unit) }
+    }
+
+    /// One add row as the row edit the host applies: the same `SporeAddition` in as every canvas, one
+    /// `Command::Add`-shaped op out (`rows::Edit::AddSpore`: spore, place, optional join). deck-show checks it.
+    pub(super) fn row_spore_add(&self, addition: &protocol::spore_checks::SporeAddition, at: protocol::spore_network::Point) -> Result<deck_show::rows::Edit, String> {
+        let show = self.shown();
+        let Some(row) = show.rows.get(self.row).map(|r| r.id.clone()) else { return Err("no row selected".into()) };
+        let candidates = deck_spores::registry::candidates(&deck_spores::registry::Sources::default(), &deck_spores::registry::Place::Row);
+        let candidate = candidates.iter().find(|candidate| candidate.id == addition.spore_kind)
+            .ok_or_else(|| format!("{}: no such spore here", addition.spore_kind))?;
+        let id = deck_show::rows::free_spore_id(show, &row, &candidate.label)?;
+        let canvas = format!("show:{}/{}", show.id, row);
+        let spore = Box::new(deck_spores::builtin::candidate_spore(candidate, &id, &canvas));
+        Ok(deck_show::rows::Edit::AddSpore { row, spore, at, join: addition.wire.clone() })
     }
 
     /// a check run: `ids` selected as shift + clicks would, then F over the canvas frames them
@@ -188,7 +201,7 @@ impl Host {
     /// an edit of the row's canvas (groups, notes, folds): through the core, refused in its words. True = done.
     pub(super) fn edit_canvas(&mut self, e: &Edit) -> bool {
         let Some(row) = self.shown().rows.get(self.row).map(|r| r.id.clone()) else { return false };
-        match canvas::edit(self.shown(), &row, e) {
+        match weave::edit(self.shown(), &row, e) {
             Ok(done) => {
                 self.status = done.said;
                 self.changed(done.show);
@@ -203,25 +216,27 @@ impl Host {
 }
 
 /// The view in `a` (the panel's content): the Spores widget's head and canvas (deck-spores view.rs) over the row's
-/// graph and canvas, the show's hand and drops over it, a group's label while it is typed.
-pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, (g, frames): (&Graph, &Frames), a: Rect) {
+/// graph and the projector's weave `w` (#1206 unit 2: its levels, its canvas and the weave itself are the widget's
+/// input), the show's hand and drops over it, a group's label while it is typed.
+pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, (g, frames, w): (&Graph, &Frames, &Weave), a: Rect) {
     let (pad, small) = (t.size.pad, t.size.small);
+    host.nodes.unit = t.size.rem(1.0);
     let head = t.size.row;
-    for (r, hit) in deck_spores::view::head(d, t, &host.nodes, (g, &[]), a, host.cursor) {
+    for (r, hit) in deck_spores::view::head(d, t, &host.nodes, (g, &w.levels), a, host.cursor) {
         host.hits.push((r, Hit::Nodes(hit)));
     }
     let canvas = Rect { x: a.x, y: a.y + head, w: a.w, h: (a.h - head).max(0.0) };
-    let doc = host.shown().rows.get(host.row).map(|r| r.nodes.clone()).unwrap_or_default();
-    let spores = spore_canvas(&doc);
+    let empty = Canvas::default();
+    let doc = w.canvas.as_ref().unwrap_or(&empty);
     let (typing, cursor, flow) = (host.typing.clone(), host.cursor, host.flow);
-    let laid = deck_spores::view::lay(t, &mut host.nodes, (g, frames, &spores, None), cursor, canvas);
+    let laid = deck_spores::view::lay(t, &mut host.nodes, (g, frames, doc, Some(w)), cursor, canvas);
     let (lifted, marked) = node_wire::marks(host);
     let editing = |id: &str| match &typing {
         Some((Typing::Note(x), field)) if x == id => Some(field.text.clone()),
         _ => None,
     };
-    let lent = deck_spores::view::Lent { weave: None, german: false, flow, lifted, marked: &marked, editing: &editing };
-    let hits = deck_spores::view::paint(d, t, &mut host.nodes, (g, &laid, &spores), lent, cursor);
+    let lent = deck_spores::view::Lent { weave: Some(w), german: false, flow, lifted, marked: &marked, editing: &editing };
+    let hits = deck_spores::view::paint(d, t, &mut host.nodes, (g, &laid, doc), lent, cursor);
     host.hits.extend(hits.into_iter().map(|(r, h)| (r, Hit::Nodes(h))));
     node_wire::draw(d, t, host, &laid.cam, canvas);
     node_drop::draw(d, t, host, canvas);
@@ -379,7 +394,7 @@ mod tests {
         let before = host.nodes.drawn[i].1;
         assert!(host.hits.iter().any(|(_, h)| *h == Hit::Nodes(NodeHit::Fold(i))), "a fold on the node");
         host.press(Hit::Nodes(NodeHit::Fold(i)));
-        assert_eq!(host.shown().rows[host.row].nodes.folded.get("reader"), Some(&true));
+        assert_eq!(host.shown().rows[host.row].weave.canvas.folded.as_ref().unwrap().get("reader"), Some(&true));
         frame(&mut host);
         let after = host.nodes.drawn.iter().find(|(x, _)| x == "reader").unwrap().1;
         assert!(after.h < before.h, "a pill now");
@@ -396,10 +411,10 @@ mod tests {
         let n = host.nodes.drawn.len();
         host.cursor = (host.nodes.canvas.x + 5.0, host.nodes.canvas.y + 5.0);
         assert!(host.key(&Key::Character("g".into()), true), "ctrl+G over the canvas groups the selection");
-        let grp = host.shown().rows[host.row].nodes.groups[0].clone();
-        assert_eq!(grp.nodes, ["reader", "clock"]);
+        let grp = host.shown().rows[host.row].weave.canvas.groups.as_ref().unwrap()[0].clone();
+        assert_eq!(grp.spores, ["reader", "clock"]);
         let d = frame(&mut host);
-        let colour = deck_kit::editor::colour::rgba(deck_kit::editor::colour::rgb(&grp.colour).unwrap(), 1.0);
+        let colour = deck_kit::editor::colour::rgba(deck_kit::editor::colour::rgb(grp.colour.as_deref().unwrap()).unwrap(), 1.0);
         let dots = d.prims().iter().filter(|p| matches!(p, Prim::Rect { color, w, .. } if color[..3] == colour[..3] && *w < 4.0)).count();
         assert!(dots > 20, "the group's ground: dots in its colour, {dots}");
         assert!(d.texts().contains(&grp.label.as_str()));
@@ -422,11 +437,42 @@ mod tests {
             host.key(&Key::Character(c.into()), false);
         }
         host.key(&Key::Named(NamedKey::Enter), false);
-        let note = host.shown().rows[host.row].nodes.notes[0].clone();
-        assert_eq!((note.text.as_str(), note.node.as_deref()), ("loud", Some("row")));
+        let note = host.shown().rows[host.row].weave.canvas.notes.as_ref().unwrap()[0].clone();
+        assert_eq!((note.text.as_str(), note.near.as_deref()), ("loud", Some("row")));
         let d = frame(&mut host);
         assert!(d.texts().contains(&"loud"));
         assert!(host.hits.iter().any(|(_, h)| *h == Hit::Nodes(NodeHit::NoteText(0))));
+    }
+
+    /// #1208 U1: the blank row canvas's right click opens the shared add offer; entering By hand makes the row's one
+    /// stored spore through the host's `SporeAddition` → `rows::Edit::AddSpore` path
+    #[test]
+    fn the_blank_row_canvas_adds_a_by_hand_spore() {
+        let mut host = toy();
+        frame(&mut host);
+        let c = host.nodes.canvas;
+        let mut blank = None;
+        'found: for ix in 1..12 {
+            for iy in 1..12 {
+                let at = (c.x + c.w * ix as f32 / 12.0, c.y + c.h * iy as f32 / 12.0);
+                if matches!(host.hit(at.0, at.1), Some(Hit::Nodes(NodeHit::Canvas))) {
+                    blank = Some(at);
+                    break 'found;
+                }
+            }
+        }
+        let (x, y) = blank.expect("a blank place on the row canvas");
+        assert!(host.context(x, y), "the right click opens the row's add offer");
+        let lines = host.context_lines();
+        assert!(lines.iter().any(|line| line == "By hand"), "{lines:?}");
+        host.context_key(&Key::Named(NamedKey::Enter));
+        let row = &host.shown().rows[host.row];
+        let added = row.weave.spores.iter().find(|spore| spore.kind == "event:hand").expect("the stored By hand spore");
+        assert_eq!(added.id, "by-hand");
+        assert!(row.weave.canvas.placed.as_ref().is_some_and(|placed| placed.contains_key("by-hand")), "its canvas place is stored");
+        let weave = deck_show::weave::show_weave(host.shown(), host.row);
+        let projected = weave.spores.iter().find(|spore| spore.id == "by-hand").expect("the add projected");
+        assert!(projected.home.is_some(), "the projection names its home in the row document");
     }
 
     #[test]

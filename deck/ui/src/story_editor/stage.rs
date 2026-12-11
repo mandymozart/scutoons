@@ -2,6 +2,7 @@ use super::{StageAction, Story, Through};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::{controls, floats::Floats};
+use deck_story::story::{Look, SceneLook, INK, INK_NAME};
 
 pub type StageHits = Vec<(Rect, StageAction)>;
 
@@ -12,21 +13,47 @@ pub fn stage_hit(hits: &StageHits, x: f32, y: f32) -> Option<StageAction> {
         .map(|(_, action)| action.clone())
 }
 
+/// The looks a stage offers: the three built-in ones, then Ink from the Library. A picked Library look is its own
+/// value after them: even one this deck does not carry stays visible as itself, never narrowed or dropped.
+pub(super) fn look_pills(
+    d: &mut DrawList,
+    t: &Tokens,
+    (x, y): (f32, f32),
+    current: &Look,
+    action: impl Fn(Look) -> StageAction,
+    hits: &mut StageHits,
+) {
+    let ink = Look::parse(INK).expect("Ink's address");
+    let mut values = vec![SceneLook::Blocking.into(), SceneLook::Previs.into(), SceneLook::Detail.into(), ink.clone()];
+    if current.builtin().is_none() && *current != ink {
+        values.push(current.clone());
+    }
+    let names: Vec<&str> = values.iter().map(|look| if look.word() == INK { INK_NAME } else { look.name() }).collect();
+    let on = values.iter().position(|look| look == current).unwrap_or(usize::MAX);
+    let rects = controls::pills(d, t, x, y, t.size.row, &names, on);
+    hits.extend(rects.into_iter().zip(values.into_iter().map(action)));
+}
+
 #[derive(Clone, Copy)]
 pub struct StageLayout {
+    /// the 3D stage itself: the whole window or host surface, under the floating chrome
     pub scene: Rect,
     pub camera: Rect,
     side: Rect,
+    /// the room the floating stage controls take: between the panels, never under them
+    free: Rect,
 }
 
 impl StageLayout {
-    /// the stage between the panels, both pictures' places together
+    /// the room compare takes, both pictures' places together
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn whole(&self) -> Rect {
-        Rect { w: self.side.x + self.side.w - self.scene.x, ..self.scene }
+        self.free
     }
 
-    pub fn new(t: &Tokens, area: Rect, panels: &Floats) -> Option<Self> {
+    /// `stage` is the whole window or host surface the 3D picture fills. `area` is the workspace's
+    /// free chrome inside it (below the bar, above the timeline): the camera card and controls stay there.
+    pub fn new(t: &Tokens, stage: Rect, area: Rect, panels: &Floats) -> Option<Self> {
         let gap = t.size.gap;
         let mut left = area.x + gap;
         let mut right = area.x + area.w - gap;
@@ -42,7 +69,7 @@ impl StageLayout {
         }
         let w = right - left;
         let h = area.h - 2.0 * gap;
-        if w < t.size.rem(20.0) || h < 7.0 * t.size.row {
+        if stage.w <= 0.0 || stage.h <= 0.0 || w < t.size.rem(20.0) || h < 7.0 * t.size.row {
             return None;
         }
         let side_w = (w * 0.36).clamp(t.size.rem(12.0), t.size.rem(20.0));
@@ -56,12 +83,7 @@ impl StageLayout {
             h,
         };
         Some(Self {
-            scene: Rect {
-                x: left,
-                y,
-                w: w - side_w - gap,
-                h,
-            },
+            scene: stage,
             camera: Rect {
                 x: side.x + t.size.pad,
                 y: y + header,
@@ -69,6 +91,7 @@ impl StageLayout {
                 h: h - header - footer,
             },
             side,
+            free: Rect { x: left, y, w, h },
         })
     }
 }
@@ -80,9 +103,14 @@ pub struct CameraMark {
     pub sight: Option<((f32, f32), (f32, f32))>,
 }
 
+/// A line of the working floor in the overview, in fractions of the viewport; true: its rim.
+pub type FloorLine = ((f32, f32), (f32, f32), bool);
+
 pub struct StagePicture<'a> {
     pub cameras: &'a [String],
     pub marks: &'a [CameraMark],
+    /// the working floor where the place has no set: the editor's mark, never in a playback
+    pub floor: &'a [FloorLine],
     pub error: Option<&'a str>,
 }
 
@@ -115,6 +143,7 @@ impl Story {
         let StagePicture {
             cameras,
             marks,
+            floor,
             error,
         } = picture;
         let camera = match playback.unwrap_or_else(|| self.through()) {
@@ -127,6 +156,12 @@ impl Story {
         let clip = d.current_clip();
         d.clip(Some(scene));
         let point = |(x, y): (f32, f32)| (scene.x + scene.w * x, scene.y + scene.h * y);
+        if editing {
+            for &(a, b, rim) in floor {
+                let [r, g, bl, al] = t.color.text;
+                d.segment(point(a), point(b), t.size.rem(0.06), [r, g, bl, al * if rim { 0.35 } else { 0.18 }]);
+            }
+        }
         for mark in marks {
             let (x, y) = point(mark.eye);
             if !scene.has(x, y) {
@@ -153,21 +188,17 @@ impl Story {
                 hits.push((r, StageAction::Camera(mark.id.clone())));
             }
         }
+        // looking is native-only and writes nothing; in editing the same row is drawn once more below with the
+        // editing action on top, and the check runs still find the view action here
         #[cfg(not(target_arch = "wasm32"))]
-        super::look::look_pills(d, t, (scene.x + t.size.pad, scene.y + t.size.pad), self.stage_look(), StageAction::ViewLook, hits);
+        look_pills(d, t, (layout.free.x + t.size.pad, layout.free.y + t.size.pad), &self.stage_look(), StageAction::ViewLook, hits);
         d.clip(clip);
         if editing {
-            let looks = deck_story::story::SceneLook::ALL;
-            let labels: Vec<_> = looks.iter().map(|look| look.label()).collect();
-            let active = looks.iter().position(|look| *look == self.stage_look()).unwrap();
-            for (r, look) in controls::pills(d, t, scene.x + t.size.pad, scene.y + t.size.pad,
-                t.size.row, &labels, active).into_iter().zip(looks) {
-                hits.push((r, StageAction::Look(look)));
-            }
+            look_pills(d, t, (layout.free.x + t.size.pad, layout.free.y + t.size.pad), &self.stage_look(), StageAction::Look, hits);
             if let Some((story_scene, rep)) = self.stage_selection() {
-                let mut x = scene.x + t.size.pad;
+                let mut x = layout.free.x + t.size.pad;
                 for pick in story_scene.picks.iter().filter(|pick| pick.rep == rep.id() && pick.look.is_some()) {
-                    let r = controls::button(d, t, (x, scene.y + t.size.pad + t.size.row, t.size.row), &pick.by, "quiet",
+                    let r = controls::button(d, t, (x, layout.free.y + t.size.pad + t.size.row, t.size.row), &pick.by, "quiet",
                         if self.stage_storyfront() == Some(pick.by.as_str()) { "on" } else { "rest" });
                     x = r.x + r.w + t.size.pad;
                     hits.push((r, StageAction::Storyfront(pick.by.clone())));
@@ -241,5 +272,26 @@ impl Story {
             let status = controls::fit_sans(d, t.size.small, status, layout.camera.w);
             d.sans(x, y + 2.0 * row, t.size.small, &status, t.color.muted);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deck_kit::base::tokens::{Theme, BASE};
+
+    #[test]
+    fn stage_fills_the_window_while_its_controls_keep_the_workspace_room() {
+        let t = Tokens::new(Theme::Night, BASE);
+        let window = Rect { x: 0.0, y: 0.0, w: 1200.0, h: 800.0 };
+        let workspace = Rect { x: 0.0, y: 48.0, w: 1200.0, h: 700.0 };
+        let layout = StageLayout::new(&t, window, workspace, &Floats::new(&[])).unwrap();
+        assert_eq!(layout.scene, window);
+        assert!(layout.free.y >= workspace.y);
+        assert!(layout.free.y + layout.free.h <= workspace.y + workspace.h);
+        assert!(layout.camera.x >= layout.free.x);
+        assert!(layout.camera.y >= layout.free.y);
+        assert!(layout.camera.x + layout.camera.w <= layout.free.x + layout.free.w);
+        assert!(layout.camera.y + layout.camera.h <= layout.free.y + layout.free.h);
     }
 }

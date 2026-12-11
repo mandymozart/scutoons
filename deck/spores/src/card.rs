@@ -5,6 +5,7 @@ use crate::paint::{faded, main_colour, sans_fit, Cam};
 use crate::Seen;
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::graph::{Direction, Node, Placed};
+use deck_kit::base::signal::SignalTable;
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::colour::{self, Rgb};
 use deck_kit::editor::controls::{self, Rect};
@@ -16,6 +17,14 @@ pub struct FaceRow<'a> {
     pub item_index: usize,
     pub control: Option<Control>,
     pub pin: Option<(Side, usize)>,
+    /// Frame's or Render's look: a text the host may set, drawn and pressed as one
+    pub text_edit: bool,
+}
+
+/// what a row of a spore's face answers to
+pub enum FaceHit {
+    Control(usize, Control),
+    Text(usize),
 }
 
 /// how strong the kind's colour is: in the border, the head's tint, the line under the head
@@ -31,7 +40,7 @@ pub struct Boxed {
     pub editor: Option<Rect>,
     pub more: Option<Rect>,
     pub play: Option<Rect>,
-    pub controls: Vec<(Rect, usize, Control)>,
+    pub controls: Vec<(Rect, FaceHit)>,
 }
 
 pub struct Card<'a> {
@@ -41,13 +50,18 @@ pub struct Card<'a> {
     pub playable: bool,
     pub enterable: bool,
     pub openable: bool,
+    /// the head shows the node's detail instead of its kind's word (a wildcard's "here: …", #1176)
+    pub worded: bool,
+    /// the fact a stored spore says where its driver is not ("not running here"); it never disables editing
+    pub not_running: Option<&'static str>,
     pub problem_rows: usize,
     pub has_footer: bool,
     pub face: &'a [FaceRow<'a>],
 }
 
 /// One node (`tint`: a folded group's colour instead of its kind's): its outline in its kind's colour, whole under the
-/// pointer; selected the text colour round the whole card on the selected ground; focused a flash and a skeleton shimmer.
+/// pointer; selected the text colour round the whole card, its ground the panel's as at rest (H11: by day a selected
+/// ground reads grey); focused a flash and a skeleton shimmer.
 pub fn card(d: &mut DrawList, t: &Tokens, spec: Card<'_>, cam: &Cam, v: &dyn Seen) -> Boxed {
     let Card { node: n, placed: p, tint, playable, problem_rows, has_footer, face, .. } = spec;
     let z = cam.view.zoom;
@@ -58,9 +72,6 @@ pub fn card(d: &mut DrawList, t: &Tokens, spec: Card<'_>, cam: &Cam, v: &dyn See
     let head = if n.collapsed { h } else { t.size.rem(2.0) * z };
     let (selected, hovered) = (v.selected(&n.id), v.hovered(&n.id));
     d.round_rect(o.0, o.1, w, h, radius, t.color.panel());
-    if selected {
-        d.round_rect(o.0, o.1, w, h, radius, t.color.selected);
-    }
     // the head's tint, its top corners the card's: drawn whole and clipped at the head's foot
     let before = d.current_clip();
     let head_box = Rect { x: o.0, y: o.1, w, h: head };
@@ -77,7 +88,12 @@ pub fn card(d: &mut DrawList, t: &Tokens, spec: Card<'_>, cam: &Cam, v: &dyn See
     } else {
         faded(kind, if n.far { BORDER_FAR } else { BORDER })
     };
-    d.outline(o.0, o.1, w, h, (radius, if selected { 1.5 } else { 1.0 }), edge);
+    if n.far && !selected && !hovered {
+        // a far spore's outline is dashed (SPORES-FACES point 6)
+        controls::dashed(d, Rect { x: o.0, y: o.1, w, h }, 4.0 * z, t.size.edge, edge);
+    } else {
+        d.outline(o.0, o.1, w, h, (radius, if selected { 1.5 } else { 1.0 }), edge);
+    }
     let (fold, editor, more) = head_line(d, t, &spec, (o, w, head), kind, z);
     let footer = if has_footer { t.size.rem(2.0) * z } else { 0.0 };
     preview(d, t, n, (o, w, h - footer - problem_rows as f32 * t.size.rem(2.0) * z), z, v);
@@ -127,10 +143,21 @@ fn head_line(d: &mut DrawList, t: &Tokens, card: &Card<'_>, (o, w, head): ((f32,
         end -= pad * 0.6;
         r
     });
-    let word = if (card.openable || card.playable) && !n.detail.is_empty() { &n.detail } else { n.kind };
+    // a stored spore whose driver is not here says so; a far spore whose source cannot be reached says that instead
+    let word = if let Some(note) = card.not_running {
+        note
+    } else if n.far && n.detail.contains(crate::menu::UNREACHABLE) {
+        "source unreachable"
+    } else if (card.openable || card.playable || card.worded) && !n.detail.is_empty() {
+        &n.detail
+    } else {
+        n.kind
+    };
     let word_w = d.sans_width(small, word);
     let room = (end - x).max(0.0);
-    let word_w = if word_w <= room * 0.45 { word_w } else { 0.0 };
+    // a wildcard's "here: …" is what the card says here: it may take more of the head than a kind's word
+    let share = if card.not_running.is_some() { 0.7 } else if card.worded || word == "source unreachable" { 0.6 } else { 0.45 };
+    let word_w = if word_w <= room * share { word_w } else { 0.0 };
     let name_room = (room - word_w - if word_w > 0.0 { pad } else { 0.0 }).max(0.0);
     d.sans(x, o.1 + (head - font * 1.25) * 0.5, font, &sans_fit(d, &n.title, font, name_room), t.color.text);
     if word_w > 0.0 {
@@ -231,7 +258,7 @@ fn preview(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, h): ((f32, f32), f32, 
     }
 }
 
-fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Cam, rows: &[FaceRow<'_>], shown: &dyn Seen) -> Vec<(Rect, usize, Control)> {
+fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Cam, rows: &[FaceRow<'_>], shown: &dyn Seen) -> Vec<(Rect, FaceHit)> {
     let mut hits = Vec::new();
     let rem = cam.unit * cam.view.zoom;
     let font = t.size.small * cam.view.zoom;
@@ -273,13 +300,20 @@ fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Cam, r
                 d.text(control.x, y, font, &format!("{value:.2}"), t.color.text);
             }
             Some(Control::Level | Control::Wave | Control::Scope | Control::Steps) => {
-                controls::level_bar(d, t, meter, fraction, t.color.signals.of(crate::weave::signal(row.item.signal)));
+                controls::level_bar(d, t, meter, fraction, t.color.signals.of(row.item.signal));
             }
             None => {}
         }
-        if row.item.signal != protocol::spore_network::Signal::Audio {
+        if row.text_edit {
+            let text = row.item.text.as_deref().unwrap_or("");
+            let shown = deck_space::story::Look::parse(text).map_or_else(|| text.to_string(), |look| look.name().to_string());
+            let shown = sans_fit(d, &shown, font, 2.6 * rem);
+            let w = d.sans_width(font, &shown);
+            d.sans(control.x + control.w - w, y + (h - font * 1.25) * 0.5, font, &shown, t.color.muted);
+            hits.push((control, FaceHit::Text(row.item_index)));
+        } else if row.item.signal != protocol::spore_network::Signal::Audio {
             if let Some(action @ (Control::Knob | Control::Scrub | Control::Toggle | Control::Button)) = row.control {
-                hits.push((hit, row.item_index, action));
+                hits.push((hit, FaceHit::Control(row.item_index, action)));
             }
         }
     }
@@ -394,7 +428,7 @@ mod tests {
         }
     }
 
-    fn paint(n: &Node, selected: bool) -> DrawList {
+    fn paint_noted(n: &Node, selected: bool, not_running: Option<&'static str>) -> DrawList {
         let t = Tokens::new(Theme::Night, 16.0);
         let mut d = DrawList::new(0.6);
         let cam = Cam { at: (0.0, 0.0), view: View::default(), unit: 16.0, dir: Direction::Lr };
@@ -403,8 +437,12 @@ mod tests {
         if selected {
             v.selected.push(n.id.clone());
         }
-        card(&mut d, &t, Card { node: n, placed: &p, tint: None, playable: false, enterable: false, openable: false, problem_rows: 0, has_footer: false, face: &[] }, &cam, &v);
+        card(&mut d, &t, Card { node: n, placed: &p, tint: None, playable: false, enterable: false, openable: false, worded: false, not_running, problem_rows: 0, has_footer: false, face: &[] }, &cam, &v);
         d
+    }
+
+    fn paint(n: &Node, selected: bool) -> DrawList {
+        paint_noted(n, selected, None)
     }
 
     #[test]
@@ -412,6 +450,23 @@ mod tests {
         let n = Node { id: "left".into(), title: "left".into(), kind: "character", ins: vec![Pin::new("mood", Signal::Control).valued("shy")], ..Node::default() };
         let d = paint(&n, false);
         assert_eq!(d.texts(), ["left", "character", "mood", "shy"]);
+    }
+
+    #[test]
+    fn a_spore_whose_driver_is_not_here_says_so_in_its_head() {
+        let n = Node { id: "mixer".into(), title: "mixer".into(), kind: "sound", detail: "mixes sound".into(), ..Node::default() };
+        let d = paint_noted(&n, false, Some("not running here"));
+        assert_eq!(d.texts(), ["mixer", "not running here"]);
+    }
+
+    #[test]
+    fn a_far_card_is_dashed_and_says_when_its_source_cannot_be_reached() {
+        let near = Node { id: "e".into(), title: "back".into(), kind: "event", ..Node::default() };
+        let far = Node { far: true, detail: format!("Listener on — {}", crate::menu::UNREACHABLE), ..near.clone() };
+        let (a, b) = (paint(&near, false), paint(&far, false));
+        assert!(b.prims().len() > a.prims().len(), "dashes are many segments where a solid outline is one shape");
+        assert_eq!(b.texts(), ["back", "source unreachable"]);
+        assert_eq!(a.texts(), ["back", "event"]);
     }
 
     #[test]

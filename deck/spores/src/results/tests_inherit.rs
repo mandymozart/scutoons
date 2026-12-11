@@ -123,7 +123,7 @@ fn a_copy_takes_the_instance_s_overwrites_as_its_own_weave() {
 // #1180 unit 2: a spore added on an instance, and the wires to and from it, lie over the master as additions of the use.
 
 fn by_hand_spore(id: &str) -> protocol::spore_network::Spore {
-    let candidate = crate::builtin::candidates().into_iter().find(|c| c.id == "event:hand").unwrap();
+    let candidate = crate::registry::shipped().into_iter().find(|c| c.id == "event:hand").unwrap();
     crate::builtin::candidate_spore(&candidate, id, MASTER)
 }
 
@@ -171,20 +171,17 @@ fn a_spore_added_on_an_instance_lies_over_the_master_and_stays_through_a_newer_v
     assert!(spores_of(&doc, "story-25", "render").contains(&"cue".to_string()));
     assert!(added_wire(&doc).is_some());
 
-    // its own wire is the use's to cut and draw again; the master's own weave stays refused
+    // its own wire is the use's to cut and draw again; the master's own weave makes a copy (below)
     let wire = added_wire(&doc).unwrap();
     assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &Command::Cut { thread: wire }).unwrap());
     assert!(added_wire(&doc).is_none());
     assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &wire_to_render("cue")).unwrap());
     let master_wire = master.threads[0].id.clone();
-    assert_eq!(
-        story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &Command::Cut { thread: master_wire }),
-        Err(authoring::edit::CLONE_FIRST.into())
-    );
-    assert_eq!(
-        story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &Command::Remove { ids: vec!["cue".into(), "prompt".into()] }),
-        Err(authoring::edit::CLONE_FIRST.into())
-    );
+    for change in [Command::Cut { thread: master_wire }, Command::Remove { ids: vec!["cue".into(), "prompt".into()] }] {
+        let mut copied = doc.clone();
+        assert!(story::canvas_edit(&mut copied, CHAPTER, "story-25", "render", &change).unwrap());
+        assert_ne!(story::canvas(&copied, "story-25", "render"), Some(MASTER), "{change:?}");
+    }
     // taking the added spore out takes its wire and its place with it: nothing of it is left
     assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &Command::Remove { ids: vec!["cue".into()] }).unwrap());
     assert!(story::additions(&doc, CHAPTER, "story-25", "render").unwrap().is_empty());
@@ -239,4 +236,166 @@ fn the_driver_s_edit_lays_overwrites_and_additions_over_the_master_as_the_editor
     let view = story::driver::view(&doc, CHAPTER, "story-25", "render").unwrap();
     assert!(view.prompts.iter().all(|p| p.text == "PLF walks in" || p.text == "The cat looks up"), "{:?}", view.prompts);
     assert!(!view.document.unwrap().spores.iter().any(|spore| spore.id == "cue"));
+}
+
+// #1180 unit 3: a change of the master's own spores or wires on an instance makes its canvas a copy.
+
+fn ends(from: (&str, &str), to: (&str, &str)) -> (protocol::spore_network::End, protocol::spore_network::End) {
+    let end = |(spore, port): (&str, &str)| protocol::spore_network::End { spore: spore.into(), port: port.into() };
+    (end(from), end(to))
+}
+
+#[test]
+fn a_change_of_the_master_s_own_weave_lands_on_a_copy_with_overwrites_and_additions_folded_in() {
+    let mut start = master_in_two_slots();
+    for command in [set_text("{action}, close"), add("cue"), wire_to_render("cue")] {
+        assert!(story::canvas_edit(&mut start, CHAPTER, "story-25", "render", &command).unwrap());
+    }
+    let master = story::canvas_doc(&start, MASTER).unwrap().unwrap();
+    let wire = |from: &str, to: &str| master.threads.iter().find(|t| t.from.spore == from && t.to.spore == to).unwrap().id.clone();
+    let (from, to) = ends(("by-hand", "events"), ("pick", "pick"));
+    let changes = [
+        Command::Remove { ids: vec!["by-hand".into()] },
+        Command::Cut { thread: wire("by-hand", "render") },
+        Command::Connect { from, to: to.clone() },
+        Command::Reconnect { thread: wire("by-hand", "render"), to },
+    ];
+    for change in changes {
+        let mut doc = start.clone();
+        assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &change).unwrap(), "{change:?}");
+        let id = story::canvas(&doc, "story-25", "render").unwrap().to_string();
+        let copy = story::canvas_doc(&doc, &id).unwrap().unwrap();
+        // named after its slot, its note the master's name and version
+        assert_eq!(copy.name, "render");
+        let label = format!("copy of Shot master v{}", master.version);
+        assert_eq!(story::canvas_label(&doc, CHAPTER, "story-25", "render").unwrap(), Some(label));
+        // folded in: the overwritten prompt, the added spore, its wire and its place; nothing lies over the copy
+        assert_eq!(render_texts(&doc), ["PLF walks in, close", "The cat looks up, close"]);
+        assert!(copy.spores.iter().any(|spore| spore.id == "cue"));
+        assert!(copy.threads.iter().any(|t| t.from.spore == "cue" && t.to.spore == "render"));
+        assert_eq!(copy.layout.as_ref().and_then(|l| l.placed.as_ref()).and_then(|p| p.get("cue")), Some(&Point { x: 1.0, y: 2.0 }));
+        assert!(story::results(&doc, CHAPTER, "story-25", "render").unwrap().unwrap().over(&id).is_empty());
+        // the change is the copy's alone: the master and its other instance are untouched
+        assert_eq!(story::canvas_doc(&doc, MASTER).unwrap().unwrap(), master, "{change:?}");
+        assert_eq!(story::canvas(&doc, "story-26", "film"), Some(MASTER));
+        match &change {
+            Command::Remove { .. } => assert!(!copy.spores.iter().any(|spore| spore.id == "by-hand")),
+            Command::Cut { thread } => assert!(!copy.threads.iter().any(|t| t.id == *thread)),
+            Command::Connect { from, to } => assert!(copy.threads.iter().any(|t| t.from == *from && t.to == *to)),
+            Command::Reconnect { thread, to } => assert!(copy.threads.iter().any(|t| t.id == *thread && t.to == *to)),
+            _ => unreachable!(),
+        }
+        // the copy is at home: the next change makes no second one
+        assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &Command::Remove { ids: vec!["cue".into()] }).unwrap());
+        assert_eq!(story::canvas(&doc, "story-25", "render"), Some(id.as_str()));
+    }
+}
+
+#[test]
+fn a_weave_change_that_changes_nothing_or_is_refused_makes_no_copy() {
+    let mut doc = master_in_two_slots();
+    let before = doc.clone();
+    let wire = story::canvas_doc(&doc, MASTER).unwrap().unwrap().threads[0].clone();
+    for nothing in [
+        Command::Remove { ids: vec!["no-such-spore".into()] },
+        Command::Remove { ids: Vec::new() },
+        Command::Cut { thread: "no-such-wire".into() },
+        Command::Reconnect { thread: wire.id.clone(), to: wire.to.clone() },
+    ] {
+        assert_eq!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &nothing), Ok(false), "{nothing:?}");
+    }
+    let (from, to) = ends(("by-hand", "events"), ("render", "scene"));
+    for refused in [Command::Remove { ids: vec!["output".into()] }, Command::Connect { from, to }] {
+        assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &refused).is_err(), "{refused:?}");
+    }
+    assert_eq!(doc, before);
+}
+
+#[test]
+fn an_added_wire_moved_between_two_of_the_master_s_spores_makes_the_copy() {
+    let mut doc = master_in_two_slots();
+    // an added Render started by the master's own "by hand"
+    let candidate = crate::registry::shipped().into_iter().find(|c| c.id == "render").unwrap();
+    let second = crate::builtin::candidate_spore(&candidate, "second", MASTER);
+    let (from, to) = ends(("by-hand", "events"), ("second", "start"));
+    for command in [Command::Add { spore: Box::new(second), at: Point { x: 1.0, y: 2.0 }, join: None }, Command::Connect { from, to }] {
+        assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &command).unwrap());
+    }
+    assert_eq!(story::canvas(&doc, "story-25", "render"), Some(MASTER));
+    let (_, to) = ends(("by-hand", "events"), ("pick", "pick"));
+    let moved = Command::Reconnect { thread: added_wire(&doc).unwrap(), to };
+    assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &moved).unwrap());
+    assert_ne!(story::canvas(&doc, "story-25", "render"), Some(MASTER));
+}
+
+#[test]
+fn a_copy_made_by_a_change_keeps_the_broken_wires_and_the_listeners_the_use_switched_on() {
+    let mut doc = master_in_two_slots();
+    let heard = story::listen_address(CHAPTER, "story-26", "film", "canvas.failed");
+    let outside = crate::builtin::candidate_spore(&crate::builtin::address_candidate(&heard, "Film failed"), "outside", MASTER);
+    assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &Command::Add {
+        spore: Box::new(outside.clone()), at: Point { x: 1.0, y: 2.0 }, join: None,
+    }).unwrap());
+    assert!(story::switch_listener(&mut doc, CHAPTER, "story-25", "render", "outside").unwrap());
+    // the master loses its "by hand": its wire is broken there
+    change_master(&mut doc, &Command::Remove { ids: vec!["by-hand".into()] });
+    let broken = story::canvas_doc(&doc, MASTER).unwrap().unwrap().threads.iter().find(|t| t.from.spore == "by-hand").unwrap().id.clone();
+    let mut other = doc.clone();
+    assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &Command::Remove { ids: vec!["prompt".into()] }).unwrap());
+    let copy = story::canvas_doc(&doc, story::canvas(&doc, "story-25", "render").unwrap()).unwrap().unwrap();
+    assert!(copy.threads.iter().any(|t| t.id == broken), "a broken wire stays the broken wire it is");
+    assert!(story::listener_on(&doc, CHAPTER, "story-25", "render", &outside).unwrap());
+    // cutting the master's broken wire is a change of its weave like any other
+    assert!(story::canvas_edit(&mut other, CHAPTER, "story-25", "render", &Command::Cut { thread: broken.clone() }).unwrap());
+    let copy = story::canvas_doc(&other, story::canvas(&other, "story-25", "render").unwrap()).unwrap().unwrap();
+    assert!(!copy.threads.iter().any(|t| t.id == broken));
+}
+
+#[test]
+fn taking_back_a_master_s_spore_keeps_the_wire_drawn_to_it_and_an_added_wire_is_taken_back_alone() {
+    let mut doc = master_in_two_slots();
+    let place = Command::Move { at: vec![("render".into(), Point { x: 7.0, y: 7.0 })] };
+    for command in [add("cue"), wire_to_render("cue"), place] {
+        assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &command).unwrap());
+    }
+    let take_back = |doc: &mut serde_json::Value, which| story::take_back(doc, CHAPTER, "story-25", "render", &which).unwrap();
+    assert!(take_back(&mut doc, TakeBack::Spore("render".into())));
+    assert!(story::overwrites(&doc, CHAPTER, "story-25", "render").unwrap().is_empty());
+    let wire = added_wire(&doc).expect("the use's wire to the master's render stays");
+    assert!(take_back(&mut doc, TakeBack::Thread(wire.clone())));
+    assert!(!take_back(&mut doc, TakeBack::Thread(wire)));
+    assert!(added_wire(&doc).is_none());
+    assert!(spores_of(&doc, "story-25", "render").contains(&"cue".to_string()), "its spore stays");
+}
+
+#[test]
+fn line_and_hold_set_on_an_instance_are_its_overwrites_and_render_reads_them() {
+    use deck_space::look::ink::Controls;
+    let mut doc = master_in_two_slots();
+    let set = |item: &str, value: f64| Command::SetValue { spore: "render".into(), item: item.into(), value };
+    let controls = |doc: &serde_json::Value, scene: &str, slot: &str| {
+        let weave = story::project(doc, CHAPTER, scene, slot, slot).unwrap();
+        crate::builtin::ink_controls(weave.spores.iter().find(|s| s.id == "render").unwrap())
+    };
+    assert_eq!(controls(&doc, "story-25", "render"), Controls::default(), "the shipped Render draws the defaults");
+    let version = story::canvas_doc(&doc, MASTER).unwrap().unwrap().version;
+
+    assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &set("hold", 2.0)).unwrap());
+    assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &set("line", 4.0)).unwrap());
+    assert_eq!(controls(&doc, "story-25", "render"), Controls::new(4.0, 2));
+    // the master and the other instance keep the defaults; the slot is still an instance with two overwrites
+    assert_eq!(controls(&doc, "story-26", "film"), Controls::default());
+    assert_eq!(story::canvas_doc(&doc, MASTER).unwrap().unwrap().version, version);
+    assert_eq!(story::canvas_label(&doc, CHAPTER, "story-25", "render").unwrap(), Some("Instance of Shot master".into()));
+    assert_eq!(story::overwrites(&doc, CHAPTER, "story-25", "render").unwrap().len(), 2);
+
+    // the same value changes nothing; out of its range or no control is refused
+    assert!(!story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &set("hold", 2.0)).unwrap());
+    assert_eq!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &set("hold", 5.0)).unwrap_err(), "Hold takes 1 to 4.");
+    assert_eq!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &set("line", f64::NAN)).unwrap_err(), "Line takes 0 to 8.");
+    assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &set("scene", 1.0)).is_err());
+
+    // taken back: the master's again
+    assert!(story::take_back(&mut doc, CHAPTER, "story-25", "render", &TakeBack::Spore("render".into())).unwrap());
+    assert_eq!(controls(&doc, "story-25", "render"), Controls::default());
 }

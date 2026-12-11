@@ -60,15 +60,17 @@ impl Who {
     }
 }
 
-/// how a member stands on the stage (a holder may choose it: `form = "card"` / `"look"`)
+/// how a member stands on the stage (a holder may choose it: `form = "card"` / `"look"` / `"being"`)
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Form {
-    /// its 3D look: the being of its rig (#492)
+    /// its 3D look: its model once one is here, else the blocking figure (#1222)
     Look,
     /// its 2D picture standing at its spot
     Card,
+    /// the being of its rig, where its holder asks to see the rig (#1222: the being stops being a fallback)
+    Being,
 }
 
 impl Form {
@@ -76,12 +78,13 @@ impl Form {
         match self {
             Form::Look => "look",
             Form::Card => "card",
+            Form::Being => "being",
         }
     }
 
     /// a look node's `form` word; None for anything else
     pub fn parse(word: &str) -> Option<Form> {
-        [Form::Look, Form::Card].into_iter().find(|f| f.word() == word)
+        [Form::Look, Form::Card, Form::Being].into_iter().find(|f| f.word() == word)
     }
 }
 
@@ -101,11 +104,12 @@ pub struct Rigged {
     pub body: bool,
 }
 
-/// `form` with what its rig brings: a placed rig always stands in 3D – as its body, else as its being (it has no picture
-/// to stand as a card); an item whose rig names a body takes a character's rule, its body being its 3D look.
+/// `form` with what its rig brings: a placed rig always stands in 3D – its body once the model is here, else the
+/// blocking figure; without a body it is its being (it has no picture to stand as a card); an item whose rig names a
+/// body takes a character's rule, its body being its 3D look.
 pub fn form_rigged(who: &Who, stage_3d: bool, chosen: Option<Form>, look: Option<Form>, rigged: Rigged) -> Form {
     if rigged.placed {
-        return Form::Look;
+        return if rigged.body { Form::Look } else { Form::Being };
     }
     match (who, chosen.or(look)) {
         (Who::Item(_), _) if !rigged.body => Form::Card,
@@ -115,12 +119,15 @@ pub fn form_rigged(who: &Who, stage_3d: bool, chosen: Option<Form>, look: Option
     }
 }
 
-/// What draws a member: its picture, its character's own 3D model (skinned and posed, figure.rs), or the being of its rig.
+/// What draws a member: its picture, its character's own 3D model (skinned and posed, figure.rs), the being of its
+/// rig, or the blocking figure that stands until a model is here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Drawing {
     Card,
     Model,
     Being,
+    /// #1222: the blocking figure that stands for a member without a model – the mannequin of its persona's body
+    Figure,
 }
 
 impl Drawing {
@@ -129,17 +136,57 @@ impl Drawing {
             Drawing::Card => "card",
             Drawing::Model => "model",
             Drawing::Being => "being",
+            Drawing::Figure => "figure",
         }
     }
 }
 
-/// A member in its 3D look is drawn as its model when it has one (`model`: scene-content names it – on a deck, once it is
-/// loaded), else as its being; a card is its picture.
+/// A persona's body preset (the character document's `body`, character_art.rs `SetPersonaBody`): the mannequin its
+/// blocking figure stands as when it has no model – two legs the default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Body {
+    #[serde(rename = "two-legs")]
+    TwoLegs,
+    #[serde(rename = "more-legs")]
+    MoreLegs,
+    #[serde(rename = "wings")]
+    Wings,
+}
+
+impl Body {
+    pub fn word(self) -> &'static str {
+        match self {
+            Body::TwoLegs => "two-legs",
+            Body::MoreLegs => "more-legs",
+            Body::Wings => "wings",
+        }
+    }
+
+    /// a persona's `body` word; None for anything else
+    pub fn parse(word: &str) -> Option<Body> {
+        [Body::TwoLegs, Body::MoreLegs, Body::Wings].into_iter().find(|b| b.word() == word)
+    }
+
+    /// the mannequin it stands as (the blocking figure): one asset per preset on the CDN – the one table; the creator's
+    /// preview asks it through space-web's `persona_mannequin`
+    pub fn mannequin(self) -> &'static str {
+        match self {
+            Body::TwoLegs => "scutoons/3d/mannequin.glb",
+            Body::MoreLegs => "scutoons/3d/mannequin-more-legs.glb",
+            Body::Wings => "scutoons/3d/mannequin-wings.glb",
+        }
+    }
+}
+
+/// A member in its 3D look is drawn as its model when it has one (`model`: scene-content names it – on a deck, once
+/// it is loaded), else as the blocking figure (#1222: the mannequin, not the being); a holder set to Being draws its
+/// rig's being whatever its model; a card is its picture.
 pub fn drawing(form: Form, model: bool) -> Drawing {
     match form {
         Form::Card => Drawing::Card,
+        Form::Being => Drawing::Being,
         Form::Look if model => Drawing::Model,
-        Form::Look => Drawing::Being,
+        Form::Look => Drawing::Figure,
     }
 }
 
@@ -236,7 +283,7 @@ mod tests {
         for (s3, chosen) in [(false, None), (true, None), (false, Some(Form::Card))] {
             assert_eq!(form_rigged(&drums, s3, chosen, None, placed), Form::Look, "a placed rig has no card");
         }
-        assert_eq!(form_rigged(&drums, false, None, None, Rigged { placed: true, body: false }), Form::Look, "no body: its being");
+        assert_eq!(form_rigged(&drums, false, None, None, Rigged { placed: true, body: false }), Form::Being, "no body: its being");
         let body = Rigged { placed: false, body: true };
         assert_eq!(form_rigged(&drums, true, None, None, body), Form::Look);
         assert_eq!(form_rigged(&drums, false, None, None, body), Form::Card);
@@ -251,6 +298,7 @@ mod tests {
         assert_eq!(form(&pope, true, Some(Form::Card), None), Form::Card, "a card on a 3D stage");
         assert_eq!(form(&pope, false, Some(Form::Look), None), Form::Look, "a look on a stage without a set");
         assert_eq!(form(&burner, true, Some(Form::Look), Some(Form::Look)), Form::Card, "an item has no being to draw");
+        assert_eq!(form(&pope, true, Some(Form::Being), None), Form::Being, "a holder set to Being sees the rig, model or none (#1222)");
         assert_eq!((Form::parse("card"), Form::parse("look"), Form::parse("Card")), (Some(Form::Card), Some(Form::Look), None));
     }
 
@@ -265,8 +313,16 @@ mod tests {
 
     #[test]
     fn a_look_with_a_model_draws_the_model_a_card_never() {
-        assert_eq!([drawing(Form::Look, true), drawing(Form::Look, false), drawing(Form::Card, true)], [Drawing::Model, Drawing::Being, Drawing::Card]);
-        assert_eq!([Drawing::Model, Drawing::Being, Drawing::Card].map(Drawing::word), ["model", "being", "card"]);
+        assert_eq!([drawing(Form::Look, true), drawing(Form::Look, false), drawing(Form::Card, true)], [Drawing::Model, Drawing::Figure, Drawing::Card], "a model-less look: the blocking figure (#1222)");
+        assert_eq!([drawing(Form::Being, true), drawing(Form::Being, false)], [Drawing::Being, Drawing::Being], "the being where asked, model or none");
+        assert_eq!([Drawing::Model, Drawing::Figure, Drawing::Being, Drawing::Card].map(Drawing::word), ["model", "figure", "being", "card"]);
+    }
+
+    #[test]
+    fn a_body_preset_names_its_mannequin() {
+        assert_eq!([Body::TwoLegs, Body::MoreLegs, Body::Wings].map(Body::word), ["two-legs", "more-legs", "wings"]);
+        assert_eq!(["two-legs", "more-legs", "wings", "fins"].map(Body::parse), [Some(Body::TwoLegs), Some(Body::MoreLegs), Some(Body::Wings), None]);
+        assert_eq!([Body::TwoLegs, Body::MoreLegs, Body::Wings].map(Body::mannequin), ["scutoons/3d/mannequin.glb", "scutoons/3d/mannequin-more-legs.glb", "scutoons/3d/mannequin-wings.glb"], "#1222: the blocking figure's asset per preset");
     }
 
     #[test]

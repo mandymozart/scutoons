@@ -71,24 +71,24 @@ fn looks_follow_the_named_storyfront_and_stage_overrides_do_not_write_picks() {
     descend(&mut story);
     story.pick(Pick::Representation("story-25-blocking".into()));
     story.stage_action(StageAction::Storyfront("show:feilchen-live".into()), &[]);
-    assert_eq!(story.stage_look(), Blocking);
-    story.stage_action(StageAction::Look(Previs), &[]);
-    assert_eq!(story.stage_look(), Previs);
-    assert_eq!(story.inspector().unwrap().rendering[0].1, Blocking);
+    assert_eq!(story.stage_look(), Blocking.into());
+    story.stage_action(StageAction::Look(Previs.into()), &[]);
+    assert_eq!(story.stage_look(), Previs.into());
+    assert_eq!(story.inspector().unwrap().rendering[0].1, Blocking.into());
     assert!(story.take_timeline_saves().is_empty());
     story.stage_action(StageAction::Storyfront("experience:poster".into()), &[]);
-    assert_eq!(story.stage_look(), Detail);
-    assert_eq!(story.inspector_press(InspectorPress::Rendering { by: "show:feilchen-live".into(), look: Previs }), InspectorAnswer::Edited);
+    assert_eq!(story.stage_look(), Detail.into());
+    assert_eq!(story.inspector_press(InspectorPress::Rendering { by: "show:feilchen-live".into(), look: Previs.into() }), InspectorAnswer::Edited);
     story.stage_action(StageAction::Storyfront("show:feilchen-live".into()), &[]);
-    assert_eq!(story.stage_look(), Previs);
-    assert_eq!(story.inspector().unwrap().rendering[1].1, Detail);
+    assert_eq!(story.stage_look(), Previs.into());
+    assert_eq!(story.inspector().unwrap().rendering[1].1, Detail.into());
     story.finish_fixture_timeline_saves();
     let saved: Value = serde_json::from_str(&story.saved_fixture().unwrap()).unwrap();
     let picks = saved["chapters"]["chapter:catpope:3"]["scenes"][0]["picks"].as_array().unwrap();
     assert_eq!(picks.iter().find(|pick| pick["by"] == "show:feilchen-live").unwrap()["look"], "previs");
     assert_eq!(picks.iter().find(|pick| pick["by"] == "experience:poster").unwrap()["look"], "detail");
     story.pick(Pick::Representation("scene-25".into()));
-    assert_eq!(story.inspector_press(InspectorPress::Rendering { by: "webtoon".into(), look: Blocking }), InspectorAnswer::Ignored);
+    assert_eq!(story.inspector_press(InspectorPress::Rendering { by: "webtoon".into(), look: Blocking.into() }), InspectorAnswer::Ignored);
 }
 
 #[test]
@@ -241,6 +241,7 @@ fn the_review_section_lists_a_scene_rows_base_changes_by_fate() {
                     fate: ReviewFate::Waiting,
                     was: Some(json!(5.0)),
                     now: Some(json!(3.0)),
+                    said: None,
                 },
                 ReviewRow {
                     at: at(&["camera", "height"]),
@@ -248,6 +249,7 @@ fn the_review_section_lists_a_scene_rows_base_changes_by_fate() {
                     fate: ReviewFate::NotTaken,
                     was: Some(json!(1.6)),
                     now: Some(json!(1.2)),
+                    said: None,
                 },
                 ReviewRow {
                     at: at(&["holder", "crow"]),
@@ -255,6 +257,7 @@ fn the_review_section_lists_a_scene_rows_base_changes_by_fate() {
                     fate: ReviewFate::Taken,
                     was: None,
                     now: Some(json!({ "id": "crow" })),
+                    said: None,
                 },
             ],
         },
@@ -654,6 +657,63 @@ fn the_page_cells_focus_a_slice_and_the_flow_choice_writes_the_renderer() {
     assert!(story.page().is_none(), "a scene rep has no page");
 }
 
+/// #1111 u6: a page cell draws what its slice shows live – the file its `from` resolves to (the
+/// same rule the server serves), or its own picture; a `from` with nothing to serve and no picture
+/// of its own draws none, and so does a cell whose picture the host has not fed yet
+#[test]
+fn the_page_cells_draw_what_the_slice_shows() {
+    let vectors: Value = serde_json::from_str(include_str!("../../../../server/tests/fixtures/story/story.json")).unwrap();
+    let fixture = json!({
+        "toons": [{"id": "catpope", "title": {"en": "Cat Pope"}}],
+        "details": {"catpope": {
+            "entry": {"sourceLanguage": "en", "languages": ["en", "jp", "es"]},
+            "toon": {"language": "es"},
+            "seasons": [{"number": 1, "chapters": [{"number": 4}]}],
+        }},
+        "chapters": {"chapter:catpope:4": vectors["cases"][17]["chapter"]},
+        "scripts": {"season-script:catpope:4": {"locale": "de", "doc": {"text": "# 4. Kapitel\n"}}},
+    });
+    let mut story = Story::default();
+    story.load_fixture(&fixture.to_string()).unwrap();
+    story.pick(Pick::Toon("catpope".into()));
+    story.pick(Pick::Season(1));
+    story.pick(Pick::Chapter(ChapterKey { toon: "catpope".into(), number: 4 }));
+    story.pick(Pick::Scene("story-31".into()));
+    story.pick(Pick::Representation("scene-31".into()));
+    // what the cells ask the host for: the from-scene through its camera resolves to the shot's
+    // still, the from-still to the still's file, the own picture is its own image; a from with
+    // nothing to serve (the script) asks for no file
+    assert_eq!(story.page_picture_refs(), [
+        "catpope/4/31-1-still.webp".to_string(),
+        "winter-still".to_string(),
+        "catpope/4/31-1.webp".to_string(),
+    ]);
+    use deck_kit::base::draw::{DrawList, Prim, Rect};
+    use deck_kit::base::tokens::{Theme, Tokens, BASE};
+    let t = Tokens::new(Theme::Night, BASE);
+    let area = Rect { x: 0.0, y: 0.0, w: 400.0, h: 3000.0 };
+    let mut hits = Vec::new();
+    let drawn = |d: &DrawList| {
+        d.prims().iter().filter_map(|p| if let Prim::Picture { w, h, key, .. } = p { Some((*w, *h, *key)) } else { None }).collect::<Vec<_>>()
+    };
+    let mut d = DrawList::new(0.6);
+    story.draw_page(&mut d, &t, area, (-1.0, -1.0), &mut hits);
+    assert!(drawn(&d).is_empty(), "no host has fed a picture yet: {:?}", drawn(&d));
+    // the still's file arrives: only its cell draws, the picture keeps its own aspect
+    story.receive_page_picture("winter-still", 2, 4, vec![255; 32]).unwrap();
+    assert!(story.take_page_pictures_changed());
+    let mut d = DrawList::new(0.6);
+    story.draw_page(&mut d, &t, area, (-1.0, -1.0), &mut hits);
+    let drawn = drawn(&d);
+    assert_eq!(drawn.len(), 1, "one cell of four draws: {drawn:?}");
+    assert_eq!(drawn[0].2, super::page::page_picture_key("winter-still"));
+    assert!((drawn[0].0 / drawn[0].1 - 0.5).abs() < 0.01, "the picture keeps its aspect: {:?}", drawn[0]);
+    // the label stays: the cell still says what it shows
+    assert!(d.texts().iter().any(|text| text.contains("story-31-still")), "{:?}", d.texts());
+    // an invalid picture is refused and leaves the cell without one
+    assert!(story.receive_page_picture("catpope/4/31-1.webp", 2, 4, vec![255; 8]).is_err());
+}
+
 #[test]
 fn the_page_adds_moves_and_removes_slices_through_the_chapter_draft() {
     let mut story = vector_story();
@@ -800,4 +860,29 @@ fn the_footer_filter_keeps_the_origin_a_storyfront_pick_or_a_kind_with_their_anc
     story.pick(Pick::FilterPick(None));
     draw(&story, &mut d, &mut hits);
     assert_eq!(reps(&hits).len(), 7);
+}
+
+/// #1176 unit 2: a master opened from the Library shows in the Canvas float with no slot; its try-on binds the
+/// float to the slot, and opening a slot's canvas lets the master go.
+#[test]
+fn a_master_opens_with_no_slot_and_its_try_on_binds_the_canvas_to_the_slot() {
+    let mut story = vector_story();
+    assert!(!story.open_master("generator:render"), "no chapter open: nothing to open it in");
+    descend(&mut story);
+    assert!(!story.open_master("scene:nave"), "a master is a generator: canvas");
+    let serial = story.canvas_serial();
+    assert!(story.open_master("generator:render"));
+    assert!(story.canvas_serial() > serial);
+    assert_eq!((story.canvas_master(), story.canvas_slot()), (Some("generator:render"), None));
+    assert!(story.canvas_open());
+    assert!(story.try_on("story-25", "story-25-blocking"));
+    assert_eq!(story.canvas_master(), None);
+    assert_eq!(story.canvas_slot().map(|s| s.representation.as_str()), Some("story-25-blocking"));
+    assert!(!story.try_on("story-25", "story-25-blocking"), "no master open: no try-on");
+    assert!(story.open_master("generator:render"));
+    story.pick(Pick::Representation("story-25-blocking".into()));
+    assert!(story.open_canvas());
+    assert_eq!(story.canvas_master(), None, "a slot's canvas lets the master go");
+    story.close_canvas();
+    assert!(!story.canvas_open());
 }

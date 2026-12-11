@@ -5,7 +5,7 @@
 //! Ports, signals, colours and the wire are the one grammar of deck-kit (signal.rs, wire.rs) and deck-show (wiring.rs).
 use super::{Hit, Host};
 use deck_kit::base::draw::DrawList;
-use deck_kit::base::signal::Signal;
+use deck_kit::base::signal::{Signal, SignalTable};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
 use deck_kit::editor::controls::Rect;
@@ -73,21 +73,24 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, (show, columns): (&Sh
         for f in &focus {
             let Some(c) = at(f) else { continue };
             let (ins, outs) = &ports[c];
-            for k in (0..ins.len()).filter(|k| wiring::wireable(&ins[*k])) {
+            for k in 0..ins.len() {
                 shown_pin(c, false, k, false, &mut pins);
             }
             for k in 0..outs.len() {
                 shown_pin(c, true, k, false, &mut pins);
             }
         }
-        // a wire in the hand: every inlet of the row it may go into
-        if let Some((_, w)) = held.filter(|w| w.0 == lay.i) {
+        // a wire in the hand: every inlet of the row it may go into (the shared check on the row's projected weave)
+        if let Some((_, h)) = held.filter(|w| w.0 == lay.i) {
+            let wv = deck_show::weave::show_weave(show, lay.i);
             for (c, (ins, _)) in ports.iter().enumerate() {
-                if columns[c] == w.from {
+                if columns[c] == h.from {
                     continue;
                 }
-                for k in (0..ins.len()).filter(|k| wiring::wireable(&ins[*k]) && w.signal.feeds(ins[*k].signal)) {
-                    shown_pin(c, false, k, true, &mut pins);
+                for (k, p) in ins.iter().enumerate() {
+                    if wire_ops::lands(&wv, row, h, &columns[c], &p.label).is_ok() {
+                        shown_pin(c, false, k, true, &mut pins);
+                    }
                 }
             }
         }
@@ -95,14 +98,14 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, (show, columns): (&Sh
             match s {
                 Shown::One(n) => {
                     let p = &placed[n];
-                    if held.is_some_and(|(_, h)| h.lifted.as_ref() == Some(&p.wire)) {
+                    if held.is_some_and(|(_, h)| h.lifted.as_ref().is_some_and(|t| t.id == p.thread.id)) {
                         continue;
                     }
-                    let (Some(a), Some(b)) = (at(&p.wire.from), at(&p.wire.to)) else { continue };
+                    let (Some(a), Some(b)) = (at(&p.thread.from.spore), at(&p.thread.to.spore)) else { continue };
                     let (Some(ra), Some(rb)) = (rect(a), rect(b)) else { continue };
                     let from = port_at(t, &ra, true, p.out_at, ports[a].1.len());
                     let to = port_at(t, &rb, false, p.in_at, ports[b].0.len());
-                    let lit = focus.contains(&p.wire.from.as_str()) || focus.contains(&p.wire.to.as_str());
+                    let lit = focus.contains(&p.thread.from.spore.as_str()) || focus.contains(&p.thread.to.spore.as_str());
                     let c = t.color.signals.of(p.signal);
                     let c = if lit || placed.len() < wiring::BUSY { c } else { fade(c, 0.6) };
                     hang(d, (from, to), (unit, host.flow), 1.4 * p.signal.weight(), c);
@@ -175,7 +178,8 @@ impl Host {
         let (ins, outs) = wiring::ports(&show, &column, cell);
         self.row = row;
         let Some(p) = (if out { outs.get(k) } else { ins.get(k) }) else { return };
-        match wire_ops::take(&show, r, &column, out, &p.label) {
+        let w = deck_show::weave::show_weave(&show, row);
+        match wire_ops::take(&w, r, &column, out, &p.label) {
             Ok(held) => self.wiring = Some(Wiring { row, held }),
             Err(why) => self.status = why,
         }
@@ -213,7 +217,8 @@ mod tests {
     use super::super::{author, Hit, Host};
     use deck_kit::base::draw::DrawList;
     use deck_kit::base::tokens::Tokens;
-    use deck_show::wiring::CellWire;
+    use deck_show::wiring;
+    use deck_kit::base::signal::Signal;
 
     const SHOW: &str = r#"{ "id": "wired", "version": 1, "toons": ["catpope"],
         "outlets": [{ "id": "wall" }, { "id": "floor" }, { "id": "sky" }],
@@ -233,8 +238,8 @@ mod tests {
         host.hits.iter().rev().find(|(_, h)| *h == want).map(|(r, _)| (r.x + r.w * 0.5, r.y + r.h * 0.5))
     }
 
-    fn wires(host: &Host) -> Vec<CellWire> {
-        host.shown().rows[0].wires.clone()
+    fn wires(host: &Host) -> Vec<protocol::spore_network::Thread> {
+        host.shown().rows[0].weave.threads.clone()
     }
 
     #[test]
@@ -254,14 +259,14 @@ mod tests {
         assert!(port(&host, Hit::Port(0, 1, false, 1)).is_none());
         host.cursor = port(&host, Hit::Port(0, 1, false, 0)).unwrap();
         host.wire_release();
-        assert_eq!(wires(&host), [CellWire::new("wall", "ends", "floor", "fire")], "{}", host.status);
+        assert_eq!(wires(&host), [wiring::thread("wall", "ends", "floor", "fire", Signal::Event)], "{}", host.status);
     }
 
     #[test]
     fn a_wired_inlet_dragged_off_onto_another_rewires_and_into_nothing_unwires() {
         let mut host = host_with(SHOW);
         let mut s = host.shown().clone();
-        s.rows[0].wires.push(CellWire::new("wall", "ends", "floor", "fire"));
+        s.rows[0].weave.threads.push(wiring::thread("wall", "ends", "floor", "fire", Signal::Event));
         host.changed(s);
         frame(&mut host);
         assert!(port(&host, Hit::Port(0, 1, false, 0)).is_some(), "a wire's ends show");
@@ -270,7 +275,7 @@ mod tests {
         frame(&mut host);
         host.cursor = port(&host, Hit::Port(0, 2, false, 0)).expect("sky's fire takes it");
         host.wire_release();
-        assert_eq!(wires(&host), [CellWire::new("wall", "ends", "sky", "fire")], "{}", host.status);
+        assert_eq!(wires(&host), [wiring::thread("wall", "ends", "sky", "fire", Signal::Event)], "{}", host.status);
         frame(&mut host);
         host.press(Hit::Port(0, 2, false, 0));
         host.cursor = (-50.0, -50.0);
@@ -282,7 +287,7 @@ mod tests {
     fn a_busy_row_hangs_one_bundle_with_its_count_until_a_cell_is_in_focus() {
         let mut host = host_with(SHOW);
         let mut s = host.shown().clone();
-        s.rows[0].wires = vec![CellWire::new("wall", "ends", "floor", "fire"), CellWire::new("floor", "ends", "wall", "fire"), CellWire::new("sky", "ends", "wall", "fire")];
+        s.rows[0].weave.threads = vec![wiring::thread("wall", "ends", "floor", "fire", Signal::Event), wiring::thread("floor", "ends", "wall", "fire", Signal::Event), wiring::thread("sky", "ends", "wall", "fire", Signal::Event)];
         host.changed(s);
         assert_eq!(wires(&host).len(), 3);
         let quiet = frame(&mut host);

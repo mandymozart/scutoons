@@ -65,7 +65,7 @@ impl SporeGroup {
             }).or_else(|| base.stubs.iter().find(|stub| stub.local.as_ref() == Some(&end)).map(|stub| (stub.side, stub.signal)))
                 .unwrap_or((sp::Direction::In, sp::Signal::Far));
             sp::InterfaceItem { id: entry.id.clone(), label: format!("Missing: {}.{}", entry.member, entry.item),
-                dir, signal, kinds: None, accepts: sp::InterfaceAccepts::One, min: None, max: None, default: None, value: None, unit: None, text: None, optional: None }
+                dir, signal, kinds: None, accepts: sp::InterfaceAccepts::One, min: None, max: None, default: None, value: None, unit: None, text: None, optional: None, also: None }
         }).collect();
         let ports = items.iter().map(|item| sp::Port {
             id: item.id.clone(), label: item.label.clone(), signal: item.signal, dir: item.dir,
@@ -75,7 +75,7 @@ impl SporeGroup {
         let spore = sp::Spore {
             id: self.id.clone(), kind: "group".into(), family: sp::Family::Container, label: self.label.clone(),
             address: address.clone(), enter: Some(address), can_open_editor: None, driver: sp::Driver::Deck, ports, detail: None,
-            picture: None, interface: Some(sp::Interface { items }), faces: self.faces.as_ref().map(sp::Faces::from),
+            picture: None, interface: Some(sp::Interface { items }), faces: self.faces.as_ref().map(sp::Faces::from), home: None,
         };
         (spore, issues)
     }
@@ -200,16 +200,20 @@ impl super::Bundle {
             let weave = super::weave::rig_weave_with_language(&view, language);
             Ok::<_, anyhow::Error>((view, weave))
         };
+        let home = |path: String| Some(sp::Home { doc: format!("rig:{}", self.rig.subject), path });
         if let Some(id) = context.strip_prefix("group:") {
-            let group = self.rig.spore_groups.iter().find(|group| group.id == id)
+            let (at, group) = self.rig.spore_groups.iter().enumerate().find(|(_, group)| group.id == id)
                 .ok_or_else(|| anyhow::anyhow!("Unknown Spores group '{id}'."))?;
             let (view, base) = project(&group.context)?;
-            return Ok(group.inside(base, &view));
+            let mut inside = group.inside(base, &view);
+            inside.home = home(format!("/spore_groups/{at}"));
+            return Ok(inside);
         }
         let (_, mut weave) = project(context)?;
         for group in self.rig.spore_groups.iter().filter(|group| group.context == context) {
             group.fold(&mut weave);
         }
+        weave.home = home(String::new());
         Ok(weave)
     }
 

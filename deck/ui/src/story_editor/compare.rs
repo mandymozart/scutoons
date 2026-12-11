@@ -1,6 +1,6 @@
 //! Compare: two variants (representations) of one story scene side by side on the stage, at the same shot or playhead.
 //! Looking changes nothing stored; a pick from here goes the way every pick goes.
-use super::look::look_pills;
+use super::stage::look_pills;
 use super::{representation_style, AnimaticFrame, SaveCamera, StageAction, StageHits, StageLayout, Story, Through};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
@@ -115,7 +115,7 @@ impl Story {
         }
         let is_scene = matches!(scene.representations.iter().find(|r| r.id() == rep)?, Representation::Scene { .. });
         let moved = scene.picks.iter().position(|p| p.by == by && p.rep == other);
-        let look = is_scene.then(|| moved.and_then(|i| scene.picks[i].look).unwrap_or(self.stage_look()));
+        let look = is_scene.then(|| moved.and_then(|i| scene.picks[i].look.clone()).unwrap_or_else(|| self.stage_look()));
         let pick = serde_json::to_value(Pick { by: by.into(), rep: rep.into(), look }).ok()?;
         self.pick_save(&scene.id, |picks: &mut Vec<Value>| {
             match moved {
@@ -131,7 +131,8 @@ impl Story {
         let Some(compare) = self.to_compare(animatic) else { return };
         let (label, row) = ("Compare", t.size.row);
         let w = controls::button_width(d, t, label);
-        let r = Rect { x: stage.scene.x + stage.scene.w - t.size.pad - w, y: stage.scene.y + t.size.pad, w, h: row };
+        let room = stage.whole();
+        let r = Rect { x: room.x + room.w - t.size.pad - w, y: room.y + t.size.pad, w, h: row };
         let state = if r.has(pointer.0, pointer.1) { "hover" } else { "rest" };
         controls::button(d, t, (r.x, r.y, row), label, "button_plain", state);
         hits.push((r, StageAction::Compare(CompareAction::Show(compare))));
@@ -149,7 +150,7 @@ impl Story {
         let state = |r: Rect| if r.has(pointer.0, pointer.1) { "hover" } else { "rest" };
         let close = Rect { x: head.x + head.w - row, w: row, ..head };
         if reps.iter().any(|rep| matches!(rep, Representation::Scene { .. })) {
-            look_pills(d, t, (head.x, head.y), self.stage_look(), StageAction::ViewLook, hits);
+            look_pills(d, t, (head.x, head.y), &self.stage_look(), StageAction::ViewLook, hits);
             let shot = self.stage_shot(animatic).and_then(|(_, shot)| shot).map_or("Scene camera", |shot| shot.id.as_str());
             let right = layout.pictures[1];
             let shot = controls::fit_sans(d, t.size.font, shot, (close.x - right.x - pad).max(0.0));

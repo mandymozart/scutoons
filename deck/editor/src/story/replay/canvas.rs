@@ -5,7 +5,7 @@
 //! the prompt spore gives the Inspector its five lines (two with this use's values, three missing, said in words);
 //! a line typed is stored as that shot's own value in the chapter draft and taken back again; the version card shows
 //! its result and what made it; the empty ground shows nothing; a press in the tree gives the Inspector back; the canon
-//! prompt says its mistyped name with did-you-mean.
+//! prompt says its mistyped name with did-you-mean. The last picture holds the slot's add menu, opened by a right click.
 use super::{App, ChapterKey, InspectorPress, MouseButton, Pick, CHAPTER};
 use crate::show;
 use deck_ui::story_editor::{Beside, BesideView};
@@ -42,9 +42,8 @@ impl App {
                 self.canvas_click(Some("prompt"))?;
             }
             10 => {
-                if self.story_editor.story.status.as_deref().is_some_and(|s| s.contains("Clone it first")) {
-                    return Err("Selecting a spore of an instance was refused as a change".into());
-                }
+                // selecting a spore of an instance is no change: the slot stays one
+                self.expect_canvas_label("Instance of Scene to video")?;
                 let values = self.beside_values()?;
                 let lines: Vec<(Option<&str>, Option<&str>, bool)> = values.names.iter().flat_map(|n| &n.lines)
                     .map(|l| (l.part.as_deref(), l.value.as_deref(), l.missing)).collect();
@@ -123,6 +122,11 @@ impl App {
                     return Err(format!("The mistyped name is not said: {values:?}"));
                 }
             }
+            28 => {
+                // the picture shows the slot's add menu
+                let at = self.story_editor.canvas.point_on(None).ok_or("No empty ground on the canvas")?;
+                self.replay_story_click(at, MouseButton::Right);
+            }
             C_LAST => {
                 self.beside_values()?;
                 println!("Story canvas Inspector accepted {CHAPTER} {LEVEL}: the prompt spore's five lines (two values, three missing in words), 25-3 typed into the chapter draft's own_values and taken back, the version's result and maker, nothing on the empty ground, the tree's Inspector back, the canon prompt's mistyped name with did-you-mean");
@@ -133,7 +137,7 @@ impl App {
     }
 
     /// a real press on the canvas: on a spore or a result card, or the empty ground
-    fn canvas_click(&mut self, id: Option<&str>) -> Result<(), String> {
+    pub(super) fn canvas_click(&mut self, id: Option<&str>) -> Result<(), String> {
         let at = self.story_editor.canvas.point_on(id).ok_or_else(|| format!("No drawn place on the canvas for {id:?}"))?;
         self.replay_story_click(at, MouseButton::Left);
         Ok(())
@@ -143,7 +147,7 @@ impl App {
         self.story_editor.story.canvas_inspector().ok_or_else(|| "The Inspector does not follow the canvas".to_string())
     }
 
-    fn beside_values(&self) -> Result<deck_ui::story_editor::SporeValues, String> {
+    pub(super) fn beside_values(&self) -> Result<deck_ui::story_editor::SporeValues, String> {
         match self.beside()? {
             BesideView { shown: Some(Beside::Values(values)), .. } => Ok(values),
             other => Err(format!("No values beside the canvas: {other:?}")),

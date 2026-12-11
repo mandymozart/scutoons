@@ -56,6 +56,12 @@ export interface Exports {
 	lc_monitor_take(): number;
 	/** #364: how many words `lc_monitor_take` hands out */
 	lc_monitor_words(): number;
+	/** #1214: deck-core's motion sensor conversion/fold/shake detector (sensors.rs); the two pointers are four f32 */
+	lc_motion_orientation(alpha: number, beta: number, gamma: number, screen: number): number;
+	lc_motion_fold(ax: number, ay: number, az: number, rz: number): number;
+	lc_motion_shake(accel: number, atMs: number): number;
+	lc_motion_shake_reset(): void;
+	lc_motion_input(ax: number, ay: number, az: number, rx: number, ry: number, rz: number, qx: number, qy: number, qz: number, qw: number, atMs: number): number;
 }
 
 /** #321: the clock's state block, f64 (deck/live-core clock.rs `STATE`) */
@@ -174,6 +180,7 @@ export class WasmCore {
 	monitorTake(): Float64Array {
 		return new Float64Array(this.x.memory.buffer, this.x.lc_monitor_take(), this.x.lc_monitor_words()).slice();
 	}
+
 
 	/** #356: the warm-up – `scene` rendered silently by a throwaway twin (the loaded core plays on untouched), so its
 	 * code is compiled and optimised before it is heard; `quanta` 0 = the core's `WARM_QUANTA`. Throws on a broken scene. */

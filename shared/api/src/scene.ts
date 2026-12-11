@@ -103,8 +103,8 @@ export type Follow = {
 /** What a change of the base does here: take applies it, ask holds it back for the review, never holds it back. */
 export type FollowMode = 'take' | 'ask' | 'never';
 
-/** how a member stands on the stage (a holder may choose it: `form = "card"` / `"look"`) */
-export type Form = 'look' | 'card';
+/** how a member stands on the stage (a holder may choose it: `form = "card"` / `"look"` / `"being"`) */
+export type Form = 'look' | 'card' | 'being';
 
 /** A handle as an offset from its key: `[time, value]`. */
 export type Handle = [number, number];
@@ -121,7 +121,7 @@ export type Holder = {
 	enter?: Enter;
 	/** a placeholder's filter – or `ref` */
 	fill?: Fill | null;
-	/** how its member stands (`card`: 2D, `look`: 3D) over what the stage gives (cast.rs `form`); none = the stage's */
+	/** how its member stands (`card`: 2D, `look`: 3D, `being`: its rig's being where it asks to see the rig) over what the stage gives (cast.rs `form`); none = the stage's */
 	form?: Form | null;
 	/** its name in the document and in a use's `with` (`left`, `who`); not an address – a filled holder's address is its filler's place (`scene:stage/character:catpope/…`), an empty one has none */
 	id: string;
@@ -141,6 +141,8 @@ export type Holder = {
 	ref?: string | null;
 	/** the rig its filler plays; none = the filler's own (`character:catpope` → `rig:character.catpope`). Without a filler and a `fill` it is a placed rig: the rig stands there as its body, like a 3D model – not replaceable from outside */
 	rig?: RigPin | null;
+	/** its member stands without a rig: no sound and no instruments of its own on the stage, only its figure (a blocking) */
+	silent?: boolean;
 	/** the spot of the set where it stands and enters (`spot_left`); none = the scene's spot */
 	spot?: string | null;
 	/** `one` filler (the default) or `many`: a spawn zone (owner 2026-11-12 [scenes]) – a placeholder only */

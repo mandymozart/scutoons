@@ -33,15 +33,16 @@ try {
         const doc = () => JSON.stringify(bundle);
         const project = () => space.rig_spores(doc(), 'lead', 'en');
         const options = request => space.rig_spores_wire_options(doc(), 'lead', request, 'en');
+        const startup = JSON.stringify({ on: 'lead', requires: [], home: { doc: 'rig:character.test', path: '' }, who: { edit: true } });
         const apply = operation => {
             const change = JSON.parse(space.rig_spores_edit(doc(), 'lead', JSON.stringify(operation)));
             if (change.key !== 'instrument:lead') throw Error(change.key);
             bundle.instrument = [change.content];
-            widget.set_weave(project(), 'rig:character.test');
+            widget.set_weave(project(), startup);
             frame();
         };
-        widget.set_weave(project(), 'rig:character.test');
-        widget.set_rig_wire_provider(options);
+        widget.set_weave(project(), startup);
+        widget.set_wire_provider(options);
         frame();
         function open() {
             for (const x of [30, 1060, 140, 400]) {

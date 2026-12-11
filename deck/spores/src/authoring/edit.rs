@@ -3,7 +3,7 @@
 //! change bumps `version` and reaches every instance sharing the weave. On an instance a command is what its
 //! `Change` says (MASTERS.md rule 7), held by the use over its master (`CanvasDoc::over`), the master untouched: a
 //! parameter or a place is an overwrite, a spore added and the wires to and from it are additions; a change of the
-//! master's own spores or wires is still refused with "Clone it first" (the host offers `clone_for_slot`). `check` is
+//! master's own spores or wires makes the canvas a copy (`CanvasDoc::makes_copy`, done by `story::canvas_edit`). `check` is
 //! the canvas's authored weave for the use the edit comes from (`authoring::author` with the slot's source injected)
 //! – the socket rules of `spore_checks` decide what may be wired; a stored wire whose end is no spore stays as the
 //! broken wire it is (§types), never silently dropped.
@@ -17,8 +17,9 @@ use protocol::spore_text::Language;
 use deck_space::scene_based::Overwrite;
 use std::collections::HashSet;
 
-/// an instance's answer to an added spore or a change of the master's own weave (§6a.1: prompted "Clone it first")
-pub const CLONE_FIRST: &str = "Clone it first.";
+/// what a weave change asked of a canvas away from its home hears (`story::canvas_edit` never asks it: an instance's
+/// change is laid over its master or lands on a copy)
+pub const NOT_AT_HOME: &str = "The canvas's weave changes at its home.";
 
 /// One change of a stored canvas's weave, as `results::edit::Command` is one change of a use's results.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -26,7 +27,7 @@ pub const CLONE_FIRST: &str = "Clone it first.";
 pub enum Command {
     /// spores carried to these places (canvas rems): the carry's end, a group moves by its members
     Move { at: Vec<(String, sp::Point)> },
-    /// a spore made of a candidate (`builtin::candidates`), placed at `at`; `join` wires the outlet the
+    /// a spore made of a candidate (`registry::candidates`), placed at `at`; `join` wires the outlet the
     /// add grew from into the chosen inlet at once
     Add {
         // boxed: a spore is ~384 bytes, the other commands a few words (clippy::large_enum_variant)
@@ -43,10 +44,13 @@ pub enum Command {
     Cut { thread: String },
     /// a wire's inlet end moved onto another inlet
     Reconnect { thread: String, to: sp::End },
-    /// a prompt spore's text set (#1177): the prompt the master's weave holds, variables in braces
+    /// a text a spore holds set: a prompt spore's prompt (#1177), variables in braces, or Frame's or Render's
+    /// look (#1224) – on an instance either is an overwrite of the master's text, never a copy
     SetText { spore: String, text: String },
     /// one of the master's own prompt variables declared or taken back (#1177): the names each use sets a value for
     Declare { name: String, declared: bool },
+    /// a control item's value set inside its range (Frame's and Render's Line and Hold)
+    SetValue { spore: String, item: String, value: f64 },
 }
 
 /// What a command is to an instance (MASTERS.md rule 7, classical inheritance): a changed parameter or place is an
@@ -62,7 +66,9 @@ pub enum Change {
 impl Command {
     pub fn change(&self) -> Change {
         match self {
-            Command::Move { .. } | Command::SetText { .. } | Command::Declare { .. } => Change::Overwrite,
+            Command::Move { .. } | Command::SetText { .. } | Command::Declare { .. } | Command::SetValue { .. } => {
+                Change::Overwrite
+            }
             Command::Add { .. } => Change::Addition,
             Command::Remove { .. } | Command::Connect { .. } | Command::Cut { .. } | Command::Reconnect { .. } => {
                 Change::Weave
@@ -77,9 +83,15 @@ impl Command {
         match self {
             Command::Move { at } => at.iter().map(|(id, _)| path(&["layout", "placed", id])).collect(),
             Command::SetText { spore, .. } => {
-                vec![path(&["spores", spore, "interface", "items", builtin::PROMPT_ITEM, "text"])]
+                // one command names no item: a prompt spore's text is its prompt, Frame's and Render's its look.
+                // Both paths are returned; a spore holds only one of them and a missing one lands nowhere.
+                vec![
+                    path(&["spores", spore, "interface", "items", builtin::PROMPT_ITEM, "text"]),
+                    path(&["spores", spore, "interface", "items", builtin::FRAME_LOOK, "text"]),
+                ]
             }
             Command::Declare { .. } => vec![path(&["variables"])],
+            Command::SetValue { spore, item, .. } => vec![path(&["spores", spore, "interface", "items", item, "value"])],
             _ => Vec::new(),
         }
     }
@@ -91,7 +103,7 @@ fn valid(point: &sp::Point) -> bool {
 }
 
 /// a thread id the canvas does not use yet: `wire`, `wire-2`, `wire-3` …
-fn free_thread_id(doc: &CanvasDoc) -> String {
+pub(super) fn free_thread_id(doc: &CanvasDoc) -> String {
     let mut n = 0;
     loop {
         let id = if n == 0 {
@@ -130,17 +142,28 @@ impl CanvasDoc {
     }
 
     /// Whether the command touches only what the use `own` adds: its added spores taken out, a wire to or from one
-    /// drawn, its own wires cut or moved. Such a weave command is the use's, never a change of the master's weave.
+    /// drawn, its own wires cut or moved (a wire moved so that it joins two of the master's spores is a wire of the
+    /// master's weave). Such a weave command is the use's, never a change of the master's weave.
     fn on_additions(&self, command: &Command, own: &Over) -> bool {
         let added = |id: &str| own.adds_spore(id) && !self.spores.iter().any(|spore| spore.id == id);
+        let own_wire = |id: &str| {
+            own.threads.iter().find(|wire| wire.id == id && !self.threads.iter().any(|known| known.id == id))
+        };
         match command {
             Command::Remove { ids } => !ids.is_empty() && ids.iter().all(|id| added(id)),
             Command::Connect { from, to } => added(&from.spore) || added(&to.spore),
-            Command::Cut { thread } | Command::Reconnect { thread, .. } => {
-                own.adds_thread(thread) && !self.threads.iter().any(|known| known.id == *thread)
+            Command::Cut { thread } => own_wire(thread).is_some(),
+            Command::Reconnect { thread, to } => {
+                own_wire(thread).is_some_and(|wire| own.adds_spore(&wire.from.spore) || own.adds_spore(&to.spore))
             }
             _ => false,
         }
+    }
+
+    /// Whether an instance's command makes its canvas a copy (MASTERS.md rule 7): it takes out or rewires the master's
+    /// own spores or wires, a new class. Every other command is laid over the master (`over`).
+    pub fn makes_copy(&self, command: &Command, own: &Over) -> bool {
+        command.change() == Change::Weave && !self.on_additions(command, own)
     }
 
     /// An instance's command (MASTERS.md rule 7): what the use lays over its master after it, the master untouched.
@@ -148,34 +171,49 @@ impl CanvasDoc {
     /// or a place is an overwrite where it differs from the master – where it is the master's again, taken back. An
     /// added spore, and a wire to or from one, is the use's addition: the spores and wires the master does not hold,
     /// an added spore's place an overwrite; taking out an added spore takes its wires and its place with it. `None` =
-    /// the command changed nothing. A change of the master's own spores or wires is refused with "Clone it first".
+    /// the command changed nothing. A command that makes a copy (`makes_copy`) is not laid over: refused.
     pub fn over(&self, slot: &str, check: &sp::Weave, command: &Command, own: &Over) -> Result<Option<Over>, String> {
         let change = command.change();
-        if change == Change::Weave && !self.on_additions(command, own) {
-            return Err(CLONE_FIRST.into());
+        if self.makes_copy(command, own) {
+            return Err(NOT_AT_HOME.into());
+        }
+        if matches!(command, Command::Add { spore, .. } if own.without_spores.contains(&spore.id)) {
+            return Err("The master has a spore of this id, left out here.".into());
         }
         let mut read = overlaid(self, own)?;
         read.home = slot.into();
+        let wires: HashSet<String> = read.threads.iter().map(|thread| thread.id.clone()).collect();
         let before: HashSet<String> = read.spores.iter().map(|spore| spore.id.clone()).collect();
         if !read.edit(slot, check, command)? {
             return Ok(None);
         }
+        // a new wire never takes the id of one the use left out
+        for i in 0..read.threads.len() {
+            let id = &read.threads[i].id;
+            if !wires.contains(id) && own.without_threads.contains(id) {
+                let mut taken = read.clone();
+                taken.threads.extend(self.threads.iter().cloned());
+                read.threads[i].id = free_thread_id(&taken);
+            }
+        }
         let json = |doc: &CanvasDoc| serde_json::to_value(doc).map_err(|why| why.to_string());
         let (master, after) = (json(self)?, json(&read)?);
         let mut next = own.clone();
-        let overwrite = |next: &mut Over, at: Vec<String>| {
+        let overwrite = |next: &mut Over, at: Vec<String>| -> Result<(), String> {
             let Some(value) = value_at(&after, &at).flatten() else {
-                return;
+                return Ok(());
             };
             let seen = value_at(&master, &at).flatten();
             next.overwrites.retain(|known| known.at != at);
-            if seen.as_ref() != Some(&value) {
+            // taken back where the use reads this value without it (its spore may be overwritten as a whole)
+            if value_at(&json(&overlaid(self, next)?)?, &at).flatten().as_ref() != Some(&value) {
                 next.overwrites.push(Overwrite { at, value, seen });
             }
+            Ok(())
         };
         if change == Change::Overwrite {
             for at in command.overwrite_paths() {
-                overwrite(&mut next, at);
+                overwrite(&mut next, at)?;
             }
         } else {
             let master_spores: HashSet<&str> = self.spores.iter().map(|spore| spore.id.as_str()).collect();
@@ -199,7 +237,7 @@ impl CanvasDoc {
             next.overwrites.retain(|known| super::spore_of(&known.at).is_none_or(|id| !gone.contains(id)));
             let new: Vec<String> = read.spores.iter().filter(|spore| !before.contains(&spore.id)).map(|spore| spore.id.clone()).collect();
             for id in new {
-                overwrite(&mut next, vec!["layout".into(), "placed".into(), id]);
+                overwrite(&mut next, vec!["layout".into(), "placed".into(), id])?;
             }
         }
         Ok((next != *own).then_some(next))
@@ -211,7 +249,7 @@ impl CanvasDoc {
     /// as `results::edit::Command` says.
     pub fn edit(&mut self, slot: &str, check: &sp::Weave, command: &Command) -> Result<bool, String> {
         if self.use_at(slot).locked() {
-            return Err(CLONE_FIRST.into());
+            return Err(NOT_AT_HOME.into());
         }
         let refusal = |why: spore_checks::WireRefusal| why.sentence(Language::English);
         let changed = match command {
@@ -354,21 +392,53 @@ impl CanvasDoc {
                 true
             }
             Command::SetText { spore, text } => {
-                let item = self
-                    .spores
-                    .iter_mut()
-                    .find(|known| known.id == *spore && known.kind == builtin::PROMPT)
-                    .and_then(|known| known.interface.as_mut())
-                    .and_then(|interface| interface.items.iter_mut().find(|item| item.id == builtin::PROMPT_ITEM))
-                    .ok_or("This spore holds no prompt.")?;
+                let Some(known) = self.spores.iter_mut().find(|known| known.id == *spore) else {
+                    return Err("This spore holds no text.".into());
+                };
+                let (item_id, prompt, look) = match known.kind.as_str() {
+                    builtin::PROMPT => (builtin::PROMPT_ITEM, true, false),
+                    builtin::FRAME => (builtin::FRAME_LOOK, false, true),
+                    builtin::RENDER_SPORE => (builtin::FRAME_LOOK, false, true),
+                    _ => return Err("This spore holds no text.".into()),
+                };
+                let label = known.label.clone();
+                let item = known
+                    .interface
+                    .as_mut()
+                    .and_then(|interface| interface.items.iter_mut().find(|item| item.id == item_id))
+                    .ok_or("This spore holds no text.")?;
                 if item.text.as_deref() == Some(text.as_str()) {
                     return Ok(false);
                 }
-                // what the engine cannot read is refused here, not at the run: a broken brace, a function, a list
-                if let Some(problem) = deck_space::variables::syntax_problems(text).into_iter().next() {
-                    return Err(problem.text);
+                if prompt {
+                    // what the engine cannot read is refused here, not at the run: a broken brace, a function, a list
+                    if let Some(problem) = deck_space::variables::syntax_problems(text).into_iter().next() {
+                        return Err(problem.text);
+                    }
+                }
+                if look && deck_space::story::Look::parse(text).is_none() {
+                    return Err(format!("{}: its look {text:?} is no look.", label));
                 }
                 item.text = Some(text.clone());
+                true
+            }
+            Command::SetValue { spore, item, value } => {
+                let item = self
+                    .spores
+                    .iter_mut()
+                    .find(|known| known.id == *spore)
+                    .and_then(|known| known.interface.as_mut())
+                    .and_then(|interface| interface.items.iter_mut().find(|known| known.id == *item))
+                    .filter(|item| item.signal == sp::Signal::Control && item.dir == sp::Direction::In)
+                    .ok_or("This spore holds no such value.")?;
+                let (min, max) = (item.min.unwrap_or(f64::MIN), item.max.unwrap_or(f64::MAX));
+                if !(value.is_finite() && (min..=max).contains(value)) {
+                    return Err(format!("{} takes {min} to {max}.", item.label));
+                }
+                if item.value == Some(*value) {
+                    return Ok(false);
+                }
+                item.value = Some(*value);
                 true
             }
             Command::Declare { name, declared } => {

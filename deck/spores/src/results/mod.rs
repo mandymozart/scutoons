@@ -1,5 +1,6 @@
 use deck_space::story::{MadeBy, Version};
-use protocol::spore_network::{Canvas, Point};
+use protocol::event_rules::{Trail, TrailEnd};
+use protocol::spore_network::{Canvas, End, Point};
 use serde::{Deserialize, Serialize};
 
 pub mod canvas;
@@ -14,6 +15,12 @@ mod tests;
 #[cfg(test)]
 mod tests_prompt;
 #[cfg(test)]
+mod tests_condition;
+#[cfg(test)]
+mod tests_loop;
+#[cfg(test)]
+mod tests_loop_warning;
+#[cfg(test)]
 mod tests_by_hand;
 #[cfg(test)]
 mod tests_part;
@@ -23,6 +30,16 @@ mod tests_inherit;
 mod tests_optional;
 #[cfg(test)]
 mod tests_driver;
+#[cfg(test)]
+mod tests_pinned;
+#[cfg(test)]
+mod tests_tab;
+#[cfg(test)]
+mod tests_start;
+#[cfg(test)]
+mod tests_script_scene;
+#[cfg(test)]
+mod tests_shot_picture;
 
 use pick::{PickChange, PickSpore, Trigger};
 
@@ -80,6 +97,28 @@ pub struct Part {
     pub rest: ItemId,
 }
 
+/// One slot-qualified wire end an event chain already fired. The slot is the results owner
+/// (`story:<chapter>/<scene>/<representation>`), so the same end on another use is another entry.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TrailEntry {
+    pub slot: String,
+    pub end: End,
+}
+
+impl TrailEnd for TrailEntry {
+    fn spore(&self) -> &str {
+        &self.end.spore
+    }
+}
+
+/// A loop the event trail stopped on this use, shown on the canvas.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventStop {
+    pub spore: String,
+    pub port: String,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunSpec {
     pub canvas: String,
@@ -118,6 +157,8 @@ struct Running {
     spec: RunSpec,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     part: Option<Part>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    trail: Option<Trail<TrailEntry>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,6 +169,26 @@ pub enum Finish {
         run: u32,
         picked: Option<PickChange>,
     },
+}
+
+/// Where a loop spore (#1198) stands for one use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LoopPhase {
+    /// it let a round through and waits for the chain to come back (or, without an end, until it is stopped)
+    Running,
+    /// it ran all its rounds, or a condition on its chain ended it
+    Done,
+    /// stopped by hand: the next delivery through it is kept out
+    Stopped,
+}
+
+/// One loop spore's state for a use: its id on the canvas, the round it let through last, its phase.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LoopRun {
+    pub spore: String,
+    pub round: u32,
+    pub phase: LoopPhase,
 }
 
 /// One stable use owns this document. The shared weave has its own lifecycle.
@@ -148,6 +209,12 @@ pub struct Results {
     /// bump past it – and past what the use ran from or reviewed – fires them once
     #[serde(default, skip_serializing_if = "Option::is_none")]
     heard: Option<u32>,
+    /// loops the event trail stopped on this use, shown as canvas warnings
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    event_stops: Vec<EventStop>,
+    /// what each loop spore (#1198) on the canvas has done for this use: its round, and whether it still runs
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    loops: Vec<LoopRun>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     switched: std::collections::BTreeSet<String>,
     /// what this use, an instance, lays over its master (MASTERS.md rule 7): its overwrites and its additions, kept
@@ -179,6 +246,8 @@ impl Results {
             policy: pick::Policy::Latest,
             running: None,
             heard: None,
+            event_stops: Vec::new(),
+            loops: Vec::new(),
             switched: Default::default(),
             over: None,
         }
@@ -207,6 +276,42 @@ impl Results {
         self.heard = Some(self.heard.map_or(version, |heard| heard.max(version)));
     }
 
+    /// The loop spores' state for this use (#1198).
+    pub fn loops(&self) -> &[LoopRun] {
+        &self.loops
+    }
+
+    pub fn loop_run(&self, spore: &str) -> Option<&LoopRun> {
+        self.loops.iter().find(|run| run.spore == spore)
+    }
+
+    pub(crate) fn set_loop(&mut self, spore: &str, round: u32, phase: LoopPhase) {
+        self.loops.retain(|run| run.spore != spore);
+        self.loops.push(LoopRun { spore: spore.into(), round, phase });
+    }
+
+    /// The loops the event trail stopped on this use.
+    pub fn event_stops(&self) -> &[EventStop] {
+        &self.event_stops
+    }
+
+    /// Record a stopped loop for its wire end, replacing an older stop there.
+    pub(crate) fn stop_event(&mut self, end: &End, text: String) {
+        self.event_stops
+            .retain(|stop| !(stop.spore == end.spore && stop.port == end.port));
+        self.event_stops.push(EventStop {
+            spore: end.spore.clone(),
+            port: end.port.clone(),
+            text,
+        });
+    }
+
+    /// Forget the stop at a wire end that is allowed to fire again.
+    pub(crate) fn clear_event_stop(&mut self, end: &End) {
+        self.event_stops
+            .retain(|stop| !(stop.spore == end.spore && stop.port == end.port));
+    }
+
     pub fn owner(&self) -> &str {
         &self.owner
     }
@@ -221,6 +326,16 @@ impl Results {
 
     pub fn running(&self) -> Option<&RunTicket> {
         self.running.as_ref().map(|run| &run.ticket)
+    }
+
+    /// What the run still in flight was started with.
+    pub fn running_spec(&self) -> Option<&RunSpec> {
+        self.running.as_ref().map(|run| &run.spec)
+    }
+
+    /// The event trail stored with the run still in flight, when an event started it.
+    pub fn running_trail(&self) -> Option<&Trail<TrailEntry>> {
+        self.running.as_ref()?.trail.as_ref()
     }
 
     /// An unpicked version newer than the pick waits for review (TRANSFORMS §5: wired, but the pick
@@ -254,6 +369,16 @@ impl Results {
     /// writes only that part and takes the rest from the version picked now. Refused – and the earlier run still
     /// superseded – while nothing with an artifact is picked: there is no rest to take.
     pub fn restart_for(&mut self, spec: Option<RunSpec>, shot: Option<String>) -> Restart {
+        self.restart_for_trail(spec, shot, None)
+    }
+
+    /// `restart_for`, with the event trail that caused the run stored while it runs.
+    pub fn restart_for_trail(
+        &mut self,
+        spec: Option<RunSpec>,
+        shot: Option<String>,
+        trail: Option<Trail<TrailEntry>>,
+    ) -> Restart {
         let part = match shot {
             None => None,
             Some(shot) => match self.rest() {
@@ -292,6 +417,7 @@ impl Results {
                 ticket: ticket.clone(),
                 spec,
                 part,
+                trail,
             });
             Some(ticket)
         });

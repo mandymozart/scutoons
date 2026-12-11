@@ -9,12 +9,16 @@
 //! External triggers (a story event, a relay cue, a MIDI key – the adapters) come in with `inject` for the next run.
 use crate::event::Event;
 use crate::generator::{Generator, Inbox, Outbox, Span};
+use protocol::event_rules;
 use std::fmt;
 
 /// events an edge carries per window at most
 pub const EDGE_CAP: usize = 256;
-/// edges an event may cross
-pub const MAX_HOPS: u8 = 16;
+/// edges an event may cross: the one shared backstop, stored in the event's compact hop count
+pub const MAX_HOPS: u8 = {
+    assert!(event_rules::MAX_HOPS <= u8::MAX as u32);
+    event_rules::MAX_HOPS as u8
+};
 /// external events waiting for the next run at most (more are dropped and counted)
 pub const INJECT_CAP: usize = 64;
 
@@ -113,11 +117,33 @@ impl EventGraph {
         Ok(())
     }
 
-    /// The order to run in (Kahn's algorithm over the edges that aren't delayed); refuses a loop without a delay.
+    /// The edges that run in their window. A delayed edge is the live graph's allowed loop edge, so it
+    /// is not part of the loop question asked here.
+    fn zero_delay_edges(&self) -> impl Iterator<Item = &Edge> + '_ {
+        self.edges.iter().filter(|e| !e.delayed)
+    }
+
+    /// The nodes `node` reaches through one zero-delay edge.
+    fn zero_delay_targets(&self, node: usize) -> impl Iterator<Item = usize> + '_ {
+        self.zero_delay_edges().filter(move |e| e.from.0 == node).map(|e| e.to.0)
+    }
+
+    /// Whether `node` is on a loop no delayed edge interrupts, through the shared reachability walk.
+    fn closes_zero_delay_loop(&self, node: usize) -> bool {
+        self.zero_delay_targets(node)
+            .any(|target| event_rules::reach(&target, &node, |from| self.zero_delay_targets(*from)))
+    }
+
+    /// The order to run in (Kahn's algorithm over the edges that aren't delayed); the loop question
+    /// itself is the shared event-rules walk.
     pub fn build(&mut self) -> Result<(), GraphError> {
         let n = self.nodes.len();
+        let cycle: Vec<usize> = (0..n).filter(|&i| self.closes_zero_delay_loop(i)).collect();
+        if !cycle.is_empty() {
+            return Err(GraphError::Cycle(cycle));
+        }
         let mut indeg = vec![0usize; n];
-        for e in self.edges.iter().filter(|e| !e.delayed) {
+        for e in self.zero_delay_edges() {
             indeg[e.to.0] += 1;
         }
         let mut ready: Vec<usize> = (0..n).filter(|&i| indeg[i] == 0).collect();
@@ -125,16 +151,14 @@ impl EventGraph {
         let mut order = Vec::with_capacity(n);
         while let Some(i) = ready.pop() {
             order.push(i);
-            for e in self.edges.iter().filter(|e| !e.delayed && e.from.0 == i) {
+            for e in self.zero_delay_edges().filter(|e| e.from.0 == i) {
                 indeg[e.to.0] -= 1;
                 if indeg[e.to.0] == 0 {
                     ready.push(e.to.0);
                 }
             }
         }
-        if order.len() < n {
-            return Err(GraphError::Cycle((0..n).filter(|i| !order.contains(i)).collect()));
-        }
+        debug_assert_eq!(order.len(), n, "the shared walk refused every zero-delay loop");
         self.order = order;
         self.dirty = false;
         Ok(())
@@ -301,6 +325,11 @@ mod tests {
 
     fn tempo() -> TempoMap {
         TempoMap::new(120.0, 4, 48_000.0)
+    }
+
+    #[test]
+    fn the_live_hop_cap_is_the_shared_backstop() {
+        assert_eq!(MAX_HOPS as u32, event_rules::MAX_HOPS);
     }
 
     #[test]

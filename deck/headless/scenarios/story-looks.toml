@@ -119,3 +119,32 @@ glow = true
 post = ["curves"]
 shaders = ["negative"]
 lightBudget = 2
+
+[[step]]
+do = "quality"
+level = "high"
+auto = false
+
+[[step]]
+do = "load"
+story_fixture = "ui/src/story_editor/fixtures/looks.json"
+chapter = "chapter:catpope:3"
+by = "show:inked"
+rep = "blocking"
+
+[[step]]
+do = "render_plan"
+[step.expect]
+look = "generator:ink"
+material = "clay"
+clips = true
+fog = false
+glow = false
+post = []
+shaders = []
+lightBudget = 0
+passes = ["lit", "depth", "normal", "object"]
+passScale = 2
+[step.expect.ink]
+line = 1.0
+hold = 1

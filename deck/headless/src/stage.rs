@@ -63,6 +63,12 @@ impl Stage {
         let node = graph.first(Kind::Space).ok_or("the scene has no space node – no stage to pick on")?;
         let mut space = Space::new(&graph, node, &scene.being, std::path::Path::new(""), Portraits::manual());
         space.set_stage(&scene.stage);
+        // The headless host draws no GPU look at all; `render_plan` is the shared CPU-side plan. Plan Ink here without
+        // linking its GPU implementation: a rendering deck still decides through `look::carried` and the `ink` feature.
+        if scene.stage.pick_look.as_ref().is_some_and(|look| look.word() == deck_space::story::INK) {
+            space.set_drawing(deck_space::look::Drawing::Ink(Default::default()));
+        }
+        space.set_parts(&scene.parts);
         space.set_view(VIEW.0, VIEW.1);
         let hands = Hands { table: Table::new(&graph), turned: Vec::new() };
         let mut stage = Stage { graph, space, hands, time: 0.0, camera: Some(scene.camera.clone()) };
@@ -75,8 +81,12 @@ impl Stage {
         let post: Vec<_> = p.post.passes().iter().map(|e| e.name()).collect();
         let shaders: Vec<_> = self.graph.nodes.iter().filter(|n| p.shaders && n.kind == Kind::Shader)
             .map(|n| &n.id).collect();
-        json!({ "look": self.space.scene_look, "material": if p.clay { "clay" } else { "scene" },
+        let passes: Vec<_> = p.passes.then_some(deck_space::look::Pass::ALL).into_iter().flatten().map(|pass| pass.word()).collect();
+        let ink = self.space.ink.map(|controls| json!({ "line": controls.line, "hold": controls.hold }));
+        json!({ "look": self.space.drawn_look().word(), "material": if p.clay { "clay" } else { "scene" },
             "clips": p.clips, "fog": p.fog, "glow": p.glow, "lightBudget": p.lights,
+            "key": if p.key { "core" } else { "scene" }, "workingFloor": self.space.working_floor(),
+            "passes": passes, "passScale": p.passes.then_some(deck_space::look::SCALE), "ink": ink,
             "shaders": shaders, "post": post })
     }
 

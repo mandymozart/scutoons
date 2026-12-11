@@ -10,16 +10,15 @@ mod story;
 mod timeline;
 #[cfg(feature = "timeline-sample")]
 mod timeline_media;
-use deck_kit::base::graph::{Direction, Graph};
-use deck_kit::base::wire::Wire;
+use deck_kit::base::graph::Graph;
 use deck_kit::base::tokens::{Theme, Tokens, BASE};
 use deck_spores::results::edit as result_edit;
 use deck_kit::editor::controls::Rect;
 use deck_spores::input::{Event, Gesture, Key};
-use deck_spores::{menu, paint::faded, view, Hit, State};
+use deck_spores::{menu, view, Hit, State};
 use deck_spores::weave::Drawn;
-use protocol::spore_checks::{Candidate, SporeAddition, WireRefusal};
-use protocol::spore_network::{Canvas, End, Weave};
+use protocol::spore_checks::{Candidate, WireRefusal};
+use protocol::spore_network::{Canvas, End, Startup, Weave};
 use protocol::spore_text::Language;
 use deck_spores::hand::{DropTarget, Hand, WireDrag, WireDrop, WireIntent, WirePreview};
 use surface::{err, pictures, CanvasSurface, PICTURES_W};
@@ -27,6 +26,13 @@ use wasm_bindgen::prelude::*;
 use web_sys::js_sys::Function;
 
 type ResultMenu = (String, Vec<(result_edit::Row, result_edit::Command)>);
+
+/// The browser add menu's JSON rows. A non-disabling fact is part of the detail; only a reason dims the row.
+fn add_menu_actions(rows: &[menu::AddRow]) -> Vec<serde_json::Value> {
+    rows.iter().enumerate().map(|(id, row)| serde_json::json!({
+        "id": id, "label": row.label, "detail": row.side(), "family": row.family, "reason": row.reason,
+    })).collect()
+}
 
 #[wasm_bindgen]
 pub struct Spores {
@@ -41,10 +47,11 @@ pub struct Spores {
     hand: WireDrag,
     wire_provider: Option<Function>,
     wire_preview: Option<WirePreview>,
-    add_menu: Option<(u32, Vec<Option<SporeAddition>>)>,
+    add_menu: Option<(u32, std::rc::Rc<menu::AddList>)>,
     add_menu_id: u32,
     control_edit: Option<Gesture>,
-    rig_owner: Option<String>,
+    /// what the canvas was opened with (`set_weave`)
+    startup: Option<Startup>,
     result_menu: Option<ResultMenu>,
     result_pointer: result_edit::Pointer,
     result_command: Option<result_edit::Command>,
@@ -71,7 +78,7 @@ impl Spores {
             add_menu: None,
             add_menu_id: 0,
             control_edit: None,
-            rig_owner: None,
+            startup: None,
             result_menu: None,
             result_pointer: result_edit::Pointer::default(),
             result_command: None,
@@ -113,31 +120,36 @@ impl Spores {
         self.surface.resize(w, h, scale);
     }
 
-    /// The weave to show. A rig host may supply the owning rig key for result edits.
-    pub fn set_weave(&mut self, json: &str, rig_owner: Option<String>) -> Result<(), JsValue> {
+    /// The weave to show, opened with its startup (the contract's `Startup`, JSON); none: opened read only on the
+    /// weave's own home.
+    pub fn set_weave(&mut self, json: &str, startup: Option<String>) -> Result<(), JsValue> {
         let w: Weave = serde_json::from_str(json).map_err(err)?;
-        let rig_owner = rig_owner.filter(|owner| w.scope == protocol::spore_network::Scope::Rig
-            && owner.strip_prefix("rig:").is_some_and(|subject| !subject.is_empty()));
-        let owner_changed = self.rig_owner != rig_owner;
-        let level_changed = self.level.as_ref().is_some_and(|old| old.scope != w.scope || old.context != w.context);
+        let startup = match startup {
+            Some(json) => serde_json::from_str::<Startup>(&json).map_err(err)?,
+            None => deck_spores::startup::read_only(&w),
+        };
+        let doc = |w: &Weave| w.home.as_ref().map(|home| home.doc.clone());
+        let opened_changed = self.startup.as_ref().map(|old| (&old.home.doc, old.who.edit)) != Some((&startup.home.doc, startup.who.edit));
+        let other_home = self.level.as_ref().is_some_and(|old| doc(old) != doc(&w));
+        let level_changed = self.level.as_ref().is_some_and(|old| other_home || old.context != w.context);
         match &self.level {
-            Some(level) if owner_changed || level.scope != w.scope => self.state.rescope(),
+            Some(_) if opened_changed || other_home => self.state.rescope(),
             Some(level) => {
                 let from = level.context.clone();
                 self.state.arrived(&from, &w.context);
             }
             None => {}
         }
-        if owner_changed || level_changed {
+        if opened_changed || level_changed {
             self.state.opened_ports.clear();
             self.state.unfolded.clear();
         }
         self.revision = self.revision.wrapping_add(1);
-        self.rig_owner = rig_owner;
-        self.state.motion.previews = w.scope == protocol::spore_network::Scope::Story;
+        self.startup = Some(startup);
+        self.state.motion.previews = w.spores.iter().any(|spore| spore.picture.is_some());
         let drawn = deck_spores::weave::graph_with_language(&deck_spores::weave::with_unfolded(&w, &self.state.unfolded), &self.state.opened_ports, self.language);
         self.level = Some(w);
-        if owner_changed || level_changed || self.weave.as_ref()
+        if opened_changed || level_changed || self.weave.as_ref()
             .is_none_or(|old| old.graph.nodes.iter().map(|n| &n.id).ne(drawn.graph.nodes.iter().map(|n| &n.id)))
         {
             self.state.selected.clear();
@@ -148,7 +160,8 @@ impl Spores {
         Ok(())
     }
 
-    pub fn set_rig_wire_provider(&mut self, provider: Option<Function>) {
+    /// The page's wiring: asked what a wire would do (`preview`) and to carry it out, on any canvas.
+    pub fn set_wire_provider(&mut self, provider: Option<Function>) {
         self.reset_wiring();
         self.wire_provider = provider;
     }
@@ -173,7 +186,7 @@ impl Spores {
         }
         let hit = self.hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, h)| *h);
         // Shift-drag an individual wire to choose among multiple cables feeding one inlet.
-        if self.has_rig_provider() && self.hand.press_wire(&self.state.graph, &self.state.wires, hit, shift, self.cursor) {
+        if self.has_wire_provider() && self.hand.press_wire(&self.state.graph, &self.state.wires, hit, shift, self.cursor) {
             self.wire_preview = self.preview_wire();
             return;
         }
@@ -202,7 +215,7 @@ impl Spores {
     pub fn context(&mut self, x: f32, y: f32) -> bool {
         self.cursor = (x, y);
         self.result_menu = None;
-        if self.has_rig_provider() && self.hand.hand().is_none()
+        if self.has_wire_provider() && self.hand.hand().is_none()
             && DropTarget::at(&self.hits, &self.state.wires, self.cursor, None) == DropTarget::Blank
         {
             self.offer_add(None, self.cursor);
@@ -310,15 +323,15 @@ impl Spores {
         });
     }
 
-    fn has_rig_provider(&self) -> bool {
-        self.wire_provider.is_some() && self.weave.as_ref().is_some_and(|drawn| drawn.weave.scope == protocol::spore_network::Scope::Rig)
+    fn has_wire_provider(&self) -> bool {
+        self.wire_provider.is_some()
     }
 
     fn wire_query(&self, request: serde_json::Value) -> Result<String, String> {
-        let provider = self.wire_provider.as_ref().ok_or("This canvas has no rig editor.")?;
+        let provider = self.wire_provider.as_ref().ok_or("This canvas has no wiring.")?;
         provider.call1(&JsValue::UNDEFINED, &JsValue::from_str(&request.to_string()))
-            .map_err(|why| why.as_string().unwrap_or_else(|| "The rig wiring could not be read.".into()))?
-            .as_string().ok_or_else(|| "The rig wiring could not be read.".into())
+            .map_err(|why| why.as_string().unwrap_or_else(|| "The wiring could not be read.".into()))?
+            .as_string().ok_or_else(|| "The wiring could not be read.".into())
     }
 
     fn preview_wire(&self) -> Option<WirePreview> {
@@ -344,35 +357,24 @@ impl Spores {
     }
 
     fn offer_add(&mut self, from: Option<&End>, at: (f32, f32)) {
-        self.offer_page(from, at, menu::AddPage::Palette);
-    }
-
-    fn offer_page(&mut self, from: Option<&End>, at: (f32, f32), page: menu::AddPage) {
         self.add_menu = None;
-        let rows = (|| {
+        let list = (|| {
             if from.is_some_and(|from| self.state.unfolded_around(&from.spore).is_some()) {
                 return Err(menu::refused_text(matches!(self.language, Language::German)).into());
             }
-            let Some(drawn) = &self.weave else { return Ok(Vec::new()) };
+            let Some(drawn) = &self.weave else { return Ok(None) };
             let candidates: Vec<Candidate> = serde_json::from_str(&self.wire_query(serde_json::json!({ "kind": "candidates", "from": from }))?)
                 .map_err(|why| why.to_string())?;
-            menu::add_rows(&drawn.weave, from, &candidates, self.language, page).map_err(|why| why.sentence(self.language))
+            menu::add_rows(&drawn.weave, from, &candidates, self.language, &menu::Access::default()).map(Some).map_err(|why| why.sentence(self.language))
         })();
-        let rows = match rows {
+        let list = match list {
             Err(why) => return self.wire_refused(why),
-            Ok(rows) if rows.is_empty() => {
-                if from.is_some() {
-                    self.wire_refused(menu::no_fit(matches!(self.language, Language::German)).into());
-                }
-                return;
-            }
-            Ok(rows) => rows,
+            Ok(None) => return,
+            Ok(Some(list)) => std::rc::Rc::new(list),
         };
         self.add_menu_id = self.add_menu_id.wrapping_add(1);
-        let actions: Vec<_> = rows.iter().enumerate().map(|(id, row)| serde_json::json!({
-            "id": id, "label": row.label, "detail": row.detail, "family": row.family, "reason": row.reason,
-        })).collect();
-        self.add_menu = Some((self.add_menu_id, rows.into_iter().map(|row| row.reason.is_none().then_some(row.addition)).collect()));
+        let actions = add_menu_actions(&list.rows);
+        self.add_menu = Some((self.add_menu_id, list));
         self.gestures.push(serde_json::json!({ "kind": "addMenu", "menu": self.add_menu_id, "at": [at.0, at.1], "actions": actions }));
     }
 
@@ -386,15 +388,32 @@ impl Spores {
         }
     }
 
+    /// What the add menu shows for `query` as the core orders it: headers, rows (a refused one dim) and "Show all".
+    pub fn add_entries(&self, menu: u32, query: &str, show_all: bool) -> String {
+        let Some((current, list)) = &self.add_menu else { return "[]".into() };
+        if *current != menu { return "[]".into(); }
+        let entries: Vec<_> = list.order(query, show_all).into_iter().map(|id| match (list.rows.get(id), list.pick(id)) {
+            (Some(row), _) => serde_json::json!({ "kind": "row", "id": id, "label": row.label, "detail": row.side(), "dim": row.reason.is_some() }),
+            (None, menu::Pick::ShowAll) => serde_json::json!({ "kind": "more", "id": id, "label": list.header(list.rows.len() + 3), "detail": list.rows.iter().filter(|row| row.group == menu::Group::Folded).count() }),
+            (None, _) => serde_json::json!({ "kind": "header", "label": list.header(id) }),
+        }).collect();
+        serde_json::Value::Array(entries).to_string()
+    }
+
     pub fn run_add(&mut self, menu: u32, action: usize) -> bool {
-        let Some((current, rows)) = &self.add_menu else { return false };
+        let Some((current, list)) = &self.add_menu else { return false };
         if *current != menu { return false; }
-        let Some(Some(row)) = rows.get(action) else { return false };
-        if let Some(page) = menu::AddPage::from_action(&row.spore_kind) {
-            self.offer_page(None, self.cursor, page);
-            return true;
+        match list.pick(action) {
+            menu::Pick::Add(row) => {
+                let row = row.addition.clone();
+                self.gestures.push(serde_json::json!({ "kind": "add_spore", "spore_kind": row.spore_kind, "wire": row.wire }));
+            }
+            menu::Pick::Refuse(why) => {
+                let why = why.to_string();
+                self.wire_refused(why);
+            }
+            menu::Pick::ShowAll | menu::Pick::Header => return false,
         }
-        self.gestures.push(serde_json::json!({ "kind": "add_spore", "spore_kind": row.spore_kind, "wire": row.wire }));
         self.add_menu = None;
         true
     }
@@ -520,7 +539,8 @@ impl Spores {
     }
 
     fn can_edit_results(&self) -> bool {
-        self.rig_owner.is_some() && self.has_rig_provider()
+        self.has_wire_provider() && self.startup.as_ref().zip(self.level.as_ref())
+            .is_some_and(|(startup, level)| deck_spores::startup::edits(startup, level))
     }
 
     fn offer_result_menu(&mut self, spore: &str, (x, y): (f32, f32)) -> bool {
@@ -535,9 +555,9 @@ impl Spores {
     }
 
     fn result_gesture(&mut self, command: result_edit::Command) -> bool {
-        if self.wire_provider.is_none() { return false; }
-        let (Some(rig), Some(level)) = (&self.rig_owner, &self.level) else { return false };
-        self.gestures.push(serde_json::json!({ "kind": "result_edit", "rig": rig, "level": level.context, "command": command }));
+        if !self.can_edit_results() { return false; }
+        let (Some(startup), Some(level)) = (&self.startup, &self.level) else { return false };
+        self.gestures.push(serde_json::json!({ "kind": "result_edit", "home": startup.home.doc, "level": level.context, "command": command }));
         true
     }
 
@@ -578,7 +598,7 @@ impl Spores {
                 return took;
             }
             if let Gesture::TakePin(pin) = g {
-                if self.has_rig_provider() {
+                if self.has_wire_provider() {
                     self.hand.start(Hand::take(&self.state.graph, pin), self.cursor);
                     self.wire_preview = self.preview_wire();
                 }
@@ -633,6 +653,7 @@ fn gesture_json(g: &Gesture, state: &State, weave: Option<&Weave>, language: Lan
         Gesture::Enter(address) => json!({ "kind": "enter", "address": address }),
         Gesture::Follow(address) => json!({ "kind": "follow", "address": address }),
         Gesture::Set { spore, item, value } => json!({ "kind": "set", "spore": spore, "item": item, "value": value }),
+        Gesture::Text { spore, item } => json!({ "kind": "text", "spore": spore, "item": item }),
         Gesture::Fire { spore, item } => json!({ "kind": "fire", "spore": spore, "item": item }),
         Gesture::Fold(id) => json!({ "kind": "fold", "spore": id }),
         Gesture::Group(ids) => json!({ "kind": "group", "spores": ids }),
@@ -649,6 +670,44 @@ fn gesture_json(g: &Gesture, state: &State, weave: Option<&Weave>, language: Lan
             let lines = weave.map(|w| deck_spores::menu::lines(state, w, spore, matches!(language, Language::German))).unwrap_or_default();
             let actions: Vec<_> = lines.iter().map(|line| json!({ "id": line.action.id(), "label": line.label, "enabled": line.enabled })).collect();
             json!({ "kind": "menu", "spore": spore, "at": [at.0, at.1], "actions": actions })
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deck_spores::registry::{candidates, Place, Sources};
+    use wasm_bindgen_test::wasm_bindgen_test;
+
+    fn weave(scope: protocol::spore_network::Scope) -> Weave {
+        Weave {
+            scope,
+            context: "test".into(),
+            levels: Vec::new(),
+            spores: Vec::new(),
+            threads: Vec::new(),
+            stubs: Vec::new(),
+            problems: Vec::new(),
+            canvas: None,
+            home: None,
+        }
+    }
+
+    #[wasm_bindgen_test]
+    fn a_not_running_module_stays_addable_in_the_browser_menu_and_says_so() {
+        let slot = Place::Slot { chapter: "chapter:test", scene: "scene:test", representation: "render" };
+        for (place, scope) in [(slot, protocol::spore_network::Scope::Story), (Place::Row, protocol::spore_network::Scope::Show)] {
+            for (language, words) in [(Language::English, "not running here"), (Language::German, "läuft hier nicht")] {
+                let list = candidates(&Sources::default(), &place);
+                let list = menu::add_rows(&weave(scope), None, &list, language, &menu::Access::default()).unwrap();
+                let index = list.rows.iter().position(|row| row.addition.spore_kind == "mixer")
+                    .expect("the browser menu lists the module");
+                assert!(matches!(list.pick(index), menu::Pick::Add(_)), "the note is no refusal");
+                let actions = add_menu_actions(&list.rows);
+                assert!(actions[index]["detail"].as_str().unwrap().contains(words), "{}", actions[index]);
+                assert!(actions[index]["reason"].is_null(), "the note is no refusal: {}", actions[index]);
+            }
         }
     }
 }

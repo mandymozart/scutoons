@@ -1,0 +1,14 @@
+{
+  "format": 2,
+  "id": "empty-place",
+  "toons": [],
+  "stage": {
+    "name": "Empty place"
+  },
+  "node": [
+    {
+      "id": "space",
+      "kind": "space"
+    }
+  ]
+}

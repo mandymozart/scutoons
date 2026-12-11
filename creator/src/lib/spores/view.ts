@@ -6,52 +6,16 @@ import type { Spores } from '@scutoons/api';
 import { getLocale } from '$lib/paraglide/runtime.js';
 import { loadEditorWidgets, type SporesWidget } from './wasm.ts';
 
-/** what the widget hands back: a gesture of deck-spores input.rs, as JSON */
-export type SporeGesture =
-	| { kind: 'level' | 'enter' | 'follow' | 'openEditor'; address: string }
-	| { kind: 'set'; spore: string; item: string; value: number }
-	| { kind: 'weave'; from: Spores.End; to: Spores.End }
-	| { kind: 'cut'; thread: string }
-	| { kind: 'reconnect'; thread: string; to: Spores.End }
-	| { kind: 'fire'; spore: string; item: string }
-	| { kind: 'fold'; spore: string }
-	| { kind: 'group'; spores: string[] }
-	| { kind: 'note'; near: string | null }
-	| { kind: 'renameGroup' | 'recolourGroup' | 'foldGroup'; group: number }
-	| { kind: 'editNote'; note: number }
-	| { kind: 'takePort'; spore: number; outlet: boolean; port: number }
-	| { kind: 'takeSpore'; spore: string; at: [number, number] }
-	| { kind: 'menu'; spore: string; at: [number, number]; actions: SporeAction[] }
-	| { kind: 'addMenu'; menu: number; at: [number, number]; actions: SporeAddAction[] }
-	| { kind: 'add_spore'; spore_kind: string; wire?: { from: Spores.End; inlet: string } | null }
-	| { kind: 'unfold'; spore: string; address: string }
-	| { kind: 'refused'; spore?: string; text: string };
+/** what the widget hands back each frame: a gesture as JSON. Its types are the contract's, generated from
+ * Rust into `@scutoons/api` (`Spores.Gesture` and its menu, add and connection shapes; server/schema/api/spore-network.schema.json, #1210). */
 
 export type WireOptions = (request: string) => string;
 
-export interface SporeAddAction {
-	id: number;
-	label: string;
-	detail: string;
-	family: string;
-}
-
-/** a connection of a spore as the core reads the weave (deck-spores weave.rs `connections`): in or out, the spore's port,
- * the far end's name; where it goes: a spore of this level, or a far address to follow */
-export interface SporeConnection {
-	dir: 'in' | 'out';
-	port: string;
-	far: string;
-	spore?: string;
-	address?: string;
-}
-
-/** a line of a spore's menu as the core lists it (deck-spores menu.rs): its id, its words, whether it can be done now */
-export interface SporeAction {
-	id: string;
-	label: string;
-	enabled: boolean;
-}
+/** A line of the add menu as the core orders it: a header, a row (dim: choosing it only says why nothing is added) or "Show all". */
+export type AddEntry =
+	| { kind: 'header'; label: string }
+	| { kind: 'row'; id: number; label: string; detail: string; dim: boolean }
+	| { kind: 'more'; id: number; label: string; detail: number };
 
 /** The widget on `canvas` inside `host` (sized to it), until `stop`. */
 export class SporesView {
@@ -68,7 +32,7 @@ export class SporesView {
 	constructor(
 		private host: HTMLElement,
 		private canvas: HTMLCanvasElement,
-		private ongesture: (g: SporeGesture) => void,
+		private ongesture: (g: Spores.Gesture) => void,
 		private base = '/live/',
 		private onselection?: (ids: string[]) => void,
 		private onchange?: () => void
@@ -95,7 +59,7 @@ export class SporesView {
 		widget.set_language(getLocale());
 		widget.set_can_unfold(this.unfolds);
 		if (this.weave) widget.set_weave(this.weave);
-		widget.set_rig_wire_provider(this.wireOptions);
+		widget.set_wire_provider(this.wireOptions);
 		void this.loadPictures();
 		this.observer = new ResizeObserver(() => this.fit());
 		this.observer.observe(this.host);
@@ -103,7 +67,7 @@ export class SporesView {
 		this.bind();
 		const frame = (now: number) => {
 			if (this.stopped || !this.widget) return;
-			const gestures = JSON.parse(this.widget.frame(now / 1000)) as SporeGesture[];
+			const gestures = JSON.parse(this.widget.frame(now / 1000)) as Spores.Gesture[];
 			for (const g of gestures) this.ongesture(g);
 			if (this.onselection) this.onselection(this.selection());
 			const drawn = this.widget.revision();
@@ -126,9 +90,9 @@ export class SporesView {
 		}
 		if (wireOptions !== this.wireOptions) {
 			this.wireOptions = wireOptions;
-			this.widget?.set_rig_wire_provider(wireOptions);
+			this.widget?.set_wire_provider(wireOptions);
 		}
-		const pictures = weave?.scope === 'story' ? [...new Set(weave.spores.flatMap((spore) => spore.picture ? [spore.picture] : []))].slice(0, 64) : [];
+		const pictures = [...new Set((weave?.spores ?? []).flatMap((spore) => spore.picture ? [spore.picture] : []))].slice(0, 64);
 		if (pictures.length !== this.pictures.length || pictures.some((url, i) => url !== this.pictures[i])) {
 			this.pictures = pictures;
 			void this.loadPictures();
@@ -137,6 +101,11 @@ export class SporesView {
 
 	runAdd(menu: number, action: number) {
 		this.widget?.run_add(menu, action);
+	}
+
+	/** What the add menu shows for `query`, in the core's order. */
+	addEntries(menu: number, query: string, showAll: boolean): AddEntry[] {
+		return this.widget ? JSON.parse(this.widget.add_entries(menu, query, showAll)) : [];
 	}
 
 	cancelAdd(menu: number) {
@@ -195,12 +164,12 @@ export class SporesView {
 	}
 
 	/** spore `spore`'s connections, as the core reads them */
-	connections(spore: string): SporeConnection[] {
-		return this.widget ? (JSON.parse(this.widget.connections(spore)) as SporeConnection[]) : [];
+	connections(spore: string): Spores.Connection[] {
+		return this.widget ? (JSON.parse(this.widget.connections(spore)) as Spores.Connection[]) : [];
 	}
 
 	/** go to a connection's far end: its spore picked on this level, or its far address followed (Alt ← returns) */
-	go(connection: SporeConnection) {
+	go(connection: Spores.Connection) {
 		if (connection.address) this.widget?.follow(connection.address);
 		else if (connection.spore) this.widget?.pick(connection.spore);
 		this.canvas.focus({ preventScroll: true });
@@ -213,7 +182,8 @@ export class SporesView {
 	}
 
 	/** where (x, y) on the canvas is on the page */
-	pageAt([x, y]: [number, number]): { x: number; y: number } {
+	pageAt(at: number[]): { x: number; y: number } {
+		const [x, y] = at;
 		const r = this.canvas.getBoundingClientRect();
 		return { x: r.left + x, y: r.top + y };
 	}

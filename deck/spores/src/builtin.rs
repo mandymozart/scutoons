@@ -2,7 +2,7 @@
 //! projects into a slot's canvas until stored canvas documents arrive (TRANSFORMS §6a). "Scene to video"
 //! (`generator:render`) is the built-in Render canvas: the slot's base spore feeds Render, whose takes the pick
 //! spore sends on to the output the slot is locked to; a "by hand" event spore carries the run's play. The render
-//! backend is not wired yet – a run leaves a failed, honestly marked version (`results::story::run`).
+//! backend is deck-video's ffmpeg adapter, run by the native editor (`results::story::render`).
 use crate::results::pick;
 use protocol::spore_checks::{self, WireKind};
 use protocol::spore_network as sp;
@@ -10,8 +10,19 @@ use protocol::spore_network as sp;
 /// the built-in Render canvas's Library address – the shipped "Scene to video" example (TRANSFORMS §6)
 pub const RENDER: &str = "generator:render";
 
-/// why a shipped canvas's run cannot render yet: the honest mark a stubbed run's version carries
-pub const NOT_WIRED: &str = "the render backend is not wired yet (#1114)";
+/// the shipped Library canvas whose address names the look Ink (#1224): the factory's inked-still master, a scene
+/// through Frame in this look into one still; the picture module itself is built into the deck
+pub const INK: &str = deck_space::story::INK;
+
+/// The built-in Render spore's kind: a story scene (or one shot) through its cameras as a video file, made by the host's
+/// stage and the one ffmpeg adapter (#1225); a browser deck cannot make it and says so.
+pub const RENDER_SPORE: &str = "render";
+
+/// what the Render spore says it does
+pub const RENDER_DETAIL: &str = "the scene through its shots' cameras as a video, made here by ffmpeg";
+
+/// the built-in Frame's one sentence in the add list and on its card
+pub const FRAME_DETAIL: &str = "one frame through the shot's camera, made here";
 
 /// The slot's base as the canvas's source spore draws it: the base representation's id, its address (`ref`) and
 /// its kind – `scene`, `still`, `video`, `song`, `script` …
@@ -55,6 +66,7 @@ fn item(
         unit: None,
         text: None,
         optional: None,
+        also: None,
         accepts,
     }
 }
@@ -86,6 +98,7 @@ fn spore(
         enter: None,
         can_open_editor: None,
         picture: None,
+        home: None,
     }
 }
 
@@ -105,6 +118,9 @@ fn thread(id: &str, from: (&str, &str), to: (&str, &str), signal: sp::Signal) ->
 /// the shipped Render canvas's Library name (UniverseIndex CANVASES answers the same)
 pub const RENDER_NAME: &str = "Scene to video";
 
+/// the look Ink's Library name (UniverseIndex CANVASES answers the same)
+pub const INK_NAME: &str = deck_space::story::INK_NAME;
+
 /// the spore id the authored weave reserves for the slot's own source (TRANSFORMS §6a.1: "Its own are:
 /// the source (this slot's)") – never stored in a canvas document, injected per slot
 pub(crate) const SOURCE: &str = "source";
@@ -115,27 +131,51 @@ pub(crate) const OUTPUT: &str = "output";
 
 /// does the platform ship a canvas under this `generator:<id>` (its document then comes from `author`)
 pub fn ships(canvas: &str) -> bool {
-    canvas == RENDER
+    matches!(canvas, RENDER | INK)
 }
 
-/// The slot's own source spore: the base representation's id, address (`ref`) and kind, feeding Render's
-/// scene inlet. `fed` says the base's kind can feed the built-in Render; the caller warns when it cannot.
-pub(crate) fn source(base: &Base) -> (sp::Spore, bool) {
+/// The slot's source as the spore its canvas requires: the base representation's id, address (`ref`) and kind.
+pub(crate) fn required_source(base: &Base) -> sp::Required {
     let (signal, kinds) = carried(&base.kind);
-    let fed = base.kind == "scene";
+    sp::Required {
+        id: SOURCE.into(),
+        label: base.label.clone(),
+        address: Some(base.address.clone()),
+        item: item("out", "Base", signal, sp::Direction::Out, kinds, sp::InterfaceAccepts::One),
+        locked: Some(true),
+    }
+}
+
+/// The slot's output as the spore its canvas requires: `label` is the slot's, `kind` what the slot holds.
+pub(crate) fn required_output(label: &str, kind: &str) -> sp::Required {
+    let (signal, kinds) = carried(kind);
+    let inlet = kinds.as_ref().and_then(|k| k.first()).map_or(signal.as_str(), |k| k.as_str());
+    sp::Required {
+        id: OUTPUT.into(),
+        label: label.into(),
+        address: None,
+        item: item("in", inlet, signal, sp::Direction::In, kinds, sp::InterfaceAccepts::One),
+        locked: Some(true),
+    }
+}
+
+/// A required in spore drawn on the canvas, feeding Render's scene inlet when it carries a scene. `fed` says it can
+/// feed the built-in Render; the caller warns when it cannot.
+pub(crate) fn required_spore(required: &sp::Required) -> (sp::Spore, bool) {
+    let fed = required.item.kinds.as_ref().is_some_and(|kinds| kinds.contains(&sp::CarriedKind::Scene));
     let spore = spore(
-        SOURCE,
-        SOURCE,
+        &required.id,
+        &required.id,
         sp::Family::Entity,
-        (&base.label, Some("the base")),
-        base.address.clone(),
+        (&required.label, Some("the base")),
+        required.address.clone().unwrap_or_default(),
         sp::Driver::Deck,
-        vec![item("out", "Base", signal, sp::Direction::Out, kinds, sp::InterfaceAccepts::One)],
+        vec![required.item.clone()],
     );
     (spore, fed)
 }
 
-/// what a base of `kind` carries on the source spore's outlet
+/// what a slot of `kind` carries: its source on the outlet, its output on the inlet
 fn carried(kind: &str) -> (sp::Signal, Option<Vec<sp::CarriedKind>>) {
     use sp::CarriedKind as K;
     match kind {
@@ -147,76 +187,194 @@ fn carried(kind: &str) -> (sp::Signal, Option<Vec<sp::CarriedKind>>) {
     }
 }
 
-/// The spore kinds a stored canvas's add menu offers (TRANSFORMS §7, the start; the list is open and
-/// grows with what the platform has): "By hand" starts a run by hand, Render turns the scene into a
-/// video, Pick sends a version on, the wildcards stand for what the canvas is used for (#1176). Each candidate
-/// carries the declaration the created spore keeps.
-///
-/// The event spores (#1151): `event:hand` is the only start with no address behind it; `event:address`
-/// stands for the "Listen to an event…" scope page in the add menu and is never instantiated as is –
-/// the Chapter scope's rows are `address_candidate`s, each an `event:address` spore with its stored
-/// address (`results::story::chapter_events`, and a scene's printed targets' found, lost and tap –
-/// `results::story::target_events`, #1140, delivered by `results::story::hear_target`); under the "here" scope sit `event:changed` (the base's
-/// change – the wired rerun of §4, fired by `results::story::changed` on the base's draft version
-/// bump) and `event:canvas:<name>` (this canvas's own events – started, succeeded, failed, refused, a
-/// version picked – delivered to the use's listeners by `results::story::deliver`). Every one still
-/// carries its play.
-pub fn candidates() -> Vec<spore_checks::Candidate> {
-    use sp::{Direction::*, InterfaceAccepts::*, Signal::*};
-    let candidate = |id: &str, label: &str, family: sp::Family, items| {
-        spore_checks::Candidate {
-            id: id.into(),
-            label: label.into(),
-            family,
-            items,
-        }
+/// the kind of the one event with no address behind it: the run starts by hand
+pub const HAND: &str = "event:hand";
+
+/// An event spore's entry in the add list: one outlet, its events.
+pub(crate) fn event(id: &str, label: &str) -> spore_checks::Candidate {
+    let events = item("events", "Events", sp::Signal::Event, sp::Direction::Out, None, sp::InterfaceAccepts::Many);
+    spore_checks::Candidate::new(id, label, sp::Family::Event, vec![events])
+}
+
+/// A DMX input spore's entry in the add list: its threshold crossings and its channel level as a control outlet.
+pub(crate) fn dmx_event(id: &str, label: &str) -> spore_checks::Candidate {
+    let events = item("events", "Threshold", sp::Signal::Event, sp::Direction::Out, None, sp::InterfaceAccepts::Many);
+    let value = item("value", "Value", sp::Signal::Control, sp::Direction::Out, None, sp::InterfaceAccepts::One);
+    spore_checks::Candidate::new(id, label, sp::Family::Event, vec![events, value])
+}
+
+/// The Render's preset item: its text names a row of deck-video's `presets.toml`, the file the run makes. The run takes a
+/// file preset (`share`, `edit-prores`, any future one); a sequence preset (`master-png`) is a folder of pictures, which
+/// the Library's one file cannot store, and deck-video refuses it by name. A preset set on an instance is an overwrite of
+/// this text, not a copy (MASTERS.md rule 7), so the canvas version pins how the video is made.
+pub const RENDER_PRESET: &str = "preset";
+
+/// The preset a Render makes its file with when its Interface names none: H.264 to share (deck-video `presets.toml`).
+pub const RENDER_PRESET_DEFAULT: &str = "share";
+
+/// the built-in Render's Interface: a scene and optional hand-drawn sketches in, the look and the video preset, Ink's
+/// Line and Hold, a video out
+pub(crate) fn render_items() -> Vec<sp::InterfaceItem> {
+    use sp::{Direction::*, InterfaceAccepts::*};
+    let mut sketch = item("sketch", "Sketch", sp::Signal::Picture, In, Some(vec![sp::CarriedKind::Still]), Many);
+    sketch.optional = Some(true);
+    let [line, hold] = ink_items();
+    let mut look = item(FRAME_LOOK, "Look", sp::Signal::Address, In, None, One);
+    look.optional = Some(true);
+    look.text = Some(deck_space::story::SceneLook::Blocking.word().into());
+    let mut preset = item(RENDER_PRESET, "Preset", sp::Signal::Address, In, None, One);
+    preset.optional = Some(true);
+    preset.text = Some(RENDER_PRESET_DEFAULT.into());
+    vec![
+        item("start", "Start", sp::Signal::Event, In, None, Many),
+        item("scene", "Scene", sp::Signal::Scene, In, Some(vec![sp::CarriedKind::Scene]), One),
+        sketch,
+        look,
+        preset,
+        line,
+        hold,
+        item("out", "Video", sp::Signal::Picture, Out, Some(vec![sp::CarriedKind::Video]), One),
+    ]
+}
+
+/// What preset a Render spore makes its file with: its preset item's text, else the default; a Render stored before it
+/// had the item renders the default. The name is checked by deck-video, the one place that knows the presets.
+pub fn render_preset(spore: &sp::Spore) -> String {
+    spore
+        .interface
+        .as_ref()
+        .and_then(|interface| interface.items.iter().find(|item| item.id == RENDER_PRESET))
+        .and_then(|item| item.text.clone())
+        .unwrap_or_else(|| RENDER_PRESET_DEFAULT.into())
+}
+
+/// Ink's Line and Hold (deck-space `look::ink`) as control items of Frame's and Render's Interface: their range and
+/// default from the look, their value the canvas's; an instance's value is an overwrite (MASTERS.md rule 7).
+fn ink_items() -> [sp::InterfaceItem; 2] {
+    use deck_space::look::ink;
+    let control = |id: &str, label: &str, (min, max, default): (f64, f64, f64)| {
+        let mut control = item(id, label, sp::Signal::Control, sp::Direction::In, None, sp::InterfaceAccepts::One);
+        (control.min, control.max, control.default, control.optional) = (Some(min), Some(max), Some(default), Some(true));
+        control
     };
-    let event = |id: &str, label: &str| {
-        candidate(
-            id,
-            label,
-            sp::Family::Event,
-            vec![item("events", "Events", Event, Out, None, Many)],
-        )
+    [
+        control(ink::LINE, "Line", (0.0, f64::from(ink::LINE_MAX), f64::from(ink::LINE_DEFAULT))),
+        control(ink::HOLD, "Hold", (1.0, f64::from(ink::HOLD_MAX), f64::from(ink::HOLD_DEFAULT))),
+    ]
+}
+
+/// The Line and Hold a Frame or Render spore draws Ink with: each item's value, else its default; a spore stored before
+/// it had them draws the defaults.
+pub fn ink_controls(spore: &sp::Spore) -> deck_space::look::ink::Controls {
+    use deck_space::look::ink;
+    let value = |id: &str| {
+        spore.interface.as_ref()?.items.iter().find(|item| item.id == id).and_then(|item| item.value.or(item.default))
     };
-    let mut all = vec![
-        event("event:hand", "By hand"),
-        event("event:address", "From an address"),
-        event("event:changed", "On change"),
-        event("event:canvas:started", "canvas.started"),
-        event("event:canvas:succeeded", "canvas.succeeded"),
-        event("event:canvas:failed", "canvas.failed"),
-        event("event:canvas:refused", "canvas.refused"),
-        event("event:canvas:picked", "canvas.picked"),
-        candidate(
-            "render",
-            "Render",
-            sp::Family::Action,
-            vec![
-                item("start", "Start", Event, In, None, Many),
-                item("scene", "Scene", Scene, In, Some(vec![sp::CarriedKind::Scene]), One),
-                item("out", "Video", Picture, Out, Some(vec![sp::CarriedKind::Video]), One),
-            ],
-        ),
-        candidate(
-            "pick",
-            "Pick",
-            sp::Family::Action,
-            pick::spore(
-                "pick".into(),
-                String::new(),
-                Picture,
-                WireKind::Carried(sp::CarriedKind::Video),
-            )
-            .and_then(|spore| spore.interface)
-            .map(|interface| interface.items)
-            .unwrap_or_default(),
-        ),
-    ];
-    all.push(candidate(PROMPT, "Prompt", sp::Family::Variable, vec![prompt_item("")]));
-    // the wildcards (#1176, MASTERS rule 5): what the canvas is used for, resolved from each slot
-    all.extend(crate::wildcard::Wildcard::ALL.map(crate::wildcard::Wildcard::candidate));
-    all
+    let line = value(ink::LINE).map_or(ink::LINE_DEFAULT, |v| v as f32);
+    let hold = value(ink::HOLD).map_or(ink::HOLD_DEFAULT, |v| v.round().max(0.0) as u32);
+    ink::Controls::new(line, hold)
+}
+
+/// The driver spore's kind (MASTERS.md rule 10, U18): what makes a scene outside the app – the member's own AI over the
+/// MCP (decision 2, RULES G2), whose result a run by hand hands in (`results::story::driver::drive`). No model is called
+/// by the app.
+pub const DRIVER: &str = "driver";
+
+/// The instructions spore's kind (rule 10): a brief for a designer, whose upload lands on the canvas as a version.
+pub const INSTRUCTIONS: &str = "instructions";
+
+/// The driver's Interface: the run's start, the canon, the sketches (optional, rule 9), the prompts, a scene out.
+pub(crate) fn driver_items() -> Vec<sp::InterfaceItem> {
+    use sp::{CarriedKind as K, Direction::*, InterfaceAccepts::*};
+    let mut sketches = item("sketches", "Sketches", sp::Signal::Picture, In, Some(vec![K::Still]), Many);
+    sketches.optional = Some(true);
+    vec![
+        item("start", "Start", sp::Signal::Event, In, None, Many),
+        item("canon", "Canon", sp::Signal::Address, In, Some(vec![K::Reference]), One),
+        sketches,
+        item("prompts", "Prompts", sp::Signal::Address, In, Some(vec![K::Text]), Many),
+        item("out", "Scene", sp::Signal::Scene, Out, Some(vec![K::Scene]), One),
+    ]
+}
+
+/// The instructions' Interface: the run's start, the brief's texts, the designer's scene out.
+pub(crate) fn instructions_items() -> Vec<sp::InterfaceItem> {
+    use sp::{CarriedKind as K, Direction::*, InterfaceAccepts::*};
+    vec![
+        item("start", "Start", sp::Signal::Event, In, None, Many),
+        item("brief", "Brief", sp::Signal::Address, In, Some(vec![K::Text]), Many),
+        item("out", "Scene", sp::Signal::Scene, Out, Some(vec![K::Scene]), One),
+    ]
+}
+
+/// The driver of a still (U17, MASTERS.md rule 10): the member's own AI over the MCP makes a picture from the shot's frame,
+/// its references and the prompts. A driver makes one kind; this one a still, `DRIVER` a scene.
+pub const STILL_DRIVER: &str = "driver:still";
+
+/// The instructions for a still: a brief for a designer, whose picture lands on the canvas as a version.
+pub const STILL_INSTRUCTIONS: &str = "instructions:still";
+
+/// The built-in Frame (U17): one frame of a scene through a camera, made in the app with no driver – the shot's camera in
+/// its story scene's blocking (`results::story::frame`).
+pub const FRAME: &str = "frame";
+
+/// the still driver's Interface: the run's start, the frame, references (optional, rule 9), the prompts, a still out
+pub(crate) fn still_driver_items() -> Vec<sp::InterfaceItem> {
+    use sp::{CarriedKind as K, Direction::*, InterfaceAccepts::*};
+    let mut references = item("references", "References", sp::Signal::Address, In, Some(vec![K::Text]), Many);
+    references.optional = Some(true);
+    vec![
+        item("start", "Start", sp::Signal::Event, In, None, Many),
+        item("frame", "Frame", sp::Signal::Picture, In, Some(vec![K::Still]), One),
+        references,
+        item("prompts", "Prompts", sp::Signal::Address, In, Some(vec![K::Text]), Many),
+        item("out", "Still", sp::Signal::Picture, Out, Some(vec![K::Still]), One),
+    ]
+}
+
+/// the still instructions' Interface: the run's start, the brief's texts, the designer's still out
+pub(crate) fn still_instructions_items() -> Vec<sp::InterfaceItem> {
+    use sp::{CarriedKind as K, Direction::*, InterfaceAccepts::*};
+    vec![
+        item("start", "Start", sp::Signal::Event, In, None, Many),
+        item("brief", "Brief", sp::Signal::Address, In, Some(vec![K::Text]), Many),
+        item("out", "Still", sp::Signal::Picture, Out, Some(vec![K::Still]), One),
+    ]
+}
+
+/// The Frame's look item: its text is the look the still is drawn in, a built-in word or a Library look's address. A
+/// look set on an instance is an overwrite of this text, not a copy (MASTERS.md rule 7).
+pub const FRAME_LOOK: &str = "look";
+
+/// the Frame's Interface: the run's start, a scene seen through a camera, the look it is drawn in, Ink's Line and Hold,
+/// a still out
+pub(crate) fn frame_items() -> Vec<sp::InterfaceItem> {
+    use sp::{CarriedKind as K, Direction::*, InterfaceAccepts::*};
+    let mut look = item(FRAME_LOOK, "Look", sp::Signal::Address, In, None, One);
+    look.optional = Some(true);
+    look.text = Some(deck_space::story::SceneLook::Blocking.word().into());
+    let [line, hold] = ink_items();
+    vec![
+        item("start", "Start", sp::Signal::Event, In, None, Many),
+        item("scene", "Scene", sp::Signal::Scene, In, Some(vec![K::Scene]), One),
+        look,
+        line,
+        hold,
+        item("out", "Still", sp::Signal::Picture, Out, Some(vec![K::Still]), One),
+    ]
+}
+
+/// The look a Frame spore draws in: its look item's text; a Frame stored before it had one draws in the blocking.
+pub fn frame_look(spore: &sp::Spore) -> Result<deck_space::story::Look, String> {
+    let text = spore
+        .interface
+        .as_ref()
+        .and_then(|interface| interface.items.iter().find(|item| item.id == FRAME_LOOK))
+        .and_then(|item| item.text.as_deref());
+    match text {
+        None => Ok(deck_space::story::SceneLook::Blocking.into()),
+        Some(word) => deck_space::story::Look::parse(word).ok_or_else(|| format!("Frame: its look {word:?} is no look.")),
+    }
 }
 
 /// The prompt spore's kind (#1177, MASTERS rule 6): its one interface item holds the prompt as text (`InterfaceItem.text`),
@@ -254,6 +412,87 @@ pub fn prompt_text(spore: &sp::Spore) -> Option<&str> {
         .as_deref()
 }
 
+/// The condition spore's kind (#1199): an expression, OSCT's `when`, read through the core's text engine in its
+/// `CONDITION` dialect (`deck_story::variables::holds`); an event passes through it while the expression holds.
+pub const CONDITION: &str = protocol::event_rules::CONDITION;
+
+/// the condition spore's inlet: the event it decides on
+pub const CONDITION_IN: &str = "event";
+
+/// the condition spore's outlet, which holds the expression as its `text`: the event, when it holds
+pub const CONDITION_ITEM: &str = "when";
+
+/// The condition spore's items: an event in, the same event out while `text` holds.
+pub(crate) fn condition_items(text: &str) -> Vec<sp::InterfaceItem> {
+    use sp::{Direction::*, InterfaceAccepts::*};
+    let mut when = item(CONDITION_ITEM, "When", sp::Signal::Event, Out, None, Many);
+    when.text = Some(text.into());
+    vec![item(CONDITION_IN, "Event", sp::Signal::Event, In, None, Many), when]
+}
+
+/// A condition spore with the expression `text`, under `id` on the canvas `canvas`.
+pub fn condition(id: &str, canvas: &str, text: &str) -> sp::Spore {
+    spore(
+        id,
+        CONDITION,
+        sp::Family::Rule,
+        ("Condition", None),
+        format!("{canvas}/{id}"),
+        sp::Driver::Deck,
+        condition_items(text),
+    )
+}
+
+/// The expression a spore holds: a condition spore's outlet text (`None` for any other spore, or one without it).
+pub fn condition_text(spore: &sp::Spore) -> Option<&str> {
+    (spore.kind == CONDITION).then_some(())?;
+    spore
+        .interface
+        .as_ref()?
+        .items
+        .iter()
+        .find(|item| item.id == CONDITION_ITEM)?
+        .text
+        .as_deref()
+}
+
+/// The loop spore's kind (#1198): the one way to loop on purpose. A chain through it may run again where the
+/// trail would stop it, for as many rounds as its outlet's text says, or without an end when the text is empty.
+pub const LOOP: &str = protocol::event_rules::LOOP;
+
+/// the loop spore's inlet: the event it lets through
+pub const LOOP_IN: &str = "event";
+
+/// the loop spore's outlet, which holds the rounds as its `text` (empty = without an end)
+pub const LOOP_ITEM: &str = "round";
+
+/// The loop spore's items: an event in, the same event out each round, `rounds` as the outlet's text.
+pub(crate) fn loop_items(rounds: &str) -> Vec<sp::InterfaceItem> {
+    use sp::{Direction::*, InterfaceAccepts::*};
+    let mut round = item(LOOP_ITEM, "Round", sp::Signal::Event, Out, None, Many);
+    round.text = Some(rounds.into());
+    vec![item(LOOP_IN, "Event", sp::Signal::Event, In, None, Many), round]
+}
+
+/// A loop spore of `rounds` (a number; empty for no end), under `id` on the canvas `canvas`.
+pub fn loop_spore(id: &str, canvas: &str, rounds: &str) -> sp::Spore {
+    spore(
+        id,
+        LOOP,
+        sp::Family::Rule,
+        ("Loop", None),
+        format!("{canvas}/{id}"),
+        sp::Driver::Deck,
+        loop_items(rounds),
+    )
+}
+
+/// The rounds text a loop spore holds (`None` for any other spore, or one without it).
+pub fn loop_text(spore: &sp::Spore) -> Option<&str> {
+    (spore.kind == LOOP).then_some(())?;
+    spore.interface.as_ref()?.items.iter().find(|item| item.id == LOOP_ITEM)?.text.as_deref()
+}
+
 /// The candidate id prefix of an addressed event (#1151): `event:address:<address>` makes an
 /// `event:address` spore whose `address` is the listened one (as the source spore's is its base's).
 pub const ADDRESSED: &str = "event:address:";
@@ -261,13 +500,7 @@ pub const ADDRESSED: &str = "event:address:";
 /// An addressed event the Chapter scope offers (#1151, TRANSFORMS §7): `address` is the listened
 /// event (`results::story::listen_address`), `label` what the row and the spore show.
 pub fn address_candidate(address: &str, label: &str) -> spore_checks::Candidate {
-    use sp::{Direction::*, InterfaceAccepts::*, Signal::*};
-    spore_checks::Candidate {
-        id: format!("{ADDRESSED}{address}"),
-        label: label.into(),
-        family: sp::Family::Event,
-        items: vec![item("events", "Events", Event, Out, None, Many)],
-    }
+    event(&format!("{ADDRESSED}{address}"), label)
 }
 
 /// The spore an add row makes on the canvas `canvas` under `id` (`free_spore_id` picked it): the
@@ -299,16 +532,20 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
         return wildcard.spore(id);
     }
     let detail = match candidate.id.as_str() {
-        "event:hand" => Some("the run starts here by hand"),
+        HAND => Some("the run starts here by hand"),
         "event:changed" => Some(
             "fires when the base's version moves past what this use last ran or reviewed; the play starts the run by hand",
         ),
-        "event:address" => Some("browsed by scope – pick the address under Chapter"),
-        id if id.starts_with("event:canvas:") => Some(
+        id if id.starts_with(protocol::canvas_events::KIND) => Some(
             "the canvas's own event – fires when this canvas's run says so; the play starts the run by hand",
         ),
-        "render" => Some(NOT_WIRED),
+        "render" => Some(RENDER_DETAIL),
+        DRIVER | STILL_DRIVER => Some("your own AI, over the MCP"),
+        INSTRUCTIONS | STILL_INSTRUCTIONS => Some("a designer makes it; the upload lands as a version"),
+        FRAME => Some(FRAME_DETAIL),
         PROMPT => Some("its text takes variables in braces: {action} and {view} from the slot, the master's own from each use"),
+        CONDITION => Some("passes the event on while its expression holds"),
+        LOOP => Some("lets a chain run again, for its rounds or without an end; the one way to loop on purpose"),
         _ => None,
     };
     spore(
@@ -324,9 +561,10 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
 
 /// What a representation's slot takes its canvas's required output to be, by the stored `kind`
 /// (`results::story::weave_for_slot`, the Library pick's "what fits"): the output inlet's signal and
-/// carried kind. `None` = the slot takes no canvas (a script, a scene).
+/// carried kind. `None` = the slot takes no canvas (a script). A scene slot's canvas makes a scene (a blocking, U18).
 pub(crate) fn takes(kind: &str) -> Option<(sp::Signal, Option<sp::CarriedKind>)> {
     match kind {
+        "scene" => Some((sp::Signal::Scene, Some(sp::CarriedKind::Scene))),
         "video" => Some((sp::Signal::Picture, Some(sp::CarriedKind::Video))),
         "still" | "sketch" => Some((sp::Signal::Picture, Some(sp::CarriedKind::Still))),
         "song" => Some((sp::Signal::Audio, None)),
@@ -370,14 +608,10 @@ pub(crate) fn fresh(
             "render",
             "render",
             sp::Family::Action,
-            ("Render", Some(NOT_WIRED)),
+            ("Render", Some(RENDER_DETAIL)),
             canvas.into(),
             sp::Driver::Deck,
-            vec![
-                item("start", "Start", sp::Signal::Event, In, None, Many),
-                item("scene", "Scene", sp::Signal::Scene, In, Some(vec![sp::CarriedKind::Scene]), One),
-                item("out", "Video", sp::Signal::Picture, Out, Some(vec![sp::CarriedKind::Video]), One),
-            ],
+            render_items(),
         ));
         threads.push(thread("start", ("by-hand", "events"), ("render", "start"), sp::Signal::Event));
         threads.push(thread("source", ("source", "out"), ("render", "scene"), sp::Signal::Scene));
@@ -404,12 +638,49 @@ pub(crate) fn fresh(
     (spores, threads)
 }
 
+/// A shipped canvas's stored spores and threads for a slot requiring `requires`: never its source spore (the use
+/// injects it), and the "source" wire only when the slot has a source (without one there is nothing to weave in).
+pub(crate) fn shipped(canvas: &str, requires: &[sp::Required]) -> (Vec<sp::Spore>, Vec<sp::Thread>) {
+    let output = crate::startup::required(requires, OUTPUT).map_or(OUTPUT, |output| output.label.as_str());
+    let video = (sp::Signal::Picture, Some(sp::CarriedKind::Video));
+    let still = (sp::Signal::Picture, Some(sp::CarriedKind::Still));
+    let (spores, mut threads) = if canvas == INK {
+        // Ink's master is the inked still: the slot's scene through Frame in this look, picked into the one still output.
+        let (mut spores, mut threads) = fresh(canvas, output, still, false);
+        let mut frame = spore(
+            "frame",
+            FRAME,
+            sp::Family::Action,
+            ("Frame", Some(FRAME_DETAIL)),
+            format!("{canvas}/frame"),
+            sp::Driver::Deck,
+            frame_items(),
+        );
+        if let Some(look) = frame.interface.as_mut().and_then(|interface| interface.items.iter_mut().find(|item| item.id == FRAME_LOOK)) {
+            look.text = Some(INK.into());
+        }
+        let at = spores.iter().position(|spore| spore.id == "pick").unwrap_or(spores.len());
+        spores.insert(at, frame);
+        threads.push(thread("start", ("by-hand", "events"), ("frame", "start"), sp::Signal::Event));
+        threads.push(thread("source", ("source", "out"), ("frame", "scene"), sp::Signal::Scene));
+        threads.push(thread("takes", ("frame", "out"), ("pick", pick::TAKES), sp::Signal::Picture));
+        (spores, threads)
+    } else {
+        fresh(canvas, output, video, true)
+    };
+    if crate::startup::required(requires, SOURCE).is_none() {
+        threads.retain(|t| t.id != "source");
+    }
+    (spores, threads)
+}
+
 /// The canvas the slot's `ref` names, authored into `weave`: the shipped canvas's spores, threads and problems.
-/// `base` is the representation's `based.on` resolved (none: the source is missing); `output` is the label the
-/// output spore shows (the representation's name). A `generator:<id>` that ships no canvas yet keeps its results
-/// and gets an honest warning.
-pub fn author(weave: &mut sp::Weave, canvas: &str, base: Option<&Base>, output: &str) {
-    if canvas != RENDER {
+/// `requires` are the slot's required spores (`startup::slot`): its source (none: the representation is based on
+/// nothing) and its output, whose label the output spore shows. A `generator:<id>` that ships no canvas yet keeps its
+/// results and gets an honest warning.
+pub fn author(weave: &mut sp::Weave, canvas: &str, requires: &[sp::Required]) {
+    let source = crate::startup::required(requires, SOURCE);
+    if canvas != RENDER && canvas != INK {
         weave.problems.push(sp::Problem {
             at: weave.context.clone(),
             severity: sp::Severity::Warning,
@@ -417,30 +688,29 @@ pub fn author(weave: &mut sp::Weave, canvas: &str, base: Option<&Base>, output: 
         });
         return;
     }
-    let (mut spores, mut threads) = fresh(canvas, output, (sp::Signal::Picture, Some(sp::CarriedKind::Video)), true);
-    // the source: the slot's base, feeding Render's scene inlet; without a base no source spore is injected and
-    // the stored "source" wire goes with it (there is nothing to weave in)
+    let machine = if canvas == INK { "frame" } else { "render" };
+    let (mut spores, threads) = shipped(canvas, requires);
+    // the source: the slot's base, feeding the drawing spore's scene inlet
     let mut fed = false;
-    if let Some(base) = base {
-        let (spore, feeds) = source(base);
+    if let Some(source) = source {
+        let (spore, feeds) = required_spore(source);
         fed = feeds;
-        let at = spores.iter().position(|s| s.id == "render").unwrap_or(spores.len());
+        let at = spores.iter().position(|s| s.id == machine).unwrap_or(spores.len());
         spores.insert(at, spore);
     } else {
-        threads.retain(|t| t.id != "source");
         weave.problems.push(sp::Problem {
-            at: "render".into(),
+            at: machine.into(),
             severity: sp::Severity::Warning,
             text: "the canvas has no source: the representation is not based on another one".into(),
         });
     }
     weave.spores.extend(spores);
     weave.threads.extend(threads);
-    if base.is_some() && !fed {
+    if source.is_some() && !fed {
         weave.problems.push(sp::Problem {
             at: "source".into(),
             severity: sp::Severity::Warning,
-            text: "the built-in Render takes a scene; this base cannot feed it yet".into(),
+            text: "the canvas's drawing spore takes a scene; this base cannot feed it yet".into(),
         });
     }
 }

@@ -195,10 +195,9 @@ return static function (App $app): void {
     $app->get('/api/push/key', [PushController::class, 'key']);
     $app->post('/api/push/subscribe', [PushController::class, 'subscribe'])->add($pushLimit);
     $app->post('/api/push/unsubscribe', [PushController::class, 'unsubscribe'])->add($pushLimit);
-    // the team's kinds (research/PWA-APPS.md §5): the tools' "Benachrichtigungen" (signed in) and the drafts run (a key)
+    // the team's kinds (research/PWA-APPS.md §5): admin and embassy "Benachrichtigungen" (signed in)
     $app->get('/api/push/prefs', [PushController::class, 'prefs']);
     $app->put('/api/push/prefs', [PushController::class, 'setPref']);
-    $app->map(['GET', 'POST'], '/api/push/cron', [PushController::class, 'cron']);
 
     $app->post('/api/auth/request', [AuthController::class, 'request']);
     $app->post('/api/auth/verify', [AuthController::class, 'verify']);
@@ -342,7 +341,7 @@ return static function (App $app): void {
     $app->post('/api/entities/{key:[A-Za-z0-9:._-]+}/{action:revert|revert-to}', [EntitiesController::class, 'revert']);
     // where a catalog item is placed in every toon (item limits, BACKLOG 10.39) – role creator
     $app->get('/api/catalog/items/{id:[A-Za-z0-9_.-]{1,100}}/placements', [EntitiesController::class, 'itemPlacements']);
-    $app->get('/api/catalog/docs/{kind:items|recipes|albums|products|editions|home-scenes|airlift-carriers|instruments|presets|rigs|modules|experiences}', [EntitiesController::class, 'catalogDocs']);
+    $app->get('/api/catalog/docs/{kind:items|recipes|albums|products|editions|home-scenes|airlift-carriers|instruments|presets|rigs|modules|experiences|canvases|canvas-bundles}', [EntitiesController::class, 'catalogDocs']);
     // the creator's SCUTOONS-wide flow: every toon's ways out of its chapters + dead things (docs/API.md "Flow index", role creator)
     $app->get('/api/creator/flow-index', [FlowController::class, 'index']);
     $app->get('/api/creator/story-events', [FlowController::class, 'storyEvents']);

@@ -121,8 +121,8 @@ final class SceneContentTest extends TestCase
         self::assertSame(9, $sized['items']['candle']['picture']['size']);
     }
     /**
-     * A look's own form and 3D model reach the deck beside its views: the look's model, else the persona's, and the
-     * persona's idle (#817); a member
+     * A look's own form and 3D model reach the deck beside its views: the look's model, else the persona's, the
+     * persona's idle (#817) and its body preset (#1222: the mannequin of the blocking figure); a member
      * with neither model nor picture gets both null and empty views (the deck draws its default character, Mellow
      * Mantis). Written to fixtures/scenes/scene-content-characters.json, which deck-space's push.rs test and the
      * headless scenario 32 read – `UPDATE_FIXTURES=1` writes it, a plain run fails when it is stale.
@@ -134,7 +134,7 @@ final class SceneContentTest extends TestCase
             ['id' => 'catpope', 'personas' => [['id' => 'regular', 'model' => 'characters/catpope/catpope.glb', 'animations' => ['idle' => ['animation' => 'characters/animations/catpope-idle.glb']], 'looks' => [
                 ['id' => 'default', 'default' => true, 'form' => 'card', 'model' => 'characters/catpope/catpope-robe.glb', 'images' => $views('catpope')],
             ]]]],
-            ['id' => 'toptoy', 'personas' => [['id' => 'regular', 'model' => ' characters/toptoy/toptoy.glb ', 'animations' => ['idle' => ['clip' => 'walk']], 'looks' => [['id' => 'default', 'form' => 'cube', 'images' => $views('toptoy')]]]]],
+            ['id' => 'toptoy', 'personas' => [['id' => 'regular', 'model' => ' characters/toptoy/toptoy.glb ', 'body' => 'wings', 'animations' => ['idle' => ['clip' => 'walk']], 'looks' => [['id' => 'default', 'form' => 'cube', 'images' => $views('toptoy')]]]]],
             ['id' => 'boy', 'personas' => [['id' => 'regular', 'looks' => [['id' => 'default', 'model' => '', 'images' => []]]]]],
             ['id' => 'mellowmantis', 'personas' => [['id' => 'regular', 'model' => 'characters/mellowmantis/mellowmantis.glb', 'looks' => [['id' => 'default', 'images' => $views('mellowmantis')]]]]],
         ]];
@@ -149,6 +149,10 @@ final class SceneContentTest extends TestCase
         self::assertSame([null, 'walk'], [$c['toptoy']['idle'], $c['toptoy']['clip']]);
         self::assertContains('characters/animations/catpope-idle.glb', SceneContent::paths($a));
         self::assertSame(3, SceneContent::withSizes($a, ['characters/toptoy/toptoy.glb' => 3])['characters']['toptoy']['model']['size']);
+        // #1222: the persona's body preset travels the answer, resolved – the mannequin the deck's blocking figure
+        // stands as when it has no model (two-legs the default, not stored)
+        self::assertSame('wings', $c['toptoy']['body'], "the persona's body preset");
+        self::assertSame(['two-legs', 'two-legs', 'two-legs'], [$c['catpope']['body'], $c['boy']['body'], $c['mellowmantis']['body']], 'the default preset resolved');
 
         $pretty = json_encode(json_decode(SceneContent::json($a)), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION) . "\n";
         $file = dirname(__DIR__, 3) . '/tests/fixtures/scenes/scene-content-characters.json';

@@ -10,11 +10,18 @@ mod cameras;
 mod compare;
 mod timeline;
 mod animatic;
+mod bundles;
+mod proof;
+mod blocking;
 mod by_hand;
 mod canvas;
+mod copy;
 mod keys;
 mod looks;
+mod masters;
 mod shot;
+mod picture;
+pub(super) mod wildcards;
 
 const CHAPTER: &str = "chapter:catpope:3";
 const SCENE: &str = "story-25";
@@ -35,6 +42,7 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("looks", 29) => "native-blocking.png",
         ("looks", 39) => "native-previs.png",
         ("looks", 49) => "native-detail.png",
+        ("looks", 69) => "native-ink.png",
         ("compare", 9) => "native-before-compare.png",
         ("compare", 39) => "native-compare.png",
         ("compare", 45) => "native-compare-picked.png",
@@ -53,8 +61,21 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("shot", 17) => "native-shot-picture.png",
         ("canvas", 13) => "native-canvas-values.png",
         ("canvas", 19) => "native-canvas-version.png",
+        ("copy", copy::K_INSTANCE_SHOT) => "native-copy-instance.png",
+        ("copy", copy::K_COPY_SHOT) => "native-copy-made.png",
+        ("masters", masters::M_TAB_SHOT) => "native-masters-tab.png",
+        ("bundles", bundles::B_START_SHOT) => "native-bundles-start.png",
+        ("bundles", bundles::B_SHELF_SHOT) => "native-bundles-shelf.png",
+        ("proof", proof::P_SHOT) => "native-proof-canvas.png",
+        ("masters", masters::M_REVIEW_SHOT) => "native-masters-review.png",
+        ("masters", masters::M_PROMPT_SHOT) => "native-masters-new.png",
+        ("wildcards", wildcards::W_SLOT_SHOT) => "native-wildcards-slot.png",
+        ("wildcards", wildcards::W_MASTER_SHOT) => "native-wildcards-master.png",
         ("by-hand", 13) => "native-by-hand-shot.png",
         ("by-hand", 19) => "native-by-hand-all.png",
+        ("shot-picture", picture::L_SHOT) => "native-shot-picture-instance.png",
+        ("shot-frame", picture::L_SHOT) => "native-shot-picture-frame.png",
+        ("shot-unblocked", picture::L_SHOT) => "native-shot-picture-unblocked.png",
         _ => return None,
     };
     Some(args.screenshot.as_ref()?.with_file_name(name))

@@ -3,14 +3,16 @@
 #   apps      cargo packages built beside the deck
 #   platform  the platform's features (not modules)
 #   modules   "all" = every stage module (deck-core's STAGE_MODULES) but those in `without`; or a list a class needs beyond its scenes
+#   features  cargo features beside the stage modules: a look, a pipeline or an effect (RULES L3)
 # `--host` leaves the platform out: the same class checked on a build machine.
 
-# X1, PCs, the conductor: the deck and the editor, every module
+# X1, PCs, the conductor: the deck and the editor, every module; Ink, the full tier's first Library look
 [full]
 apps = ["deck-editor"]
 platform = ["pipewire", "gamepad"]
 modules = "all"
 without = ["link", "pipewire"]
+features = ["ink"]
 
 # Raspberry Pi, RK3588 class B, small decks: the deck only, conducted from another device
 [lean]

@@ -5,7 +5,7 @@
 
 struct Frame {
     view_proj: mat4x4<f32>,
-    // xyz = the eye
+    // xyz = the eye, w = 1 while the core's own key lights the frame (no light object does)
     eye: vec4<f32>,
     // time, the room's light, the being's glow, its hue
     look: vec4<f32>,
@@ -36,6 +36,13 @@ fn clay(n: vec3<f32>) -> vec4<f32> {
 
 fn effects() -> bool { return frame.screen.w == 0.0; }
 
+// What has no baked light: the core's own key (scene_look.rs, along the clay's key), soft and wrapped, while no light
+// object lights the frame; a light object switches it off, and the scene's lights (`glow_light`) light it over a fill.
+fn keyed(n: vec3<f32>) -> f32 {
+    if frame.eye.w > 0.5 { return 0.55 + 0.45 * max(dot(n, frame.clay_key.xyz), 0.0); }
+    return 0.2 + 0.3 * frame.clay_rim.w;
+}
+
 fn fogged(c: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     let d = distance(world, frame.eye.xyz);
     return mix(frame.fog.rgb, c, exp(-d * frame.fog.a));
@@ -57,6 +64,10 @@ struct RoomOut {
 
 @vertex
 fn vs_room(@location(0) pos: vec3<f32>, @location(1) color: vec4<f32>, @location(2) uv: vec2<f32>) -> RoomOut {
+    return room_vertex(pos, color, uv);
+}
+
+fn room_vertex(pos: vec3<f32>, color: vec4<f32>, uv: vec2<f32>) -> RoomOut {
     var o: RoomOut;
     o.clip = frame.view_proj * vec4<f32>(pos, 1.0);
     o.color = color;
@@ -91,11 +102,16 @@ fn glow_light(world: vec3<f32>, face: vec3<f32>) -> vec3<f32> {
     return sum;
 }
 
+// a face's normal from the world position's screen derivatives, turned toward the eye
+fn facing(world: vec3<f32>) -> vec3<f32> {
+    let c = cross(dpdx(world), dpdy(world));
+    let n = c * inverseSqrt(max(dot(c, c), 1e-20));
+    return select(-n, n, dot(n, frame.eye.xyz - world) >= 0.0);
+}
+
 @fragment
 fn fs_room(i: RoomOut) -> @location(0) vec4<f32> {
-    let c = cross(dpdx(i.world), dpdy(i.world));
-    let n = c * inverseSqrt(max(dot(c, c), 1e-20));
-    let face = select(-n, n, dot(n, frame.eye.xyz - i.world) >= 0.0);
+    let face = facing(i.world);
     if frame.screen.w == 2.0 { return clay(face); }
     let tex = textureSample(room_tex, room_smp, i.uv);
     let lit = tex.rgb * (i.color.rgb * frame.look.y + glow_light(i.world, face));
@@ -109,6 +125,8 @@ struct Figure {
     joints: array<mat4x4<f32>, 128>,
     // glow, hue, pulse, 0
     look: vec4<f32>,
+    // x = its object id (object.rs)
+    object: vec4<u32>,
 };
 
 @group(2) @binding(0) var<uniform> figure: Figure;
@@ -144,6 +162,10 @@ fn vs_figure(
 
 @fragment
 fn fs_figure(i: FigureOut) -> @location(0) vec4<f32> {
+    return figure_shade(i);
+}
+
+fn figure_shade(i: FigureOut) -> vec4<f32> {
     let n0 = normalize(i.normal);
     let n = select(-n0, n0, dot(n0, frame.eye.xyz - i.world) >= 0.0);
     if frame.screen.w == 2.0 { return clay(n); }
@@ -152,10 +174,8 @@ fn fs_figure(i: FigureOut) -> @location(0) vec4<f32> {
         discard;
     }
 
-    // a soft key light from above the eye, wrapped (a figure has no baked light as the room has)
-    let key = normalize(frame.eye.xyz - i.world + vec3<f32>(0.0, 2.0, 0.0));
-    let shade = 0.55 + 0.45 * max(dot(n, key), 0.0);
-    if frame.screen.w == 1.0 { return vec4<f32>(to_srgb(fogged(tex.rgb * i.color.rgb * shade * frame.look.y, i.world)), 1.0); }
+    let shade = keyed(n);
+    if frame.screen.w == 1.0 { return vec4<f32>(to_srgb(fogged(tex.rgb * i.color.rgb * (shade * frame.look.y + glow_light(i.world, n)), i.world)), 1.0); }
     let glow = figure.look.x;
     let tint = hsv(figure.look.y, 0.5, 1.0);
     let base = tex.rgb * i.color.rgb;
@@ -163,7 +183,7 @@ fn fs_figure(i: FigureOut) -> @location(0) vec4<f32> {
     return vec4<f32>(to_srgb(fogged(lit, i.world)), 1.0);
 }
 
-// ---- what modules draw: the core's placeholder shapes, instanced (drawn.rs) – lit from above like the figures ----
+// ---- what modules draw: the core's placeholder shapes, instanced (drawn.rs) – lit by the key like the figures ----
 
 struct DrawnOut {
     @builtin(position) clip: vec4<f32>,
@@ -187,6 +207,10 @@ fn vs_drawn(
     @location(4) size: vec4<f32>,
     @location(5) color: vec4<f32>,
 ) -> DrawnOut {
+    return drawn_vertex(pos, normal, at, rotation, size, color);
+}
+
+fn drawn_vertex(pos: vec3<f32>, normal: vec3<f32>, at: vec4<f32>, rotation: vec4<f32>, size: vec4<f32>, color: vec4<f32>) -> DrawnOut {
     let world = at.xyz + turn(rotation, pos * size.xyz);
     var o: DrawnOut;
     o.clip = frame.view_proj * vec4<f32>(world, 1.0);
@@ -200,10 +224,9 @@ fn vs_drawn(
 fn fs_drawn(i: DrawnOut) -> @location(0) vec4<f32> {
     if frame.screen.w == 2.0 { return clay(normalize(i.normal)); }
     let n = normalize(i.normal);
-    // a sun from above, a softer fill from the eye: low-poly faces read as facets
-    let sun = max(dot(n, normalize(vec3<f32>(0.35, 1.0, 0.25))), 0.0);
+    // the key, a softer fill from the eye: low-poly faces read as facets
     let fill = max(dot(n, normalize(frame.eye.xyz - i.world)), 0.0);
-    let shade = 0.45 + 0.4 * sun + 0.2 * fill;
+    let shade = keyed(n) * (0.8 + 0.2 * fill);
     let lit = i.color.rgb * (shade * frame.look.y + glow_light(i.world, n));
     return vec4<f32>(to_srgb(fogged(lit, i.world)), 1.0);
 }
@@ -229,6 +252,10 @@ fn vs_sphere(
     @location(3) color: vec4<f32>,
     @location(4) extra: vec4<f32>,
 ) -> SphereOut {
+    return sphere_vertex(unit, center, radius, color, extra);
+}
+
+fn sphere_vertex(unit: vec3<f32>, center: vec3<f32>, radius: f32, color: vec4<f32>, extra: vec4<f32>) -> SphereOut {
     var o: SphereOut;
     let world = center + unit * radius;
     o.clip = frame.view_proj * vec4<f32>(world, 1.0);
@@ -425,6 +452,10 @@ fn vs_head(
     @location(5) extra: vec4<f32>,
     @location(6) more: vec4<f32>,
 ) -> HeadOut {
+    return head_vertex(grid, center_size, right_bulge, up_alpha, fwd_layer, extra, more);
+}
+
+fn head_vertex(grid: vec2<f32>, center_size: vec4<f32>, right_bulge: vec4<f32>, up_alpha: vec4<f32>, fwd_layer: vec4<f32>, extra: vec4<f32>, more: vec4<f32>) -> HeadOut {
     var o: HeadOut;
     let machine = fwd_layer.w < 0.5;
     // the machine layer sits behind the face and a little larger: a layered head, its parallax as the camera turns
@@ -449,6 +480,10 @@ fn vs_head(
 
 @fragment
 fn fs_head(i: HeadOut) -> @location(0) vec4<f32> {
+    return head_shade(i);
+}
+
+fn head_shade(i: HeadOut) -> vec4<f32> {
     if frame.screen.w == 2.0 {
         if length(i.more.zw) > 1.0 { discard; }
         return clay(normalize(i.normal));
@@ -536,6 +571,10 @@ fn vs_card(
     @location(3) up_pulse: vec4<f32>,
     @location(4) more: vec4<f32>,
 ) -> CardOut {
+    return card_vertex(grid, feet_glow, right_hue, up_pulse, more);
+}
+
+fn card_vertex(grid: vec2<f32>, feet_glow: vec4<f32>, right_hue: vec4<f32>, up_pulse: vec4<f32>, more: vec4<f32>) -> CardOut {
     var o: CardOut;
     // the plate's grid (-1 … 1) as a flat quad: across by `right` (half the width), from the feet up by `up`
     let world = feet_glow.xyz + right_hue.xyz * grid.x + up_pulse.xyz * (grid.y * 0.5 + 0.5);
@@ -548,6 +587,10 @@ fn vs_card(
 
 @fragment
 fn fs_card(i: CardOut) -> @location(0) vec4<f32> {
+    return card_shade(i);
+}
+
+fn card_shade(i: CardOut) -> vec4<f32> {
     let tex = textureSample(room_tex, room_smp, i.uv);
     let glow = select(0.0, i.look.x, effects());
     let tint = hsv(i.look.y, 0.5, 1.0);

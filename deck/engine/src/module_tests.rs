@@ -182,7 +182,7 @@ impl ModuleInstance for Fake {
 }
 
 /// the stand-in modules by name: descriptor JSON (ABI v2) and behaviour
-const MODULES: [(&str, &str, Plays); 6] = [
+const MODULES: [(&str, &str, Plays); 8] = [
     (
         "t_wide",
         r#"{"abi":2,"name":"t_wide","version":"1","params":[{"name":"p","min":0,"max":1,"default":0.5}],"ports":[
@@ -209,6 +209,18 @@ const MODULES: [(&str, &str, Plays); 6] = [
         r#"{"abi":2,"name":"t_listener","version":"1","params":[],"ports":[
             {"name":"notes","dir":"in","type":"event","names":["music.note"],"capacity":16},
             {"name":"cues","dir":"in","type":"event","names":["story.cue"],"props":["x","level"]}]}"#,
+        Plays::Listener,
+    ),
+    (
+        "t_dmx_listener",
+        r#"{"abi":2,"name":"t_dmx_listener","version":"1","params":[],"ports":[
+            {"name":"cross","dir":"in","type":"event","names":["dmx.cross"],"props":["universe","ch","value","threshold"]}]}"#,
+        Plays::Listener,
+    ),
+    (
+        "t_motion_listener",
+        r#"{"abi":2,"name":"t_motion_listener","version":"1","params":[],"ports":[
+            {"name":"shake","dir":"in","type":"event","names":["motion.shake"],"capacity":16}]}"#,
         Plays::Listener,
     ),
     (
@@ -631,6 +643,83 @@ mod events {
         assert!(got[3..].iter().all(|g| (g.0, g.1, g.2) == (2.0 * q, 5, Some(EvKind::NoteOff))), "the keys go up on their frame: {got:?}");
         let ids = |kind: EvKind| seen.events.iter().filter(|(_, ev)| ev.kind() == Some(kind)).map(|(_, ev)| ev.id).collect::<Vec<_>>();
         assert_eq!(ids(EvKind::NoteOn), ids(EvKind::NoteOff), "each off ends its own key");
+    }
+
+    /// #1213: a DMX threshold crossing is a routed event; the world node's universe suggestion, channel and threshold
+    /// filter what its cable hears. The universe itself never enters an address.
+    #[test]
+    fn a_dmx_crossing_reaches_only_the_world_nodes_universe_and_channel() {
+        use deck_events::adapters::dmx::Dmx;
+        let text = "[[node]]
+id=\"w\"
+kind=\"world\"
+source=\"dmx\"
+channel=12
+universe=2
+threshold=128
+listen=[\"dmx.cross\"]
+                    [[node]]
+id=\"li\"
+kind=\"module:t_dmx_listener\"
+[[link]]
+from=\"w.events\"
+to=\"li.cross\"
+";
+        let (mut e, mut h, src) = build(text, 2);
+        let routing = h.events.take_routing();
+        let mut outlets = routing.outlets;
+        let mut dmx = Dmx::new(&mut h.events.names, None);
+        dmx.watch_routed(None, 12, 128).unwrap();
+        let mut send = |universe, values: &[u8]| {
+            let mut out = Vec::new();
+            dmx.feed_range(universe, 12, values, &mut out).unwrap();
+            for ev in out {
+                for &t in routing.table.targets(ev.name) {
+                    outlets[t as usize].push(ev.clone()).unwrap();
+                }
+            }
+        };
+        send(1, &[255]); // the spore suggests universe 2: universe 1 is not its crossing
+        send(2, &[0]);   // no crossing yet
+        send(2, &[255]);
+        send(2, &[100]);
+        for _ in 0..2 {
+            quantum(&mut e, 2);
+        }
+        let seen = src.seen(0);
+        let seen = seen.lock().unwrap();
+        let got: Vec<[f32; 4]> = seen.events.iter().map(|(_, ev)| [ev.v[0], ev.v[1], ev.v[2], ev.v[3]]).collect();
+        assert_eq!(got, [[2.0, 12.0, 255.0, 128.0], [2.0, 12.0, 100.0, 128.0]], "only universe 2's two crossings");
+    }
+
+    /// #1214: the motion input adapter's rate-capped shake is a routed deck event; the world node's cable carries it
+    /// into the module input like any other device event.
+    #[test]
+    fn a_motion_sample_burst_reaches_the_motion_world_nodes_cable_once() {
+        use deck_core::sensors::{MotionSample, GRAVITY};
+        use deck_events::adapters::motion::Motion;
+        let text = "[[node]]\nid=\"w\"\nkind=\"world\"\nsource=\"motion\"\nlisten=[\"motion.shake\"]\n\
+                    [[node]]\nid=\"li\"\nkind=\"module:t_motion_listener\"\n[[link]]\nfrom=\"w.events\"\nto=\"li.shake\"\n";
+        let (mut e, mut h, src) = build(text, 2);
+        let routing = h.events.take_routing();
+        let mut outlets = routing.outlets;
+        let mut motion = Motion::new(&mut h.events.names, None);
+        let spike = |at_ms| MotionSample::new([0.0, 0.0, GRAVITY + 9.0], [0.0; 3], [0.0, 0.0, 0.0, 1.0], at_ms);
+        let mut out = Vec::new();
+        assert!(motion.feed(&spike(100.0), &mut out));
+        assert!(!motion.feed(&spike(200.0), &mut out), "inside the cap: no second event");
+        assert_eq!(out.len(), 1);
+        for ev in out {
+            for &t in routing.table.targets(ev.name) {
+                outlets[t as usize].push(ev.clone()).unwrap();
+            }
+        }
+        quantum(&mut e, 2);
+        let seen = src.seen(0);
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.events.len(), 1, "one shake reaches the cabled module input");
+        assert_eq!(seen.events[0].1.kind(), Some(EvKind::Event));
+        assert_eq!(seen.events[0].1.frame, 0, "a trigger plays on the next block");
     }
 
     #[test]

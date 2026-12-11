@@ -327,16 +327,21 @@
       "type": "string"
     },
     "Form": {
-      "description": "how a member stands on the stage (a holder may choose it: `form = \"card\"` / `\"look\"`)",
+      "description": "how a member stands on the stage (a holder may choose it: `form = \"card\"` / `\"look\"` / `\"being\"`)",
       "oneOf": [
         {
           "const": "look",
-          "description": "its 3D look: the being of its rig (#492)",
+          "description": "its 3D look: its model once one is here, else the blocking figure (#1222)",
           "type": "string"
         },
         {
           "const": "card",
           "description": "its 2D picture standing at its spot",
+          "type": "string"
+        },
+        {
+          "const": "being",
+          "description": "the being of its rig, where its holder asks to see the rig (#1222: the being stops being a fallback)",
           "type": "string"
         }
       ]
@@ -416,7 +421,7 @@
               "type": "null"
             }
           ],
-          "description": "how its member stands (`card`: 2D, `look`: 3D) over what the stage gives (cast.rs `form`); none = the stage's"
+          "description": "how its member stands (`card`: 2D, `look`: 3D, `being`: its rig's being where it asks to see the rig) over what\nthe stage gives (cast.rs `form`); none = the stage's"
         },
         "id": {
           "description": "its name in the document and in a use's `with` (`left`, `who`); not an address – a filled holder's address is its\nfiller's place (`scene:stage/character:catpope/…`), an empty one has none",
@@ -490,6 +495,10 @@
             }
           ],
           "description": "the rig its filler plays; none = the filler's own (`character:catpope` → `rig:character.catpope`). Without a\nfiller and a `fill` it is a placed rig: the rig stands there as its body, like a 3D model – not replaceable from\noutside"
+        },
+        "silent": {
+          "description": "its member stands without a rig: no sound and no instruments of its own on the stage, only its figure (a blocking)",
+          "type": "boolean"
         },
         "spot": {
           "description": "the spot of the set where it stands and enters (`spot_left`); none = the scene's spot",

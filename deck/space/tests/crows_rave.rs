@@ -87,7 +87,7 @@ fn three_crows_stand_in_a_row_in_3d_beside_the_drum_machine() {
     for n in r.scene.nodes.iter().filter(|n| n.kind == "look") {
         let chosen = n.params.get("form").and_then(|v| v.as_str()).and_then(Form::parse);
         let f = form(&Who::parse(n.params["who"].as_str().unwrap()).unwrap(), s3, chosen, None);
-        assert_eq!((f, drawing(f, true), drawing(f, false)), (Form::Look, Drawing::Model, Drawing::Being), "{}", n.id);
+        assert_eq!((f, drawing(f, true), drawing(f, false)), (Form::Look, Drawing::Model, Drawing::Figure), "{}", n.id);
     }
     let doc = document();
     let drums = doc.holders.iter().find(|h| h.id == "drum-machine").unwrap();
@@ -202,7 +202,7 @@ fn crows_rave_s_drum_machine_holder_places_the_rig() {
     assert_eq!((word("who"), word("rig"), word("body")), (Some("item:drum-machine"), Some("item.drum-machine"), Some("characters/takeyari-drum/takeyari-drum-regular.glb")));
     assert_eq!(look.params["at"][0].as_float(), Some(2.25));
     let f = form_rigged(&Who::parse("item:drum-machine").unwrap(), stage_3d(&r.scene), None, None, Rigged { placed: true, body: true });
-    assert_eq!((f, drawing(f, true), drawing(f, false)), (Form::Look, Drawing::Model, Drawing::Being));
+    assert_eq!((f, drawing(f, true), drawing(f, false)), (Form::Look, Drawing::Model, Drawing::Figure));
     assert!(r.scene.links.iter().any(|l| l.from == "drum-machine_seq_seq.lane1" && l.to == "drum-machine_kick_voice.notes"));
     let refused = resolve(&doc, &BTreeMap::from([("drum-machine".to_string(), Fillers::One("item:cowbell".into()))]), false, &rigs, &no_sets).unwrap_err();
     assert_eq!(refused, ["'drum-machine' is a placed rig: nothing outside replaces it"]);

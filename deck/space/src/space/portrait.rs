@@ -152,8 +152,10 @@ pub struct Portraits {
 #[cfg(feature = "native")]
 fn load(source: &dyn Source, picture: &Picture) -> Result<Got, String> {
     if moving(picture) {
-        #[cfg(feature = "media")]
+        #[cfg(all(feature = "media", not(target_arch = "wasm32")))]
         return crate::video::Movie::spawn(source.bytes(picture)?, &picture.id).map(Got::Movie);
+        #[cfg(all(feature = "media", target_arch = "wasm32"))]
+        return crate::video::Movie::open(source.bytes(picture)?).map(Got::Movie);
         #[cfg(not(feature = "media"))]
         return Err(format!("{}: this deck is built without video (the media module)", picture.id));
     }
@@ -302,6 +304,11 @@ impl Portraits {
 
     pub fn ready(&self, slot: usize) -> bool {
         self.slots.get(slot).is_some_and(|s| s.state == State::Ready)
+    }
+
+    /// a picture asked for has not come yet (neither decoded nor missing)
+    pub fn loading(&self) -> bool {
+        self.slots.iter().any(|s| s.state == State::Loading)
     }
 
     /// The slot a head shows for mood `mood` of its `sprites`: that mood's when it is ready, else the nearest ready one

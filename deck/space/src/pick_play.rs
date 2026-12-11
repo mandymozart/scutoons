@@ -2,7 +2,7 @@
 use crate::{
     published::SceneRef,
     scene::Scene,
-    story::{Representation, SceneLook, StoryChapter},
+    story::{Look, Representation, StoryChapter},
 };
 use deck_sequence::{containers::chapter_address, ScenePick, Sequence};
 use std::collections::BTreeMap;
@@ -10,7 +10,8 @@ use std::collections::BTreeMap;
 #[derive(Clone)]
 pub struct Picked {
     pub reference: SceneRef,
-    pub look: crate::story::SceneLook,
+    /// as stored: a built-in look or a Library look's address; the deck that draws it refuses one its build lacks
+    pub look: Look,
 }
 
 /// What a storyfront's pick of a story scene plays (#1106): the scene it names in the pick's look, or the script's
@@ -50,12 +51,12 @@ impl Picked {
     pub fn new(picture: &ScenePick) -> Result<Self, String> {
         let reference =
             SceneRef::parse(&picture.reference).ok_or("A scene pick needs a scene reference")??;
-        Ok(Self { reference, look: picture.look })
+        Ok(Self { reference, look: picture.look.clone() })
     }
 
     /// #1106: the pick as the wire carries it (protocol `StoryPick`): the look, to apply to the scene `reference` the
     /// conductor resolved.
-    pub fn drawn(reference: SceneRef, look: SceneLook) -> Self {
+    pub fn drawn(reference: SceneRef, look: Look) -> Self {
         Self { reference, look }
     }
 
@@ -83,7 +84,7 @@ impl Picked {
             .ok_or_else(|| format!("{by} picks {rep:?} of {scene_or_rep}, which this story scene does not hold"))?;
         match rep {
             Representation::Scene { reference, .. } => {
-                let look = scene.picks.iter().find(|p| p.by == by && p.rep == rep.id()).and_then(|p| p.look).unwrap_or_default();
+                let look = scene.picks.iter().find(|p| p.by == by && p.rep == rep.id()).and_then(|p| p.look.clone()).unwrap_or_default();
                 let picture = ScenePick { reference: reference.clone(), look };
                 Ok(Front::Scene(Self::new(&picture)?))
             }
@@ -92,17 +93,20 @@ impl Picked {
         }
     }
 
-    pub fn apply(&self, scene: &mut Scene) {
-        self.apply_stage(&mut scene.stage);
+    /// The pick's look on the scene; Err = this deck's build does not carry the look (`look::carried`), refused by its name.
+    pub fn apply(&self, scene: &mut Scene) -> Result<(), String> {
+        self.apply_stage(&mut scene.stage)
     }
 
-    pub fn apply_stage(&self, stage: &mut crate::scene::StageSettings) {
-        stage.pick_look = Some(self.look);
+    pub fn apply_stage(&self, stage: &mut crate::scene::StageSettings) -> Result<(), String> {
+        crate::look::carried(&self.look, Default::default())?;
+        stage.pick_look = Some(self.look.clone());
+        Ok(())
     }
 
     pub fn apply_text(&self, text: &str) -> Result<String, String> {
         let mut scene = Scene::parse(text).map_err(|why| why.to_string())?;
-        self.apply(&mut scene);
+        self.apply(&mut scene)?;
         toml::to_string(&scene).map_err(|why| why.to_string())
     }
 }

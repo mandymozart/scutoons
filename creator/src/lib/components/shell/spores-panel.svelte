@@ -3,8 +3,9 @@
 	import { Field, ListRow, Menu, MenuItem, Section } from '@scutoons/ui/editor';
 	import { shell } from '$lib/shell/shell.svelte.ts';
 	import { dispatchSporeGesture, type SporeMenu } from '$lib/spores/dispatch.ts';
+	import type { Spores } from '@scutoons/api';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
-	import { SporesView, type SporeAddAction, type SporeGesture } from '$lib/spores/view.ts';
+	import { SporesView } from '$lib/spores/view.ts';
 	import { m } from '$lib/paraglide/messages.js';
 	import { toast } from '$lib/toasts.ts';
 
@@ -29,23 +30,12 @@
 
 	let menu = $state.raw<SporeMenu | null>(null);
 	let query = $state('');
-	const families = $derived.by(() => {
-		const groups = new Map<string, SporeAddAction[]>();
-		if (menu?.kind === 'addMenu') {
-			const words = query.toLowerCase().trim().split(/\s+/);
-			for (const action of menu.actions) {
-				const name = `${action.label} ${action.detail} ${action.family}`.toLowerCase();
-				if (!words.every((word) => name.includes(word))) continue;
-				if (!groups.has(action.family)) groups.set(action.family, []);
-				groups.get(action.family)?.push(action);
-			}
-		}
-		return [...groups];
-	});
+	let showAll = $state(false);
+	const entries = $derived(menu?.kind === 'addMenu' && view ? view.addEntries(menu.menu, query, showAll) : []);
 
-	function ongesture(gesture: SporeGesture) {
+	function ongesture(gesture: Spores.Gesture) {
 		dispatchSporeGesture(sporeScope.offer, gesture, {
-			menu: (request) => { query = ''; menu = request; },
+			menu: (request) => { query = ''; showAll = false; menu = request; },
 			unfold,
 			refused: (text) => toast(text, { type: 'warning' })
 		});
@@ -120,14 +110,17 @@
 				{#snippet children()}
 					{#if menu?.kind === 'addMenu'}
 						<Field bare type="search" bind:value={query} label={m['library.find']()} placeholder={m['library.find']()} data-testid="spore-add-search" onkeydown={(e) => {
-							const first = families[0]?.[1][0];
-							if (e.key === 'Enter' && first) { e.preventDefault(); run(first.id); }
+							const first = entries.find((entry) => entry.kind === 'row');
+							if (e.key === 'Enter' && first?.kind === 'row') { e.preventDefault(); run(first.id); }
 						}} />
-						{#each families as [family, actions] (family)}
-							<MenuItem label={family} muted />
-							{#each actions as action (action.id)}
-								<MenuItem label={action.label} kbd={action.detail} data-testid="spore-add-{action.id}" onclick={() => run(action.id)} />
-							{/each}
+						{#each entries as entry}
+							{#if entry.kind === 'header'}
+								<MenuItem label={entry.label} muted />
+							{:else if entry.kind === 'more'}
+								<MenuItem label={entry.label} kbd={String(entry.detail)} data-testid="spore-add-more" onclick={() => (showAll = true)} />
+							{:else}
+								<MenuItem label={entry.label} kbd={entry.detail} muted={entry.dim} data-testid="spore-add-{entry.id}" onclick={() => run(entry.id)} />
+							{/if}
 						{/each}
 					{:else if menu}
 						{#each menu.actions as action (action.id)}

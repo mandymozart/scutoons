@@ -268,13 +268,17 @@ pub struct Holder {
     /// the modules on its member's slots (deck-catalog `slot`: an item's `motion`, on top of its spot)
     #[serde(default, rename = "module", skip_serializing_if = "Vec::is_empty")]
     pub modules: Vec<deck_catalog::slot::Attach>,
-    /// how its member stands (`card`: 2D, `look`: 3D) over what the stage gives (cast.rs `form`); none = the stage's
+    /// how its member stands (`card`: 2D, `look`: 3D, `being`: its rig's being where it asks to see the rig) over what
+    /// the stage gives (cast.rs `form`); none = the stage's
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form: Option<crate::cast::Form>,
     /// #817: the clip its member's 3D model plays, by name (its own model's `walk`, or the idle it adopted); none = its
     /// character's idle – a name the file lacks is named at load (figure.rs `choose`) and the model plays its own
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clip: Option<String>,
+    /// its member stands without a rig: no sound and no instruments of its own on the stage, only its figure (a blocking)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silent: bool,
 }
 
 impl Holder {
@@ -1062,14 +1066,15 @@ mod tests {
         assert!(SceneDocument::parse_json(bare).unwrap().check()[0].contains("needs a `space` node"));
     }
 
-    /// a holder's form is one of the cast's two words, written back as read
+    /// a holder's form is one of the cast's three words, written back as read
     #[test]
-    fn a_holders_form_is_card_or_look() {
+    fn a_holders_form_is_card_look_or_being() {
         let doc = |form: &str| SceneDocument::parse_json(&format!(r#"{{"format":2,"id":"x","holder":[{{"id":"a","ref":"character:catpope","form":"{form}"}}]}}"#));
         let card = doc("card").unwrap();
         assert_eq!(card.holders[0].form, Some(crate::cast::Form::Card));
         assert!(card.to_json().unwrap().contains(r#""form": "card""#));
         assert_eq!(doc("look").unwrap().holders[0].form, Some(crate::cast::Form::Look));
+        assert_eq!(doc("being").unwrap().holders[0].form, Some(crate::cast::Form::Being));
         assert!(doc("3d").is_err() && doc("Card").is_err(), "an unknown word is refused");
     }
 

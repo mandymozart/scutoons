@@ -291,10 +291,10 @@ impl Pieces {
 }
 
 /// #1106: the wire pick (protocol `StoryPick`) laid on the scene's TOML – the pick's look (`pick_play::Picked` applied
-/// to the text; the scene's lights are its own light objects, #1187). Err = it could not be read or applied; the scene then plays as it is.
+/// to the text; the scene's lights are its own light objects, #1187). Err = it could not be read or applied; a look this
+/// build lacks is refused by its name, never drawn as the scene's own look.
 fn apply_pick(place: &Place, p: &protocol::StoryPick, text: &str) -> Result<String, String> {
-    let look: crate::story::SceneLook = serde_json::from_value(serde_json::Value::String(p.look.clone()))
-        .map_err(|why| format!("{place}: the pick's look {:?}: {why}", p.look))?;
+    let look = crate::story::Look::parse(&p.look).ok_or_else(|| format!("{place}: the pick's look {:?} is no look", p.look))?;
     let reference = crate::published::SceneRef::parse(&place.to_string())
         .ok_or_else(|| format!("{place}: a pick plays a published scene"))?
         .map_err(|why| format!("{place}: {why}"))?;
@@ -414,13 +414,7 @@ fn load(place: &Place, mood: Option<&str>, pick: Option<&protocol::StoryPick>, f
         (None, "scene" | "character" | "item" | "rig") => match find(place) {
             Some(Found::Scene(text)) => {
                 let text = match (place.kind.as_str() == "scene", pick) {
-                    (true, Some(p)) => match apply_pick(place, p, &text) {
-                        Ok(text) => text,
-                        Err(why) => {
-                            problems.push(why);
-                            text
-                        }
-                    },
+                    (true, Some(p)) => apply_pick(place, p, &text)?,
                     _ => text,
                 };
                 return Played::scene(&text).map_err(|e| format!("{piece}: {e:#}"));
@@ -740,6 +734,21 @@ to = "out.in"
             log -= 1;
         }
         assert_eq!(d.log().count(), LOG_CAP, "the log is bounded");
+    }
+
+    #[test]
+    fn a_story_pick_look_is_carried_or_refused_without_fallback() {
+        let cell = cell(r#"{"mode":"own","layers":[{"id":"piece","src":{"kind":"piece","p":{"piece":"scene:nave","pick":{"look":"generator:ink"}}}}]}"#);
+        let a = Pieces::new().cell(&cell, 0.0, nave);
+        if cfg!(feature = "ink") {
+            let What::Load { scene, .. } = &a.what else { panic!("{a:?}") };
+            let look = Scene::parse(scene).unwrap().stage.pick_look.expect("the pick's look is on the scene");
+            assert_eq!(look.word(), crate::story::INK);
+            assert!(a.problems.is_empty(), "{a:?}");
+        } else {
+            assert_eq!(a.what, What::Kept, "Ink is never drawn as the scene's own look");
+            assert_eq!(a.problems, ["The look Ink is not built into this deck."]);
+        }
     }
 
     #[test]

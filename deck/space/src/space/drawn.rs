@@ -8,6 +8,7 @@
 //! stalk's segments one model – or else by its place among the table's instances of its shape, so it keeps its model while
 //! the table lives), fitted to the placeholder (`fit`), flat shaded like it; a part the model brings itself (`STANDS_IN`, a
 //! node ring) is left out. A model that cannot be read leaves the set; an empty set draws the placeholders.
+use super::object::{ObjectId, Rows};
 use super::Space;
 use crate::instances::Table;
 use deck_module::instances::{look, shape};
@@ -27,8 +28,8 @@ pub struct ShapeVertex {
     pub normal: [f32; 3],
 }
 
-/// one instance for the GPU (64 bytes): its place in the world (w: its mesh), its turn (x y z w), its size (w unused), its
-/// colour (linear)
+/// one instance for the GPU (68 bytes): its place in the world (w: its mesh), its turn (x y z w), its size (w unused), its
+/// colour (linear), the thing it is (object.rs: its module node and its row, whatever mesh order the instances take)
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct DrawnInst {
@@ -36,6 +37,7 @@ pub struct DrawnInst {
     pub rotation: [f32; 4],
     pub scale: [f32; 4],
     pub colour: [f32; 4],
+    pub object: ObjectId,
 }
 
 /// One table on this stage: whose it is (a cast member's index; none = the scene's), its slots' sets and, per shape,
@@ -43,6 +45,8 @@ pub struct DrawnInst {
 #[derive(Debug)]
 struct Placed {
     table: Arc<Table>,
+    /// its rows' things, from its node's id
+    rows: Rows,
     owner: Option<usize>,
     sets: Vec<Set>,
     by_shape: [Option<usize>; SHAPES],
@@ -131,7 +135,7 @@ impl Space {
                         Err(e) => tracing::warn!("node '{}': a model of its slot {} can't be drawn ({e:#}) – the set goes without it", table.node, m.slot),
                     }
                 }
-                Placed { owner: owner(&table.node), table, sets, by_shape }
+                Placed { owner: owner(&table.node), rows: Rows::of(&table.node), table, sets, by_shape }
             })
             .collect();
         self.drawn.tables = placed;
@@ -159,7 +163,7 @@ impl Space {
             let (at, turn) = self.drawn_place(t.owner);
             t.table.with(|rows| {
                 let mut nth = [0u32; SHAPES];
-                for r in rows.iter().filter(|r| (r.shape as usize) < SHAPES) {
+                for (row, r) in rows.iter().enumerate().filter(|(_, r)| (r.shape as usize) < SHAPES) {
                     let s = r.shape as usize;
                     let at_shape = nth[s];
                     nth[s] += 1;
@@ -184,7 +188,7 @@ impl Space {
                         let k = pick(if group > 0 { group } else { at_shape }, models.len());
                         models[k][s].map_or(s, |m| SHAPES + m)
                     };
-                    out.push(DrawnInst { position: [w.x, w.y, w.z, mesh as f32], rotation: q.to_array(), scale: [r.scale[0], r.scale[1], r.scale[2], 0.0], colour: r.colour });
+                    out.push(DrawnInst { position: [w.x, w.y, w.z, mesh as f32], rotation: q.to_array(), scale: [r.scale[0], r.scale[1], r.scale[2], 0.0], colour: r.colour, object: t.rows.id(row as u32) });
                 }
             });
         }
@@ -381,6 +385,19 @@ mod gpu {
             gpu
         }
 
+        /// the shapes' pipeline in the scene's passes: `module` the space's with its passes (`vs_drawn_pass`,
+        /// `fs_shape_pass`), `layout` as `new`'s
+        #[cfg(feature = "ink")]
+        pub fn passes_pipe(device: &wgpu::Device, module: &wgpu::ShaderModule, layout: &wgpu::PipelineLayout) -> wgpu::RenderPipeline {
+            let shape_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
+            let inst_attrs = wgpu::vertex_attr_array![2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Uint32];
+            let buffers = [
+                Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<ShapeVertex>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &shape_attrs }),
+                Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<DrawnInst>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &inst_attrs }),
+            ];
+            crate::space::prepass::pipeline(device, "space drawn passes", module, layout, ("vs_drawn_pass", "fs_shape_pass"), &buffers, wgpu::CompareFunction::Less)
+        }
+
         /// the tables' models on the GPU, once they changed (a scene's start)
         pub fn models(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, drawn: &super::Drawn) {
             if drawn.version != self.version {
@@ -415,10 +432,15 @@ mod gpu {
 
         /// a draw per shape, inside the space's pass (the frame's bind group set)
         pub fn draw(&self, rp: &mut wgpu::RenderPass<'_>) {
+            self.draw_with(rp, &self.pipe);
+        }
+
+        /// a draw per shape with `pipe` (the forward pass's or the passes')
+        pub fn draw_with(&self, rp: &mut wgpu::RenderPass<'_>, pipe: &wgpu::RenderPipeline) {
             if self.inst.is_empty() {
                 return;
             }
-            rp.set_pipeline(&self.pipe);
+            rp.set_pipeline(pipe);
             rp.set_vertex_buffer(0, self.vb.slice(..));
             rp.set_vertex_buffer(1, self.buf.slice(..));
             let n = self.inst.len() as u32;

@@ -12,7 +12,7 @@ use crate::{Hit, State};
 use deck_kit::base::canvas::to_line;
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::graph::{self, Direction, Graph, Metrics, Placed};
-use deck_kit::base::signal::Signal;
+use deck_kit::base::signal::{Signal, SignalTable};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
 use deck_kit::editor::colour;
@@ -22,6 +22,14 @@ use protocol::spore_network::{Canvas, Direction as Side, Level, Point, Weave};
 /// The head in `a` (its height is the row's): the direction, Fit, Group (with a selection) and Note, the zoom and the
 /// signals the graph shows. What can be pressed.
 pub fn head(d: &mut DrawList, t: &Tokens, s: &State, (g, levels): (&Graph, &[Level]), a: Rect, pointer: (f32, f32)) -> Vec<(Rect, Hit)> {
+    let (hits, x) = head_controls(d, t, s, levels, a, pointer);
+    legend(d, t, g, a, x);
+    hits
+}
+
+/// The head's controls and the zoom, without the legend: what can be pressed and where they end, for a host that puts
+/// words of its own into the head and gives the `legend` what is left.
+pub fn head_controls(d: &mut DrawList, t: &Tokens, s: &State, levels: &[Level], a: Rect, pointer: (f32, f32)) -> (Vec<(Rect, Hit)>, f32) {
     let (pad, small) = (t.size.pad, t.size.small);
     let head = t.size.row;
     let mut hits = Vec::new();
@@ -66,8 +74,18 @@ pub fn head(d: &mut DrawList, t: &Tokens, s: &State, (g, levels): (&Graph, &[Lev
     }
     x += pad * 0.5;
     x += d.text(x, a.y + (head - small * 1.25) * 0.5 - 2.0, small, &format!("{:.0} %", s.view.zoom * 100.0), t.color.muted) + 2.0 * pad;
+    d.clip(before);
+    (hits, x)
+}
+
+/// The signals the graph shows, from `x` on in the head `a`: as many as have room.
+pub fn legend(d: &mut DrawList, t: &Tokens, g: &Graph, a: Rect, mut x: f32) {
+    let (pad, small, head) = (t.size.pad, t.size.small, t.size.row);
+    let before = d.current_clip();
+    d.clip(Some(a));
     let mut used: Vec<Signal> = g.nodes.iter().flat_map(|n| n.ins.iter().chain(&n.outs)).map(|p| p.signal).collect();
-    used.sort();
+    // the table's order (the contract's enum derives no Ord): every signal by its place in ALL
+    used.sort_by_key(|s| Signal::ALL.iter().position(|a| a == s).unwrap_or(usize::MAX));
     used.dedup();
     let r = small * 0.45;
     for sig in used {
@@ -80,7 +98,6 @@ pub fn head(d: &mut DrawList, t: &Tokens, s: &State, (g, levels): (&Graph, &[Lev
         x += d.text(x, a.y + (head - small * 1.25) * 0.5 - 2.0, small, sig.word(), t.color.muted) + pad * 1.5;
     }
     d.clip(before);
-    hits
 }
 
 /// where the ports of the open spores are pressed on screen (`reach` round each), those on the canvas only
@@ -211,12 +228,12 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
         if let Some(rows) = spore.faces.as_ref().and_then(|face| face.spore.as_ref()) {
             return rows.iter().filter_map(|entry| {
                 let (item_index, item) = interface.items.iter().enumerate().find(|(_, item)| item.id == entry.item)?;
-                Some(FaceRow { item, item_index, control: entry.control, pin: if entry.port { pin(item) } else { None } })
+                Some(FaceRow { item, item_index, control: entry.control, pin: if entry.port { pin(item) } else { None }, text_edit: crate::weave::look_text(spore, item) })
             }).collect();
         }
         interface.items.iter().enumerate().filter_map(|(item_index, item)| {
             let pin = pin(item)?;
-            Some(FaceRow { item, item_index, control: weave::default_control(item), pin: Some(pin) })
+            Some(FaceRow { item, item_index, control: weave::default_control(item), pin: Some(pin), text_edit: crate::weave::look_text(spore, item) })
         }).collect()
     }).collect();
     let problems: Vec<Vec<_>> = g.nodes.iter().map(|node| {
@@ -420,7 +437,11 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         let openable = spore.is_some_and(|spore| spore.can_open_editor == Some(true));
         let has_footer = hidden_counts[i] > 0 && !node.collapsed;
         let playable = spore.and_then(weave::event_outlet).is_some();
-        let card = crate::card::Card { node, placed: p, tint, playable, enterable, openable, problem_rows: if node.collapsed { 0 } else { problems[i].len() }, has_footer, face: &faces[i] };
+        let worded = spore.is_some_and(|spore| crate::wildcard::Wildcard::of(spore).is_some());
+        let not_running = spore.filter(|spore| lent.weave.is_some_and(|weave| !crate::registry::spore_runs_in_scope(weave.scope, spore))).map(|_| {
+            if lent.german { protocol::spore_text::Language::German } else { protocol::spore_text::Language::English }.text().not_running_here
+        });
+        let card = crate::card::Card { node, placed: p, tint, playable, enterable, openable, worded, not_running, problem_rows: if node.collapsed { 0 } else { problems[i].len() }, has_footer, face: &faces[i] };
         let r = crate::card::card(d, t, card, cam, &*s);
         if !node.collapsed {
             let z = cam.view.zoom;
@@ -445,7 +466,10 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
             let chip = crate::card::hidden_ports(d, t, r.body, cam.view.zoom, hidden_counts[i], s.opened_ports.contains(&node.id), cursor);
             hits.push((chip, Hit::HiddenPorts(i)));
         }
-        hits.extend(r.controls.into_iter().map(|(rect, item, action)| (rect, Hit::Control(i, item, action))));
+        hits.extend(r.controls.into_iter().map(|(rect, hit)| (rect, match hit {
+            crate::card::FaceHit::Control(item, action) => Hit::Control(i, item, action),
+            crate::card::FaceHit::Text(item) => Hit::Text(i, item),
+        })));
         if let Some(f) = r.fold {
             hits.push((f, Hit::Fold(i)));
         }
@@ -734,7 +758,7 @@ fn a_long_default_face_expands_without_hiding_wired_items() {
     }).collect();
     spore.interface = Some(Interface { items: spore.ports.iter().map(|port| InterfaceItem {
         id: port.id.clone(), label: port.label.clone(), signal: port.signal, dir: port.dir,
-        min: Some(0.0), max: Some(1.0), default: Some(0.0), value: None, unit: None, text: None, optional: None, kinds: None, accepts: InterfaceAccepts::One,
+        min: Some(0.0), max: Some(1.0), default: Some(0.0), value: None, unit: None, text: None, optional: None, also: None, kinds: None, accepts: InterfaceAccepts::One,
     }).collect() });
     spore.faces = None;
     let id = spore.id.clone();

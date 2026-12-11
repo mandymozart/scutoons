@@ -5,13 +5,14 @@
 //!
 //! Timing (B.6 clock): the offset to the relay is the median of 5 ping samples at join; `device` messages wait in a
 //! queue until their `at` (a late one plays at once), and `panic` empties the queue and silences every adapter.
-//! Not yet: the status window, `dmx-artnet` / `dmx-sacn`.
+//! Not yet: the status window, `dmx-sacn`.
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::time::Duration;
 
 use adapters_core::{Adapter, DeviceConfig, Inbound};
+use adapters_dmx_artnet::DmxArtNetAdapter;
 use adapters_dmx_usbpro::DmxUsbProAdapter;
 use adapters_midi::MidiAdapter;
 use adapters_osc::OscAdapter;
@@ -47,7 +48,7 @@ impl Patch {
 }
 
 /// Build (not start) an adapter per device. Adapters that are not built yet are an error that names them
-/// (CYBERDECKS.md §4: dmx-artnet, dmx-sacn, gpio, audio, video-in, display, laser #178).
+/// (CYBERDECKS.md §4: dmx-sacn, gpio, audio, video-in, display, laser #178).
 pub fn build_adapters(patch: &Patch) -> anyhow::Result<Vec<(String, Box<dyn Adapter>)>> {
     patch
         .devices
@@ -63,6 +64,12 @@ pub fn build_adapters(patch: &Patch) -> anyhow::Result<Vec<(String, Box<dyn Adap
                     let host = d.options.get("host").and_then(|v| v.as_str());
                     let listen = d.options.get("listen").and_then(|v| v.as_str());
                     Box::new(OscAdapter::new(&d.outlet, host, listen).with_context(|| d.outlet.clone())?)
+                }
+                "dmx-artnet" => {
+                    let listen = d.options.get("listen").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("{}: dmx-artnet needs `listen`", d.outlet))?;
+                    let universe = d.options.get("universe").and_then(|v| v.as_integer()).ok_or_else(|| anyhow!("{}: dmx-artnet needs `universe`", d.outlet))?;
+                    let universe = u16::try_from(universe).map_err(|_| anyhow!("{}: dmx-artnet universe {universe} is outside 0..={}", d.outlet, protocol::artnet::MAX_UNIVERSE))?;
+                    Box::new(DmxArtNetAdapter::new(&d.outlet, listen, universe).with_context(|| d.outlet.clone())?)
                 }
                 "dmx-usbpro" => {
                     // optional: without `port` the first widget found (USB ids / names, adapters-dmx-usbpro detect)
@@ -231,22 +238,49 @@ mod tests {
     fn example_patch_parses_and_builds() {
         let patch = Patch::parse(EXAMPLE).unwrap();
         assert_eq!(patch.code().unwrap(), "A7K2");
-        assert_eq!(patch.devices.len(), 4);
+        assert_eq!(patch.devices.len(), 5);
         let adapters = build_adapters(&patch).unwrap();
         assert_eq!(adapters[0].0, "ableton");
         assert_eq!(adapters[0].1.name(), "midi");
         assert_eq!(adapters[2].0, "resolume");
         assert_eq!(adapters[2].1.name(), "osc");
         assert_eq!(adapters[2].1.ports().len(), 2, "host out + listen in");
-        assert_eq!(adapters[3].0, "lights");
-        assert_eq!(adapters[3].1.name(), "dmx-usbpro");
+        assert_eq!(adapters[3].0, "lights-net");
+        assert_eq!(adapters[3].1.name(), "dmx-artnet");
+        assert_eq!(adapters[3].1.ports().len(), 1, "the patched Art-Net listener");
+        assert_eq!(adapters[4].0, "lights");
+        assert_eq!(adapters[4].1.name(), "dmx-usbpro");
     }
 
     #[test]
     fn unknown_adapter_is_named() {
-        let patch = Patch::parse("relay = \"ws://x/live/Q\"\n[[device]]\noutlet = \"lights\"\nadapter = \"dmx-artnet\"\n").unwrap();
+        let patch = Patch::parse(r#"relay = "ws://x/live/Q"
+[[device]]
+outlet = "lights"
+adapter = "dmx-sacn"
+"#).unwrap();
         let err = build_adapters(&patch).err().expect("an error").to_string();
-        assert!(err.contains("dmx-artnet") && err.contains("lights"), "{err}");
+        assert!(err.contains("dmx-sacn") && err.contains("lights"), "{err}");
+    }
+
+    #[test]
+    fn artnet_needs_its_device_routing() {
+        let missing = Patch::parse(r#"relay = "ws://x/live/Q"
+[[device]]
+outlet = "lights"
+adapter = "dmx-artnet"
+"#).unwrap();
+        let err = build_adapters(&missing).err().expect("an error").to_string();
+        assert!(err.contains("lights") && err.contains("listen"), "{err}");
+
+        let missing_universe = Patch::parse(r#"relay = "ws://x/live/Q"
+[[device]]
+outlet = "lights"
+adapter = "dmx-artnet"
+listen = "127.0.0.1:6454"
+"#).unwrap();
+        let err = build_adapters(&missing_universe).err().expect("an error").to_string();
+        assert!(err.contains("lights") && err.contains("universe"), "{err}");
     }
 
     #[test]

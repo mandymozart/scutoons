@@ -1,16 +1,24 @@
-//! A row as a node graph (the Show workspace's node view): what comes from far (the reader's story events, the show's
+//! A row as a node graph (the Show workspace's node view): drawn from the row's weave (weave.rs, #1206 unit 5) —
+//! the spores as nodes, the threads as wires; the document's own builder of the same view stays as the tests' oracle.
+//! What comes from far (the reader's story events, the show's
 //! clock), the row that fires, the cells it changes on each outlet, what it sends to addresses. Each pin carries its
 //! signal (deck-kit signal.rs), so the view types its inlets, outlets and wires by colour and shape. A kept cell plays on
 //! from above: it stands folded, unwired. A far node of a cell's piece hangs from the cell whose piece holds it (far.rs).
-//! The row's canvas (canvas.rs) folds nodes and groups; the conductor says what runs on each wire this frame.
-use crate::canvas::{self, GROUP};
+//! The row's stored weave (weave.rs) folds nodes and groups; the conductor says what runs on each wire this frame.
+use crate::weave::{self, GROUP};
 use crate::conductor::{Conductor, Logged, Playing};
-use crate::document::{Cell, Moment, Show};
+use crate::document::{Cell, Show};
+#[cfg(test)]
+use crate::document::Moment;
+#[cfg(test)]
 use crate::far::{Holder, Link as FarLink};
+#[cfg(test)]
 use crate::view;
+#[cfg(test)]
 use crate::wiring;
 use deck_kit::base::graph::{Activity, Graph, Link, Node, Pin};
 use deck_kit::base::signal::Signal;
+use protocol::spore_network as sp;
 
 pub const READER: &str = "reader";
 pub const CLOCK: &str = "clock";
@@ -19,7 +27,93 @@ pub const SENDS: &str = "sends";
 /// how long an event's pulse runs over its wires, ms: the first half from far into the row, the second out of it
 pub const PULSE_MS: u64 = 900;
 
-/// The graph of row `row` of `show`; `far` = the row's far nodes and their holders (far.rs `links`).
+/// The row's graph drawn from its weave (#1206 unit 5, the close-out: the show's own graph builder goes, the weave is
+/// the one input): the spores as nodes — their kind and label and detail, their ports as pins (a control's value is
+/// the number its cell sets), the reader and the clock from far (the weave's World family) — the threads as wires;
+/// the canvas folds a node by hand or as it comes, and what a wire carries, for people, is its inlet's cell's value.
+pub fn graph(w: &sp::Weave, show: &Show, row: usize) -> Graph {
+    let mut g = Graph::default();
+    let Some(r) = show.rows.get(row) else { return g };
+    for s in &w.spores {
+        let cell = r.cells.get(&s.id);
+        let pins = |dir: sp::Direction| {
+            s.ports
+                .iter()
+                .filter(|p| p.dir == dir)
+                .map(|p| {
+                    let mut pin = Pin::new(p.label.clone(), p.signal);
+                    if p.signal == Signal::Control {
+                        pin.value = cell.and_then(|c| set_value(c, &p.label));
+                    }
+                    pin
+                })
+                .collect::<Vec<Pin>>()
+        };
+        g.nodes.push(Node {
+            id: s.id.clone(),
+            title: s.label.clone(),
+            kind: if s.family == sp::Family::Event { "event" } else { word(&s.kind) },
+            detail: s.detail.clone().unwrap_or_default(),
+            ins: pins(sp::Direction::In),
+            outs: pins(sp::Direction::Out),
+            far: s.family == sp::Family::World,
+            picture: s.picture.clone(),
+            ..Node::default()
+        });
+    }
+    // a thread a wire between the spores' pins; a spore's place is its node's (the projector keeps them in step)
+    for t in &w.threads {
+        let end = |e: &sp::End, dir: sp::Direction| {
+            let i = w.spores.iter().position(|s| s.id == e.spore)?;
+            let k = w.spores[i].ports.iter().filter(|p| p.dir == dir).position(|p| p.id == e.port)?;
+            Some((i, k))
+        };
+        if let (Some(from), Some(to)) = (end(&t.from, sp::Direction::Out), end(&t.to, sp::Direction::In)) {
+            g.links.push(Link::new(from, to, t.signal));
+        }
+    }
+    // the canvas: folded by hand, framed in a group
+    for n in &mut g.nodes {
+        let id = n.id.clone();
+        n.collapsed = weave::is_folded(show, r, &id);
+        n.group = r.weave.groups().iter().position(|grp| grp.spores.contains(&id));
+    }
+    for i in 0..g.links.len() {
+        let value = value_of(&g, &g.links[i], r);
+        g.links[i].value = value;
+    }
+    g
+}
+
+/// the projector's kind words as the kit's static ones: a show spore carries its kind as one of the view's words
+/// (`kind_of` and the projector's own: reader, clock, event, row); anything else shows as the row's
+fn word(kind: &str) -> &'static str {
+    match kind {
+        "reader" => "reader",
+        "clock" => "clock",
+        "event" => "event",
+        "row" => "row",
+        "scene" => "scene",
+        "character" => "character",
+        "item" => "item",
+        "device" => "device",
+        "stage" => "stage",
+        _ => "row",
+    }
+}
+
+/// a control inlet's number as its cell sets it — the same words `wiring::ports` writes on the pin
+fn set_value(cell: &Cell, label: &str) -> Option<String> {
+    let values = match cell {
+        Cell::Play { values, .. } | Cell::Values { values, .. } => values,
+        _ => return None,
+    };
+    values.get(label).map(|v| v.as_str().map_or_else(|| v.to_string(), String::from))
+}
+
+/// The graph of row `row` of `show` built from the document — the tests' oracle for `graph` since #1206 unit 5 drew
+/// the node view from the weave; `far` = the row's far nodes and their holders (far.rs `links`).
+#[cfg(test)]
 pub fn row_graph(show: &Show, row: usize, far: &[FarLink]) -> Graph {
     let mut g = Graph::default();
     let Some(r) = show.rows.get(row) else { return g };
@@ -104,7 +198,7 @@ pub fn row_graph(show: &Show, row: usize, far: &[FarLink]) -> Graph {
     }
     // the wires drawn by hand between the cells
     for p in wiring::placed(show, r) {
-        if let (Some(from), Some(to)) = (g.node(&p.wire.from), g.node(&p.wire.to)) {
+        if let (Some(from), Some(to)) = (g.node(&p.thread.from.spore), g.node(&p.thread.to.spore)) {
             wire(&mut g, (from, p.out_at), (to, p.in_at), p.signal);
         }
     }
@@ -117,8 +211,8 @@ pub fn row_graph(show: &Show, row: usize, far: &[FarLink]) -> Graph {
     // the canvas: folded by hand, framed in a group; what a cell plays, for its preview
     for n in &mut g.nodes {
         let id = n.id.clone();
-        n.collapsed = canvas::is_folded(show, r, &id);
-        n.group = r.nodes.groups.iter().position(|grp| grp.nodes.contains(&id));
+        n.collapsed = weave::is_folded(show, r, &id);
+        n.group = r.weave.groups().iter().position(|grp| grp.spores.contains(&id));
         n.picture = match r.cells.get(&id) {
             Some(Cell::Play { piece: Some(p), .. } | Cell::Values { piece: p, .. }) => Some(p.clone()),
             _ => None,
@@ -132,7 +226,7 @@ pub fn row_graph(show: &Show, row: usize, far: &[FarLink]) -> Graph {
 }
 
 /// a cell's node's kind: the place its piece is (`scene`, `character`, `item`), else its outlet's
-fn kind_of(outlet: crate::document::OutletKind, cell: &Cell) -> &'static str {
+pub(crate) fn kind_of(outlet: crate::document::OutletKind, cell: &Cell) -> &'static str {
     let piece = match cell {
         Cell::Play { piece: Some(p), .. } | Cell::Values { piece: p, .. } => p.split_once(':').map(|(place, _)| place),
         _ => None,
@@ -171,7 +265,7 @@ fn value_of(g: &Graph, l: &Link, r: &crate::document::Row) -> Option<String> {
 pub fn folded(g: Graph, show: &Show, row: usize) -> (Graph, Vec<(usize, Vec<usize>)>) {
     let Some(r) = show.rows.get(row) else { return (g, Vec::new()) };
     let mut g = g;
-    for (k, grp) in r.nodes.groups.iter().enumerate().filter(|(_, x)| x.folded) {
+    for (k, grp) in r.weave.groups().iter().enumerate().filter(|(_, x)| x.folded == Some(true)) {
         let members: Vec<usize> = (0..g.nodes.len()).filter(|&i| g.nodes[i].group == Some(k)).collect();
         if members.is_empty() {
             continue;
@@ -179,7 +273,7 @@ pub fn folded(g: Graph, show: &Show, row: usize) -> (Graph, Vec<(usize, Vec<usiz
         let pill = Node { id: format!("{GROUP}{}", grp.id), title: grp.label.clone(), kind: "group", detail: format!("{} nodes", members.len()), group: Some(k), ..Node::default() };
         g = g.fold(&members, pill);
     }
-    let frames = (0..r.nodes.groups.len()).map(|k| (k, (0..g.nodes.len()).filter(|&i| g.nodes[i].group == Some(k)).collect::<Vec<_>>())).filter(|(_, m)| !m.is_empty()).collect();
+    let frames = (0..r.weave.groups().len()).map(|k| (k, (0..g.nodes.len()).filter(|&i| g.nodes[i].group == Some(k)).collect::<Vec<_>>())).filter(|(_, m)| !m.is_empty()).collect();
     (g, frames)
 }
 
@@ -282,15 +376,15 @@ mod tests {
     fn the_canvas_folds_nodes_and_groups_and_names_the_previews() {
         let show = parse(SHOW).unwrap();
         let row = show.rows[0].id.clone();
-        let s = canvas::edit(&show, &row, &canvas::Edit::Fold { node: ROW.into() }).unwrap().show;
+        let s = weave::edit(&show, &row, &weave::Edit::Fold { node: ROW.into() }).unwrap().show;
         let g = row_graph(&s, 0, &[]);
         assert!(g.nodes[g.node(ROW).unwrap()].collapsed, "folded by hand");
-        let s = canvas::edit(&s, &row, &canvas::Edit::Group { nodes: vec![READER.into(), CLOCK.into()] }).unwrap().show;
+        let s = weave::edit(&s, &row, &weave::Edit::Group { nodes: vec![READER.into(), CLOCK.into()] }).unwrap().show;
         let (g, frames) = folded(row_graph(&s, 0, &[]), &s, 0);
         assert_eq!(frames.len(), 1);
         assert_eq!(frames[0].1.len(), 2, "an open group frames its two nodes");
-        let id = s.rows[0].nodes.groups[0].id.clone();
-        let s = canvas::edit(&s, &row, &canvas::Edit::Fold { node: format!("{GROUP}{id}") }).unwrap().show;
+        let id = s.rows[0].weave.groups()[0].id.clone();
+        let s = weave::edit(&s, &row, &weave::Edit::Fold { node: format!("{GROUP}{id}") }).unwrap().show;
         let whole = row_graph(&s, 0, &[]);
         let (g2, frames) = folded(whole.clone(), &s, 0);
         assert_eq!(g2.nodes.len(), whole.nodes.len() - 1, "two nodes, one pill");
@@ -325,6 +419,56 @@ mod tests {
                 if let Cell::Play { values, .. } | Cell::Values { values, .. } = cell {
                     let n = &g.nodes[g.node(o).unwrap()];
                     assert_eq!(n.ins.iter().filter(|p| p.signal == Signal::Control).count(), values.len());
+                }
+            }
+        }
+    }
+
+    /// #1206 unit 5: the graph drawn from the weave is the row's graph — same nodes (every field), same wires as
+    /// ends with what they carry — with and without the row's far nodes
+    #[test]
+    fn the_graph_drawn_from_the_weave_is_the_row_graph() {
+        const TOP_TOY: &str = include_str!("../fixtures/top-toy.show.json");
+        for text in [SHOW, TOP_TOY] {
+            let mut show = parse(text).unwrap();
+            if let Some(row) = show.rows.first() {
+                let id = row.id.clone();
+                if let Ok(edited) = weave::edit(&show, &id, &weave::Edit::Group { nodes: vec![READER.into(), CLOCK.into()] }) {
+                    show = edited.show;
+                }
+                if let Ok(edited) = weave::edit(&show, &id, &weave::Edit::Fold { node: ROW.into() }) {
+                    show = edited.show;
+                }
+            }
+            for (i, r) in show.rows.iter().enumerate() {
+                for far in [&[][..] as &[FarLink], &links(&show, &r.id, reach)[..]] {
+                    let from_weave = graph(&crate::weave::show_weave_far(&show, i, far), &show, i);
+                    let oracle = row_graph(&show, i, far);
+                    assert_eq!(from_weave.nodes.len(), oracle.nodes.len(), "row {i}: the same nodes");
+                    for (a, b) in from_weave.nodes.iter().zip(&oracle.nodes) {
+                        assert_eq!((a.id.as_str(), a.title.as_str(), a.kind, a.detail.as_str()), (b.id.as_str(), b.title.as_str(), b.kind, b.detail.as_str()));
+                        assert_eq!((a.far, a.collapsed, a.group, a.picture.is_some()), (b.far, b.collapsed, b.group, b.picture.is_some()));
+                        for (field, x, y) in [("ins", &a.ins, &b.ins), ("outs", &a.outs, &b.outs)] {
+                            assert_eq!(
+                                x.iter().map(|p| (p.label.as_str(), p.signal, p.value.as_deref())).collect::<Vec<_>>(),
+                                y.iter().map(|p| (p.label.as_str(), p.signal, p.value.as_deref())).collect::<Vec<_>>(),
+                                "{} of {}: the same pins, values and all",
+                                a.id, field
+                            );
+                        }
+                    }
+                    /// one wire: from spore, from port, to spore, to port, its signal, what it carries
+                    type End<'a> = (&'a str, &'a str, &'a str, &'a str, &'a str, Option<&'a str>);
+                    fn ends(g: &Graph) -> Vec<End<'_>> {
+                        let mut ends: Vec<_> = g
+                            .links
+                            .iter()
+                            .map(|l| (g.nodes[l.from.0].id.as_str(), g.nodes[l.from.0].outs[l.from.1].label.as_str(), g.nodes[l.to.0].id.as_str(), g.nodes[l.to.0].ins[l.to.1].label.as_str(), l.signal.as_str(), l.value.as_deref()))
+                            .collect();
+                        ends.sort();
+                        ends
+                    }
+                    assert_eq!(ends(&from_weave), ends(&oracle), "row {i} of {} with {} far links: the same wires", show.id, far.len());
                 }
             }
         }

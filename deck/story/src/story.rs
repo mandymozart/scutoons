@@ -6,6 +6,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 use crate::masters::Uses;
+use crate::pin::Pin;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// The story part of a chapter document: what replaces its `groups`.
@@ -75,6 +76,9 @@ pub enum Representation {
         /// the season script: `season-script:<toon>:<n>`, or `generator:<id>`
         #[serde(rename = "ref")]
         reference: String,
+        /// the master's version the canvas instance took (`generator:<id>` only)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pin: Option<Pin>,
         /// the script scene's number
         scene: u32,
         /// The story scene's edited script text per locale; absent locales read the referenced script.
@@ -91,6 +95,9 @@ pub enum Representation {
         /// a Library address: `audio:<id>`, `generator:<id>`
         #[serde(rename = "ref")]
         reference: String,
+        /// the master's version the canvas instance took (`generator:<id>` only)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pin: Option<Pin>,
         /// its place on the timeline, in seconds
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<f64>,
@@ -104,6 +111,9 @@ pub enum Representation {
         /// a Library address: `image:<id>`, `generator:<id>`
         #[serde(rename = "ref")]
         reference: String,
+        /// the master's version the canvas instance took (`generator:<id>` only)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pin: Option<Pin>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         based: Option<Based>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -114,6 +124,9 @@ pub enum Representation {
         /// a Library address: `image:<id>`, `generator:<id>`
         #[serde(rename = "ref")]
         reference: String,
+        /// the master's version the canvas instance took (`generator:<id>` only)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pin: Option<Pin>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         based: Option<Based>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -125,6 +138,9 @@ pub enum Representation {
         /// a Library address: `video:<id>`, `generator:<id>`
         #[serde(rename = "ref")]
         reference: String,
+        /// the master's version the canvas instance took (`generator:<id>` only)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pin: Option<Pin>,
         /// its place on the timeline, in seconds
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<f64>,
@@ -139,6 +155,9 @@ pub enum Representation {
         /// `scene:<id>`
         #[serde(rename = "ref")]
         reference: String,
+        /// the master's version the canvas instance took (`generator:<id>` only)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pin: Option<Pin>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         timing: Option<Timing>,
     },
@@ -212,12 +231,7 @@ impl MadeBy {
     }
 
     pub fn problems(&self, who: &str, out: &mut Vec<String>) {
-        let word = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
-        let canvas_ok = self.canvas.strip_prefix("generator:").is_some_and(|id| {
-            let mut chars = id.chars();
-            chars.next().is_some_and(word) && chars.all(|c| word(c) || matches!(c, '.' | '_' | '-'))
-        });
-        if !canvas_ok {
+        if !is_canvas_address(&self.canvas) {
             out.push(format!("{who}: made_by.canvas must be a generator:<id> address"));
         }
         if self.run == 0 {
@@ -282,7 +296,119 @@ pub struct Pick {
     pub rep: String,
     /// how a picked scene is drawn; on a pick of a scene only, and required there
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub look: Option<SceneLook>,
+    pub look: Option<Look>,
+}
+
+/// The Library address of the look Ink: a canvas from the scene's passes to one inked picture.
+pub const INK: &str = "generator:ink";
+
+/// The look Ink's name, as a deck refuses it.
+pub const INK_NAME: &str = "Ink";
+
+/// Whether `address` is a canvas's Library address, `generator:<id>`: the id a lowercase word of letters and digits,
+/// `.`, `_` and `-` after the first.
+pub fn is_canvas_address(address: &str) -> bool {
+    let word = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
+    address.strip_prefix("generator:").is_some_and(|id| {
+        let mut chars = id.chars();
+        chars.next().is_some_and(word) && chars.all(|c| word(c) || matches!(c, '.' | '_' | '-'))
+    })
+}
+
+/// How a picked scene is drawn, as stored: one of the three built-in looks by its word, or a look from the Library by
+/// its canvas's address (`generator:<id>`), a canvas that ends in one picture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Look {
+    Builtin(SceneLook),
+    Library(String),
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self::Builtin(SceneLook::default())
+    }
+}
+
+impl From<SceneLook> for Look {
+    fn from(look: SceneLook) -> Self {
+        Self::Builtin(look)
+    }
+}
+
+impl Look {
+    /// a stored word or address as a look; anything else is none
+    pub fn parse(word: &str) -> Option<Self> {
+        match word {
+            "blocking" => Some(Self::Builtin(SceneLook::Blocking)),
+            "previs" => Some(Self::Builtin(SceneLook::Previs)),
+            "detail" => Some(Self::Builtin(SceneLook::Detail)),
+            address if is_canvas_address(address) => Some(Self::Library(address.into())),
+            _ => None,
+        }
+    }
+
+    /// the stored word or address
+    pub fn word(&self) -> &str {
+        match self {
+            Self::Builtin(look) => look.word(),
+            Self::Library(address) => address,
+        }
+    }
+
+    /// the built-in look, if it is one
+    pub fn builtin(&self) -> Option<SceneLook> {
+        match self {
+            Self::Builtin(look) => Some(*look),
+            Self::Library(_) => None,
+        }
+    }
+
+    /// the name a person reads: a built-in look's label, Ink's name, another Library look's address
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Builtin(look) => look.label(),
+            Self::Library(address) if address == INK => INK_NAME,
+            Self::Library(address) => address,
+        }
+    }
+
+    /// Why a deck built without this look does not draw it (RULES L3): refused by its name, never drawn in another look.
+    pub fn refusal(&self) -> String {
+        format!("The look {} is not built into this deck.", self.name())
+    }
+}
+
+impl Serialize for Look {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.word())
+    }
+}
+
+impl<'de> Deserialize<'de> for Look {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(d)?;
+        Self::parse(&word).ok_or_else(|| {
+            serde::de::Error::custom(format!("the look {word:?} is neither blocking, previs, detail nor a Library look's generator:<id>"))
+        })
+    }
+}
+
+/// `generator:<id>`, as `is_canvas_address` reads it
+#[cfg(feature = "schema")]
+const CANVAS_PATTERN: &str = "^generator:[a-z0-9][a-z0-9._-]*$";
+
+#[cfg(feature = "schema")]
+impl schemars::JsonSchema for Look {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Look".into()
+    }
+
+    fn json_schema(g: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "description": "How a picked scene is drawn: a built-in look by its word, or a Library look by its canvas's `generator:<id>`.",
+            "anyOf": [g.subschema_for::<SceneLook>(), { "type": "string", "pattern": CANVAS_PATTERN }]
+        })
+    }
 }
 
 /// How a scene is drawn (unification LOOKS.md): grey clay, previs, or everything it has.
@@ -414,6 +540,34 @@ impl StoryScene {
             .collect();
         Some(Page { flow, slices })
     }
+
+    /// The concrete picture a slice's `from` shows, resolved against this scene's stored representations
+    /// (#1111 unit 3: the server resolves, the reader reads – RULES A6, MODEL.md §2.9): a still or sketch rep
+    /// shows its Library file (its `image:` ref's path), a scene through `from.camera` the still of the story
+    /// shot that holds that camera (its `asset` slot, #1184). None when `from` names nothing with a file to
+    /// serve (a script, song or video rep, a `generator:` ref, a camera no shot still answers) – the slice
+    /// keeps its own fields, as before. The serve seam (`StoryScenes::forReader`) mirrors this rule in PHP;
+    /// both are held to the same shared vectors (`fromPictures` in server/tests/fixtures/story/story.json).
+    pub fn from_picture(&self, slice: &Value) -> Option<String> {
+        let from = slice.get("from")?;
+        let id = from.get("rep").and_then(Value::as_str)?;
+        let file = |reference: &str| {
+            reference.strip_prefix("image:").filter(|path| !path.is_empty()).map(str::to_string)
+        };
+        match self.representations.iter().find(|rep| rep.id() == id)? {
+            Representation::Still { reference, .. } | Representation::Sketch { reference, .. } => file(reference),
+            Representation::Scene { .. } => {
+                let camera = from.get("camera").and_then(Value::as_str).filter(|c| !c.is_empty())?;
+                self.shots
+                    .iter()
+                    .find(|shot| shot.camera.as_deref() == Some(camera))
+                    .and_then(|shot| shot.rest.get("asset"))
+                    .and_then(Value::as_str)
+                    .and_then(file)
+            }
+            _ => None,
+        }
+    }
 }
 
 /// A shot of the story: its fields as the storyboard wrote them, pointing at a camera shot of a scene.
@@ -423,6 +577,9 @@ pub struct Shot {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera: Option<String>,
+    /// the master's version the picture slot's canvas instance took (`asset` a `generator:<id>` only)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<Pin>,
     /// the tempo of this shot; its own length is its `length`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timing: Option<Timing>,
@@ -757,8 +914,8 @@ impl StoryChapter {
                     out.push(format!("{who}: this story scene holds no such representation"));
                     continue;
                 };
-                match (r.kind(), p.look) {
-                    ("scene", None) => out.push(format!("{who}: a pick of a scene needs its look (blocking, previs or detail)")),
+                match (r.kind(), &p.look) {
+                    ("scene", None) => out.push(format!("{who}: a pick of a scene needs its look (blocking, previs, detail or a Library look)")),
                     ("scene", Some(_)) => {}
                     (kind, Some(_)) => out.push(format!("{who}: only a pick of a scene has a look, this is a {kind}")),
                     _ => {}
@@ -883,6 +1040,22 @@ mod tests {
                 assert_eq!(back["scenes"], c["chapter"]["scenes"], "{}", c["name"]);
             }
         }
+    }
+
+    #[test]
+    fn a_look_is_a_built_in_word_or_a_library_address_and_is_refused_by_its_name() {
+        for word in ["blocking", "previs", "detail", INK, "generator:my-look.2"] {
+            let look: Look = serde_json::from_value(json!(word)).unwrap();
+            assert_eq!(serde_json::to_value(&look).unwrap(), json!(word), "stored as it was written");
+        }
+        assert_eq!(Look::parse("previs"), Some(Look::Builtin(SceneLook::Previs)));
+        assert_eq!(Look::parse(INK).and_then(|l| l.builtin()), None);
+        for bad in ["Detail", "toon", "generator:", "generator:Ink", "ink", "scene:ink"] {
+            assert!(serde_json::from_value::<Look>(json!(bad)).is_err(), "{bad}");
+        }
+        assert_eq!(Look::parse(INK).unwrap().refusal(), "The look Ink is not built into this deck.");
+        assert_eq!(Look::parse("generator:x").unwrap().refusal(), "The look generator:x is not built into this deck.");
+        assert_eq!(Look::default(), Look::Builtin(SceneLook::Detail));
     }
 
     #[test]
@@ -1060,5 +1233,102 @@ mod tests {
         }
         let story = page_story(json!([{ "from": { "rep": "blocking", "camera": "close" } }]));
         assert!(story.problems().is_empty(), "{:?}", story.problems());
+    }
+
+    /// the shared vector with a renderer-less webtoon scene and a from-slice (#1111 u4): the page reads
+    /// vertical as the reader does, and the from-slice needs no image of its own
+    #[test]
+    fn a_page_without_a_renderer_reads_vertical_and_a_from_slice_needs_no_image() {
+        let case = vectors()
+            .into_iter()
+            .find(|c| c["name"].as_str().is_some_and(|n| n.contains("without a renderer")))
+            .expect("the vector case");
+        assert_eq!(case["problems"], json!([]), "the vector records no problems");
+        let story = StoryChapter::read(&case["chapter"]).unwrap();
+        let page = story.scenes[0].page("scene-31").unwrap();
+        assert_eq!(page.flow, PageFlow::Vertical, "no renderer reads vertical, as in the reader");
+        assert!(matches!(&page.slices[0].shows, SliceShows::Rep(rep, Some("wide")) if rep.id() == "story-31-blocking"));
+        assert!(page.slices[0].image.is_none(), "a from-slice carries no image");
+        assert!(matches!(page.slices[2].shows, SliceShows::Picture));
+    }
+
+    #[test]
+    fn a_from_slice_resolves_to_its_representations_file_at_serve_time() {
+        // the shared vectors' `fromPictures` (a webtoon rep id -> the concrete file each slice shows, null =
+        // nothing to serve): what `StoryScene::from_picture` answers here, the server's `forReader` serves.
+        let mut read = 0;
+        for case in vectors().into_iter().filter(|c| c.get("fromPictures").is_some()) {
+            let story = StoryChapter::read(&case["chapter"]).unwrap();
+            for (rep, want) in case["fromPictures"].as_object().unwrap() {
+                let scene = story
+                    .scenes
+                    .iter()
+                    .find(|s| s.representations.iter().any(|r| r.id() == rep))
+                    .unwrap_or_else(|| panic!("the scene holding {rep}"));
+                let Representation::Webtoon { group, .. } =
+                    scene.representations.iter().find(|r| r.id() == rep).unwrap()
+                else {
+                    panic!("{rep} is not a webtoon scene");
+                };
+                let slices = group.get("slices").and_then(Value::as_array).unwrap();
+                for (i, slice) in slices.iter().enumerate() {
+                    assert_eq!(
+                        scene.from_picture(slice).as_deref(),
+                        want.get(i).and_then(Value::as_str),
+                        "slice {} of {rep}",
+                        i + 1
+                    );
+                }
+            }
+            read += 1;
+        }
+        assert!(read >= 1, "a vector case pins the serve-time resolution");
+    }
+
+    /// #1111 unit 7 — the proof: the page Story places and orders is the page the reader is served. The shared
+    /// vectors' `servedPage` records the served form's reading of one chapter (what `StoryScenes::forReader`
+    /// serves, pinned by StoryScenesTest; read live by scripts/dev/story-reader-check.mjs): per slice in reading
+    /// order the flow, the place, the from-resolution and the size agree with `StoryScene::page` — Story's
+    /// Page panel and the reader read the same slices the same way.
+    #[test]
+    fn the_page_story_places_is_the_page_the_reader_is_served() {
+        let mut read = 0;
+        for case in vectors().into_iter().filter(|c| c.get("servedPage").is_some()) {
+            let story = StoryChapter::read(&case["chapter"]).unwrap();
+            for (rep, served) in case["servedPage"].as_object().unwrap() {
+                let scene = story
+                    .scenes
+                    .iter()
+                    .find(|s| s.representations.iter().any(|r| r.id() == rep))
+                    .unwrap_or_else(|| panic!("the scene holding {rep}"));
+                let page = scene.page(rep).expect("the webtoon scene's page");
+                assert_eq!(page.flow.word(), served["flow"].as_str().unwrap(), "the flow of {rep}");
+                let want = served["slices"].as_array().unwrap();
+                assert_eq!(page.slices.len(), want.len(), "{rep} reads its slices in order");
+                for (i, want) in want.iter().enumerate() {
+                    let slice = &page.slices[i];
+                    assert_eq!(slice.index, i, "slice {} of {rep} reads at its place", i + 1);
+                    // what the slice shows is what the reader is served: the from-resolution (unit 3), else its own picture
+                    let shown = scene.from_picture(slice.value).or_else(|| slice.image.map(str::to_string));
+                    match want.get("image").and_then(Value::as_str) {
+                        Some(served_image) => assert_eq!(
+                            shown.as_deref(),
+                            Some(served_image),
+                            "slice {} of {rep} shows what the reader is served",
+                            i + 1
+                        ),
+                        None => assert!(
+                            scene.from_picture(slice.value).is_none() && slice.image.is_none(),
+                            "slice {} of {rep} is served with no picture, as Story reads it",
+                            i + 1
+                        ),
+                    }
+                    assert_eq!(slice.value.get("width"), want.get("width"), "slice {} of {rep} keeps its width", i + 1);
+                    assert_eq!(slice.value.get("height"), want.get("height"), "slice {} of {rep} keeps its height", i + 1);
+                }
+            }
+            read += 1;
+        }
+        assert!(read >= 1, "a vector case pins the served page");
     }
 }

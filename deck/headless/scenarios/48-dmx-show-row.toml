@@ -1,0 +1,99 @@
+name = "a DMX threshold crossing fires the show row listening to dmx.cross"
+about = "#1213 unit 6: a DMX input frame enters the loaded scene, live-core counts its dmx.cross threshold crossing, the headless host hands that one event to the show conductor, and the row whose fire.event is dmx.cross fires its left cell"
+
+[[step]]
+do = "load"
+toml = """
+[[node]]
+id = "dmx"
+kind = "world"
+source = "dmx"
+channel = 12
+universe = 2
+threshold = 128
+listen = ["dmx.cross"]
+
+[[node]]
+id = "patch"
+kind = "events"
+start = "notes.notes"
+out = "notes.notes"
+generator = [{ id = "notes", kind = "arp" }]
+
+[[node]]
+id = "knob"
+kind = "add"
+a = 0.0
+b = 0.0
+
+[[node]]
+id = "out"
+kind = "audio_out"
+
+[[link]]
+from = "dmx.value"
+to = "knob.a"
+
+[[link]]
+from = "dmx.events"
+to = "patch.start"
+"""
+
+[[step]]
+do = "show"
+show = "show/fixtures/dmx-row.show.json"
+outlet = "left"
+expect = { rows = ["dmx-row"] }
+
+[step.pieces."scene:dmx"]
+toml = """
+[[node]]
+id = "dmx"
+kind = "world"
+source = "dmx"
+channel = 12
+universe = 2
+threshold = 128
+listen = ["dmx.cross"]
+
+[[node]]
+id = "patch"
+kind = "events"
+start = "notes.notes"
+out = "notes.notes"
+generator = [{ id = "notes", kind = "arp" }]
+
+[[node]]
+id = "knob"
+kind = "add"
+a = 0.0
+b = 0.0
+
+[[node]]
+id = "out"
+kind = "audio_out"
+
+[[link]]
+from = "dmx.value"
+to = "knob.a"
+
+[[link]]
+from = "dmx.events"
+to = "patch.start"
+"""
+
+# below the threshold: the control value is written, but no crossing and no row
+[[step]]
+do = "dmx"
+universe = 2
+ch = 12
+value = 100
+expect = { written = 1, events = 0 }
+
+# across it: one dmx.cross; the conductor fires the row and its cell loads the slot's piece
+[[step]]
+do = "dmx"
+universe = 2
+ch = 12
+value = 255
+expect = { written = 1, events = 1, row = "dmx-row", do = "load", piece = "scene:dmx", problems = [], playing = "scene:dmx" }

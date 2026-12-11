@@ -7,7 +7,7 @@ use deck_spores::{
     Hit, State,
     hand::{DropTarget, Hand, WireDrag, WireDrop, WireIntent, WirePreview},
     input::{Event, Gesture},
-    menu::{self, Action, AddRow, Line},
+    menu::{self, Access, Action, AddList, Line},
     results::{edit as result_edit, rig as result_rig},
     view,
     weave::{self, Drawn},
@@ -75,7 +75,7 @@ pub struct RigSpores {
     result_rem: f32,
     result_edit: Option<result_edit::Command>,
     result_menu: Option<ResultMenu>,
-    add: Option<((f32, f32), Vec<AddRow>)>,
+    add: Option<((f32, f32), std::rc::Rc<AddList>)>,
     left_pressed: bool,
     last_press: Option<(Hit, std::time::Instant)>,
     pending: Option<Gesture>,
@@ -597,32 +597,17 @@ impl RigSpores {
     }
 
     fn offer_add(&mut self, at: (f32, f32), from: Option<&End>, bundle: &Bundle) -> Result<(), String> {
-        self.add_page(at, from, bundle, menu::AddPage::Palette)
+        if self.basis.as_ref() != Some(bundle) { return Err("The rig changed.".into()); }
+        let Some(drawn) = &self.drawn else { return Ok(()) };
+        let candidates = deck_spores::registry::on_rig(&bundle.spore_wire_checks(&self.context)?, from);
+        let list = menu::add_rows(&drawn.weave, from, &candidates, self.language, &Access::default()).map_err(|why| why.sentence(self.language))?;
+        self.add = Some((at, std::rc::Rc::new(list)));
+        Ok(())
     }
 
     fn check_menu(&self, bundle: &Bundle, revision: u64) -> Result<(), String> {
         if self.revision != revision || self.area.is_none() || self.basis.as_ref() != Some(bundle) {
             return Err("The rig changed while the menu was open.".into());
-        }
-        Ok(())
-    }
-
-    pub(crate) fn open_page(&mut self, bundle: &Bundle, revision: u64, at: (f32, f32), page: menu::AddPage) -> Result<(), String> {
-        self.check_menu(bundle, revision)?;
-        self.add_page(at, None, bundle, page)
-    }
-
-    fn add_page(&mut self, at: (f32, f32), from: Option<&End>, bundle: &Bundle, page: menu::AddPage) -> Result<(), String> {
-        if self.basis.as_ref() != Some(bundle) { return Err("The rig changed.".into()); }
-        let Some(drawn) = &self.drawn else { return Ok(()) };
-        let candidates = bundle.spore_wire_checks(&self.context)?.candidates_from(from);
-        let rows = menu::add_rows(&drawn.weave, from, &candidates, self.language, page).map_err(|why| why.sentence(self.language))?;
-        if rows.is_empty() {
-            if from.is_some() {
-                return Err(menu::no_fit(matches!(self.language, Language::German)).into());
-            }
-        } else {
-            self.add = Some((at, rows));
         }
         Ok(())
     }
@@ -701,7 +686,7 @@ impl RigSpores {
         result_rig::edit(bundle, &self.context, command)
     }
 
-    pub fn take_add_menu(&mut self) -> Option<(u64, (f32, f32), Vec<AddRow>)> {
+    pub fn take_add_menu(&mut self) -> Option<(u64, (f32, f32), std::rc::Rc<AddList>)> {
         let (at, rows) = self.add.take()?;
         Some((self.revision, at, rows))
     }

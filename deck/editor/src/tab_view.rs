@@ -813,6 +813,12 @@ impl crate::App {
             // in a Show: a deck scene cast from the toon's rigs (the Show's scene dialog), else a scene of its own tab
             home::Press::New(home::New::Scene) if self.workspace == Workspace::Show => self.show.press(show::Hit::Compose(show::new_scene::ComposeHit::Open)),
             home::Press::New(home::New::Scene) => self.ask_new_scene(),
+            home::Press::New(home::New::EmptyScene) => {
+                self.ask_new_scene();
+                if let Some(p) = self.scene_prompt.as_mut() {
+                    p.empty = true;
+                }
+            }
         }
     }
 
@@ -840,20 +846,32 @@ impl crate::App {
             Outcome::Nothing => {}
             Outcome::Cancel => self.scene_prompt = None,
             Outcome::Create(id, name) => {
-                let made = self.scene_prompt.take().map(|p| p.made);
-                match made {
+                let prompt = self.scene_prompt.take();
+                let empty = prompt.as_ref().is_some_and(|p| p.empty);
+                let made = prompt.map(|p| (p.made, p.renaming));
+                match made.map(|(made, _)| made) {
                     Some(crate::scene_prompt::Made::Experience) => self.new_experience_tab(&id, &name),
-                    _ => self.new_scene_tab(&id, &name),
+                    Some(crate::scene_prompt::Made::Master) => self.make_master(&id, &name),
+                    Some(crate::scene_prompt::Made::Bundle) => self.bundle_named(&id, &name, made.is_some_and(|(_, renaming)| renaming)),
+                    _ => self.new_scene_tab(&id, &name, empty),
                 }
             }
         }
     }
 
-    /// a new scene, empty, named and with its id, in a Scene tab in front: its cast comes from the library; it saves itself
-    /// as a draft once it has one
-    pub(crate) fn new_scene_tab(&mut self, id: &str, name: &str) {
-        let doc = deck_space::scene_document::SceneDocument::new(id, name, self.show.story_toon().into_iter().collect());
-        self.open_scene(show::build::SceneOpen { doc, base: None, kept: None, note: Some("new: drag its cast in from the library".into()), save: None });
+    /// a new scene, named and with its id, in a Scene tab in front: a copy of the Library's Starter (floor, backdrop, key light,
+    /// a camera with a shot, two open holders), or an empty one when asked, or when the Library has no Starter to read; it saves
+    /// itself as a draft once it has a cast
+    pub(crate) fn new_scene_tab(&mut self, id: &str, name: &str, empty: bool) {
+        let toons: Vec<String> = self.show.story_toon().into_iter().collect();
+        let (doc, note) = match if empty { Err(String::new()) } else { starter_doc(self.show.api(), self.show.story_toon().as_deref()) } {
+            Ok(starter) => (deck_space::scene_document::SceneDocument::started_from(&starter, id, name, toons), deck_space::scene_starter::started_as(&starter)),
+            Err(why) => {
+                let note = if empty { "new: drag its cast in from the library".to_string() } else { format!("an empty scene: {why}") };
+                (deck_space::scene_document::SceneDocument::new(id, name, toons), note)
+            }
+        };
+        self.open_scene(show::build::SceneOpen { doc, base: None, kept: None, note: Some(note), save: None });
     }
 
     /// a new show of its own, in a tab in front
@@ -898,6 +916,20 @@ impl crate::App {
 }
 
 /// a show's documents not all on the server
+/// the Library's Starter, read from the server: its newest draft as a scene document, with its version
+fn starter_doc(api: &show::api::Api, toon: Option<&str>) -> Result<deck_space::scene_document::SceneDocument, String> {
+    let id = crate::story::masters::nearest_starter(api, toon).unwrap_or_else(|| deck_space::scene_starter::STARTER_ID.to_string());
+    starter_from(api.scene_draft(&id)?)
+}
+
+/// `draft` as the Starter, or why there is none
+fn starter_from(draft: Option<show::api::Draft>) -> Result<deck_space::scene_document::SceneDocument, String> {
+    let draft = draft.ok_or("the Library has no Starter scene yet")?;
+    let mut doc: deck_space::scene_document::SceneDocument = serde_json::from_value(draft.content).map_err(|e| format!("the Starter is no scene document: {e}"))?;
+    doc.version = draft.version.and_then(|v| u32::try_from(v).ok()).or(doc.version);
+    Ok(doc)
+}
+
 fn show_dirty(h: &show::Host) -> bool {
     h.saves.values().any(|a| a.pending() || a.state != crate::autosave::State::Clean) || !h.unsent.is_empty()
 }
@@ -917,5 +949,15 @@ mod tests {
         assert!(opens_show(true, false, false, Workspace::Stage));
         assert!(opens_show(false, false, false, Workspace::Show));
         assert!(!opens_show(false, false, false, Workspace::Stage));
+    }
+
+    #[test]
+    fn the_starter_is_read_from_a_draft_and_a_missing_one_says_so() {
+        let content: serde_json::Value = serde_json::from_str(include_str!("../../space/tests/fixtures/starter.scene.json")).unwrap();
+        let doc = starter_from(Some(show::api::Draft { content, version: Some(2) })).unwrap();
+        assert_eq!((doc.id.as_str(), doc.version, doc.holders.len()), ("starter", Some(2), 2));
+        assert_eq!(deck_space::scene_starter::started_as(&doc), "started as Starter v2");
+        assert!(starter_from(None).unwrap_err().contains("no Starter"));
+        assert!(starter_from(Some(show::api::Draft { content: serde_json::json!({ "format": "x" }), version: None })).is_err());
     }
 }

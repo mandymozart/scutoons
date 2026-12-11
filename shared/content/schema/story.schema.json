@@ -100,6 +100,18 @@
       ],
       "type": "string"
     },
+    "Look": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/SceneLook"
+        },
+        {
+          "pattern": "^generator:[a-z0-9][a-z0-9._-]*$",
+          "type": "string"
+        }
+      ],
+      "description": "How a picked scene is drawn: a built-in look by its word, or a Library look by its canvas's `generator:<id>`."
+    },
     "MadeBy": {
       "additionalProperties": false,
       "description": "A canvas run's provenance, including the version of the base the run used.",
@@ -178,7 +190,7 @@
         "look": {
           "anyOf": [
             {
-              "$ref": "#/definitions/SceneLook"
+              "$ref": "#/definitions/Look"
             },
             {
               "type": "null"
@@ -194,6 +206,28 @@
       "required": [
         "by",
         "rep"
+      ],
+      "type": "object"
+    },
+    "Pin": {
+      "additionalProperties": false,
+      "properties": {
+        "bundle_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version"
       ],
       "type": "object"
     },
@@ -219,6 +253,17 @@
             "kind": {
               "const": "script",
               "type": "string"
+            },
+            "pin": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Pin"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the master's version the canvas instance took (`generator:<id>` only)"
             },
             "ref": {
               "description": "the season script: `season-script:<toon>:<n>`, or `generator:<id>`",
@@ -284,6 +329,17 @@
               "const": "song",
               "type": "string"
             },
+            "pin": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Pin"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the master's version the canvas instance took (`generator:<id>` only)"
+            },
             "ref": {
               "description": "a Library address: `audio:<id>`, `generator:<id>`",
               "type": "string"
@@ -325,6 +381,17 @@
               "const": "sketch",
               "type": "string"
             },
+            "pin": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Pin"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the master's version the canvas instance took (`generator:<id>` only)"
+            },
             "ref": {
               "description": "a Library address: `image:<id>`, `generator:<id>`",
               "type": "string"
@@ -365,6 +432,17 @@
             "kind": {
               "const": "still",
               "type": "string"
+            },
+            "pin": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Pin"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the master's version the canvas instance took (`generator:<id>` only)"
             },
             "ref": {
               "description": "a Library address: `image:<id>`, `generator:<id>`",
@@ -416,6 +494,17 @@
               "const": "video",
               "type": "string"
             },
+            "pin": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Pin"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the master's version the canvas instance took (`generator:<id>` only)"
+            },
             "ref": {
               "description": "a Library address: `video:<id>`, `generator:<id>`",
               "type": "string"
@@ -447,6 +536,17 @@
             "kind": {
               "const": "scene",
               "type": "string"
+            },
+            "pin": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Pin"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the master's version the canvas instance took (`generator:<id>` only)"
             },
             "ref": {
               "description": "`scene:<id>`",
@@ -531,6 +631,17 @@
         },
         "id": {
           "type": "string"
+        },
+        "pin": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Pin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "the master's version the picture slot's canvas instance took (`asset` a `generator:<id>` only)"
         },
         "timing": {
           "anyOf": [

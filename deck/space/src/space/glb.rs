@@ -13,10 +13,11 @@ use anyhow::{bail, ensure, Context, Result};
 use glam::{Mat4, Quat, Vec3};
 use serde::Deserialize;
 use std::collections::HashMap;
+use super::object::{pieces, ObjectId};
 #[cfg(feature = "native")]
 use std::path::Path;
 
-/// One vertex of the room, world space (24 bytes).
+/// One vertex of the room, world space (28 bytes).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct RoomVertex {
@@ -24,6 +25,8 @@ pub struct RoomVertex {
     /// the vertex colour × the material's base colour factor (sRGB-encoded bytes like the texture)
     pub color: [u8; 4],
     pub uv: [f32; 2],
+    /// the set's piece it belongs to, its glTF node (object.rs `pieces`): the room's draws merge nodes by material
+    pub object: ObjectId,
 }
 
 /// A material's index range.
@@ -319,6 +322,7 @@ fn read_model(bytes: &[u8], max_texture: u32, hide: &[String], decode: &mut dyn 
     let mut image_of: HashMap<usize, usize> = HashMap::new();
     let roots = doc.scenes.get(doc.scene.unwrap_or(0)).map(|s| s.nodes.clone()).unwrap_or_else(|| (0..doc.nodes.len()).collect());
     let mut stack: Vec<(usize, Mat4)> = roots.iter().map(|&n| (n, Mat4::IDENTITY)).collect();
+    let objects = pieces(&doc.nodes.iter().map(|n| n.name.as_deref()).collect::<Vec<_>>());
     // per material: (vertices, normals, indices) gathered, then concatenated in material order
     let mut groups: Vec<Group> = Vec::new();
     // each with its group, its ranges still counted inside that group
@@ -436,6 +440,7 @@ fn read_model(bytes: &[u8], max_texture: u32, hide: &[String], decode: &mut dyn 
                     pos: p.into(),
                     color: [byte(c[0], factor[0]), byte(c[1], factor[1]), byte(c[2], factor[2]), byte(c[3], factor[3])],
                     uv: [uvs[k][0], uvs[k][1]],
+                    object: objects[n],
                 });
             }
             part.3.extend(indices.iter().map(|i| i + base));
@@ -794,6 +799,17 @@ mod tests {
         let r = parse(&glb, 2048, &["burner".to_string()]).unwrap();
         assert_eq!(r.triangles(), 1);
         assert_eq!(r.spot("spot_a"), Some(Vec3::new(1.0, 2.0, 3.0)));
+    }
+
+    #[test]
+    fn each_vertex_carries_its_glb_node_as_its_piece_though_the_draw_merges_them() {
+        use crate::space::object::{ObjectId, Thing};
+        let json = TINY.replace(r#""nodes":[0,1]"#, r#""nodes":[0,1,2]"#).replace(r#"{"name":"spot_a","translation":[1,2,3]}]"#, r#"{"name":"spot_a","translation":[1,2,3]},{"name":"burner","mesh":0}]"#);
+        let r = parse(&pack(&json), 2048, &[]).unwrap();
+        assert_eq!(r.draws.len(), 1, "one material, one draw");
+        let of = |id: ObjectId| r.vertices.iter().filter(|v| v.object == id).count();
+        assert_eq!((of(ObjectId::of(Thing::Piece("#0"))), of(ObjectId::of(Thing::Piece("burner")))), (3, 3));
+        assert_eq!(parse(&pack(&json), 2048, &[]).unwrap().vertices, r.vertices, "read again, the same");
     }
 
     #[test]
