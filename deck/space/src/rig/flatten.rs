@@ -40,6 +40,9 @@ pub(crate) struct Flattened {
     pub homes: Vec<Home>,
     pub report: Vec<ApplyEntry>,
     pub tracks: Vec<FlattenedTrack>,
+    /// the tracks of the rigs this one carries (#1226 U9): they play in the same scene, but they are the part's, so the
+    /// carrier's canvas draws the part as one card and not one box per carried track
+    pub part_tracks: std::collections::BTreeSet<String>,
     /// what plays less than written: a carried part the lookup does not have, a part that does not play, a loop (#1226)
     pub notes: Vec<String>,
 }
@@ -167,10 +170,11 @@ impl Rig {
         // did not play is left out, not a refused carrier.
         let mut part_report = Vec::new();
         let mut part_tracks = Vec::new();
+        let mut carried_tracks = std::collections::BTreeSet::new();
         let mut notes = Vec::new();
         let mut stood = std::collections::BTreeSet::new();
         if !self.attached.is_empty() {
-            self.fold_parts(&mut scene, &mut homes, &mut part_report, &mut part_tracks, &mut notes, &mut stood, parts, visiting);
+            self.fold_parts(&mut scene, &mut homes, &mut part_report, &mut part_tracks, &mut carried_tracks, &mut notes, &mut stood, parts, visiting);
         }
         let playing = |t: &str| played.iter().any(|p| p.track == t) || (t == policy::NODE && self.policy.is_some());
         let mut clock = false;
@@ -266,7 +270,7 @@ impl Rig {
         debug_assert_eq!(homes.len(), scene.links.len(), "one home per link");
         let report = played.iter().flat_map(|p| p.report.iter().cloned()).chain(member_entries).chain(part_report).collect();
         let tracks = played.iter().map(|p| FlattenedTrack { track: p.track.clone(), preset: p.preset.clone() }).chain(part_tracks).collect();
-        Ok(Flattened { scene, homes, report, tracks, notes })
+        Ok(Flattened { scene, homes, report, tracks, part_tracks: carried_tracks, notes })
     }
 
     /// Fold the rigs it carries into `scene` (#1226 U2, body.rs `Attached`): each part plays its own bundle (its own
@@ -276,7 +280,7 @@ impl Rig {
     /// does not have, a part that does not play, and a rig already in the chain are notes, not a refused carrier. The
     /// part's links are `Home::Compiled`: the carrier's document does not hold them. Every spot that played goes into
     /// `stood`, so a route into that part (#1226 U6) is live only when it did.
-    fn fold_parts(&self, scene: &mut Scene, homes: &mut Vec<Home>, report: &mut Vec<ApplyEntry>, tracks: &mut Vec<FlattenedTrack>, notes: &mut Vec<String>, stood: &mut std::collections::BTreeSet<String>, parts: Parts, visiting: &mut std::collections::BTreeSet<String>) {
+    fn fold_parts(&self, scene: &mut Scene, homes: &mut Vec<Home>, report: &mut Vec<ApplyEntry>, tracks: &mut Vec<FlattenedTrack>, part_tracks: &mut std::collections::BTreeSet<String>, notes: &mut Vec<String>, stood: &mut std::collections::BTreeSet<String>, parts: Parts, visiting: &mut std::collections::BTreeSet<String>) {
         for a in &self.attached {
             let Some(subject) = a.subject() else { continue };
             let prefix = format!("{}_", a.spot);
@@ -328,6 +332,10 @@ impl Rig {
                         scene.being.labels.extend(f.scene.being.labels.into_iter().map(|(k, v)| (part_being(&prefix, &k), v)));
                     }
                     report.extend(f.report);
+                    // #1226 U9: the tracks the part played are the part's, not boxes of the carrier's canvas; a name
+                    // the carrier itself uses stays the carrier's
+                    part_tracks.extend(f.tracks.iter().map(|t| t.track.clone())
+                        .filter(|t| !self.tracks.iter().any(|own| &own.id == t)));
                     tracks.extend(f.tracks);
                     notes.extend(f.notes);
                 }

@@ -210,6 +210,77 @@ pub(super) fn rig_weave_with_language(view: &View, language: Language) -> sp::We
     sp::Weave { scope: sp::Scope::Rig, context, levels, spores, threads, stubs, problems, canvas: None, home: None }
 }
 
+/// One of a carried rig's ports as its card names it: the played node without its spot's prefix and the port
+/// (`tone_osc.freq`), deduplicated by identity and direction (#1226 U9).
+fn carried_port(ports: &mut Vec<sp::Port>, prefix: &str, end: &sp::End, signal: sp::Signal, dir: sp::Direction) -> String {
+    let local = end.spore.strip_prefix(prefix).unwrap_or(&end.spore);
+    let id = format!("{local}.{}", end.port);
+    if !ports.iter().any(|port| port.id == id && port.dir == dir) {
+        ports.push(sp::Port { id: id.clone(), label: id.clone(), signal, dir, hidden: None, many: None, matter: None });
+    }
+    id
+}
+
+/// Fold each rig this one carries into one card on the carrier's canvas (#1226 U9): the part is a spore of its own at the
+/// spot it hangs at (`part:<spot>`), the carrier's cables into it land on the card's ports, and a cable inside the part
+/// stays inside it – the part's own inside is its bundle's canvas, not this one's. `carried` is (spot, subject) per
+/// `attach`; a spot whose part did not play has no nodes here, so it gives no card (the play's note says why).
+pub(super) fn fold_carried(weave: &mut sp::Weave, carried: &[(String, String)]) {
+    for (spot, subject) in carried {
+        let prefix = format!("{spot}_");
+        let inside: std::collections::HashSet<String> = weave.spores.iter()
+            .filter(|spore| spore.id.starts_with(&prefix))
+            .map(|spore| spore.id.clone()).collect();
+        if inside.is_empty() {
+            continue;
+        }
+        let card = format!("part:{spot}");
+        let mut ports: Vec<sp::Port> = Vec::new();
+        let mut internal = std::collections::HashSet::new();
+        weave.threads.retain_mut(|thread| {
+            let from = inside.contains(&thread.from.spore);
+            let to = inside.contains(&thread.to.spore);
+            if from && to {
+                internal.insert(thread.id.clone());
+                return false;
+            }
+            if from {
+                thread.from = sp::End { spore: card.clone(), port: carried_port(&mut ports, &prefix, &thread.from, thread.signal, sp::Direction::Out) };
+            }
+            if to {
+                thread.to = sp::End { spore: card.clone(), port: carried_port(&mut ports, &prefix, &thread.to, thread.signal, sp::Direction::In) };
+            }
+            true
+        });
+        weave.stubs.retain_mut(|stub| {
+            if internal.contains(&stub.thread) {
+                return false;
+            }
+            let dir = stub.side;
+            let port = match stub.local.as_ref().filter(|local| inside.contains(&local.spore)) {
+                Some(local) => carried_port(&mut ports, &prefix, local, stub.signal, dir),
+                None => return true,
+            };
+            stub.local = Some(sp::End { spore: card.clone(), port });
+            true
+        });
+        weave.spores.retain(|spore| !inside.contains(&spore.id));
+        if let Some(placed) = weave.canvas.as_mut().and_then(|canvas| canvas.placed.as_mut()) {
+            placed.retain(|id, _| !inside.contains(id));
+        }
+        // a problem of a cable or a node that is inside the part is the part's own canvas's
+        weave.problems.retain(|problem| !internal.contains(&problem.at) && !inside.contains(&problem.at));
+        // #1226 U9: the card is named after the part it is (the subject's own name, D9's "Head", "Great bell"), and the
+        // spot it hangs at is its detail – a card stays narrow on a canvas of many parts
+        let name = subject.rsplit('.').next().filter(|name| !name.is_empty()).unwrap_or(subject);
+        weave.spores.push(sp::Spore {
+            id: card.clone(), kind: "part".into(), family: sp::Family::Container,
+            label: name.to_string(), detail: Some(format!("hangs at {spot}")), address: format!("rig/part:{spot}"),
+            driver: sp::Driver::Deck, ports, enter: None, can_open_editor: None, picture: None, interface: None, faces: None, home: None,
+        });
+    }
+}
+
 fn wire_endpoint(view: &View, end: &sp::End, input: bool) -> Result<String, String> {
     let node = view.nodes.iter().find(|node| node.id == end.spore)
         .ok_or_else(|| format!("No spore '{}'.", end.spore))?;

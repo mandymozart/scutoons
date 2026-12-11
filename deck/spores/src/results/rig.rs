@@ -25,8 +25,21 @@ fn read(bundle: &Bundle, weave: &Weave) -> Result<Option<Results>, String> {
 }
 
 pub fn project(bundle: &Bundle, context: &str, language: Language) -> Result<Weave, String> {
+    project_with_parts(bundle, context, language, &std::collections::BTreeMap::new())
+}
+
+/// `project` with the rigs the open rig carries (#1226 U9): the canvas shows each part as one card at the spot it hangs
+/// at, with the carrier's routes into it – the play already folds the parts in (U2/U6), so this is the same play, keyed
+/// by the part's subject. An empty map is `project`.
+pub fn project_with_parts(
+    bundle: &Bundle,
+    context: &str,
+    language: Language,
+    parts: &std::collections::BTreeMap<String, Bundle>,
+) -> Result<Weave, String> {
+    let lookup = |subject: &str| parts.get(subject).cloned();
     let mut weave = bundle
-        .spores_with_language(context, language)
+        .spores_with_language_parts(context, language, &lookup)
         .map_err(|why| format!("{why:#}"))?;
     if let Some(results) = read(bundle, &weave)? {
         results.project_picker(&mut weave)?;
@@ -296,5 +309,34 @@ mod tests {
         let mut forged = loaded;
         forged.rig.subject = "character.elsewhere".into();
         assert!(edit(&forged, "drone", Command::Pick { id }).is_err());
+    }
+
+    /// #1226 U9: the canvas projects the rigs the open rig carries as one card at each spot, with the carrier's route
+    /// into one as a cable to that card; `project` (no parts at hand) leaves them out.
+    #[test]
+    fn a_carrier_s_canvas_shows_the_parts_it_carries_and_the_route_into_one() {
+        use deck_space::rig::body::{Attached, Body};
+        use deck_space::rig::Route;
+        let mut carrier = Bundle::empty("item.carrier");
+        carrier.rig.body = Some(Body { model: "characters/catpope/coat.glb".into(), height: None, pores: Vec::new() });
+        carrier.rig.attached = vec![Attached { rig: "rig:item.part".into(), spot: "top".into() }];
+        carrier.rig.routes = vec![Route { from: "clock:beat".into(), to: "spot:top/voice:voice.freq".into(), scale: 1.0, offset: 0.0 }];
+        let part = Bundle::core("character.catpope").unwrap().unwrap();
+        let parts = std::collections::BTreeMap::from([("item.part".to_string(), part)]);
+
+        let weave = project_with_parts(&carrier, "", Language::English, &parts).unwrap();
+        let card = weave.spores.iter().find(|spore| spore.id == "part:top").expect("the part's card");
+        assert_eq!((card.kind.as_str(), card.label.as_str()), ("part", "part"));
+        assert_eq!(card.detail.as_deref(), Some("hangs at top"));
+        assert_eq!(card.address, "rig/part:top");
+        assert!(card.ports.iter().any(|port| port.id == "voice_voice.freq" && port.dir == protocol::spore_network::Direction::In), "{:?}", card.ports);
+        assert!(!weave.spores.iter().any(|spore| spore.id.starts_with("top_")), "the part's nodes are inside its card");
+        assert!(!weave.spores.iter().any(|spore| spore.kind == "track"), "the part's tracks are no boxes of the carrier's canvas");
+        let route = weave.threads.iter().find(|thread| thread.to.spore == "part:top").expect("the route into the part");
+        assert_eq!((route.to.port.as_str(), route.signal), ("voice_voice.freq", protocol::spore_network::Signal::Control));
+        assert!(route.home.as_ref().is_some_and(|home| home.doc == "rig:item.carrier" && home.path == "/route/0"));
+        // without the parts at hand the play has no part nodes and the canvas no card (the play's note says why)
+        let alone = project(&carrier, "", Language::English).unwrap();
+        assert!(alone.spores.iter().all(|spore| spore.id != "part:top"));
     }
 }

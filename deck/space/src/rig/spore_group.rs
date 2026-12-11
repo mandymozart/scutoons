@@ -216,6 +216,16 @@ impl super::Bundle {
             return Ok(inside);
         }
         let (_, mut weave) = project(context)?;
+        // #1226 U9: the rigs this one carries are spores of their own on its canvas, one card at each spot, with the
+        // carrier's cables into them – the play already has their nodes and routes (U2, U6)
+        if context.trim().is_empty() {
+            let carried: Vec<(String, String)> = self.rig.attached.iter()
+                .filter_map(|a| a.subject().map(|subject| (a.spot.clone(), subject.to_string())))
+                .collect();
+            if !carried.is_empty() {
+                super::weave::fold_carried(&mut weave, &carried);
+            }
+        }
         for group in self.rig.spore_groups.iter().filter(|group| group.context == context) {
             group.fold(&mut weave);
         }
