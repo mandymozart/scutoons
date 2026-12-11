@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T05:06+01:00 — main fb67673ec, not pushed
+STATE 2026-12-11T05:07+01:00 — main a1cb3feeb, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1192 — #1192 #1192 U2: the way into a shot in Story, cut by default or a move with its length [list-20261211-claude-b-CODE] → #1204 startup context, when the Claude slot is free
@@ -18,9 +18,9 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
-- Devin A: idle #None —  [-] → #1193 u2: one loop search
-- Devin B: returned #1208 — #1208 (S) #1208 next unit: one way to add a spore, on every canvas [list-20261211-devin-b-CODE]
-- Devin C: idle #None —  [-] → #1206 u1: the show row as a weave, after #1203
+- Devin A: dispatched #1198 — #1198 (S) #1198 a loop spore, looping on purpose, finite or infinite: first unit [list-20261211-devin-a-1198u1] → #1193 u2: one loop search
+- Devin B: dispatched #1208 — #1208 (S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library [list-20261211-devin-b-1208u1main]
+- Devin C: dispatched #1197 — #1197 (S) #1197 loop warning while wiring and picking, by simulating the runs: first unit [list-20261211-devin-c-1197u1] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1233 — #1233 #1233 deck-editor stack overflow: box the stage frames, test first [list-20261210-deepseek-a-CODE]
 - DeepSeek B: dispatched #1216 — #1216 #1216 a run for one shot also takes the figures' keys of that shot's time [list-20261211-deepseek-b-CODE]
 - DeepSeek C: idle #None —  [-]

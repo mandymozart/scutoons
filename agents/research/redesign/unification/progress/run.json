@@ -983,17 +983,17 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1198,
+   "task": "#1198 (S) #1198 a loop spore, looping on purpose, finite or infinite: first unit",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-11T05:06:41+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T05:07:03+01:00",
+   "dispatch_id": "list-20261211-devin-a-1198u1",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "RETURN: feature/1205-u2 @ da32359f6, contains main 0f4e700c; checks green; shepherd merge must account for overlap with #1208-u1 in registry.rs"
@@ -1004,12 +1004,12 @@
    "name": "Devin B",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "returned",
+   "state": "dispatched",
    "current": 1208,
-   "task": "#1208 (S) #1208 next unit: one way to add a spore, on every canvas",
+   "task": "#1208 (S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library",
    "queue": [],
-   "recorded_at": "2026-12-11T01:01:02+01:00",
-   "dispatch_id": "list-20261211-devin-b-CODE",
+   "recorded_at": "2026-12-11T05:07:02+01:00",
+   "dispatch_id": "list-20261211-devin-b-1208u1main",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "RETURN: feature/1208-u1 @ d6ea1ec3d, contains main 0f4e700c; checks green; shepherd review/merge remains"
@@ -1020,17 +1020,17 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1197,
+   "task": "#1197 (S) #1197 loop warning while wiring and picking, by simulating the runs: first unit",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-11T05:06:42+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T05:07:03+01:00",
+   "dispatch_id": "list-20261211-devin-c-1197u1",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "RETURN: local main 0f4e700c already contains u5/u6; no cheap-lane unit remained; no code or checks needed"
@@ -1174,13 +1174,6 @@
    "note": ""
   },
   {
-   "n": 1208,
-   "state": "returned",
-   "title": "(S) #1208 next unit: one way to add a spore, on every canvas",
-   "agent": "Devin B",
-   "note": "RETURN: feature/1208-u1 @ d6ea1ec3d; checks green; shepherd review/merge remains"
-  },
-  {
    "n": 1224,
    "state": "returned",
    "title": "(S) #1224 next unit: the look Ink on the stage and as a still",
@@ -1206,6 +1199,27 @@
    "state": "running",
    "title": "#1214 U9: native feeding of the sensors",
    "agent": "Claude C",
+   "note": ""
+  },
+  {
+   "n": 1208,
+   "state": "running",
+   "title": "(S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library",
+   "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1197,
+   "state": "running",
+   "title": "(S) #1197 loop warning while wiring and picking, by simulating the runs: first unit",
+   "agent": "Devin C",
+   "note": ""
+  },
+  {
+   "n": 1198,
+   "state": "running",
+   "title": "(S) #1198 a loop spore, looping on purpose, finite or infinite: first unit",
+   "agent": "Devin A",
    "note": ""
   }
  ],
