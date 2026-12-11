@@ -5,7 +5,7 @@ use deck_kit::editor::controls::Rect;
 use deck_space::rig::Bundle;
 use deck_spores::{
     Hit, State,
-    hand::{DropTarget, Hand, WireDrag, WireDrop, WireIntent, WirePreview},
+    hand::{DropTarget, Hand, WireDrag, LetGo, WireIntent, WirePreview},
     input::{Event, Gesture},
     menu::{self, Access, Action, AddList, Line},
     results::{edit as result_edit, rig as result_rig},
@@ -28,21 +28,13 @@ enum FacePress {
     Reset,
 }
 
-struct InsideDrag {
-    id: String,
-    from: (f32, f32),
-    point: Point,
-    scale: f32,
-}
+/// A member of an unfolded group held by the pointer: the host's one carry of that one spore and the pixels per rem
+/// it was taken at; its let-go is the group's `move_spore_in_group`.
+type InsideDrag = (deck_spores::host::Carry, f32);
 
-impl InsideDrag {
-    fn position(&self, at: (f32, f32)) -> Option<Point> {
-        let (x, y) = (at.0 - self.from.0, at.1 - self.from.1);
-        (x.hypot(y) >= deck_spores::pick::DRAG).then(|| Point {
-            x: self.point.x + f64::from(x / self.scale),
-            y: self.point.y + f64::from(y / self.scale),
-        })
-    }
+/// Where the held member would stand were it let go at `at`: its id and place (rems); none below the drag step.
+fn inside_at(drag: &InsideDrag, at: (f32, f32)) -> Option<(String, Point)> {
+    drag.0.moves(at, drag.1)?.into_iter().next()
 }
 
 pub(crate) struct CardMenu {
@@ -471,8 +463,9 @@ impl RigSpores {
             if let Hit::Node(i) = hit {
                 let id = &drawn.graph.nodes[i].id;
                 if self.member(id).is_some() {
-                    self.inside_drag = self.state.inside_positions.get(id).map(|point| InsideDrag {
-                        id: id.clone(), from: cursor, point: point.clone(), scale: self.unit * self.state.view.zoom,
+                    self.inside_drag = self.state.inside_positions.get(id).map(|point| {
+                        let carry = deck_spores::host::Carry { from: cursor, bases: vec![(id.clone(), point.clone())] };
+                        (carry, self.unit * self.state.view.zoom)
                     });
                 }
             }
@@ -518,7 +511,7 @@ impl RigSpores {
     pub fn pointer(&mut self, cursor: (f32, f32)) -> bool {
         if !self.left_pressed { return false; }
         if let Some(drag) = &self.inside_drag {
-            self.state.moving_inside = drag.position(cursor).map(|point| (drag.id.clone(), point));
+            self.state.moving_inside = inside_at(drag, cursor);
             self.state.touched |= self.state.moving_inside.is_some();
             return true;
         }
@@ -725,7 +718,7 @@ impl RigSpores {
             return (true, Some(Err("The rig changed while the edit was held.".into())));
         }
         if let Some(drag) = drag {
-            let change = drag.position(cursor).and_then(|point| self.member(&drag.id).map(|(group, member)| {
+            let change = inside_at(&drag, cursor).and_then(|(id, point)| self.member(&id).map(|(group, member)| {
                 if self.basis.as_ref() != Some(bundle) {
                     return Err("The rig changed while the card was held.".into());
                 }
@@ -789,14 +782,14 @@ impl RigSpores {
                 return Some(Err("The rig changed while the wire was held.".into()));
             }
             let intent = match drop {
-                WireDrop::Edit(intent) => intent,
-                WireDrop::Add { from, at } => {
+                LetGo::Edit(intent) => intent,
+                LetGo::Add { from, at } => {
                     if self.member(&from.spore).is_some() {
                         return Some(Err(menu::refused_text(matches!(self.language, Language::German)).into()));
                     }
                     return self.offer_add(at, Some(&from), bundle, library).err().map(Err);
                 }
-                WireDrop::Refused(why) => return Some(Err(why)),
+                LetGo::Refused(why) => return Some(Err(why)),
             };
             let drawn = self.drawn.as_ref()?;
             let thread = |id: &str| drawn.weave.threads.iter().find(|thread| thread.id == id).ok_or_else(|| "The cable is no longer projected.".to_string());

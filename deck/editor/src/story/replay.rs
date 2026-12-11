@@ -62,6 +62,7 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("shot", 17) => "native-shot-picture.png",
         ("canvas", 13) => "native-canvas-values.png",
         ("canvas", 19) => "native-canvas-version.png",
+        ("canvas", 33) => "native-canvas-held.png",
         ("copy", copy::K_INSTANCE_SHOT) => "native-copy-instance.png",
         ("copy", copy::K_COPY_SHOT) => "native-copy-made.png",
         ("masters", masters::M_TAB_SHOT) => "native-masters-tab.png",
