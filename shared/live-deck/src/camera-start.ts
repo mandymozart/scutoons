@@ -10,9 +10,11 @@ import type { MotionStartState } from './motion-start.ts';
 /** the four answers the panel names – the same words as the other sensors' gates */
 export type CameraStartState = MotionStartState;
 
-/** an opened camera: only its stop is the gate's (the tracks' end) */
+/** an opened camera: the gate owns its stop (the tracks' end); the tracker reads the platform stream */
 export interface CameraStream {
 	stop(): void;
+	/** the platform's own stream (the tracker's frames come from it); absent in a test's literal */
+	media?: unknown;
 }
 
 /** the browser's camera question (a test hands in its own, never `window`) */
@@ -29,7 +31,7 @@ export function browserCameraEnv(scope: unknown = globalThis): CameraMediaEnv | 
 	return {
 		async getUserMedia(constraints) {
 			const stream = await get(constraints);
-			return { stop: () => { for (const track of stream.getTracks()) track.stop(); } };
+			return { stop: () => { for (const track of stream.getTracks()) track.stop(); }, media: stream };
 		}
 	};
 }
