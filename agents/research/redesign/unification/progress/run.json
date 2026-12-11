@@ -983,20 +983,20 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "returned",
+   "state": "running",
    "current": 1211,
-   "task": "#1211 #1211 (S) U1 of the prep",
+   "task": "#1211 #1211 (S) U2 of the prep",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-11T17:34:27+01:00",
-   "dispatch_id": "list-20261211-devin-a-1211u1",
+   "recorded_at": "2026-12-11T21:27:53+01:00",
+   "dispatch_id": "list-20261211-devin-a-1211u2",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "RETURN: feature/1211-u1 @ 1146714a4 contains main 235a44a9b; Rust/static/server PHPStan green; PHPUnit runtime unproven (no pdo_mysql/MariaDB)"
+   "note": "worker started for U2 (5d06fcba); U1 integrated and old lane path absent; watcher PROGRESS posted"
   },
   {
    "id": "devin-b",
@@ -1020,16 +1020,16 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "blocked",
+   "state": "returned",
    "current": 1212,
-   "task": "#1212 #1212 (S) U1 of the prep",
+   "task": "BLOCKED on devin-a's files, retry after #1211 U2",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-11T16:20:14+01:00",
+   "recorded_at": "2026-12-11T21:26:40+01:00",
    "dispatch_id": "list-20261211-devin-c-1212u1",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
@@ -1041,12 +1041,12 @@
    "name": "DeepSeek A",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "returned",
+   "state": "dispatched",
    "current": 1215,
-   "task": "1215 U11 needs a native tracker runtime decision",
+   "task": "#1215 U11 native tracker: MediaPipe Face Landmarker in the camera helper",
    "queue": [],
-   "recorded_at": "2026-12-11T20:04:23+01:00",
-   "dispatch_id": "list-20261211-deepseek-a-1215u11",
+   "recorded_at": "2026-12-11T22:45:12+01:00",
+   "dispatch_id": "list-20261211-deepseek-a-1215u11b",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1073,11 +1073,11 @@
    "name": "DeepSeek C",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "dispatched",
+   "state": "returned",
    "current": 1226,
-   "task": "#1226 #1226 U11 or close-out",
+   "task": "1226 U11 waits on the owner",
    "queue": [],
-   "recorded_at": "2026-12-11T21:00:07+01:00",
+   "recorded_at": "2026-12-11T21:26:24+01:00",
    "dispatch_id": "list-20261211-deepseek-c-1226u11",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
@@ -1216,13 +1216,6 @@
    "note": ""
   },
   {
-   "n": 1211,
-   "state": "returned",
-   "title": "#1211 (S) U1 of the prep",
-   "agent": "Devin A",
-   "note": "RETURN: feature/1211-u1 @ 1146714a4; green except PHPUnit runtime environment"
-  },
-  {
    "n": 1212,
    "state": "blocked",
    "title": "#1212 (S) U1 of the prep",
@@ -1230,17 +1223,24 @@
    "note": "BLOCKED: U1 collides with devin-a/#1211 show editor area"
   },
   {
-   "n": 1215,
-   "state": "running",
-   "title": "#1215 U11 of the prep, or close-out",
-   "agent": "DeepSeek A",
-   "note": ""
-  },
-  {
    "n": 1226,
    "state": "running",
    "title": "#1226 U11 or close-out",
    "agent": "DeepSeek C",
+   "note": ""
+  },
+  {
+   "n": 1211,
+   "state": "running",
+   "title": "#1211 (S) U2 of the prep",
+   "agent": "Devin A",
+   "note": "worker started for #1211 U2"
+  },
+  {
+   "n": 1215,
+   "state": "running",
+   "title": "U11 native tracker: MediaPipe Face Landmarker in the camera helper",
+   "agent": "DeepSeek A",
    "note": ""
   }
  ],

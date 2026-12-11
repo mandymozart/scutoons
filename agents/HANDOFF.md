@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T21:16+01:00 — main 84c8d7636, not pushed
+STATE 2026-12-11T22:45+01:00 — main 7f345c486, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -18,12 +18,12 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
-- Devin A: returned #1211 — #1211 #1211 (S) U1 of the prep [list-20261211-devin-a-1211u1] → #1193 u2: one loop search
+- Devin A: running #1211 — #1211 #1211 (S) U2 of the prep [list-20261211-devin-a-1211u2] → #1193 u2: one loop search
 - Devin B: running #1208 — #1208 #1208 (S) U4: one landing, a deck-spores add for every place [list-20261211-devin-b-1208u4]
-- Devin C: blocked #1212 — #1212 #1212 (S) U1 of the prep [list-20261211-devin-c-1212u1] → #1206 u1: the show row as a weave, after #1203
-- DeepSeek A: returned #1215 — 1215 U11 needs a native tracker runtime decision [list-20261211-deepseek-a-1215u11]
+- Devin C: returned #1212 — BLOCKED on devin-a's files, retry after #1211 U2 [list-20261211-devin-c-1212u1] → #1206 u1: the show row as a weave, after #1203
+- DeepSeek A: dispatched #1215 — #1215 U11 native tracker: MediaPipe Face Landmarker in the camera helper [list-20261211-deepseek-a-1215u11b]
 - DeepSeek B: idle #None —  [-]
-- DeepSeek C: dispatched #1226 — #1226 #1226 U11 or close-out [list-20261211-deepseek-c-1226u11]
+- DeepSeek C: returned #1226 — 1226 U11 waits on the owner [list-20261211-deepseek-c-1226u11]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
 - Qwen A: parked #None — Parked by the owner: slow and wrong on a one-file test [-]
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 7f345c486 Merge #1211 U1: the show cell's canvas document spine, master-pin retention and publish freeze. Refs #1211
 - 84c8d7636 Merge #1226 U10: the combined rig capture script and shot set. Refs #1226
 - 5f8b7b2db Merge #1226 U9: a carried rig folds into one card on the Spores canvas. Refs #1226
 - 331dc8e13 Merge #1226 U8: part rows and the PART inspector in the Rigging tree. Refs #1226
@@ -41,7 +42,6 @@ Last merges on main:
 - 4021a5060 Merge #1226 U6 and U7: routes into carried parts, the rig's one ear. Refs #1226
 - d503e3fc2 Merge #1215 U9: the native sensor writer and the report line. Refs #1215
 - fba09578f #1226 U6: take main in (a863e32db)
-- a863e32db Merge #1215 U8: the camera spores in the one registry. Refs #1215
 Heavy lock: free · nobody waits
 <!-- STATE END -->
 
