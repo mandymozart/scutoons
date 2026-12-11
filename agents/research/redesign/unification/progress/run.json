@@ -909,12 +909,12 @@
    "name": "Claude C",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1214,
-   "task": "#1214 #1214 U11: phone over the relay",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-11T05:55:55+01:00",
-   "dispatch_id": "list-20261211-claude-c-1214u11",
+   "recorded_at": "2026-12-11T06:19:36+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1207,13 +1207,6 @@
    "title": "(S) #1198 a loop spore, looping on purpose, finite or infinite: first unit",
    "agent": "Devin A",
    "note": "RETURN: main already contains u1/u2; no work needed"
-  },
-  {
-   "n": 1214,
-   "state": "running",
-   "title": "#1214 U11: phone over the relay",
-   "agent": "Claude C",
-   "note": ""
   }
  ],
  "waiting": [
