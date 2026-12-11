@@ -115,6 +115,17 @@ pub const PARENT: &str = "parent";
 pub const LISTEN_MS: f64 = 10_000.0;
 pub const LAPSE_MS: f64 = 30_000.0;
 
+/// `hand.motion`'s channels while live: deck-module's `Sensor::Motion.channels()` (deck-space tests that they agree)
+pub const HAND_MOTION_CHANNELS: usize = 10;
+
+impl HandMotion {
+    /// a finite `t`; live with exactly the motion channels, all finite; any other state with none
+    pub fn well_formed(&self) -> bool {
+        let n = if self.status == MotionStatus::Live { HAND_MOTION_CHANNELS } else { 0 };
+        self.t.is_finite() && self.v.len() == n && self.v.iter().all(|x| x.is_finite())
+    }
+}
+
 impl Envelope {
     /// An unstamped envelope (client → relay): `seq` 0, no `at`, no `to`.
     pub fn new(from: impl Into<String>, message: Message) -> Self {
