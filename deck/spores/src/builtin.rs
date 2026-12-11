@@ -209,6 +209,28 @@ pub(crate) fn dmx_event(id: &str, label: &str) -> spore_checks::Candidate {
     spore_checks::Candidate::new(id, label, sp::Family::Event, vec![events, value])
 }
 
+/// The camera spores' kinds (#1215 U8): one per sensor the deck names, `camera.face` and `camera.motion`. The `camera:`
+/// word is the deck's own camera here; the scene camera's `camera:focus` and `camera:distance` are a source of their own,
+/// and A14 keeps two sources apart in their addresses, so the values' scopes stay `face:` and `frame:` (U1).
+pub const CAMERA_FACE: &str = "event:camera:face";
+pub const CAMERA_MOTION: &str = "event:camera:motion";
+/// the word every camera spore's kind starts with
+pub const CAMERA: &str = "event:camera:";
+/// what a camera spore says it does
+pub const CAMERA_DETAIL: &str = "the camera's values as controls and its blink as an event; a deck runs it, a canvas without one stands it";
+
+/// A camera spore's entry in the add list (#1215 U8), in the shape of `dmx_event`: the camera's blink as the one event
+/// outlet and one control outlet per value the core names for that sensor (`CAMERA_FACE_ORDER`, `CAMERA_MOTION_ORDER`),
+/// so a mapping and a module read the same addresses (A6). The control outlet's id is the value's source address.
+pub(crate) fn camera_event(id: &str, label: &str, values: &[&'static str]) -> spore_checks::Candidate {
+    let blink = item("events", "Blink", sp::Signal::Event, sp::Direction::Out, None, sp::InterfaceAccepts::Many);
+    let values = values.iter().map(|address| {
+        let name = address.split_once(':').map_or(*address, |(_, name)| name);
+        item(address, name, sp::Signal::Control, sp::Direction::Out, None, sp::InterfaceAccepts::One)
+    });
+    spore_checks::Candidate::new(id, label, sp::Family::Event, std::iter::once(blink).chain(values).collect())
+}
+
 /// The Render's preset item: its text names a row of deck-video's `presets.toml`, the file the run makes. The run takes a
 /// file preset (`share`, `edit-prores`, any future one); a sequence preset (`master-png`) is a folder of pictures, which
 /// the Library's one file cannot store, and deck-video refuses it by name. A preset set on an instance is an overwrite of
@@ -592,6 +614,7 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
         PROMPT => Some("its text takes variables in braces: {action} and {view} from the slot, the master's own from each use"),
         CONDITION => Some("passes the event on while its expression holds"),
         LOOP => Some("lets a chain run again, for its rounds or without an end; the one way to loop on purpose"),
+        id if id.starts_with(CAMERA) => Some(CAMERA_DETAIL),
         _ => None,
     };
     spore(
