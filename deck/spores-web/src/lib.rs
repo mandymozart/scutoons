@@ -32,7 +32,6 @@ type ResultMenu = (String, Vec<(result_edit::Row, result_edit::Command)>);
 fn add_menu_actions(rows: &[menu::AddRow]) -> Vec<serde_json::Value> {
     rows.iter().enumerate().map(|(id, row)| serde_json::json!({
         "id": id, "label": row.label, "detail": row.side(), "family": row.family, "reason": row.reason,
-        "pin": row.pin.map(|pin| serde_json::json!({ "signal": pin.as_str(), "shape": pin.shape().as_str() })),
     })).collect()
 }
 
