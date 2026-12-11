@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 /// A payload whose shape is not fixed yet: any JSON object.
 pub type Loose = serde_json::Map<String, serde_json::Value>;
 
-/// LIVE.md B.2. `uplink` is the local relay connected to the hosted one (B.6 Uplink). `reader` (#90, SHOW.md §7) is a phone reading the chapter: all it sends is its `story` events, to the conductor (#527: only while it drives, `reader.drive`). `seat` (#90, SHOW.md §4) is a child conductor's relay in its parent's session, its group is the seat's id. `handheld` (#469, research/HANDHELD-CAMERA.md) is a phone as a handheld camera: it joins with the token the API hands it for one pairing code, all it sends is its `hand.*` messages, to the conductor (the storyboard editor), and it hears `hand.view`.
+/// LIVE.md B.2. `uplink` is the local relay connected to the hosted one (B.6 Uplink). `reader` (#90, SHOW.md §7) is a phone reading the chapter: all it sends is its `story` events, to the conductor (#527: only while it drives, `reader.drive`). `seat` (#90, SHOW.md §4) is a child conductor's relay in its parent's session, its group is the seat's id. `handheld` (#469, research/HANDHELD-CAMERA.md) is a phone as a handheld camera: it joins with the token the API hands it for one pairing code, all it sends is its `hand.*` messages, to the conductor (the storyboard editor; #1214 its `hand.motion` to the decks too), and it hears `hand.view`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Role {
 	#[serde(rename = "conductor")]
@@ -184,6 +184,8 @@ pub enum Message {
 	AddressAnswer(AddressAnswer),
 	#[serde(rename = "hand.pose")]
 	HandPose(HandPose),
+	#[serde(rename = "hand.motion")]
+	HandMotion(HandMotion),
 	#[serde(rename = "hand.state")]
 	HandState(HandState),
 	#[serde(rename = "hand.record")]
@@ -261,6 +263,7 @@ impl Message {
 			Message::Address(_) => "address",
 			Message::AddressAnswer(_) => "address.answer",
 			Message::HandPose(_) => "hand.pose",
+			Message::HandMotion(_) => "hand.motion",
 			Message::HandState(_) => "hand.state",
 			Message::HandRecord(_) => "hand.record",
 			Message::HandRecenter(_) => "hand.recenter",
@@ -1269,6 +1272,35 @@ pub struct HandPose {
 	pub t: f64,
 	pub p: Vec<f64>,
 	pub q: Vec<f64>,
+}
+
+/// #1214: a handheld → relay → the session's decks and conductor: the phone's motion sensor. `t` = the phone's clock (ms); `status` its state; `v` = while `live` the motion channels (accel x y z in m/s² with gravity, rotation rate x y z in rad/s, orientation quaternion x y z w: 10 numbers, deck-module's `Sensor::Motion`), else empty. Latest wins: on QUIC a datagram; one not newer than the last from that phone is dropped (by the relay and by the receiving client); only a handheld (it joined with a token) sends it; never logged or replayed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HandMotion {
+	pub t: f64,
+	pub status: MotionStatus,
+	pub v: Vec<f64>,
+}
+
+/// #1214: a phone's motion sensor as it says it – the words of deck-module's `Status` (ctx.rs `word`) a phone can be in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MotionStatus {
+	#[serde(rename = "live")]
+	Live,
+	#[serde(rename = "denied")]
+	Denied,
+	#[serde(rename = "unavailable")]
+	Unavailable,
+}
+
+impl MotionStatus {
+	pub const fn as_str(self) -> &'static str {
+		match self {
+			MotionStatus::Live => "live",
+			MotionStatus::Denied => "denied",
+			MotionStatus::Unavailable => "unavailable",
+		}
+	}
 }
 
 /// #469: what the phone tracks – WebXR (position + rotation), the orientation sensor (rotation only), nothing yet.
