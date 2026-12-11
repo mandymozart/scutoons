@@ -897,7 +897,7 @@
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-11T23:07:06+01:00",
+   "recorded_at": "2026-12-11T23:12:52+01:00",
    "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -1028,10 +1028,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1215,
-   "task": "#1215 U11 native tracker: MediaPipe Face Landmarker in the camera helper",
+   "task": "#1215 U12: the deck starts the helper, one sensor writer, the report line, the measured run",
    "queue": [],
-   "recorded_at": "2026-12-11T22:45:12+01:00",
-   "dispatch_id": "list-20261211-deepseek-a-1215u11b",
+   "recorded_at": "2026-12-12T00:34:27+01:00",
+   "dispatch_id": "list-20261212-deepseek-a-1215u12",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1059,11 +1059,11 @@
    "role": "worker",
    "color": "#4d6bfe",
    "state": "dispatched",
-   "current": 1226,
-   "task": "#1226 u12: fix main's four deck-space clippy lints",
+   "current": 1197,
+   "task": "#1197 u3: a marker on the canvas for the loop hint",
    "queue": [],
-   "recorded_at": "2026-12-11T22:46:19+01:00",
-   "dispatch_id": "list-20261211-deepseek-c-1226lint",
+   "recorded_at": "2026-12-12T00:34:27+01:00",
+   "dispatch_id": "list-20261212-deepseek-c-1197u3",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1163,13 +1163,6 @@
    "note": "RETURN: no missing cheap-lane unit; main already contains u5/u6"
   },
   {
-   "n": 1197,
-   "state": "returned",
-   "title": "(S) #1197 loop warning while wiring and picking, by simulating the runs: first unit",
-   "agent": "Devin C",
-   "note": "RETURN: main already contains u1; no work needed"
-  },
-  {
    "n": 1222,
    "state": "running",
    "title": "#1222 Default scene 1: blocking figure, working floor and key light as core rules",
@@ -1205,24 +1198,10 @@
    "note": ""
   },
   {
-   "n": 1215,
-   "state": "running",
-   "title": "U11 native tracker: MediaPipe Face Landmarker in the camera helper",
-   "agent": "DeepSeek A",
-   "note": ""
-  },
-  {
    "n": 1198,
    "state": "running",
    "title": "u3: the Stop button and the round on the card in the editor",
    "agent": "DeepSeek B",
-   "note": ""
-  },
-  {
-   "n": 1226,
-   "state": "running",
-   "title": "u12: fix main's four deck-space clippy lints",
-   "agent": "DeepSeek C",
    "note": ""
   },
   {
@@ -1272,6 +1251,20 @@
    "state": "running",
    "title": "u1: the show row as a weave",
    "agent": "Codex C",
+   "note": ""
+  },
+  {
+   "n": 1215,
+   "state": "running",
+   "title": "U12: the deck starts the helper, one sensor writer, the report line, the measured run",
+   "agent": "DeepSeek A",
+   "note": ""
+  },
+  {
+   "n": 1197,
+   "state": "running",
+   "title": "u3: a marker on the canvas for the loop hint",
+   "agent": "DeepSeek C",
    "note": ""
   }
  ],
