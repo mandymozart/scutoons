@@ -61,7 +61,7 @@ pub(crate) fn spore_choices(at: &AddAt, list: &std::rc::Rc<deck_spores::menu::Ad
     use deck_spores::menu::Pick;
     (0..list.slots()).map(|id| match (list.pick(id), at) {
         (Pick::Add(row), AddAt::Rig { revision, near }) => Choice::Spore { revision: *revision, near: near.clone(), addition: row.addition.clone(), candidate: row.candidate.clone() },
-        (Pick::Add(row), AddAt::Story { near, .. }) => Choice::StorySpore { near: near.clone(), addition: row.addition.clone(), candidate: row.candidate.clone() },
+        (Pick::Add(row), AddAt::Story { near }) => Choice::StorySpore { near: near.clone(), addition: row.addition.clone(), candidate: row.candidate.clone() },
         (Pick::Refuse(why), _) => Choice::Refused(why.into()),
         (Pick::ShowAll, _) => Choice::ShowAll { at: at.clone(), list: list.clone() },
         _ => Choice::Header,
