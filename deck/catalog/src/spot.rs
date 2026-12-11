@@ -150,6 +150,13 @@ impl Spot {
     pub fn port_name(&self) -> Option<&str> {
         (self.kind == Kind::Port).then(|| self.port.as_deref().unwrap_or(&self.name))
     }
+
+    /// Its position in the model's space at rest, when it rides the model itself (`Attach::Root`). A spot on a node or a
+    /// bone is written in that node's space; its rest transform needs the model's anatomy (deck-space `space::spots::world`).
+    /// What stands a carried rig at its spot before any bone follows (#1226).
+    pub fn rest_at(&self) -> Option<[f32; 3]> {
+        matches!(&self.attach, Attach::Root).then_some(self.at)
+    }
 }
 
 /// the prefix of an empty that is a spot
@@ -432,6 +439,17 @@ mod tests {
         assert_eq!((got[0].at, &got[0].attach), ([0.0, 0.7, 0.0], &Attach::Node("lamp".into())), "what the edit leaves out stays the file's");
         assert_eq!(spots.problems(None), Vec::<String>::new());
         assert!(spots.spot("grip").is_none() && spots.spot("ear").is_some());
+    }
+
+    #[test]
+    fn a_root_spot_has_a_rest_position_and_a_node_s_one_does_not() {
+        let mut root = Spot::new("bottom");
+        root.at = [0.0, -0.5, 0.1];
+        assert_eq!(root.rest_at(), Some([0.0, -0.5, 0.1]));
+        let on_bone = Spot { attach: Attach::Bone("pelvis".into()), at: [0.2, 0.0, 0.0], ..root.clone() };
+        assert_eq!(on_bone.rest_at(), None, "a bone's space is the anatomy's, not the model's");
+        let on_node = Spot { attach: Attach::Node("rig".into()), ..root };
+        assert_eq!(on_node.rest_at(), None);
     }
 
     #[test]

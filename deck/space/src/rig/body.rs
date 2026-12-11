@@ -87,6 +87,15 @@ impl Attached {
     pub fn find(&self, spots: &Spots) -> Result<Spot, String> {
         spots.spot(&self.spot).ok_or_else(|| format!("attach {}: the body has no spot '{}'", self.rig, self.spot))
     }
+
+    /// Where it stands on a body whose spots are `spots`, statically: the spot's rest position in the model's space
+    /// (metres from the body's feet; `Spot::rest_at`). A spot on a node or a bone is written in that node's space, so its
+    /// rest transform comes with the model's anatomy and is not known here – `Err` says which. #1226: a part stands at its
+    /// spot before any bone is followed.
+    pub fn rest(&self, spots: &Spots) -> Result<[f32; 3], String> {
+        let spot = self.find(spots)?;
+        spot.rest_at().ok_or_else(|| format!("attach {}: the spot '{}' rides {} – its rest place comes with the model's anatomy", self.rig, self.spot, spot.attach))
+    }
 }
 
 /// A rig's body and attachments checked (`own`: its subject): the body's model and height; each attachment a rig
@@ -115,7 +124,7 @@ pub fn problems(own: &str, body: Option<&Body>, attached: &[Attached]) -> Vec<St
 #[cfg(test)]
 mod tests {
     use super::*;
-    use deck_catalog::spot::{Attach, File};
+    use deck_catalog::spot::{Attach, File, Hand};
 
     fn body(model: &str) -> Body {
         Body { model: model.into(), height: None, pores: Vec::new() }
@@ -154,8 +163,13 @@ mod tests {
         found.at = [0.2, 0.4, -0.3];
         let spots = Spots { file: Some(File { spots: vec![found.clone()], ..File::default() }), hand: Vec::new() };
         assert_eq!(exhaust.find(&spots), Ok(found));
-        let tail = Attached { spot: "tail".into(), ..exhaust };
+        let tail = Attached { spot: "tail".into(), ..exhaust.clone() };
         assert_eq!(tail.find(&spots), Err("attach rig:item.takeyari-exhaust: the body has no spot 'tail'".into()));
+        // #1226: a root spot's rest place is static; a node's or a bone's needs the model's anatomy
+        let seat_spots = Spots { file: None, hand: vec![Hand { name: "seat".into(), at: Some([0.0, 0.6, -0.2]), ..Hand::default() }] };
+        let seat = Attached { rig: "rig:item.seat".into(), spot: "seat".into() };
+        assert_eq!(seat.rest(&seat_spots), Ok([0.0, 0.6, -0.2]));
+        assert!(exhaust.rest(&spots).unwrap_err().contains("rides bone:pelvis"), "{}", exhaust.rest(&spots).unwrap_err());
     }
 }
 

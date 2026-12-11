@@ -156,6 +156,9 @@ struct Run<'a> {
     /// action's cast word re-resolves it with them
     playing: Option<deck_space::scene_play::Playing>,
     own_rigs: BTreeMap<String, Rig>,
+    /// #1226 U3: the carriers' body spots the scenario writes (`spots`: a body's model path → its spots), as a deck's
+    /// asset answer would carry them; a part stands at one
+    own_spots: BTreeMap<String, deck_catalog::spot::Spots>,
     content: deck_space::push::Content,
 }
 
@@ -181,7 +184,7 @@ pub fn run_paced(bundle: &Bundle, pace: Option<Box<dyn FnMut(f64)>>) -> Report {
     let rate = t.get("rate").and_then(|v| v.as_integer()).unwrap_or(48_000) as f32;
     let channels = t.get("channels").and_then(|v| v.as_integer()).unwrap_or(2) as usize;
     let expected = t.get("expected_fail").and_then(|v| v.as_str()).map(String::from);
-    let mut r = Run { bundle, deck: Deck::new(rate, channels), show: None, governor: None, gov_t: 0.0, marks: BTreeMap::new(), opinions: Resolver::new(), resolved: None, stage: None, kept: BTreeMap::new(), playing: None, own_rigs: BTreeMap::new(), content: Default::default() };
+    let mut r = Run { bundle, deck: Deck::new(rate, channels), show: None, governor: None, gov_t: 0.0, marks: BTreeMap::new(), opinions: Resolver::new(), resolved: None, stage: None, kept: BTreeMap::new(), playing: None, own_rigs: BTreeMap::new(), own_spots: BTreeMap::new(), content: Default::default() };
     r.deck.pace = pace;
     let steps = t.get("step").and_then(|s| s.as_array()).cloned().unwrap_or_default();
     let mut fault = None;
@@ -584,6 +587,12 @@ impl Run<'_> {
                 Some(path) => deck_space::push::Content::parse(self.file(path)?).map_err(|e| err(format!("{path}: {e}")))?,
                 None => Default::default(),
             };
+            // #1226 U3: the carriers' body spots (`spots`: a body's model path → the spots its asset version stores), as
+            // a deck's asset answer would carry them; a carrier's parts stand at them
+            self.own_spots = match step.get("spots") {
+                Some(v) => v.clone().try_into().map_err(|e| err(format!("spots: {e}")))?,
+                None => BTreeMap::new(),
+            };
             let (own, content) = (&self.own_rigs, &self.content);
             let rigs = |s: &str, v: Option<&str>| own.get(s).cloned().or_else(|| deck_space::scene_resolve::core_rigs(s, v));
             let sets = |l: &str| content.set_of(l);
@@ -591,9 +600,10 @@ impl Run<'_> {
             // editor's previews are a resolve alone
             let previews = step.get("previews").and_then(|v| v.as_bool()).unwrap_or(false);
             let (r, playing) = if previews {
-                (deck_space::scene_resolve::resolve(&doc, &with, true, &rigs, &sets).map_err(|e| err(e.join("; ")))?, None)
+                let lookup = |p: &str| self.own_spots.get(p).cloned();
+                (deck_space::scene_resolve::resolve_with(&doc, &with, true, &rigs, &sets, &lookup).map_err(|e| err(e.join("; ")))?, None)
             } else {
-                let p = deck_space::scene_play::Playing::start(doc, with, &rigs, &sets).map_err(|e| err(e.join("; ")))?;
+                let p = deck_space::scene_play::Playing::start_with(doc, with, &rigs, &sets, self.own_spots.clone()).map_err(|e| err(e.join("; ")))?;
                 (p.resolved().clone(), Some(p))
             };
             self.playing = playing;
@@ -1043,7 +1053,7 @@ fn stage_facts(r: &deck_space::scene_resolve::Resolved, content: &deck_space::pu
                 (Some(w), Some(Form::Look), None) => content.mannequin_of(w.character()),
                 _ => None,
             };
-            let fact = json!({ "holder": word(n, "holder"), "look": n.id, "character": character, "spot": word(n, "spot"), "who": word(n, "who"), "form": form.map(Form::word), "drawing": drawing, "picture": picture, "mannequin": mannequin, "rig": placed, "body": body });
+            let fact = json!({ "holder": word(n, "holder"), "look": n.id, "character": character, "spot": word(n, "spot"), "who": word(n, "who"), "form": form.map(Form::word), "drawing": drawing, "picture": picture, "mannequin": mannequin, "rig": placed, "body": body, "attach": word(n, "attach") });
             // what a member does not have is left out (a scenario's TOML has no null to expect)
             Value::Object(fact.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k.clone(), v.clone())).collect())
         })

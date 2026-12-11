@@ -22,7 +22,7 @@
 use crate::piece::LOG_CAP;
 use crate::rig::address::{CastWord, Target};
 use crate::scene_document::{FillerRef, Fillers, Listener, SceneDocument};
-use crate::scene_resolve::{resolve, Casting, Resolved, Rigs, Sets};
+use crate::scene_resolve::{resolve_with, Casting, Resolved, Rigs, Sets};
 use crate::scene_targets::{TargetEvent, TargetInput, TargetListener, Tracking};
 use deck_events::adapters::story::from_story;
 use deck_events::Names;
@@ -44,7 +44,8 @@ pub enum Recast {
     Changed { holder: String, ms: u32 },
 }
 
-/// A scene document playing on a deck: its fillers so far, what they resolve to, the log of its words.
+/// A scene document playing on a deck: its fillers so far, what they resolve to, the log of its words, and the body spots
+/// the carriers' parts stand at (#1226: a re-resolve makes the same parts stand again).
 #[derive(Debug, Clone)]
 pub struct Playing {
     doc: SceneDocument,
@@ -52,13 +53,23 @@ pub struct Playing {
     now: Resolved,
     log: VecDeque<String>,
     tracking: Tracking,
+    spots: BTreeMap<String, deck_catalog::spot::Spots>,
 }
 
 impl Playing {
-    /// `doc` with its fillers (a use's, by context), resolved with the caller's rigs and sets – the scene that starts
+    /// `doc` with its fillers (a use's, by context), resolved with the caller's rigs and sets – the scene that starts; a
+    /// carrier's carried parts are not stood up (their body spots are not known)
     pub fn start(doc: SceneDocument, with: BTreeMap<String, Fillers>, rigs: Rigs, sets: Sets) -> Result<Playing, Vec<String>> {
-        let now = resolve(&doc, &with, false, rigs, sets)?;
-        Ok(Playing { doc, with, now, log: VecDeque::new(), tracking: Tracking::default() })
+        Playing::start_with(doc, with, rigs, sets, BTreeMap::new())
+    }
+
+    /// `start` with the carriers' body spots (`spots`: a body's model path → its spots, #1226 U3): the parts stand at them
+    pub fn start_with(doc: SceneDocument, with: BTreeMap<String, Fillers>, rigs: Rigs, sets: Sets, spots: BTreeMap<String, deck_catalog::spot::Spots>) -> Result<Playing, Vec<String>> {
+        let now = {
+            let lookup = |p: &str| spots.get(p).cloned();
+            resolve_with(&doc, &with, false, rigs, sets, &lookup)?
+        };
+        Ok(Playing { doc, with, now, log: VecDeque::new(), tracking: Tracking::default(), spots })
     }
 
     pub fn document(&self) -> &SceneDocument {
@@ -147,7 +158,8 @@ impl Playing {
                 return Recast::Nothing;
             }
         };
-        match resolve(&self.doc, &with, false, rigs, sets) {
+        let spots = self.spots.clone();
+        match resolve_with(&self.doc, &with, false, rigs, sets, &|p| spots.get(p).cloned()) {
             Err(problems) => {
                 for p in problems {
                     self.note(format!("{action}: {p}"));
