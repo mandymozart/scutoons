@@ -30,7 +30,7 @@ fn wasm(file: &str) -> Vec<u8> {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let out = std::process::Command::new(cargo)
             .current_dir(&root)
-            .args(["build", "--release", "--target", "wasm32-unknown-unknown", "-p", "walk-module", "-p", "fixture-module", "-p", "analog-module", "-p", "stepseq-module", "-p", "drumseq-module", "-p", "context-probe-module", "-p", "motion-probe-module", "-p", "catpope-rig-module", "--target-dir"])
+            .args(["build", "--release", "--target", "wasm32-unknown-unknown", "-p", "walk-module", "-p", "fixture-module", "-p", "analog-module", "-p", "stepseq-module", "-p", "drumseq-module", "-p", "context-probe-module", "-p", "motion-probe-module", "-p", "camera-probe-module", "-p", "catpope-rig-module", "--target-dir"])
             .arg(&dir)
             .output()
             .expect("running cargo");
@@ -61,6 +61,10 @@ fn drumseq() -> Vec<u8> {
 
 fn analog() -> Vec<u8> {
     wasm("analog_module.wasm")
+}
+
+fn camera() -> Vec<u8> {
+    wasm("camera_probe_module.wasm")
 }
 
 const RATE: f64 = 48_000.0;
@@ -527,6 +531,71 @@ fn a_module_that_needs_motion_moves_with_the_deck_s_reading() {
     ];
     assert_eq!(seen, want);
     assert_eq!(watched.0.lock().unwrap().len(), 1, "told once per instance");
+}
+
+/// #1215 (U9): the one seam from an adapter's reading into the deck. A fixed camera sample written through
+/// `deck_native::sensors::adopt_camera` reaches a `needs = "camera.face"` module node before its next call – the mouth's
+/// blend and the head's yaw from `camera.face`, the frame's luma from the same sample's `camera.motion` – and with no live
+/// face the node is not run, its outputs hold, and the deck's report says `camera.face: unavailable`.
+#[test]
+fn a_module_that_needs_camera_face_moves_with_the_deck_s_reading_and_the_report_says_when_it_has_none() {
+    use deck_core::sensors::{CameraSample, FACE_JAW_OPEN, HEAD_ANGLE_FULL_SCALE};
+    use deck_engine::sensors::{Sensor, Status};
+    use deck_native::sensors::{adopt, adopt_camera, Reading};
+    use deck_show::flashed::Flashed;
+    Library::global().load(&camera()).unwrap();
+    let scene = Scene::parse(
+        "[[node]]\nid=\"p\"\nkind=\"module:camera_probe\"\n\
+         [[node]]\nid=\"o\"\nkind=\"osc\"\ngain=0.01\n[[node]]\nid=\"out\"\nkind=\"audio_out\"\n[[link]]\nfrom=\"o\"\nto=\"out.in\"\n",
+    )
+    .unwrap();
+    let g = Graph::build(&scene).unwrap();
+    let p = g.nodes.iter().position(|n| n.id == "p").unwrap();
+    let (mut e, h) = engine_for(&g, 2);
+    let mut flash = Flashed::new("left", "native");
+    let quantum = |e: &mut Engine| {
+        let mut buf = vec![0.0f32; deck_native::audio::QUANTUM * 2];
+        e.render(&mut buf, 2, |x| x);
+        // jaw, yaw and luma – written in the block before (one block late)
+        let o = e.control().outputs(p);
+        [o[0], o[1], o[2]]
+    };
+    // no camera: the adapter's one word, and the node is not run
+    adopt(&h.sensors, &mut flash, &Reading::state(Sensor::CameraFace, Status::Unavailable));
+    let mut seen: Vec<[f32; 3]> = (0..3).map(|_| quantum(&mut e)).collect();
+    assert_eq!(seen, [[0.0; 3]; 3], "no reading: not run, the outputs hold");
+    let said = flash.reports();
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0].lacks.as_deref(), Some(&["camera.face: unavailable".to_string()][..]));
+    // a fixed sample: the open mouth, the turned head, the frame's luma
+    let mut sample = CameraSample { shapes: [0.0; 52], yaw: 0.5, pitch: 0.0, roll: 0.0, energy: 0.0, centroid: [0.0, 0.0], luma: 0.25, at_ms: 0.0 };
+    sample.shapes[FACE_JAW_OPEN] = 0.8;
+    adopt_camera(&h.sensors, &mut flash, &sample);
+    seen.extend((0..1).map(|_| quantum(&mut e)));
+    assert_eq!(seen[3], [0.0; 3], "the block the sample arrives on – written then, read one block late");
+    seen.extend((0..1).map(|_| quantum(&mut e)));
+    let turn = 0.5 / HEAD_ANGLE_FULL_SCALE;
+    assert!(
+        (seen[4][0] - 0.8).abs() < 1e-6 && (seen[4][1] - turn).abs() < 1e-6 && (seen[4][2] - 0.25).abs() < 1e-6,
+        "the mouth, the head and the frame: {:?}",
+        seen[4]
+    );
+    // the mouth closes and the frame brightens: the newest sample wins
+    sample.shapes[FACE_JAW_OPEN] = 0.0;
+    sample.luma = 1.0;
+    adopt_camera(&h.sensors, &mut flash, &sample);
+    seen.extend((0..2).map(|_| quantum(&mut e)));
+    assert_eq!(seen[5], seen[4], "written then, read one block late");
+    assert!(seen[6][0].abs() < 1e-6 && (seen[6][2] - 1.0).abs() < 1e-6, "{:?}", seen[6]);
+    // denied: not run again, the last values hold, and the report says why
+    adopt(&h.sensors, &mut flash, &Reading::state(Sensor::CameraFace, Status::Denied));
+    seen.extend((0..2).map(|_| quantum(&mut e)));
+    assert_eq!(seen[7], seen[6]);
+    assert_eq!(seen[8], seen[6]);
+    let reports = flash.reports();
+    assert_eq!(reports.len(), 3, "face live, motion live, face denied: one report each");
+    assert!(reports[0].lacks.is_none() && reports[1].lacks.is_none(), "a live sensor is no line");
+    assert_eq!(reports[2].lacks.as_deref(), Some(&["camera.face: denied".to_string()][..]));
 }
 
 /// #410 (T3 of #314): catpope as a code rig on the native deck – its policy the REAL compiled module

@@ -1,0 +1,19 @@
+# camera-probe – a conformance probe of the camera feed (#1215 U9): a control-domain module that needs `camera.face` and
+# writes the mouth's blend and the head's yaw each block it runs, plus (a `want`, so it never skips a block) the frame's
+# luma, so a test sees a deck's camera reading reach a module node, both camera sensors of one tracker sample, and a block
+# without a face skipped. A test module, not a factory module: deck-native's tests/modules.rs builds it for wasm32 and plays it.
+[package]
+name = "camera-probe-module"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+deck-module = { path = "../../../module" }
+# the one blendshape list (deck-core's FACE_JAW_OPEN), so the probe names the mouth as a mapping and a module do (A6)
+deck-core = { path = "../../../core", default-features = false }

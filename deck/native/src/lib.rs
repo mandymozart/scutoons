@@ -20,6 +20,8 @@ pub mod published;
 pub mod render;
 pub mod quality;
 pub mod rig;
+/// #1215 U9: the one seam where a platform adapter's sensor reading enters the deck (the engine's sensors and the report)
+pub mod sensors;
 pub mod stop;
 pub mod switcher;
 pub mod tempo;
