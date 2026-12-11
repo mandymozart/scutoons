@@ -198,7 +198,8 @@ fn the_shots_picture_is_a_slot_its_library_and_canvas_the_one_machinery() {
     for shown in ["PICTURE", "Library", "Canvas"] {
         assert!(texts.contains(&shown), "{shown} in {texts:?}");
     }
-    assert!(texts.iter().any(|text| text.starts_with("image:cat/first")), "the slot's file, fitted to the row: {texts:?}");
+    let fitted = |text: &&str| *text == "image:cat/first.png" || (text.starts_with("image:cat/") && text.ends_with('…'));
+    assert!(texts.iter().any(fitted), "the slot's file, fitted to the row: {texts:?}");
     assert!(hits.iter().any(|(_, p)| *p == InspectorPress::PictureRow), "the row a file is dropped on");
     // Library: the host's pick is asked for this shot's slot; nothing is written here
     press(&mut story, &InspectorPress::PictureLibrary);
