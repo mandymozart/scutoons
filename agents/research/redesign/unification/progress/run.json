@@ -983,17 +983,17 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "returned",
-   "current": 1205,
-   "task": "#1205 (S) #1205 leftovers: type as pin plus word in the typeahead row, first header while typing on a wire menu, Toon and Universe rows, pictures",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-11T01:29:17+01:00",
-   "dispatch_id": "list-20261211-devin-a-CODE",
+   "recorded_at": "2026-12-11T05:06:41+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "RETURN: feature/1205-u2 @ da32359f6, contains main 0f4e700c; checks green; shepherd merge must account for overlap with #1208-u1 in registry.rs"
@@ -1020,17 +1020,17 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "returned",
-   "current": 1224,
-   "task": "#1224 (S) #1224 next unit: the look Ink on the stage and as a still",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-11T00:37:15+01:00",
-   "dispatch_id": "list-20261211-devin-c-CODE",
+   "recorded_at": "2026-12-11T05:06:42+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "RETURN: local main 0f4e700c already contains u5/u6; no cheap-lane unit remained; no code or checks needed"
@@ -1172,13 +1172,6 @@
    "title": "#1233 deck-editor stack overflow: box the stage frames, test first",
    "agent": "DeepSeek A",
    "note": ""
-  },
-  {
-   "n": 1205,
-   "state": "returned",
-   "title": "(S) #1205 leftovers: type as pin plus word in the typeahead row, first header while typing on a wire menu, Toon and Universe rows, pictures",
-   "agent": "Devin A",
-   "note": "RETURN: feature/1205-u2 @ da32359f6; checks green; overlaps #1208-u1 in registry.rs"
   },
   {
    "n": 1208,

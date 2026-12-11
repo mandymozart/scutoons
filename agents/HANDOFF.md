@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T05:02+01:00 — main 23f471f46, not pushed
+STATE 2026-12-11T05:06+01:00 — main fb67673ec, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1192 — #1192 #1192 U2: the way into a shot in Story, cut by default or a move with its length [list-20261211-claude-b-CODE] → #1204 startup context, when the Claude slot is free
@@ -18,9 +18,9 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
-- Devin A: returned #1205 — #1205 (S) #1205 leftovers: type as pin plus word in the typeahead row, first header while typing on a wire menu, Toon and Universe rows, pictures [list-20261211-devin-a-CODE] → #1193 u2: one loop search
+- Devin A: idle #None —  [-] → #1193 u2: one loop search
 - Devin B: returned #1208 — #1208 (S) #1208 next unit: one way to add a spore, on every canvas [list-20261211-devin-b-CODE]
-- Devin C: returned #1224 — #1224 (S) #1224 next unit: the look Ink on the stage and as a still [list-20261211-devin-c-CODE] → #1206 u1: the show row as a weave, after #1203
+- Devin C: idle #None —  [-] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1233 — #1233 #1233 deck-editor stack overflow: box the stage frames, test first [list-20261210-deepseek-a-CODE]
 - DeepSeek B: dispatched #1216 — #1216 #1216 a run for one shot also takes the figures' keys of that shot's time [list-20261211-deepseek-b-CODE]
 - DeepSeek C: idle #None —  [-]
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- fb67673ec Merge #1205 u2: pin plus word rows, typed wire menu header, Toon and Universe rows. Refs #1205
 - 23f471f46 Merge #1214 U8: the missing-sensor report line. Refs #1214
 - 50b2b0c6f Merge #1192 U1: the light goes over with a move between shots. Refs #1192
 - b12167fd7 Merge #1214 U7: place on the browser deck, coarse by default. Refs #1214
@@ -41,8 +42,7 @@ Last merges on main:
 - 898916910 Merge #1117: way-B phone tracking prototype, phone test passed. Refs #1117
 - b638fa59d Merge main into #1117 way-B: camera picture drawn before the forward pass, the tracked stage keeps #816's space-node rule. Refs #1117
 - 3b257e29f Merge #1224 u6: stage and pick UI, Library look pill, Factory master wiring. Refs #1224
-- 202b50219 Merge #1208 u2: spore registry and weave. Refs #1208
-Heavy lock: free · nobody waits
+Heavy lock: held by claude-c-1214u9 since 05:05 · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
