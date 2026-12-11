@@ -28,7 +28,7 @@ use deck_spores::results::story as result_story;
 use deck_spores::results::story::master as result_master;
 use deck_spores::results::story::{pinned, tab};
 use deck_spores::weave::{self, Drawn};
-use deck_spores::{Hit, State};
+use deck_spores::Hit;
 use deck_ui::story_editor::Story;
 use protocol::spore_checks;
 use protocol::spore_network::{End, Point};
