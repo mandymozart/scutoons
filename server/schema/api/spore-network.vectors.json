@@ -1290,6 +1290,18 @@
 	  ]
 	 },
 	 {
+	  "kind": "move_spores",
+	  "moves": [
+	   {
+	    "spore": "s1",
+	    "at": {
+	     "x": 14.5,
+	     "y": 6.5
+	    }
+	   }
+	  ]
+	 },
+	 {
 	  "kind": "unfold",
 	  "spore": "g3",
 	  "address": "chapter:sandbox/1/2/g3"

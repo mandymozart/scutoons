@@ -94,7 +94,7 @@ mod spore_network_vectors {
         let kinds: Vec<&str> = gestures.iter().map(|g| g["kind"].as_str().unwrap()).collect();
         for want in [
             "level", "openEditor", "enter", "follow", "set", "fire", "fold", "group", "note", "renameGroup",
-            "recolourGroup", "foldGroup", "editNote", "takePort", "takeSpore", "unfold", "refused", "menu",
+            "recolourGroup", "foldGroup", "editNote", "takePort", "takeSpore", "move_spores", "unfold", "refused", "menu",
             "addMenu", "add_spore", "weave", "cut", "reconnect", "result_edit", "text",
         ] {
             assert!(kinds.contains(&want), "no vector for '{want}'");

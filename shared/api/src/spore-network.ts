@@ -255,6 +255,12 @@ export interface AddAction {
 	reason: string | null;
 }
 
+/** One spore carried to a place: the canvas rems the host writes into the document's placed places. */
+export interface SporeMove {
+	spore: string;
+	at: Point;
+}
+
 /** The wire an added spore brings with it (deck-protocol spore_checks.rs `SporeJoin`): from which end it comes, into which inlet. */
 export interface SporeJoin {
 	from: End;
@@ -324,6 +330,8 @@ export type Gesture =
 	| { kind: 'takePort'; spore: number; outlet: boolean; port: number }
 	/** A spore pressed at `at`: the host may carry it. */
 	| { kind: 'takeSpore'; spore: string; at: number[] }
+	/** Spores carried and let go: each to its place (canvas rems), for the host that owns the document to write. */
+	| { kind: 'move_spores'; moves: SporeMove[] }
 	/** A spore's inside to fetch (the level at `address`) and hand back to unfold in place. */
 	| { kind: 'unfold'; spore: string; address: string }
 	/** A change asked of this spore was refused: `text` says why. */
