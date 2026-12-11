@@ -36,7 +36,7 @@ impl Stage {
             self.compared.sides[side] = None;
             let Some(reference) = reference else { continue };
             let frame = match self.prepare_scene(reference) {
-                Ok(frame) => Ok(Box::new(frame)),
+                Ok(frame) => Ok(frame),
                 Err(Waiting::Error(why)) => Err(why),
                 Err(Waiting::Read(path)) => {
                     if self.asked.insert(path.clone()) {
