@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T12:26+01:00 — main 4774b8f08, not pushed
+STATE 2026-12-11T14:23+01:00 — main aee387a89, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -18,12 +18,12 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
-- Devin A: running #1211 — #1211 #1211 (S) prep: inventory and unit cut [list-20261211-devin-a-1211prep] → #1193 u2: one loop search
+- Devin A: returned #1211 — #1211 #1211 (S) prep: inventory and unit cut [list-20261211-devin-a-1211prep] → #1193 u2: one loop search
 - Devin B: running #1208 — #1208 #1208 (S) U4: one landing, a deck-spores add for every place [list-20261211-devin-b-1208u4]
 - Devin C: returned #1212 — #1212 #1212 (S) prep: inventory and unit cut [list-20261211-devin-c-1212prep] → #1206 u1: the show row as a weave, after #1203
-- DeepSeek A: dispatched #1215 — #1215 #1215 U2 take main in, then U3 the Start-tap gate [list-20261211-deepseek-a-1215u2b]
-- DeepSeek B: dispatched #1225 — #1225 #1225 U8 take main in, then U9 the zip writer [list-20261211-deepseek-b-1225u8c]
-- DeepSeek C: dispatched #1214 — #1214 #1214 U12 take main in, then U13 [list-20261211-deepseek-c-1214u12c]
+- DeepSeek A: dispatched #1215 — #1215 #1215 U4 the tracker worker [list-20261211-deepseek-a-1215u4]
+- DeepSeek B: dispatched #1225 — #1225 #1225 next unit after U11 [list-20261211-deepseek-b-1225u12]
+- DeepSeek C: dispatched #1226 — #1226 #1226 U2 of the prep [list-20261211-deepseek-c-1226u2]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
 - Qwen A: parked #None — Parked by the owner: slow and wrong on a one-file test [-]
@@ -34,15 +34,15 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
-- 4774b8f08 Merge #1209 U9 and U3: the rig draws through the one host, the web host carries and emits move_spores. Refs #1209
-- dbdf25391 Merge #1215 U1: the camera values in the core, 52 blendshapes, blink detector. Refs #1215
-- 3fe453a1c Merge main into feature/1215-u1
-- 04dd723e6 Merge #1209 U1, U2, U4 and part of U5: one host in deck-spores, the carry and the rig's inside drag are the host's. Refs #1209
-- e74f83d8d Merge branch 'main' into feature/1209-u1
-- e07d402ea Merge #1208 U3: the Library source's stored spore and words. Refs #1208
-- 47e2bf3c7 Merge #1208 U1 and U2: one registry offers Library items, hosts pass the Library. Refs #1208
-- a813a79f9 Merge #1234: the by-hand fixture's producer is a driver, the replay passes frame 16. Refs #1234
-Heavy lock: held by deepseek-c-1214u13 since 12:21 · waiting, in order: ·   1. deepseek-b-1225
+- aee387a89 Merge #1226 U1: the drum machine as a rig bundle. Refs #1226
+- 449a85307 Merge #1215 U2 and U3: camera fold at the wasm boundary, the Start-tap gate. Refs #1215
+- f566ed3dc Merge main into feature/1215-u2: the U3 camera gate and main's phone motion. Refs #1215
+- 74dd7af76 Merge #1225 U11: the Render preset can be chosen. Refs #1225
+- 00b35d505 Merge #1225 U10: a master-png run lands one zip as the slot's version. Refs #1225
+- be62686d9 Merge #1214 U12 and U13: the phone's motion on the live road, the tilt and spike proof end to end. Refs #1214
+- 7f73d3973 Merge #1225 U8 and U9: the neutral tools list on Item, a store-only zip writer. Refs #1225
+- f9f1ee5fe Merge branch 'main' into feature/1215-u2
+Heavy lock: free · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

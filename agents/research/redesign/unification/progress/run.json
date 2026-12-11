@@ -983,7 +983,7 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "running",
+   "state": "returned",
    "current": 1211,
    "task": "#1211 #1211 (S) prep: inventory and unit cut",
    "queue": [
@@ -992,11 +992,11 @@
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-11T11:00:51+01:00",
+   "recorded_at": "2026-12-11T12:30:42+01:00",
    "dispatch_id": "list-20261211-devin-a-1211prep",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "worker started (4cdcaef2); lane path was absent before start"
+   "note": "RETURN: #1211 prep comment posted with inventory and 7-unit cut; read-only, no branch/worktree"
   },
   {
    "id": "devin-b",
@@ -1043,10 +1043,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1215,
-   "task": "#1215 #1215 U2 take main in, then U3 the Start-tap gate",
+   "task": "#1215 #1215 U4 the tracker worker",
    "queue": [],
-   "recorded_at": "2026-12-11T12:26:16+01:00",
-   "dispatch_id": "list-20261211-deepseek-a-1215u2b",
+   "recorded_at": "2026-12-11T14:23:58+01:00",
+   "dispatch_id": "list-20261211-deepseek-a-1215u4",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1059,10 +1059,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1225,
-   "task": "#1225 #1225 U8 take main in, then U9 the zip writer",
+   "task": "#1225 #1225 next unit after U11",
    "queue": [],
-   "recorded_at": "2026-12-11T12:09:09+01:00",
-   "dispatch_id": "list-20261211-deepseek-b-1225u8c",
+   "recorded_at": "2026-12-11T14:23:58+01:00",
+   "dispatch_id": "list-20261211-deepseek-b-1225u12",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1074,11 +1074,11 @@
    "role": "worker",
    "color": "#4d6bfe",
    "state": "dispatched",
-   "current": 1214,
-   "task": "#1214 #1214 U12 take main in, then U13",
+   "current": 1226,
+   "task": "#1226 #1226 U2 of the prep",
    "queue": [],
-   "recorded_at": "2026-12-11T12:09:09+01:00",
-   "dispatch_id": "list-20261211-deepseek-c-1214u12c",
+   "recorded_at": "2026-12-11T14:23:58+01:00",
+   "dispatch_id": "list-20261211-deepseek-c-1226u2",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1203,10 +1203,10 @@
   },
   {
    "n": 1211,
-   "state": "running",
+   "state": "returned",
    "title": "#1211 (S) prep: inventory and unit cut",
    "agent": "Devin A",
-   "note": "worker started for #1211 prep"
+   "note": "RETURN: prep comment posted; ready for unit dispatch"
   },
   {
    "n": 1212,
@@ -1223,24 +1223,24 @@
    "note": "worker started for #1208 U4"
   },
   {
-   "n": 1225,
+   "n": 1215,
    "state": "running",
-   "title": "#1225 U8 take main in, then U9 the zip writer",
-   "agent": "DeepSeek B",
+   "title": "#1215 U4 the tracker worker",
+   "agent": "DeepSeek A",
    "note": ""
   },
   {
-   "n": 1214,
+   "n": 1226,
    "state": "running",
-   "title": "#1214 U12 take main in, then U13",
+   "title": "#1226 U2 of the prep",
    "agent": "DeepSeek C",
    "note": ""
   },
   {
-   "n": 1215,
+   "n": 1225,
    "state": "running",
-   "title": "#1215 U2 take main in, then U3 the Start-tap gate",
-   "agent": "DeepSeek A",
+   "title": "#1225 next unit after U11",
+   "agent": "DeepSeek B",
    "note": ""
   }
  ],
