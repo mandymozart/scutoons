@@ -5,9 +5,19 @@
 # modules' wasm in DECK_MODULES.
 # server/tests/fixtures/rigs/drum-machine.json is this same drum graph (deck-space tests/crows_rave.rs holds them equal):
 # drumseq's punk groove into four analog drum voices, each lane cabled to its voice, its body the Takeyari node
-# (characters/takeyari-drum/takeyari-drum-regular.glb). The file alone also carries the combined rig's first form (#1226
-# U4): `attach` the head (`native/rigs/head.toml`) at its Takeyari body's `top` spot – the server's item rig stays the
-# drum machine alone. A rig bundle (deck-space rig/bundle.rs): `[rig]` + `[[instrument]]`.
+# (characters/takeyari-drum/takeyari-drum-regular.glb). The file alone also carries the combined rig (U4–U7): `attach` the
+# parts (the head at its Takeyari body's `top` spot; the four bells, the great bell and the clapper at the spots below), the
+# combined rig's show network in the `arp` track and the rig's one ear (`sound:level → being:glow`, U7) – the server's item
+# rig stays the drum machine alone (#1226 U1).
+# A rig bundle (deck-space rig/bundle.rs): `[rig]` + `[[instrument]]`.
+#
+# The show network (#1226 U6, the plan's Spores canvas "the show clock into an arp, the arp into the bells"): the `arp`
+# track holds one `events` node – a clocked `random_walk` through the arp generator (`deck/events`), the same rule the
+# `arp` module plays – and the routes take its `cv` (pitch left, gate right) into each bell part's voice at its spot
+# (`spot:<spot>/<track>:<node>.<port>`, a carrier's route into a part it carries). The arp runs on the show clock (deck-
+# events' host, `ctx.tempo()`), not on a cable: neither the `arp` module nor the `events` node has a clock port. The
+# track's strip is at gain 0, a `cv` being a note signal, not sound; the clapper's clocked walk is its own track and its
+# `cv` strikes the great bell.
 
 [rig]
 subject = "item.drum-machine"
@@ -17,16 +27,36 @@ track = [
   { id = "snare", instrument = "drum_snare", gain = 0.5012 },
   { id = "hat_closed", instrument = "drum_hat_closed", gain = 0.5012 },
   { id = "hat_open", instrument = "drum_hat_open", gain = 0.5012 },
+  { id = "arp", instrument = "bell_arp", gain = 0.0 },
 ]
 route = [
   { from = "seq:seq.lane1", to = "kick:voice.notes" },
   { from = "seq:seq.lane2", to = "snare:voice.notes" },
   { from = "seq:seq.lane3", to = "hat_closed:voice.notes" },
   { from = "seq:seq.lane4", to = "hat_open:voice.notes" },
+  # #1226 U6: the arp into the four bells, and the clapper's clock into the great bell
+  { from = "arp:events.cv", to = "spot:small_left/voice:voice.cv" },
+  { from = "arp:events.cv", to = "spot:small_right/voice:voice.cv" },
+  { from = "arp:events.cv", to = "spot:outer_left/voice:voice.cv" },
+  { from = "arp:events.cv", to = "spot:outer_right/voice:voice.cv" },
+  { from = "spot:clapper/strike:walk.cv", to = "spot:bottom/struck:voice.cv" },
+  # #1226 U7: the rig's one ear – the sum fft's level (all sound: the drum tracks, the arp and every part, whose audio
+  # also comes into the carrier's fft) opens the carrier's glow, D9's lit red joints (the ring is U11; until then the
+  # carrier's own look is the ring's stand-in). `scale` 2.0: the level 0…1 spans the glow's 0…2.
+  { from = "sound:level", to = "being:glow", scale = 2.0 },
 ]
-# the combined rig's first form (#1226 U4): the head hangs at the Takeyari body's top, 0.45 m over its feet (the spot is
-# the asset's, a hand spot until the model's file spots are recorded – the scenario and the sandbox scene say so)
-attach = [{ rig = "rig:item.head", spot = "top" }]
+# the combined rig's parts (#1226 U4–U6): the head at the Takeyari body's top, 0.45 m over its feet, and D9's bells and
+# clapper around and under it (the spots are the asset's, hand spots until the model's file spots are recorded – the
+# scenario and the sandbox scene say so)
+attach = [
+  { rig = "rig:item.head", spot = "top" },
+  { rig = "rig:item.small-bell-left", spot = "small_left" },
+  { rig = "rig:item.small-bell-right", spot = "small_right" },
+  { rig = "rig:item.outer-bell-left", spot = "outer_left" },
+  { rig = "rig:item.outer-bell-right", spot = "outer_right" },
+  { rig = "rig:item.great-bell", spot = "bottom" },
+  { rig = "rig:item.clapper", spot = "clapper" },
+]
 [rig.body]
 model = "characters/takeyari-drum/takeyari-drum-regular.glb"
 height = 1.0
@@ -90,3 +120,15 @@ node = [
 expose = [
   { path = "voice.ae1_d" },
 ]
+
+# the combined rig's arp (#1226 U6): a clocked walk through the arp generator, its cv the four bells' notes
+[[instrument]]
+id = "bell_arp"
+kind = "lead"
+name = { de = "Arpeggiator", en = "Arp" }
+out = "events.cv"
+node = [{ id = "events", kind = "events", generator = [
+  { id = "walk", kind = "random_walk", seed = 84, base = 330.0, spread = 0.0, octaves = 1.0, rate = 2.0, length = 0.25, glide = 0.0 },
+  { id = "arp", kind = "arp", ratios = [1.0, 1.25, 1.5], octaves = 2.0, mode = "updown", rate = 8.0, length = 0.5 },
+], edge = [{ from = "walk.notes", to = "arp.notes" }], out = "arp.notes" }]
+expose = [{ path = "events.open", label = { de = "Arp", en = "Arp" }, range = [0.0, 1.0] }]

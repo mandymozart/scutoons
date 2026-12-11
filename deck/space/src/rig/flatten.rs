@@ -161,6 +161,17 @@ impl Rig {
         }
         self.mix(&played, &mut scene, &mut homes);
         self.policy_node(lib, &played, persona, mood, &mut scene)?;
+        // #1226 U2: the rig's carried parts play in the same scene – each under its spot's prefix, its audio at the
+        // carrier's `out`, its being at the carrier's `space` – so the canvas (`Bundle::spores`, the same play) has them.
+        // They fold before the routes: a carrier's route may enter a part at its spot (#1226 U6), and one to a part that
+        // did not play is left out, not a refused carrier.
+        let mut part_report = Vec::new();
+        let mut part_tracks = Vec::new();
+        let mut notes = Vec::new();
+        let mut stood = std::collections::BTreeSet::new();
+        if !self.attached.is_empty() {
+            self.fold_parts(&mut scene, &mut homes, &mut part_report, &mut part_tracks, &mut notes, &mut stood, parts, visiting);
+        }
         let playing = |t: &str| played.iter().any(|p| p.track == t) || (t == policy::NODE && self.policy.is_some());
         let mut clock = false;
         // the camera's outlets and the triggers for the rig's subject: a node each that the stage sets every frame
@@ -169,6 +180,14 @@ impl Rig {
         // a route end as the compiled slots it lands on, and the track it is off with (`check` refused every other form);
         // `<track>:@open` lands on the `open` of each of the track's sequencers
         let ends = |s: &str| -> Vec<(String, Option<String>)> {
+            // #1226 U6: a port of a rig this one carries, at its spot – <spot>_<track>_<node>.<port>
+            if let Ok(a) = Address::parse(s) {
+                if let Some(spot) = super::part_spot(&a) {
+                    if let Leaf::Port { track: Some(t), node, port } = &a.leaf {
+                        return vec![(format!("{spot}_{t}_{node}.{port}"), Some(spot.to_string()))];
+                    }
+                }
+            }
             let Ok(leaf) = Address::leaf(s) else { return Vec::new() };
             let one = match leaf {
                 Leaf::Port { track: Some(t), node, port } => Some((prefixed(&t, &format!("{node}.{port}")), Some(t))),
@@ -195,11 +214,12 @@ impl Rig {
             one.into_iter().collect()
         };
         let set_by_stage = |n: &str| SOURCES.iter().any(|(s, _, slot)| (*s == CAMERA || *s == TRIGGER) && slot.starts_with(&format!("{n}.")));
+        // a route from or to a muted track is off with it; a part's spot is live only when the part played (#1226 U6)
+        let live = |t: &Option<String>| t.as_deref().is_none_or(|t| playing(t) || stood.contains(t));
         for (index, r) in self.routes.iter().enumerate() {
             let Some((from, ft)) = ends(&r.from).into_iter().next() else { continue };
             for (to, tt) in ends(&r.to) {
-                // a route from or to a muted track is off with it
-                if !ft.as_deref().is_none_or(playing) || !tt.as_deref().is_none_or(playing) {
+                if !live(&ft) || !live(&tt) {
                     continue;
                 }
                 clock |= from.starts_with("tempo.");
@@ -240,13 +260,8 @@ impl Rig {
             }
         }
         // #1226 U2: the rig's carried parts play in the same scene – each under its spot's prefix, its audio at the
-        // carrier's `out`, its being at the carrier's `space` – so the canvas (`Bundle::spores`, the same play) has them
-        let mut part_report = Vec::new();
-        let mut part_tracks = Vec::new();
-        let mut notes = Vec::new();
-        if !self.attached.is_empty() {
-            self.fold_parts(&mut scene, &mut homes, &mut part_report, &mut part_tracks, &mut notes, parts, visiting);
-        }
+        // carrier's `out`, its being at the carrier's `space` – so the canvas (`Bundle::spores`, the same play) has them.
+        // (They folded above, before the routes, which may enter a part at its spot, #1226 U6.)
         crate::graph::Graph::build(&scene).map_err(|e| e.context(format!("rig {} flattened", self.subject)))?;
         debug_assert_eq!(homes.len(), scene.links.len(), "one home per link");
         let report = played.iter().flat_map(|p| p.report.iter().cloned()).chain(member_entries).chain(part_report).collect();
@@ -256,10 +271,12 @@ impl Rig {
 
     /// Fold the rigs it carries into `scene` (#1226 U2, body.rs `Attached`): each part plays its own bundle (its own
     /// library, its own extends) and its nodes and links merge here under its spot's prefix – `out`, `space` and `tempo`
-    /// stay single, so its audio sums into the carrier's sink and its being wires into the carrier's. A part the lookup
+    /// stay single, so its audio sums into the carrier's sink and its being wires into the carrier's. Its audio also comes
+    /// into the carrier's sum `fft` (#1226 U7: the rig's one ear, `sound:level` = all sound). A part the lookup
     /// does not have, a part that does not play, and a rig already in the chain are notes, not a refused carrier. The
-    /// part's links are `Home::Compiled`: the carrier's document does not hold them.
-    fn fold_parts(&self, scene: &mut Scene, homes: &mut Vec<Home>, report: &mut Vec<ApplyEntry>, tracks: &mut Vec<FlattenedTrack>, notes: &mut Vec<String>, parts: Parts, visiting: &mut std::collections::BTreeSet<String>) {
+    /// part's links are `Home::Compiled`: the carrier's document does not hold them. Every spot that played goes into
+    /// `stood`, so a route into that part (#1226 U6) is live only when it did.
+    fn fold_parts(&self, scene: &mut Scene, homes: &mut Vec<Home>, report: &mut Vec<ApplyEntry>, tracks: &mut Vec<FlattenedTrack>, notes: &mut Vec<String>, stood: &mut std::collections::BTreeSet<String>, parts: Parts, visiting: &mut std::collections::BTreeSet<String>) {
         for a in &self.attached {
             let Some(subject) = a.subject() else { continue };
             let prefix = format!("{}_", a.spot);
@@ -276,6 +293,7 @@ impl Rig {
                 None => notes.push(format!("rig {}: no part {subject} at hand ('{}' at '{}'): it stays silent", self.subject, a.rig, a.spot)),
                 Some((Err(e), _)) => notes.push(format!("rig {}: the part {} at '{}' does not play: {e:#}", self.subject, a.rig, a.spot)),
                 Some((Ok(f), prefix)) => {
+                    stood.insert(a.spot.clone());
                     for node in f.scene.nodes {
                         if SHARED.contains(&node.id.as_str()) {
                             continue;
@@ -288,8 +306,16 @@ impl Rig {
                         scene.nodes.push(node);
                     }
                     for l in f.scene.links {
-                        scene.links.push(LinkDef { from: part_end(&l.from, &prefix), to: part_end(&l.to, &prefix), ..l });
+                        let from = part_end(&l.from, &prefix);
+                        let to = part_end(&l.to, &prefix);
+                        scene.links.push(LinkDef { from: from.clone(), to, scale: l.scale, offset: l.offset, map: l.map.clone() });
                         homes.push(Home::Compiled);
+                        // #1226 U7: the carrier's sum `fft` is the rig's ear – a part's audio also comes into it, so
+                        // `sound:level` on the carrier is all sound (its own tracks' and its parts'), not its drums alone
+                        if l.to == "out.in" {
+                            scene.links.push(LinkDef { from, to: "fft.in".into(), scale: l.scale, offset: l.offset, map: l.map });
+                            homes.push(Home::Compiled);
+                        }
                     }
                     #[cfg(feature = "being")]
                     {

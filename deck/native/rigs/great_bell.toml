@@ -1,0 +1,21 @@
+# The great bell under the ring, the combined rig's bottom part (#1226 U6, research/redesign/default-scene/
+# DEFAULT-SCENE.md §8, D9): Cat Pope's drone (extends character.catpope, her voice off – `drone.base`'s 55 Hz and its
+# fifth), always sounding, and the bell's own struck voice – an `osc` at 110 Hz whose `cv` is the clapper's clocked walk
+# (a route from `spot:clapper/strike:walk.cv`, native/rigs/drum_machine.toml). The clapper hangs under it, at the body's
+# `clapper` spot: one level only, the resolver stands the parts a carrier carries (scene_resolve.rs, #1226 U3), so the
+# clapper is the carrier's part too, not the great bell's. No body: the bells have no model (DEFAULT-SCENE.md §8).
+# A rig bundle (deck-space rig/bundle.rs): `[rig]` + `[[instrument]]`.
+
+[rig]
+subject = "item.great-bell"
+extends = "character.catpope"
+off = ["voice"]
+track = [{ id = "struck", instrument = "struck_bell", gain = 1.0 }]
+
+[[instrument]]
+id = "struck_bell"
+kind = "lead"
+name = { en = "Great bell", de = "Große Glocke" }
+out = "voice.out"
+node = [{ id = "voice", kind = "osc", freq = 110.0, gain = 0.2 }]
+expose = [{ path = "voice.gain", label = { en = "struck", de = "Angeschlagen" }, range = [0.0, 0.4] }]

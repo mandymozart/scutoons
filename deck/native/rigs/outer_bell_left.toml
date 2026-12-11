@@ -1,0 +1,19 @@
+# The outer bell on the left orb's bead string, the combined rig's part (#1226 U6, research/redesign/default-scene/
+# DEFAULT-SCENE.md §8, D9): a being with one bell voice – an `fm` the carrier's `arp` track strikes (a route into this part
+# at its spot, `native/rigs/drum_machine.toml`), its `cv` the arp's notes: no body (the bells have no model, DEFAULT-SCENE.md
+# §8). A rig bundle (deck-space rig/bundle.rs): `[rig]` + `[[instrument]]`.
+#
+# It hangs at the Takeyari body's `outer_left` spot (native/rigs/drum_machine.toml `attach`); a deck's asset answer carries
+# the spot until the model's file spots are recorded (the scenario and the sandbox scene say so).
+
+[rig]
+subject = "item.outer-bell-left"
+track = [{ id = "voice", instrument = "outer_bell", gain = 1.0 }]
+
+[[instrument]]
+id = "outer_bell"
+kind = "lead"
+name = { en = "Outer bell", de = "Äußere Glocke" }
+out = "voice.out"
+node = [{ id = "voice", kind = "fm", freq = 660.0, ratio = 2.76, index = 1.2, gain = 0.14 }]
+expose = [{ path = "voice.gain", label = { en = "level", de = "Lautstärke" }, range = [0.0, 0.3] }]

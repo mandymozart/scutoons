@@ -1,74 +1,295 @@
-name = "a combined rig: the drum machine carries the head at its top spot; its line opens the head's voice and the voice opens the head's mouth"
-about = "#1226 U4/U5 (the prep's U4 and U5): the combined rig's first assembled form – the crows rave's drum machine as the carrier (its rig file adds `attach = [{ rig = \"rig:item.head\", spot = \"top\" }]`), the head a new part (native/rigs/head.toml: Cat Pope's cathedral voice, extends character.catpope, the drone off, no body – its being) – standing in deck/headless/documents/combined-rig.json, whose holder is pinned to `rig:item.drum-machine` at [0, 1.6, 0], hung in the air. Document load, one scene (the part under its spot's prefix, its audio into the carrier's single out), stage.cast with both looks, and the head's voice heard. U5 adds the two wires of the head: a text line of the head (`item:head`) opens `trigger:sing`, which opens the FM voice's gain, and the head's own sum's level opens the head's look's mouth. #290: this host runs no module (caps.rs), so the carrier's five `module:drumseq`/`module:analog` tracks are played here as one core oscillator of the same rig – the note below; the real module graph is the sandbox scene `combined-rig.toml` (written by deck-space's tests/combined_rig.rs) and `--bench combined-rig`."
+name = "a combined rig: the drum machine carries the head, the four bells and the great bell with its clapper; the arp strikes the bells, the clapper strikes the great bell, and the drone sounds"
+about = "#1226 U4/U5/U6/U7 (the prep's U4, U5, U6 and U7): the combined rig's first assembled form – the crows rave's drum machine as the carrier (its rig file adds `attach` for the head, the four bells, the great bell and the clapper), the head a new part (native/rigs/head.toml: Cat Pope's cathedral voice, extends character.catpope, the drone off, no body – its being), the bells four new parts (native/rigs/small_bell_*.toml, outer_bell_*.toml: beings with a bell voice each), the great bell (native/rigs/great_bell.toml: Cat Pope's drone kept, its voice off, and a struck voice) and the clapper (native/rigs/clapper.toml: a clocked walk) – standing in deck/headless/documents/combined-rig.json, whose holder is pinned to `rig:item.drum-machine` at [0, 1.6, 0], hung in the air. Document load, one scene (the parts under their spots' prefixes, their audio into the carrier's single out), stage.cast with every look, and each sound proved by muting the others' strips: the arp into the four bells (U6), the clapper's clock into the great bell's struck voice (U6), the great bell's drone (U6), the head's line into its voice (U5). #1226 U7: the rig's one ear – every part's audio also comes into the carrier's sum fft, and its level opens the carrier's look glow (D9's lit red joints; `sound:level → being:glow`), which is the one thing `heard` measures here; the document also carries the picture out – the scene camera's render to the window (`space → screen.in`), the lens's stub until a camera module exists. Each mute is followed by a short settling run: a `send` lands at the next block, so the measured window would otherwise keep one block of the old mix. #290: this host runs no module (caps.rs), so the carrier's five `module:drumseq`/`module:analog` drum tracks are not here at all – the arp is the carrier's one core track (`bell_arp`, the same `events` patch the rig file holds) and its strip is at gain 0, a `cv` being a note signal, not sound; the real module graph is the sandbox scene `combined-rig.toml` (written by deck-space's tests/combined_rig.rs) and `--bench combined-rig`."
 
-# The carrier: the crows rave's drum machine (#1226 U1) as the combined rig's first form – one `attach` for the head.
-# #290: deck-headless has no module runtime, so its five drum tracks are one core oscillator here; the rig the deck plays
-# (native/rigs/drum_machine.toml, five module tracks) is in the sandbox scene this document resolves to in
-# deck-space's tests/combined_rig.rs, not in this headless run.
+# The carrier: the crows rave's drum machine (#1226 U1) as the combined rig's first form – the seven attaches, the arp
+# track, the five routes into the parts and the rig's one ear (#1226 U7), as native/rigs/drum_machine.toml holds them.
+# #290: deck-headless runs no module, so the drum tracks (drumseq, four analog voices) are left out here; the carrier's
+# one core track is the arp.
 [[step]]
 do = "load"
 document = "headless/documents/combined-rig.json"
 
-# the head is the deck's own rig file (#1226 U4), not a copy in the scenario
+# the head is the deck's own rig file (#1226 U4); the bells, the great bell and the clapper are the deck's part files (U6)
 [step.rigs]
 "item.head" = "native/rigs/head.toml"
+"item.small-bell-left" = "native/rigs/small_bell_left.toml"
+"item.small-bell-right" = "native/rigs/small_bell_right.toml"
+"item.outer-bell-left" = "native/rigs/outer_bell_left.toml"
+"item.outer-bell-right" = "native/rigs/outer_bell_right.toml"
+"item.great-bell" = "native/rigs/great_bell.toml"
+"item.clapper" = "native/rigs/clapper.toml"
 
 [step.rigs."item.drum-machine".rig]
 subject = "item.drum-machine"
-track = [{ id = "body", instrument = "carrier_hum", gain = 0.4 }]
+track = [{ id = "arp", instrument = "bell_arp", gain = 0.0 }]
 body = { model = "characters/takeyari-drum/takeyari-drum-regular.glb", height = 1.0 }
-attach = [{ rig = "rig:item.head", spot = "top" }]
+attach = [
+  { rig = "rig:item.head", spot = "top" },
+  { rig = "rig:item.small-bell-left", spot = "small_left" },
+  { rig = "rig:item.small-bell-right", spot = "small_right" },
+  { rig = "rig:item.outer-bell-left", spot = "outer_left" },
+  { rig = "rig:item.outer-bell-right", spot = "outer_right" },
+  { rig = "rig:item.great-bell", spot = "bottom" },
+  { rig = "rig:item.clapper", spot = "clapper" },
+]
+route = [
+  { from = "arp:events.cv", to = "spot:small_left/voice:voice.cv" },
+  { from = "arp:events.cv", to = "spot:small_right/voice:voice.cv" },
+  { from = "arp:events.cv", to = "spot:outer_left/voice:voice.cv" },
+  { from = "arp:events.cv", to = "spot:outer_right/voice:voice.cv" },
+  { from = "spot:clapper/strike:walk.cv", to = "spot:bottom/struck:voice.cv" },
+  # #1226 U7: the rig's one ear – the sum fft's level (all sound, its parts included) opens the carrier's glow
+  { from = "sound:level", to = "being:glow", scale = 2.0 },
+]
 
+# the combined rig's arp (#1226 U6), the same patch native/rigs/drum_machine.toml holds: a clocked walk through the arp
 [[step.rigs."item.drum-machine".instrument]]
-id = "carrier_hum"
-kind = "texture"
-name = { en = "Carrier hum" }
-out = "osc"
-node = [{ id = "osc", kind = "osc", freq = 110.0, gain = 0.2 }]
-expose = [{ path = "osc.gain", range = [0.0, 0.3] }]
+id = "bell_arp"
+kind = "lead"
+name = { en = "Arp" }
+out = "events.cv"
+node = [{ id = "events", kind = "events", generator = [
+  { id = "walk", kind = "random_walk", seed = 84, base = 330.0, spread = 0.0, octaves = 1.0, rate = 2.0, length = 0.25, glide = 0.0 },
+  { id = "arp", kind = "arp", ratios = [1.0, 1.25, 1.5], octaves = 2.0, mode = "updown", rate = 8.0, length = 0.5 },
+], edge = [{ from = "walk.notes", to = "arp.notes" }], out = "arp.notes" }]
 
 # the Takeyari body's spots as a deck's asset answer carries them (#1226 U3): the hand's, since the model's file spots are
-# not recorded here; the head at `top`, 0.45 m over the body's feet
+# not recorded here; the head at `top`, 0.45 m over the body's feet, D9's bells and clapper around it
 [step.spots."characters/takeyari-drum/takeyari-drum-regular.glb"]
-hand = [{ name = "top", at = [0.0, 0.45, 0.0] }]
+hand = [
+  { name = "top", at = [0.0, 0.45, 0.0] },
+  { name = "small_left", at = [-0.28, 0.12, 0.1] },
+  { name = "small_right", at = [0.28, 0.12, 0.1] },
+  { name = "outer_left", at = [-0.42, 0.3, 0.05] },
+  { name = "outer_right", at = [0.42, 0.3, 0.05] },
+  { name = "bottom", at = [0.0, -0.125, 0.0] },
+  { name = "clapper", at = [0.0, -0.38, 0.0] },
+]
 
 [step.expect]
-# the carrier's track and the head's voice are one scene: the head plays under its spot's prefix, at the carrier's one out
-ids = { has = "carrier_top_voice_voice" }
-# ... and they stand: the carrier at the holder's place, the head above it (1.6 + 0.45)
+# the carrier's arp and every part's nodes are one scene, under the carrier and the part's spot
+ids = { has = "carrier_arp_events" }
+# ... and they stand: the carrier at the holder's place, each part at the carrier's place plus its spot's rest offset
 stage = { notes = [], cast = [
   { holder = "carrier", look = "carrier_look", character = "", who = "item:drum-machine", form = "look", drawing = "model", rig = "item.drum-machine", body = "characters/takeyari-drum/takeyari-drum-regular.glb" },
   { holder = "carrier", look = "carrier_top_look", character = "", who = "item:head", form = "being", drawing = "being", rig = "item.head", attach = "top" },
+  { holder = "carrier", look = "carrier_small_left_look", character = "", who = "item:small-bell-left", form = "being", drawing = "being", rig = "item.small-bell-left", attach = "small_left" },
+  { holder = "carrier", look = "carrier_small_right_look", character = "", who = "item:small-bell-right", form = "being", drawing = "being", rig = "item.small-bell-right", attach = "small_right" },
+  { holder = "carrier", look = "carrier_outer_left_look", character = "", who = "item:outer-bell-left", form = "being", drawing = "being", rig = "item.outer-bell-left", attach = "outer_left" },
+  { holder = "carrier", look = "carrier_outer_right_look", character = "", who = "item:outer-bell-right", form = "being", drawing = "being", rig = "item.outer-bell-right", attach = "outer_right" },
+  { holder = "carrier", look = "carrier_bottom_look", character = "", who = "item:great-bell", form = "being", drawing = "being", rig = "item.great-bell", attach = "bottom" },
+  { holder = "carrier", look = "carrier_clapper_look", character = "", who = "item:clapper", form = "being", drawing = "being", rig = "item.clapper", attach = "clapper" },
 ] }
 
-# ... and they sound: the carrier's track and the head's voice into the one out
+# the whole rig sounds: the arp's four bells, the clapper's great bell and its drone
 [[step]]
 do = "run"
 ms = 400
 expect = { sound = true, peak = { min = 0.01 } }
 
-[[step]]
-do = "heard"
-path = "carrier_body_osc.freq"
-expect = { value = { near = 110.0, tol = 0.5 } }
-
-[[step]]
-do = "heard"
-path = "carrier_top_voice_voice.freq"
-expect = { value = { near = 147.0, tol = 0.5 } }
-
-# #1226 U5: before its line the head is asleep – its voice's gain is shut, its mouth closed
+# the head is asleep, its voice's gain shut, until its line (U5)
 [[step]]
 do = "heard"
 path = "carrier_top_voice_voice.gain"
 expect = { value = { max = 0.001 } }
 
+# #1226 U6, the four voices sound on the arp: each bell alone – the others' strips at 0, the great bell's drone and struck
+# voice at 0, the head shut. The settling run after every batch of sends lets the new values land before the measured one;
+# all four at 0 leaves the scene silent, so the peaks were theirs.
+[[step]]
+do = "send"
+path = "carrier_bottom_mix1.gain1"
+value = 0.0
+mode = "force"
+expect = { applied = 1 }
+
+[[step]]
+do = "send"
+path = "carrier_bottom_mix1.gain2"
+value = 0.0
+mode = "force"
+expect = { applied = 1 }
+
+[[step]]
+do = "send"
+path = "carrier_small_right_mix1.gain1"
+value = 0.0
+mode = "force"
+expect = { applied = 1 }
+
+[[step]]
+do = "send"
+path = "carrier_outer_left_mix1.gain1"
+value = 0.0
+mode = "force"
+expect = { applied = 1 }
+
+[[step]]
+do = "send"
+path = "carrier_outer_right_mix1.gain1"
+value = 0.0
+mode = "force"
+expect = { applied = 1 }
+
+[[step]]
+do = "run"
+ms = 200
+
+# small left alone
+[[step]]
+do = "run"
+ms = 400
+expect = { sound = true, peak = { min = 0.02, max = 0.3 } }
+
+# #1226 U7: the rig's one ear hears the part – the sum's fft level opens the carrier's look glow, which is at 0 in silence
 [[step]]
 do = "heard"
-path = "carrier_top_look.mouth"
+path = "carrier_look.glow"
+expect = { value = { min = 0.002 } }
+
+# small left off, small right on
+[[step]]
+do = "send"
+path = "carrier_small_left_mix1.gain1"
+value = 0.0
+mode = "force"
+expect = { applied = 1 }
+
+[[step]]
+do = "send"
+path = "carrier_small_right_mix1.gain1"
+value = 1.0
+mode = "force"
+expect = { applied = 1 }
+
+[[step]]
+do = "run"
+ms = 200
+
+[[step]]
+do = "run"
+ms = 400
+expect = { sound = true, peak = { min = 0.02, max = 0.3 } }
+
+# outer left alone
+[[step]]
+do = "send"
+path = "carrier_small_right_mix1.gain1"
+value = 0.0
+mode = "force"
+expect = { applied = 1 }
+
+[[step]]
+do = "send"
+path = "carrier_outer_left_mix1.gain1"
+value = 1.0
+mode = "force"
+expect = { applied = 1 }
+
+[[step]]
+do = "run"
+ms = 200
+
+[[step]]
+do = "run"
+ms = 400
+expect = { sound = true, peak = { min = 0.02, max = 0.25 } }
+
+# outer right alone
+[[step]]
+do = "send"
+path = "carrier_outer_left_mix1.gain1"
+value = 0.0
+mode = "force"
+expect = { applied = 1 }
+
+[[step]]
+do = "send"
+path = "carrier_outer_right_mix1.gain1"
+value = 1.0
+mode = "force"
+expect = { applied = 1 }
+
+[[step]]
+do = "run"
+ms = 200
+
+[[step]]
+do = "run"
+ms = 400
+expect = { sound = true, peak = { min = 0.02, max = 0.25 } }
+
+# every bell off: the arp plays into nothing, the scene is silent
+[[step]]
+do = "send"
+path = "carrier_outer_right_mix1.gain1"
+value = 0.0
+mode = "force"
+expect = { applied = 1 }
+
+[[step]]
+do = "run"
+ms = 200
+
+[[step]]
+do = "run"
+ms = 400
+expect = { sound = false, peak = { max = 0.0001 } }
+
+# #1226 U7: and the ear goes quiet with the sound – the glow falls back to 0 once the sum's fft has released (its 0.25 s
+# release is slower than the 600 ms the silence check above waits: measured 0.18 at that point, so 2 s more)
+[[step]]
+do = "run"
+ms = 2000
+
+[[step]]
+do = "heard"
+path = "carrier_look.glow"
 expect = { value = { max = 0.001 } }
 
-# a text line of the head opens its trigger (a carried part's, under its spot's prefix); the stage names it by its own id
+# #1226 U6, the clapper's event reaches the great bell: its struck strip on (the four bells and the drone's strip at 0),
+# the clapper's clocked walk strikes once a beat
+[[step]]
+do = "send"
+path = "carrier_bottom_mix1.gain2"
+value = 1.0
+mode = "force"
+expect = { applied = 1 }
+
+[[step]]
+do = "run"
+ms = 200
+
+[[step]]
+do = "run"
+ms = 1200
+expect = { sound = true, peak = { min = 0.02, max = 0.3 } }
+
+# ... and the great bell's drone sounds on its own: the struck strip off, the drone's on
+[[step]]
+do = "send"
+path = "carrier_bottom_mix1.gain2"
+value = 0.0
+mode = "force"
+expect = { applied = 1 }
+
+[[step]]
+do = "send"
+path = "carrier_bottom_mix1.gain1"
+value = 1.0
+mode = "force"
+expect = { applied = 1 }
+
+[[step]]
+do = "run"
+ms = 200
+
+[[step]]
+do = "run"
+ms = 400
+expect = { sound = true, peak = { min = 0.03 } }
+
+# #1226 U5, the head's line opens its voice and its own sum's level opens its mouth
 [[step]]
 do = "story"
 event = { type = "showMessage", params = { character = "head", text = "Wach auf, der Tag beginnt.", duration = 2000 } }
@@ -79,7 +300,6 @@ do = "run"
 ms = 300
 expect = { sound = true }
 
-# ... now it sings: the trigger opens the voice's gain (0.16), and the head's own sum's level opens its mouth
 [[step]]
 do = "heard"
 path = "carrier_top_voice_voice.gain"
@@ -90,8 +310,6 @@ do = "heard"
 path = "carrier_top_look.mouth"
 expect = { value = { min = 0.01 } }
 
-# the box goes: the line ends, the trigger shuts and the voice with it, and the mouth closes (the fft's 0.25 s release
-# needs a while to fall)
 [[step]]
 do = "story"
 event = { type = "hideMessage" }

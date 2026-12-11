@@ -1,0 +1,19 @@
+# The small bell under the censer, the combined rig's right part (#1226 U6, research/redesign/default-scene/
+# DEFAULT-SCENE.md §8, D9): a being with one voice – an `osc` the carrier's `arp` track strikes (a route into this part at
+# its spot, `native/rigs/drum_machine.toml`), its `cv` the arp's notes: no body (the bells have no model, DEFAULT-SCENE.md
+# §8), its instrument the bell's own. A rig bundle (deck-space rig/bundle.rs): `[rig]` + `[[instrument]]`.
+#
+# It hangs at the Takeyari body's `small_right` spot (native/rigs/drum_machine.toml `attach`); a deck's asset answer
+# carries the spot until the model's file spots are recorded (the scenario and the sandbox scene say so).
+
+[rig]
+subject = "item.small-bell-right"
+track = [{ id = "voice", instrument = "small_bell", gain = 1.0 }]
+
+[[instrument]]
+id = "small_bell"
+kind = "lead"
+name = { en = "Small bell", de = "Kleine Glocke" }
+out = "voice.out"
+node = [{ id = "voice", kind = "osc", freq = 988.0, gain = 0.18 }]
+expose = [{ path = "voice.gain", label = { en = "level", de = "Lautstärke" }, range = [0.0, 0.3] }]
