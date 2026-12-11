@@ -71,3 +71,9 @@ ureq = { version = "2", features = ["json"] }
 # where a file was dropped: Windows hands the window no point with the drop, so the pointer is read at the drop
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+# #1108: the take's tests on the real relay on 127.0.0.1 (src/take/relay.rs), as deck-native's tests/live_relay.rs does
+relay = { path = "../relay" }
+tokio = { workspace = true }
+tungstenite = "0.30"
