@@ -491,6 +491,7 @@ impl Played {
                         crate::world::Source::Hand => ("hand", None),
                         crate::world::Source::Midi => ("midi", None),
                         crate::world::Source::Motion => ("motion", None),
+                        crate::world::Source::Camera => ("camera", None),
                         crate::world::Source::Dmx { .. } => ("dmx", None),
                         crate::world::Source::Generator => ("generator", None),
                         crate::world::Source::Far(a) => ("far", Some(a.to_string())),

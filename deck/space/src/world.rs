@@ -9,6 +9,8 @@
 //!   rides with it); `port` (the input, 1 …) and `channel` (1–16, or `"omni"`) say what it hears, both open when unset
 //! - `motion` – the motion adapter's rate-capped device shake as `motion.shake`; the continuous values stay control
 //!   sources (`motion:tilt.x` and its kin), not events
+//! - `camera` – the camera adapter's rate-capped blink as `face.blink`; the continuous expressions, head pose and the
+//!   frame's motion/luma stay control sources (`face:jawOpen`, `frame:motion` and their kin), not events
 //! - `dmx` – a DMX input channel (1–512): its newest level on `value`, crossings of `threshold` as `dmx.cross` on
 //!   `events`; `universe` is only the spore's suggestion to the device layer's routing, never address grammar
 //! - `generator` – the deck-events patch in its `patch` table run by the node itself (the engine's `Host`), its notes
@@ -62,6 +64,8 @@ pub enum Source {
     Midi,
     /// the motion adapter's rate-capped device events
     Motion,
+    /// the camera adapter's rate-capped blink; U7 fixes the node's vocabulary, the device feed is a later unit
+    Camera,
     Generator,
     /// a DMX input channel: `channel` 1…512, `universe` the device-layer routing this spore suggests (never address
     /// grammar, owner 2026-12-08), `threshold` the DMX level whose crossings are `dmx.cross` events
@@ -117,6 +121,8 @@ pub struct World {
 pub const SOUND_LIFECYCLE: [&str; 2] = [canvas_events::STARTED, canvas_events::REFUSED];
 /// the one event a motion world node sends
 pub const MOTION_EVENTS: [&str; 1] = [deck_events::adapters::motion::SHAKE];
+/// the one event a camera world node sends
+pub const CAMERA_EVENTS: [&str; 1] = [deck_events::adapters::camera::BLINK];
 /// Set by the rig compiler from track membership, including tracks with underscores.
 pub const CANVAS_TRACK: &str = "_canvas_track";
 
@@ -126,6 +132,8 @@ pub fn sound_events(kind: &str, params: &toml::Table) -> &'static [&'static str]
         &SOUND_LIFECYCLE
     } else if kind == "world" && params.get("source").and_then(|v| v.as_str()) == Some("motion") {
         &MOTION_EVENTS
+    } else if kind == "world" && params.get("source").and_then(|v| v.as_str()) == Some("camera") {
+        &CAMERA_EVENTS
     } else if kind == "world" && matches!(params.get("source").and_then(|v| v.as_str()), Some("hand" | "midi" | "canvas")) {
         &[canvas_events::REFUSED]
     } else {
@@ -138,6 +146,7 @@ impl World {
         matches!(self.source, Source::Hand | Source::Canvas(_))
             || (self.source == Source::Midi && self.listen.iter().any(|name| name == "midi.note"))
             || (self.source == Source::Motion && self.listen.iter().any(|name| name == deck_events::adapters::motion::SHAKE))
+            || (self.source == Source::Camera && self.listen.iter().any(|name| name == deck_events::adapters::camera::BLINK))
     }
 
     /// `node`'s world params, checked: a known `source`, a `listen` of valid names that this source can send, a
@@ -160,6 +169,7 @@ impl World {
             }
             Some("midi") => Source::Midi,
             Some("motion") => Source::Motion,
+            Some("camera") => Source::Camera,
             Some("dmx") => {
                 let channel = integer(params, "channel", 1, 512).map_err(at)?
                     .ok_or_else(|| at("a DMX source needs its `channel` (1…512)".into()))? as u16;
@@ -178,8 +188,8 @@ impl World {
                 }
                 None => return Err(at("a far source needs an `address` (character:<id>/<track>:<node>.<port>, /deck:<id>/scene:<id>/…)".into())),
             },
-            Some(other) => return Err(at(format!("unknown source '{other}' (hand, midi, motion, dmx, generator, far, canvas)"))),
-            None => return Err(at("it needs a `source` (hand, midi, motion, dmx, generator, far, canvas)".into())),
+            Some(other) => return Err(at(format!("unknown source '{other}' (hand, midi, motion, camera, dmx, generator, far, canvas)"))),
+            None => return Err(at("it needs a `source` (hand, midi, motion, camera, dmx, generator, far, canvas)".into())),
         };
         let listen: Vec<String> = match params.get("listen") {
             Some(toml::Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect(),
@@ -228,6 +238,11 @@ impl World {
             Source::Motion => {
                 if listen != [deck_events::adapters::motion::SHAKE] {
                     bail!("world node '{id}': motion sends {}, not {}", deck_events::adapters::motion::SHAKE, listen.join(", "));
+                }
+            }
+            Source::Camera => {
+                if listen != [deck_events::adapters::camera::BLINK] {
+                    bail!("world node '{id}': the camera sends {}, not {}", deck_events::adapters::camera::BLINK, listen.join(", "));
                 }
             }
             Source::Dmx { .. } => {
@@ -300,6 +315,23 @@ mod tests {
             let bad = format!("[[node]]\nid=\"move\"\nkind=\"world\"\nsource=\"motion\"\nlisten=[\"{name}\"]\n");
             let e = build(&bad).unwrap_err().to_string();
             assert!(e.contains("motion sends motion.shake"), "{e}");
+        }
+    }
+
+    /// #1215 U7: a camera world node is the blink event's vocabulary; the continuous face and frame values stay
+    /// control sources, and `face.smile` is an event name the camera never sends.
+    #[test]
+    fn a_camera_world_node_sends_face_blink_only() {
+        let g = build("[[node]]\nid=\"face\"\nkind=\"world\"\nsource=\"camera\"\nlisten=[\"face.blink\"]\n").unwrap();
+        let w = World::of(&g.nodes[0]).unwrap();
+        assert_eq!(w.source, Source::Camera);
+        assert_eq!(w.listen, ["face.blink"]);
+        assert!(w.local_note_start(), "a blink is a trigger, so a patch start plays it");
+        assert_eq!(sound_events("world", &g.nodes[0].params), CAMERA_EVENTS);
+        for name in ["face.smile", "motion.shake", "midi.note"] {
+            let bad = format!("[[node]]\nid=\"face\"\nkind=\"world\"\nsource=\"camera\"\nlisten=[\"{name}\"]\n");
+            let e = build(&bad).unwrap_err().to_string();
+            assert!(e.contains("the camera sends face.blink"), "{e}");
         }
     }
 
