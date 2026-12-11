@@ -62,6 +62,8 @@ export interface Exports {
 	lc_motion_shake(accel: number, atMs: number): number;
 	lc_motion_shake_reset(): void;
 	lc_motion_input(ax: number, ay: number, az: number, rx: number, ry: number, rz: number, qx: number, qy: number, qz: number, qw: number, atMs: number): number;
+	/** #1214: deck-core's place fold, coarse unless `precise` is 1; the pointer is three f64 (lat, lon, accuracy) */
+	lc_place_fold(lat: number, lon: number, accuracy: number, precise: number): number;
 }
 
 /** #321: the clock's state block, f64 (deck/live-core clock.rs `STATE`) */
