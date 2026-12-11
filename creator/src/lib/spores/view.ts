@@ -14,7 +14,7 @@ export type WireOptions = (request: string) => string;
 /** A line of the add menu as the core orders it: a header, a row (dim: choosing it only says why nothing is added) or "Show all". */
 export type AddEntry =
 	| { kind: 'header'; label: string }
-	| { kind: 'row'; id: number; label: string; detail: string; dim: boolean }
+	| { kind: 'row'; id: number; label: string; detail: string; dim: boolean; pin?: { signal: string; shape: 'triangle' | 'dot' | 'square' | 'diamond' | 'ring' } | null }
 	| { kind: 'more'; id: number; label: string; detail: number };
 
 /** The widget on `canvas` inside `host` (sized to it), until `stop`. */
