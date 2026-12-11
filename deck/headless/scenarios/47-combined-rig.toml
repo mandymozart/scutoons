@@ -1,5 +1,5 @@
-name = "a combined rig: the drum machine carries the head at its top spot; the carrier's tracks and the head's voice are one scene"
-about = "#1226 U4 (the prep's U4): the combined rig's first assembled form – the crows rave's drum machine as the carrier (its rig file adds `attach = [{ rig = \"rig:item.head\", spot = \"top\" }]`), the head a new part (native/rigs/head.toml: Cat Pope's cathedral voice, extends character.catpope, the drone off, no body – its being) – standing in deck/headless/documents/combined-rig.json, whose holder is pinned to `rig:item.drum-machine` at [0, 1.6, 0], hung in the air. Document load, one scene (the part under its spot's prefix, its audio into the carrier's single out), stage.cast with both looks, and the head's voice heard. #290: this host runs no module (caps.rs), so the carrier's five `module:drumseq`/`module:analog` tracks are played here as one core oscillator of the same rig – the note below; the real module graph is the sandbox scene `combined-rig.toml` (written by deck-space's tests/combined_rig.rs) and `--bench combined-rig`."
+name = "a combined rig: the drum machine carries the head at its top spot; its line opens the head's voice and the voice opens the head's mouth"
+about = "#1226 U4/U5 (the prep's U4 and U5): the combined rig's first assembled form – the crows rave's drum machine as the carrier (its rig file adds `attach = [{ rig = \"rig:item.head\", spot = \"top\" }]`), the head a new part (native/rigs/head.toml: Cat Pope's cathedral voice, extends character.catpope, the drone off, no body – its being) – standing in deck/headless/documents/combined-rig.json, whose holder is pinned to `rig:item.drum-machine` at [0, 1.6, 0], hung in the air. Document load, one scene (the part under its spot's prefix, its audio into the carrier's single out), stage.cast with both looks, and the head's voice heard. U5 adds the two wires of the head: a text line of the head (`item:head`) opens `trigger:sing`, which opens the FM voice's gain, and the head's own sum's level opens the head's look's mouth. #290: this host runs no module (caps.rs), so the carrier's five `module:drumseq`/`module:analog` tracks are played here as one core oscillator of the same rig – the note below; the real module graph is the sandbox scene `combined-rig.toml` (written by deck-space's tests/combined_rig.rs) and `--bench combined-rig`."
 
 # The carrier: the crows rave's drum machine (#1226 U1) as the combined rig's first form – one `attach` for the head.
 # #290: deck-headless has no module runtime, so its five drum tracks are one core oscillator here; the rig the deck plays
@@ -56,3 +56,57 @@ expect = { value = { near = 110.0, tol = 0.5 } }
 do = "heard"
 path = "carrier_top_voice_voice.freq"
 expect = { value = { near = 147.0, tol = 0.5 } }
+
+# #1226 U5: before its line the head is asleep – its voice's gain is shut, its mouth closed
+[[step]]
+do = "heard"
+path = "carrier_top_voice_voice.gain"
+expect = { value = { max = 0.001 } }
+
+[[step]]
+do = "heard"
+path = "carrier_top_look.mouth"
+expect = { value = { max = 0.001 } }
+
+# a text line of the head opens its trigger (a carried part's, under its spot's prefix); the stage names it by its own id
+[[step]]
+do = "story"
+event = { type = "showMessage", params = { character = "head", text = "Wach auf, der Tag beginnt.", duration = 2000 } }
+expect = { sang = { opened = true, triggers = { "carrier_top_trigger_sing.a" = 1.0 } } }
+
+[[step]]
+do = "run"
+ms = 300
+expect = { sound = true }
+
+# ... now it sings: the trigger opens the voice's gain (0.16), and the head's own sum's level opens its mouth
+[[step]]
+do = "heard"
+path = "carrier_top_voice_voice.gain"
+expect = { value = { near = 0.16, tol = 0.02 } }
+
+[[step]]
+do = "heard"
+path = "carrier_top_look.mouth"
+expect = { value = { min = 0.01 } }
+
+# the box goes: the line ends, the trigger shuts and the voice with it, and the mouth closes (the fft's 0.25 s release
+# needs a while to fall)
+[[step]]
+do = "story"
+event = { type = "hideMessage" }
+expect = { sang = { opened = false, triggers = { "carrier_top_trigger_sing.a" = 0.0 } } }
+
+[[step]]
+do = "run"
+ms = 2000
+
+[[step]]
+do = "heard"
+path = "carrier_top_voice_voice.gain"
+expect = { value = { max = 0.001 } }
+
+[[step]]
+do = "heard"
+path = "carrier_top_look.mouth"
+expect = { value = { max = 0.001 } }

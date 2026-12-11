@@ -1,13 +1,24 @@
-# The head of the combined rig (#1226 U4, research/redesign/default-scene/DEFAULT-SCENE.md §8, D9's first form): Cat
+# The head of the combined rig (#1226 U4/U5, research/redesign/default-scene/DEFAULT-SCENE.md §8, D9's first form): Cat
 # Pope's cathedral voice without her drone, and no body – the cut head model is a content job (U5/U11), so the head stands
 # as its being and only its voice sounds. A rig bundle (deck-space rig/bundle.rs) that extends the core character rig
 # (extend.rs `extends`): the voice track, its instruments and its presets are catpope.toml's, `off` drops the drone so the
 # head never drones, and `track = []` adds none of its own. The drum machine carries it at the `top` spot of its Takeyari
 # body (native/rigs/drum_machine.toml `attach`): the combined rig's scene is native/scenes/sandbox/combined-rig.toml,
 # its document deck/headless/documents/combined-rig.json and its scenario deck/headless/scenarios/47-combined-rig.toml.
+#
+# Its two wires (#1226 U5), the rig's own (catpope's stays as it is):
+# - the text line into the voice: `trigger:sing` (opened by a story's line of the head, space/sing.rs) times the FM
+#   voice's gain, so the head is silent until its line and sings while it shows; the walk's gates stay catpope's.
+# - the voice's level into the head's mouth: `sound:level` is the rig's own sum's `fft` (flatten.rs adds it after the
+#   mixes), and the head's sum is its one voice, so its level opens the head's look's `mouth` – on the stage of a scene
+#   the part's own look (scene_resolve.rs, U3), a rig played alone the scene's being.
 
 [rig]
 subject = "item.head"
 extends = "character.catpope"
 off = ["drone"]
 track = []
+route = [
+  { from = "trigger:sing", to = "voice:voice.gain", scale = 0.16 },
+  { from = "sound:level", to = "being:mouth", scale = 4.0 },
+]

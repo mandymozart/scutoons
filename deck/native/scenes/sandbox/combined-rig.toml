@@ -1,8 +1,9 @@
-# The combined rig (#1226 U4, research/redesign/default-scene/DEFAULT-SCENE.md §8, D9's first form): the crows rave's
+# The combined rig (#1226 U4/U5, research/redesign/default-scene/DEFAULT-SCENE.md §8, D9's first form): the crows rave's
 # drum machine as the carrier – its five tracks (drumseq's groove into four analog drum voices, the Takeyari body),
 # carrying the head (`rig:item.head`: Cat Pope's cathedral voice without her drone, no body – its being) at the body's
 # `top` spot, 0.45 m over its feet. The document (deck/headless/documents/combined-rig.json) pins the carrier at
-# [0, 1.6, 0], hung in the air.
+# [0, 1.6, 0], hung in the air. U5: a text line of the head opens its `trigger:sing` (which opens the voice's gain) and
+# its own sum's level opens its look's mouth.
 # Written by deck-space's tests/combined_rig.rs from that document, the two rig files and the Takeyari's hand spots (its
 # asset's are not recorded here) – never by hand:
 #   UPDATE_FIXTURES=1 cargo test -p deck-space --test combined_rig
@@ -164,6 +165,10 @@ id = "carrier_top_fft"
 kind = "fft"
 
 [[node]]
+id = "carrier_top_trigger_sing"
+kind = "add"
+
+[[node]]
 id = "carrier_look"
 kind = "look"
 at = [0.0, 1.600000023841858, 0.0]
@@ -291,6 +296,18 @@ offset = 0.0
 from = "carrier_top_mix1.out"
 to = "carrier_top_fft.in"
 scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_top_trigger_sing.out"
+to = "carrier_top_voice_voice.gain"
+scale = 0.1599999964237213
+offset = 0.0
+
+[[link]]
+from = "carrier_top_fft.level"
+to = "carrier_top_look.mouth"
+scale = 4.0
 offset = 0.0
 
 [being]
