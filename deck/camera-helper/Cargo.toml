@@ -1,8 +1,8 @@
 # deck-camera-helper – #1215 U10: the camera helper's one wire and the deck's side of its pipe (the camera as a sensor).
 # One JSON line per sample on stdout, latest wins, no frames, no network; the deck starts this program only when a mapped
-# camera source asks for it and stops it when none does (deck/native/src/camera_helper.rs). The tracker itself – the model
-# and the platform's capture – is #1215 U11: U10 lands the program's frame and a `--fake` source that this crate's own
-# checks and the deck's drive without a camera.
+# camera source asks for it and stops it when none does (deck/native/src/camera_helper.rs). #1215 U11 adds the tracker
+# behind it: the Face Landmarker's three TFLite graphs through `tract` and the platform's camera (Media Foundation on
+# Windows, V4L2 on Linux), one frame at a time.
 [package]
 name = "deck-camera-helper"
 version.workspace = true
@@ -22,3 +22,22 @@ deck-core = { workspace = true }
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
+
+# #1215 U11: the tracker's inference runtime. tract is pure Rust (no C++ toolchain, no prebuilt library to ship) and reads
+# TFLite directly, which is what the Face Landmarker bundle holds. This crate is the only one that gets it: nothing the
+# wasm builds pull in (spores-web, space-web, live-core) may depend on it.
+tract-tflite = "0.23"
+# the .task bundle is a zip; deflate only (the bundle is stored compressed, no zstd/bzip2)
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+# the camera: Media Foundation on Windows (the version deck-media-hw already brings, so no new crate download)
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com",
+] }
+
+# the camera: V4L2 through libc's ioctl on Linux (already in the lock; no bindgen, no libv4l at build)
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
