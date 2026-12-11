@@ -877,6 +877,7 @@ fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub()
     assert_eq!(crate::builtin::render_preset(&old), "share", "a Render stored before the preset item makes the default");
     assert_eq!(story::render::file_name("render", 1, "mp4"), "render-render-1.mp4");
     assert_eq!(story::render::file_name("render", 1, "mov"), "render-render-1.mov", "the preset's container names the file");
+    assert_eq!(story::render::master_name("render", 1), "render-render-1-master.zip", "a sequence's pictures land as one master zip");
     let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
     assert!(stored.items().is_empty() && stored.picked().is_none(), "nothing lands before the host's video");
 

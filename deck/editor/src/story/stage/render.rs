@@ -4,6 +4,10 @@
 //! uploaded into the Library's folder for the open item and landed on the slot as its new version of kind video – or as
 //! a failed one that says why (an unknown preset, no ffmpeg, a look this build lacks, a scene that never loads, a refused
 //! upload).
+//!
+//! A file preset (`share`, `edit-prores`) makes one container file. A sequence preset (`master-png`) makes a folder of
+//! pictures; since the Library stores one file, the folder is archived into `<shot>-render-<run>-master.zip` and that
+//! zip is uploaded and landed, so the master reaches the Library as one file rather than not at all (#1225 unit 10).
 use super::still::Slot;
 use super::{target, Paint};
 use crate::show::api::Api;
@@ -12,9 +16,9 @@ use deck_space::story_stage::{Clip, Stage};
 use deck_spores::results::story::render::{self, Wanted};
 use deck_spores::results::Tool;
 use deck_ui::story_editor::Story;
-use deck_video::{Encoder, Ffmpeg, Job as Encode, Made, Presets, Search};
+use deck_video::{archive, Encoder, Ffmpeg, Job as Encode, Kind, Made, Presets, Search};
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 /// The video's size: Render draws at this size, whatever the stage's camera card is (the still's size).
@@ -48,9 +52,15 @@ struct Drawing {
     stage: Box<Stage>,
     read: Option<(String, Receiver<Result<Value, String>>)>,
     encoder: Option<Encoder>,
-    /// the file's name in the Library's folder (the preset's container, `render::file_name`)
+    /// what the preset makes: one container file, or a folder of pictures that is zipped when the clip is done
+    kind: Kind,
+    /// the file's name in the Library's folder (a file preset's container, `render::file_name`; a sequence's zip,
+    /// `render::master_name`)
     name: String,
+    /// where the encoder writes: the file, or the sequence's folder
     file: PathBuf,
+    /// where a sequence's folder is archived, beside the pictures (none for a file preset)
+    zip: Option<PathBuf>,
     k: usize,
     tries: usize,
 }
@@ -157,16 +167,31 @@ impl Job {
                     };
                     match clip {
                         Ok(clip) => {
-                            let name = render::file_name(&slot.representation, run, &preset.container);
-                            let file = crate::cache_dir().join("renders").join(&name);
+                            let renders = crate::cache_dir().join("renders");
+                            let (name, file, zip) = match preset.kind {
+                                Kind::File => {
+                                    let name = render::file_name(&slot.representation, run, &preset.container);
+                                    let file = renders.join(&name);
+                                    (name, file, None)
+                                }
+                                Kind::Sequence => {
+                                    // the pictures go into a folder named for the zip they become
+                                    let name = render::master_name(&slot.representation, run);
+                                    let folder = name.strip_suffix(".zip").unwrap_or(&name).to_string();
+                                    let zip = renders.join(&name);
+                                    (name, renders.join(folder), Some(zip))
+                                }
+                            };
                             State::Drawing(Box::new(Drawing {
                                 wanted,
                                 clip: Some(clip),
                                 stage: Box::default(),
                                 read: None,
                                 encoder: None,
+                                kind: preset.kind,
                                 name,
                                 file,
+                                zip,
                                 k: 0,
                                 tries: 0,
                             }))
@@ -185,10 +210,38 @@ impl Job {
 
 /// The preset a run makes its file with: the name the slot's Render holds (its Interface's `preset` item, `share` unless
 /// set), checked by deck-video's `presets.toml` – the one place that knows the names, so an unknown name fails the run by
-/// name. Only a file preset is taken: the Library stores the run as one file, so a sequence preset (a folder of pictures)
-/// is refused by the registry's own sentence.
+/// name. A sequence preset is taken as well: its folder of pictures is zipped before it is uploaded (#1225 unit 10).
 fn chosen(preset: &str) -> Result<deck_video::Preset, String> {
-    Ok(Presets::builtin().file(preset)?.clone())
+    Ok(Presets::builtin().get(preset)?.clone())
+}
+
+/// Removes what a run made: the one file, or the folder a sequence wrote its pictures into.
+fn discard(kind: Kind, made: &Path) {
+    match kind {
+        Kind::File => {
+            let _ = std::fs::remove_file(made);
+        }
+        Kind::Sequence => {
+            let _ = std::fs::remove_dir_all(made);
+        }
+    }
+}
+
+/// After the encode: the one file that goes up. A file preset's file is read; a sequence's folder is archived into `zip`.
+/// What the run made is removed either way, and a failure leaves neither the folder nor the zip behind.
+fn after(kind: Kind, made: &Path, zip: Option<&Path>) -> Result<Vec<u8>, String> {
+    let bytes = match kind {
+        Kind::File => std::fs::read(made).map_err(|e| format!("Render: the made file cannot be read: {e}")),
+        Kind::Sequence => match zip {
+            Some(zip) => archive(made, zip).and_then(|_| std::fs::read(zip).map_err(|e| format!("Render: the master zip cannot be read: {e}"))),
+            None => Err("Render: a sequence has no archive to make.".into()),
+        },
+    };
+    discard(kind, made);
+    if let (Kind::Sequence, Some(zip)) = (kind, zip) {
+        let _ = std::fs::remove_file(zip);
+    }
+    bytes
 }
 
 /// The encoder for the clip: ffmpeg found on this machine (named by where it looked when it is not), the preset the
@@ -204,7 +257,7 @@ fn encoder(preset: &str, file: &std::path::Path) -> Result<Encoder, String> {
 fn draw(d: &mut Drawing, t: &Tokens, paint: &mut Paint<'_>) -> Option<State> {
     let give_up = |d: &mut Drawing, why: String| {
         d.encoder = None;
-        let _ = std::fs::remove_file(&d.file);
+        discard(d.kind, &d.file);
         Some(State::Landing(Err(why), Vec::new()))
     };
     if let Some((path, receive)) = &d.read {
@@ -265,17 +318,15 @@ fn draw(d: &mut Drawing, t: &Tokens, paint: &mut Paint<'_>) -> Option<State> {
         d.clip = Some(clip);
         return None;
     }
-    // the last frame: the file is closed and sent up
+    // the last frame: the file is closed, and what it made becomes the one file that goes up
     let Some(encoder) = d.encoder.take() else { return give_up(d, "Render: no encoder ran.".into()) };
     let made = match encoder.finish() {
         Ok(made) => made,
         Err(why) => return give_up(d, why),
     };
-    let bytes = std::fs::read(&d.file);
-    let _ = std::fs::remove_file(&d.file);
-    let bytes = match bytes {
+    let bytes = match after(d.kind, &d.file, d.zip.as_deref()) {
         Ok(bytes) => bytes,
-        Err(why) => return Some(State::Landing(Err(format!("Render: the made file cannot be read: {why}")), Vec::new())),
+        Err(why) => return Some(State::Landing(Err(why), Vec::new())),
     };
     let Some(path) = (paint.upload_to)(&d.name) else {
         return Some(State::Landing(Err("Render: there is no Library folder to keep the video in.".into()), Vec::new()));
@@ -285,7 +336,13 @@ fn draw(d: &mut Drawing, t: &Tokens, paint: &mut Paint<'_>) -> Option<State> {
     std::thread::spawn(move || {
         let _ = send.send(api.upload_asset(&path, &bytes));
     });
-    let note = format!("{} frames at {} fps by {} ({}), preset {}", made.frames, made.fps, made.encoder, made.ffmpeg, made.preset);
+    let note = match d.kind {
+        Kind::Sequence => format!(
+            "{} frames at {} fps by {} ({}), preset {}, archived as {}",
+            made.frames, made.fps, made.encoder, made.ffmpeg, made.preset, d.name
+        ),
+        Kind::File => format!("{} frames at {} fps by {} ({}), preset {}", made.frames, made.fps, made.encoder, made.ffmpeg, made.preset),
+    };
     Some(State::Uploading(receive, note, tools(&made)))
 }
 
@@ -307,12 +364,76 @@ mod tests {
     fn the_preset_the_spore_names_is_what_the_run_makes() {
         assert_eq!(chosen("share").unwrap().container, "mp4");
         assert_eq!(chosen("edit-prores").unwrap().container, "mov");
+        // #1225 unit 10: a sequence preset is taken too, and the drawing keeps its kind so the folder is zipped
+        let master = chosen("master-png").unwrap();
+        assert_eq!((master.kind, master.container.as_str()), (Kind::Sequence, "png"));
         // an unknown name fails by name, and the sentence lists the presets there are
         let why = chosen("no-such").unwrap_err();
         assert!(why.contains("No preset named no-such") && why.contains("share"), "{why}");
-        // the Library takes one file: the exact master's sequence is refused by the registry, naming the file presets
-        let why = chosen("master-png").unwrap_err();
-        assert!(why.contains("master-png") && why.contains("file presets") && why.contains("share"), "{why}");
+    }
+
+    #[test]
+    fn a_master_png_run_uploads_one_zip() {
+        // the upload name ends in .zip: the folder of pictures becomes the one file the Library stores
+        assert_eq!(render::master_name("render", 1), "render-render-1-master.zip");
+        assert!(render::master_name("render", 1).ends_with(".zip"));
+        assert_eq!(render::file_name("render", 1, "mp4"), "render-render-1.mp4", "a file preset still names its container");
+    }
+
+    /// a folder of its own for one test, emptied first
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("deck-editor-render-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// the entries named in a store-only zip's central directory
+    fn entries(zip: &[u8]) -> Vec<String> {
+        let eocd = zip.len() - 22;
+        assert_eq!(&zip[eocd..eocd + 4], b"PK\x05\x06", "the archive ends with the central directory's record");
+        let count = u16::from_le_bytes([zip[eocd + 10], zip[eocd + 11]]) as usize;
+        let mut at = u32::from_le_bytes([zip[eocd + 16], zip[eocd + 17], zip[eocd + 18], zip[eocd + 19]]) as usize;
+        let mut names = Vec::new();
+        for _ in 0..count {
+            assert_eq!(&zip[at..at + 4], b"PK\x01\x02", "a central directory entry");
+            let len = u16::from_le_bytes([zip[at + 28], zip[at + 29]]) as usize;
+            names.push(String::from_utf8(zip[at + 46..at + 46 + len].to_vec()).unwrap());
+            at += 46 + len;
+        }
+        names
+    }
+
+    #[test]
+    fn the_after_finish_step_reads_the_file_and_zips_the_folder() {
+        let dir = scratch("after");
+        // a file preset: its file is read, and gone
+        let file = dir.join("clip.mp4");
+        std::fs::write(&file, b"a video").unwrap();
+        assert_eq!(after(Kind::File, &file, None).unwrap(), b"a video".to_vec());
+        assert!(!file.exists(), "the made file is cleaned up");
+        // a sequence preset: its folder becomes one zip of the pictures, and both are gone
+        let folder = dir.join("master");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("frame-00000.png"), b"\x89PNG\r\n\x1a\none").unwrap();
+        std::fs::write(folder.join("frame-00001.png"), b"\x89PNG\r\n\x1a\ntwo").unwrap();
+        let zip = dir.join("master.zip");
+        let bytes = after(Kind::Sequence, &folder, Some(&zip)).unwrap();
+        assert_eq!(entries(&bytes), ["frame-00000.png", "frame-00001.png"], "the zip holds the pictures the encoder wrote");
+        assert!(!folder.exists() && !zip.exists(), "what the run made is cleaned up");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_failed_run_leaves_neither_folder_nor_zip() {
+        let dir = scratch("failed");
+        let folder = dir.join("empty");
+        std::fs::create_dir_all(&folder).unwrap();
+        let zip = dir.join("master.zip");
+        let why = after(Kind::Sequence, &folder, Some(&zip)).unwrap_err();
+        assert!(why.contains("empty"), "{why}");
+        assert!(!folder.exists() && !zip.exists(), "a failed run leaves neither folder nor zip");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

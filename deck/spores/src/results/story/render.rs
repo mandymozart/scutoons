@@ -119,14 +119,27 @@ pub fn wanted(doc: &Value, chapter: &str, scene: &str, representation: &str) -> 
 /// The name a Render's file of run `run` is stored under: the slot's shot (else its representation), `render`, the run
 /// and the preset's container (deck-video's `presets.toml`: `mp4`, `mov`, a sequence's picture extension).
 pub fn file_name(representation: &str, run: u32, container: &str) -> String {
+    format!("{}-render-{run}.{container}", slug(representation))
+}
+
+/// The name a master-png run's archive of run `run` is stored under: the slot's shot (else its representation), `render`,
+/// the run and `master.zip`. A sequence is a folder of pictures, and the Library stores one file, so the host zips the
+/// folder and lands the zip as the slot's version – the same `video:` result, its extension naming what it holds.
+pub fn master_name(representation: &str, run: u32) -> String {
+    format!("{}-render-{run}-master.zip", slug(representation))
+}
+
+/// The slot's shot (else its representation) as a file name: letters, digits and dashes.
+fn slug(representation: &str) -> String {
     let name = super::shot_slot(representation).unwrap_or(representation);
-    let name: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' }).collect();
-    format!("{name}-render-{run}.{container}")
+    name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' }).collect()
 }
 
 /// The video of Render's run `run` lands: `Ok` the Library file it was stored as (`video:<path>`), the slot's new version
 /// of kind video; `Err` why it could not be made, a failed version that says so. Same events as Frame's `land`. Refused,
 /// the document unchanged, when the slot no longer waits for that run. `tools` is what the encode ran with (#1225).
+/// A master-png run's one zip (`master_name`) lands the same way: the slot's output kind is video, the archive one file of
+/// it, and its `.zip` extension tells the Library what it holds.
 /// `true` = landed.
 pub fn land(doc: &mut Value, chapter: &str, scene: &str, representation: &str, run: u32, video: Result<String, String>, tools: Vec<Tool>) -> Result<bool, String> {
     super::frame::land_file(doc, chapter, scene, representation, run, video, ("Render", "video:", "video"), tools)
