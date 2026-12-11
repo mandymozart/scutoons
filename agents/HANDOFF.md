@@ -10,11 +10,11 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T03:57+01:00 — main 0f4e700c2, not pushed
+STATE 2026-12-11T03:58+01:00 — main db6a5a9d6, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1184 — #1184 #1184 Story: the shot's Inspector (action, view, its picture slot) and the Action lane [list-20261211-claude-b-CODE] → #1204 startup context, when the Claude slot is free
-- Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
+- Claude C: dispatched #1117 — #1117 #1117 way-b prototype: main into the branch, checks again [list-20261211-claude-c-CODE]
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types

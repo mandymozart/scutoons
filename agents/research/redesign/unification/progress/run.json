@@ -909,12 +909,12 @@
    "name": "Claude C",
    "role": "worker",
    "color": "#d97757",
-   "state": "returned",
+   "state": "dispatched",
    "current": 1117,
-   "task": "#1117 waits for the owner's phone test; do not merge or clean the workspace",
+   "task": "#1117 #1117 way-b prototype: main into the branch, checks again",
    "queue": [],
-   "recorded_at": "2026-12-08T12:01:33+01:00",
-   "dispatch_id": "list-20261208-claude-c-1117",
+   "recorded_at": "2026-12-11T03:58:50+01:00",
+   "dispatch_id": "list-20261211-claude-c-CODE",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1132,13 +1132,6 @@
  ],
  "running": [
   {
-   "n": 1117,
-   "state": "running",
-   "title": "XR prototype, one target",
-   "agent": "Claude C",
-   "note": ""
-  },
-  {
    "n": 1209,
    "state": "running",
    "title": "DeepSeek B, READ-ONLY: prep for #1209",
@@ -1213,6 +1206,13 @@
    "state": "running",
    "title": "#1184 Story: the shot's Inspector (action, view, its picture slot) and the Action lane",
    "agent": "Claude B",
+   "note": ""
+  },
+  {
+   "n": 1117,
+   "state": "running",
+   "title": "#1117 way-b prototype: main into the branch, checks again",
+   "agent": "Claude C",
    "note": ""
   }
  ],
