@@ -3187,6 +3187,57 @@ rig = "item.bell"
         assert!((top.y - feet.y - 1.0).abs() < 1e-4, "the body's height: {}", top.y - feet.y);
     }
 
+    /// #1226 U3: a part the carrier carries stands as a look of its own at the carrier's place plus its body spot's
+    /// offset, at the same set spot – its body asked for by its own path (a part without one is its being). Static: the
+    /// offset is the one the resolver wrote into `at`, no bone followed.
+    #[test]
+    fn a_carrier_s_part_stands_at_its_spot() {
+        let text = r#"
+[[node]]
+id = "space"
+kind = "space"
+[[node]]
+id = "carrier_look"
+kind = "look"
+holder = "carrier"
+who = "item:carrier"
+rig = "item.carrier"
+body = "characters/takeyari-drum/takeyari-drum-regular.glb"
+spot = "spot_left"
+at = [0.0, 1.6, 0.0]
+[[node]]
+id = "carrier_bottom_look"
+kind = "look"
+holder = "carrier"
+who = "item:part"
+rig = "item.part"
+body = "characters/part/part.glb"
+spot = "spot_left"
+at = [0.0, 1.1, 0.0]
+attach = "bottom"
+[[node]]
+id = "carrier_top_look"
+kind = "look"
+holder = "carrier"
+who = "item:voice"
+rig = "item.voice"
+spot = "spot_left"
+at = [0.0, 2.05, 0.0]
+attach = "top"
+"#;
+        let scene = Scene::parse(text).unwrap();
+        let (_g, mut space, _ctl) = stage_of(scene, true);
+        space.set_looks(&crate::push::Content::default());
+        assert_eq!(space.cast.iter().map(|c| c.form).collect::<Vec<_>>(), [Form::Look, Form::Look, Form::Being], "the body parts look; the bodiless one is its being");
+        assert_eq!(space.cast.iter().map(|c| c.feet).collect::<Vec<_>>(), [Vec3::new(-2.0, 1.6, 0.0), Vec3::new(-2.0, 1.1, 0.0), Vec3::new(-2.0, 2.05, 0.0)], "the set spot, then each part's offset from the carrier");
+        let asked = space.figures.requests();
+        assert_eq!(
+            asked.iter().map(|(_, a)| a.clone()).collect::<Vec<_>>(),
+            [figure::Ask::Body("characters/takeyari-drum/takeyari-drum-regular.glb".into()), figure::Ask::Body("characters/part/part.glb".into())],
+            "the carrier's body and the part's own, each by its path"
+        );
+    }
+
     /// #495 (owner 2026-11-12: "We fall back to 2d in all cases"): a stage with no set – every member a card, its feet on
     /// its spot, upright, turned to the eye, as tall as its kind and as wide as its picture; the character's picture its
     /// full view in its being's mood, the item's its picture; each card moved only by its own look's links

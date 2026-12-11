@@ -24,6 +24,9 @@
 //!   rig's links to the being (`being:<input>` → `<prefix>look.<input>`) move it; a rig with no such mapping, or none at
 //!   all, moves nothing (owner 2026-11-12 [rigs]: "if a rig has no mapping to visual properties nothing moves"). A rig's
 //!   link into the room (the space's light, its post stack) is the scene's on such a stage and is left out, said in `notes`.
+//! - **Parts (#1226 U3):** a rig carried at a spot of its carrier's body (body.rs `Attached`) gets a `look` of its own at
+//!   the spot's rest place, in the carrier's place (a part with a body draws it, one without is its being); the body's
+//!   spots are the caller's (`Spots`, by the model). Static: no bone is followed yet.
 //! - **The story's casting** (`Casting::join`, owner 2026-11-12 §9.7 Q4): `joinScene` takes the holder that carries the
 //!   character already, else the first placeholder or spawn zone with room, in the scene's order, whose `fill` admits it;
 //!   `Casting::leave` frees it again. A scene that plays takes both as words (scene_play.rs, #516).
@@ -269,9 +272,25 @@ pub(crate) fn resolve_cast(doc: &SceneDocument, with: &BTreeMap<String, Fillers>
     Ok((location, cast))
 }
 
+/// where a rigs's body spots come from (#1226 U3): the body's model path (`Body::model`) → the spots its asset version
+/// stores (`deck-catalog` `spot::Spots`: the file's, with the hand edits over them); none = the caller does not have them
+pub type Spots<'a> = &'a dyn Fn(&str) -> Option<deck_catalog::spot::Spots>;
+
+/// no body's spots at hand (the build service's check, a deck that has not read the asset): a carrier's parts do not stand
+pub fn no_spots(_: &str) -> Option<deck_catalog::spot::Spots> {
+    None
+}
+
 /// The concrete scene of `doc` with `with`'s fillers (and the previews for the rest when `previews`), the rigs from `rigs`,
-/// a location's set from `sets`. Every reason it cannot be played is in the error.
+/// a location's set from `sets`. Every reason it cannot be played is in the error. A carrier's carried parts are not stood
+/// up: their body spots are not known (`resolve_with` takes them, #1226 U3).
 pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: bool, rigs: Rigs, sets: Sets) -> Result<Resolved, Vec<String>> {
+    resolve_with(doc, with, previews, rigs, sets, &no_spots)
+}
+
+/// The concrete scene of `doc` with `with`'s fillers (and the previews for the rest when `previews`), the rigs from `rigs`,
+/// a location's set from `sets`, a carrier body's spots from `spots`. Every reason it cannot be played is in the error.
+pub fn resolve_with(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: bool, rigs: Rigs, sets: Sets, spots: Spots) -> Result<Resolved, Vec<String>> {
     let (location, mut cast) = resolve_cast(doc, with, previews)?;
     let mut problems = Vec::new();
     // the rigs, flattened with each holder's preset choices and values
@@ -281,6 +300,8 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
     let mut reports: Vec<MemberApplyReport> = Vec::new();
     // each member's placed rig (its subject) and its rig's body: what draws it besides its being
     let mut bodies: BTreeMap<usize, (Option<String>, Option<Body>)> = BTreeMap::new();
+    // the rigs each member carries, at the spots of its body (body.rs `Attached`, #1226 U3)
+    let mut attachments: BTreeMap<usize, Vec<crate::rig::body::Attached>> = BTreeMap::new();
     let (mut rig_bg, mut module_bg) = (None, None);
     for (i, m) in cast.iter().enumerate() {
         let h = doc.holders.iter().find(|h| h.id == m.holder).expect("a member's holder");
@@ -305,6 +326,9 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
         }
         if let Some(b) = bodies.get_mut(&i) {
             b.1.clone_from(&bundle.rig.body);
+        }
+        if !bundle.rig.attached.is_empty() {
+            attachments.insert(i, bundle.rig.attached.clone());
         }
         let (member, note) = member_layers(h, &bundle, &subject);
         if let Some(note) = note {
@@ -368,6 +392,51 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
     // #495: every member a look – a character's or an item's – which cast.rs gives its form (3D look or 2D card)
     let who = |m: &Member| crate::cast::Who::parse(&m.place);
     let mut looks: BTreeMap<usize, crate::scene::BeingLook> = BTreeMap::new();
+    // #1226 U3: each rig a carrier carries stands at a spot of its body (body.rs `Attached`), one `look` of its own: its
+    // body when it names one, else its being (its nodes are the ones under its spot's prefix, cast.rs `owners`); at the
+    // carrier's place plus the spot's rest offset – static, no bone followed yet. The body's spots are the caller's
+    // (`Spots`, by the body's model): a part whose spot they do not have is said in `notes` and does not stand.
+    let mut part_looks: BTreeMap<usize, BTreeMap<String, String>> = BTreeMap::new();
+    let mut standing: Vec<NodeDef> = Vec::new();
+    if !alone {
+        for (i, m) in cast.iter().enumerate() {
+            let Some(attached) = attachments.get(&i) else { continue };
+            let Some((_, Some(body))) = bodies.get(&i) else { continue };
+            let Some(found) = spots(&body.model) else {
+                notes.push(format!("holder {}: no spots of the body {} at hand: the rigs it carries do not stand", m.holder, body.model));
+                continue;
+            };
+            let prefix = &prefixes[i];
+            let mut stood = BTreeMap::new();
+            for a in attached {
+                let Some(subject) = a.subject() else { continue };
+                let offset = match a.rest(&found) {
+                    Ok(at) => at,
+                    Err(e) => {
+                        notes.push(format!("holder {}: {e}", m.holder));
+                        continue;
+                    }
+                };
+                let Some(part) = rigs(subject, None) else {
+                    notes.push(format!("holder {}: no part {subject} at hand ('{}' at '{}'): it does not stand", m.holder, a.rig, a.spot));
+                    continue;
+                };
+                let Some(place) = Place::of_subject(subject) else { continue };
+                let Some(p) = crate::cast::Who::parse(&format!("{}:{}", place.kind, place.id)) else { continue };
+                let part_prefix = format!("{prefix}{}_", a.spot);
+                let at: [f32; 3] = std::array::from_fn(|k| m.at[k] + offset[k]);
+                let mut look = crate::scene::look_node(&part_prefix, &m.holder, &p, crate::scene::Chosen::default(), m.spot.as_deref(), at, crate::scene::BeingLook::default());
+                crate::scene::body_params(&mut look, Some(subject), part.rig.body.as_ref());
+                look.params.insert("attach".into(), a.spot.clone().into());
+                look.params.insert("carrier".into(), crate::scene::look_id(prefix).into());
+                stood.insert(a.spot.clone(), look.id.clone());
+                standing.push(look);
+            }
+            if !stood.is_empty() {
+                part_looks.insert(i, stood);
+            }
+        }
+    }
     for (i, rig) in flat {
         let m = &cast[i];
         let prefix = prefixes[i].clone();
@@ -389,11 +458,25 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
         for l in rig.links {
             let (to, port) = node_port(&l.to);
             if !alone && to == "space" {
-                // the rig's mappings to its being land on its own look (a character's or an item's, #495); the room
-                // (light, post) is the scene's
+                // the rig's mappings to its being land on its own look (a character's or an item's, #495); a carried part's
+                // on the look it stands in (#1226 U3); the room (light, post) is the scene's
+                let part = attachments.get(&i).and_then(|atts| {
+                    let node = node_port(&l.from).0;
+                    atts.iter().filter(|a| node.starts_with(&format!("{}_", a.spot))).max_by_key(|a| a.spot.len()).map(|a| a.spot.as_str())
+                });
+                let target = match part {
+                    Some(spot) => match part_looks.get(&i).and_then(|m| m.get(spot)) {
+                        Some(id) => id.clone(),
+                        None => {
+                            notes.push(format!("holder {}: the rig carried at '{}' does not stand: its link to being:{port} is left out", m.holder, spot));
+                            continue;
+                        }
+                    },
+                    None => crate::scene::look_id(&prefix),
+                };
                 match who(m) {
                     Some(_) if crate::graph::Kind::Look.input(port).is_some() => {
-                        scene.links.push(LinkDef { from: renamed(&l.from, &rename), to: format!("{}.{port}", crate::scene::look_id(&prefix)), ..l });
+                        scene.links.push(LinkDef { from: renamed(&l.from, &rename), to: format!("{target}.{port}"), ..l });
                     }
                     Some(_) => notes.push(format!("holder {}: its rig's link into the room's '{port}' is left out – on a stage of several the room is the scene's", m.holder)),
                     None => notes.push(format!("holder {}: '{}' has no look on the stage – its rig's link to being:{port} moves nothing", m.holder, m.filler)),
@@ -436,6 +519,8 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
             scene.nodes.push(look);
         }
     }
+    // #1226 U3: the parts' looks stand after their carriers' (a part's place is the carrier's plus its spot's offset)
+    scene.nodes.extend(standing);
 
     // the scene's own nodes: a shared one (its space) takes the document's params over the rig's bare one
     for node in &doc.nodes {

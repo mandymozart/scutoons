@@ -1,7 +1,9 @@
-name = "a combined rig: a carrier with no track of its own plays the part hung on it"
-about = "#1226 U2 (owner 2026-12-11, the prep's U2): the carrier's play folds the rigs it carries (deck-space rig/flatten.rs `fold_parts`, read from `Rig.attached`, body.rs): the part's own bundle plays under its spot's prefix (`<holder>_<spot>_<track>_<node>` on the stage), its nodes, links and being merged into the carrier's one scene – the shared `out`, `space` and `tempo` stay single, so the part's audio sums into the carrier's sink and its being wires into the carrier's. A part the lookup does not have is a note, never a refused carrier. The carrier here names no track of its own: its being and its parts are its sound. (The part's look on its spot is U3; the ring is U11.)"
+name = "a combined rig: the carrier draws the parts it carries at its body's spots"
+about = "#1226 U3 (the prep's U3): each rig a carrier carries (body.rs `Attached`) stands at a spot of its body, a `look` of its own at the carrier's place plus the spot's rest offset (scene_resolve.rs; the spots are the caller's, `Spots` by the body's model). A part with a body draws it (`form = look`), a part without one is its being; its nodes stay the ones under its spot's prefix, and a being route from them lands on its own look (not the carrier's). It still sounds: the carrier's play folds the parts' play into one scene with one `out` (#1226 U2). (Static: no bone is followed yet; the ring is U11, the night shots U10.)"
 
-# a placed rig: the carrier, a Takeyari body and one `attach` at its `bottom` spot; the part, one sounding track
+# a placed rig: the carrier, a Takeyari body and two `attach` at its body's spots; the parts, one sounding track each.
+# The spots are what a body's asset version would store (`step.spots`, the model path → its spots): the hand's, since the
+# Takeyari's file spots are not recorded here. `item.part` names a body, `item.voice` none (it stands as its being).
 [[step]]
 do = "load"
 document = "headless/documents/combined-rig.json"
@@ -9,12 +11,13 @@ document = "headless/documents/combined-rig.json"
 [step.rigs."item.carrier".rig]
 subject = "item.carrier"
 track = []
-body = { model = "characters/takeyari-drum/takeyari-drum-regular.glb" }
-attach = [{ rig = "rig:item.part", spot = "bottom" }]
+body = { model = "characters/takeyari-drum/takeyari-drum-regular.glb", height = 1.0 }
+attach = [{ rig = "rig:item.part", spot = "bottom" }, { rig = "rig:item.voice", spot = "top" }]
 
 [step.rigs."item.part".rig]
 subject = "item.part"
 track = [{ id = "tone", instrument = "bell_tone", gain = 0.5 }]
+body = { model = "characters/takeyari-drum/takeyari-drum-regular.glb", height = 1.0 }
 
 [[step.rigs."item.part".instrument]]
 id = "bell_tone"
@@ -24,13 +27,43 @@ out = "osc"
 node = [{ id = "osc", kind = "osc", freq = 330.0, gain = 0.3 }]
 expose = [{ path = "osc.gain", range = [0.0, 0.3] }]
 
-[step.expect]
-# the part plays in the carrier's one scene, its nodes prefixed by the holder and its spot; the carrier's own play is
-# there too (the sink and the being the part shares)
-ids = { has = "carrier_bottom_tone_osc" }
-stage = { notes = [] }
+[step.rigs."item.voice".rig]
+subject = "item.voice"
+track = [{ id = "tone", instrument = "small_voice", gain = 0.25 }]
+route = [{ from = "tone:ear.level", to = "being:mouth", scale = 2.0 }]
 
-# ... and it sounds: the part's osc into its strip into the carrier's one out
+[[step.rigs."item.voice".instrument]]
+id = "small_voice"
+kind = "voice"
+name = { en = "Small voice" }
+out = "voice"
+node = [
+  { id = "voice", kind = "voice", freq = 220.0, gain = 0.15 },
+  { id = "ear", kind = "fft" },
+]
+link = [{ from = "voice.out", to = "ear.in" }]
+
+[step.spots."characters/takeyari-drum/takeyari-drum-regular.glb"]
+hand = [
+  { name = "bottom", at = [0.0, -0.5, 0.0] },
+  { name = "top", at = [0.0, 0.45, 0.0] },
+]
+
+[step.expect]
+# the parts play in the carrier's one scene, their nodes prefixed by the holder and their spots; the carrier's own play
+# is there too (the sink and the being the parts share)
+ids = { has = "carrier_bottom_tone_osc" }
+# ... and they stand: the carrier, then each part as a look of its own at its spot – `item.part` with a body (its own),
+# `item.voice` as its being (no body: the plan's parts without a model) – the first at the carrier's place plus
+# (0, −0.5, 0), the second plus (0, 0.45, 0); the holder is at [0, 1.6, 0] (combined_rig.rs pins the places and that
+# `top`'s being route lands on `carrier_top_look`, not the carrier's)
+stage = { notes = [], cast = [
+  { holder = "carrier", look = "carrier_look", character = "", who = "item:carrier", form = "look", drawing = "model", rig = "item.carrier", body = "characters/takeyari-drum/takeyari-drum-regular.glb" },
+  { holder = "carrier", look = "carrier_bottom_look", character = "", who = "item:part", form = "look", drawing = "model", rig = "item.part", body = "characters/takeyari-drum/takeyari-drum-regular.glb", attach = "bottom" },
+  { holder = "carrier", look = "carrier_top_look", character = "", who = "item:voice", form = "being", drawing = "being", rig = "item.voice", attach = "top" },
+] }
+
+# ... and they sound: the parts' tracks into their strips into the carrier's one out
 [[step]]
 do = "run"
 ms = 400
