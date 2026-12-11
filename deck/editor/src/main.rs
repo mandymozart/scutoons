@@ -348,7 +348,7 @@ fn args() -> Result<Args> {
             }
             "--tree-filter" => {
                 let v = val()?;
-                a.tree_filter = Some(TreeKind::parse(&v).with_context(|| format!("--tree-filter takes scene, member, slot, video, layer, rig, track or node, not {v}"))?);
+                a.tree_filter = Some(TreeKind::parse(&v).with_context(|| format!("--tree-filter takes scene, member, slot, video, layer, rig, part, track or node, not {v}"))?);
             }
             "--menu" => {
                 let v = val()?;
@@ -584,12 +584,13 @@ enum TreeKind {
     Video,
     Layer,
     Rig,
+    Part,
     Track,
     Node,
 }
 
 impl TreeKind {
-    const ORDER: [TreeKind; 8] = [TreeKind::Scene, TreeKind::Member, TreeKind::Slot, TreeKind::Video, TreeKind::Layer, TreeKind::Rig, TreeKind::Track, TreeKind::Node];
+    const ORDER: [TreeKind; 9] = [TreeKind::Scene, TreeKind::Member, TreeKind::Slot, TreeKind::Video, TreeKind::Layer, TreeKind::Rig, TreeKind::Part, TreeKind::Track, TreeKind::Node];
 
     fn label(self) -> &'static str {
         match self {
@@ -599,6 +600,7 @@ impl TreeKind {
             TreeKind::Video => "Video",
             TreeKind::Layer => "Layer",
             TreeKind::Rig => "Rig",
+            TreeKind::Part => "Part",
             TreeKind::Track => "Track",
             TreeKind::Node => "Node",
         }
@@ -627,6 +629,49 @@ fn kept_tree_rows(rows: &[controls::TreeRow], kinds: &[TreeKind], filter: Option
     debug_assert_eq!(rows.len(), kinds.len());
     let matched: Vec<bool> = kinds.iter().map(|kind| filter.is_none() || Some(*kind) == filter).collect();
     controls::kept_rows_with_ancestors(rows, &matched)
+}
+
+/// The rig tree's part rows (#1226 U8): each rig the open rig carries, at the spot it hangs at – the spot as its label, the
+/// rig's subject as its detail – and, once the catalog has the rig, the tracks it plays and their nodes under it. A part
+/// opens while it or one of its nodes is selected; `open_all` opens every part (the tree's type filter asks for their rows).
+/// The nodes are the played scene's (`node_ids`: `<spot>_<track>_<node>`), found through the part's own instrument, so a
+/// track whose id prefixes another's cannot lend it nodes.
+fn part_rows(
+    attached: &[deck_space::rig::body::Attached],
+    parts: &std::collections::BTreeMap<String, deck_space::rig::Bundle>,
+    node_ids: &[String],
+    sel: &inspector::Sel,
+    down: usize,
+    open_all: bool,
+) -> Vec<(controls::TreeRow, (Vec<String>, inspector::Sel), TreeKind)> {
+    let mut rows = Vec::new();
+    for a in attached {
+        let part_sel = inspector::Sel::Part(a.spot.clone());
+        let part = a.subject().and_then(|subject| parts.get(subject));
+        let open = open_all || *sel == part_sel || match sel {
+            inspector::Sel::Node(n) => node_ids.get(*n).is_some_and(|id| id.starts_with(&format!("{}_", a.spot))),
+            _ => false,
+        };
+        rows.push((controls::TreeRow {
+            depth: down + 1,
+            label: a.spot.clone(),
+            detail: a.subject().unwrap_or(a.rig.as_str()).to_string(),
+            icon: "package",
+            open: Some(open),
+            selected: *sel == part_sel,
+        }, (Vec::new(), part_sel.clone()), TreeKind::Part));
+        let (Some(part), true) = (part, open) else { continue };
+        for track in &part.rig.tracks {
+            rows.push((controls::TreeRow { depth: down + 2, label: track.id.clone(), detail: track.instrument.clone(), icon: "folder", open: Some(true), selected: false }, (Vec::new(), part_sel.clone()), TreeKind::Track));
+            let Some(instrument) = part.instruments.iter().find(|i| i.id == track.instrument) else { continue };
+            for node in &instrument.nodes {
+                let id = format!("{}_{}_{}", a.spot, track.id, node.id);
+                let Some(index) = node_ids.iter().position(|n| *n == id) else { continue };
+                rows.push((controls::TreeRow { depth: down + 3, label: node.id.clone(), detail: String::new(), icon: "sliders", open: None, selected: *sel == inspector::Sel::Node(index) }, (Vec::new(), inspector::Sel::Node(index)), TreeKind::Node));
+            }
+        }
+    }
+    rows
 }
 
 /// what the pointer is over, from the last layout
@@ -1111,7 +1156,7 @@ fn run() -> Result<i32> {
         }
     };
     let version = made_on.unwrap_or(at);
-    let stage = stage::Stage::new(base, plays, args.volume)?;
+    let mut stage = stage::Stage::new(base, plays, args.volume)?;
     let panels_file = (args.frames.is_none() || tools_gesture::wanted(args.gesture.as_ref())).then(|| cache_dir().join("editor-panels.json"));
     let remembered = panels_file.as_deref().map(panels::load).unwrap_or_default();
     let mut build = panels::Panels::with_play(&panels::BUILD, &panels::BUILD_PLAY);
@@ -1138,6 +1183,14 @@ fn run() -> Result<i32> {
     let mut rigs = if app_autosaves || args.script.new_scene.is_some() { rigs::Rigs::new(&args.api, &cache, &subject, version, auth.token().is_some()) } else { rigs::Rigs::offline(&cache, &subject, version, "a check run asks no server") };
     if let Some(dir) = &args.catalog {
         rigs.read_catalog(dir).map_err(|e| anyhow::anyhow!("--catalog {}: {e}", dir.display()))?;
+        // #1226 U8: the catalog's parts of the open rig stand and play before the first frame (an open sets them in
+        // `follow_rigs`; a check run's stage is built before its catalog is read)
+        let parts = rigs.catalog().map(|catalog| catalog.parts_of(&stage.bundle.rig)).unwrap_or_default();
+        if !parts.is_empty() {
+            stage.set_parts(parts);
+            let plays = stage.bundle.clone();
+            stage.replay(plays)?;
+        }
     }
     // the kept changes the server has not got yet go up by themselves
     if stage.bundle != stage.base {
@@ -3709,9 +3762,15 @@ impl App {
                 self.stage.enter(vec![track]);
             }
             if let Some(id) = self.args.select.clone() {
-                self.sel = match self.stage.node_ids.iter().position(|n| *n == id) {
-                    Some(n) => inspector::Sel::Node(n),
-                    None => inspector::Sel::Track(id),
+                // #1226 U8: `part:<spot>` selects a rig the open rig carries, its inspector and its tree row
+                self.sel = if let Some(spot) = id.strip_prefix("part:") {
+                    self.args.select = None;
+                    inspector::Sel::Part(spot.to_string())
+                } else {
+                    match self.stage.node_ids.iter().position(|n| *n == id) {
+                        Some(n) => inspector::Sel::Node(n),
+                        None => inspector::Sel::Track(id.clone()),
+                    }
                 };
             }
         }
@@ -4236,6 +4295,7 @@ impl App {
                     all.dedup();
                     all
                 }
+                inspector::Sel::Part(_) => Vec::new(),
             };
             for n in nodes {
                 if let Some((sx, sy)) = being.point_world(n).and_then(|w| self.stage.space.to_pixel(w)) {
@@ -4324,6 +4384,10 @@ impl App {
                         }
                     }
                 }
+                // the rigs it carries (#1226 U8): a row at the spot, its tracks and their nodes under it; the tree's
+                // type filter opens every part so a filter on tracks or nodes finds them
+                let open_all = matches!(self.tree_filter, Some(TreeKind::Track | TreeKind::Node));
+                rig_rows.extend(part_rows(&self.stage.bundle.rig.attached, self.stage.carried_parts(), &self.stage.node_ids, &self.sel, down, open_all));
             }
             let rig_maps: Vec<(Vec<String>, inspector::Sel)> = rig_rows.iter().map(|(_, map, _)| map.clone()).collect();
             let mut kinds: Vec<TreeKind> = scene_parts.iter().map(|part| scene_tree_kind(*part)).collect();
@@ -5426,5 +5490,32 @@ mod typed {
         assert_eq!(kept_tree_rows(&rows, &kinds, Some(TreeKind::Node)), [true, true, true, true, true, false]);
         assert_eq!(kept_tree_rows(&rows, &kinds, Some(TreeKind::Member)), [true, true, false, false, false, false]);
         assert_eq!(kept_tree_rows(&rows, &kinds, None), [true; 6]);
+    }
+
+    #[test]
+    fn the_tree_lists_the_carrier_s_parts_with_their_tracks_and_nodes() {
+        use super::part_rows;
+        use crate::inspector::Sel;
+        use deck_space::rig::body::Attached;
+        let attach = [Attached { rig: "rig:character.catpope".into(), spot: "top".into() }];
+        let part = deck_space::rig::Bundle::core("character.catpope").unwrap().unwrap();
+        let parts = std::collections::BTreeMap::from([("character.catpope".to_string(), part)]);
+        let nodes: Vec<String> = ["top_voice_voice", "top_voice_melody", "top_drone_drone"].iter().map(|n| n.to_string()).collect();
+        // the rig selected: the part is a row of its own, its tracks stay closed
+        let rows = part_rows(&attach, &parts, &nodes, &Sel::Rig, 0, false);
+        assert_eq!(rows.len(), 1);
+        assert_eq!((rows[0].0.label.as_str(), rows[0].0.detail.as_str(), rows[0].0.depth, rows[0].0.open), ("top", "character.catpope", 1, Some(false)));
+        assert_eq!(rows[0].2, TreeKind::Part);
+        // the part selected: it opens onto its tracks, each with the nodes the played scene has
+        let rows = part_rows(&attach, &parts, &nodes, &Sel::Part("top".into()), 0, false);
+        let read: Vec<(&str, usize, TreeKind)> = rows.iter().map(|(r, _, k)| (r.label.as_str(), r.depth, *k)).collect();
+        assert_eq!(read, [("top", 1, TreeKind::Part), ("voice", 2, TreeKind::Track), ("voice", 3, TreeKind::Node), ("melody", 3, TreeKind::Node), ("drone", 2, TreeKind::Track), ("drone", 3, TreeKind::Node)]);
+        // a node of a part opens its part; the type filter opens every part
+        let index = nodes.iter().position(|n| n == "top_voice_melody").unwrap();
+        assert_eq!(part_rows(&attach, &parts, &nodes, &Sel::Node(index), 0, false).len(), 6);
+        assert_eq!(part_rows(&attach, &parts, &nodes, &Sel::Rig, 0, true).len(), 6);
+        // a part the catalog has not got: its row stands, nothing under it; a carrier without parts gives none
+        assert_eq!(part_rows(&attach, &std::collections::BTreeMap::new(), &nodes, &Sel::Part("top".into()), 0, false).len(), 1);
+        assert!(part_rows(&[], &parts, &nodes, &Sel::Rig, 0, true).is_empty());
     }
 }

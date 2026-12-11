@@ -159,6 +159,8 @@ impl crate::App {
     pub(crate) fn inspector_preset_line(&self) -> PresetLine {
         let mut line = match &self.sel {
             crate::inspector::Sel::Track(id) => self.stage.bundle.rig.tracks.iter().find(|t| &t.id == id).map(|t| self.track_preset_line(t)).unwrap_or_default(),
+            // a part is its own rig, opened as its tab for its presets: the carrier's line is not the part's (#1226 U8)
+            crate::inspector::Sel::Part(_) => PresetLine::default(),
             _ => self.preset_line(),
         };
         if self.scene.is_none() {

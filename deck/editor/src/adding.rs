@@ -153,6 +153,7 @@ impl crate::App {
         match &self.sel {
             Sel::Rig | Sel::Track(_) => true,
             Sel::Node(n) => self.stage.node_ids.get(*n).and_then(|id| of_node(&self.stage.ports, id)).is_some(),
+            Sel::Part(_) => false,
         }
     }
 
@@ -164,7 +165,7 @@ impl crate::App {
                 Some((t, _)) => Some(t),
                 None => return self.refuse("this node is the rig's own, not a track's: nothing to add into".into(), x, y),
             },
-            Sel::Rig => None,
+            Sel::Rig | Sel::Part(_) => None,
         };
         let all = instruments(&self.stage.bundle, self.rigs.instruments());
         let (items, add) = choices(track.as_deref(), track.is_none(), &all, &self.rigs.modules().0);
@@ -250,7 +251,7 @@ impl crate::App {
                 Some((t, node)) => remove_node(&self.stage.bundle, &t, &node),
                 None => Err("this node is the rig's own, not a track's: nothing to remove".into()),
             },
-            Sel::Rig => return,
+            Sel::Rig | Sel::Part(_) => return,
         };
         match done {
             Ok((next, words)) => {
