@@ -5,7 +5,7 @@ use deck_kit::editor::controls::Rect;
 use deck_space::rig::Bundle;
 use deck_spores::{
     Hit, State,
-    hand::{DropTarget, Hand, WireDrag, WireDrop, WireIntent, WirePreview},
+    hand::{DropTarget, Hand, WireDrag, LetGo, WireIntent, WirePreview},
     input::{Event, Gesture},
     menu::{self, Access, Action, AddList, Line},
     results::{edit as result_edit, rig as result_rig},
@@ -782,14 +782,14 @@ impl RigSpores {
                 return Some(Err("The rig changed while the wire was held.".into()));
             }
             let intent = match drop {
-                WireDrop::Edit(intent) => intent,
-                WireDrop::Add { from, at } => {
+                LetGo::Edit(intent) => intent,
+                LetGo::Add { from, at } => {
                     if self.member(&from.spore).is_some() {
                         return Some(Err(menu::refused_text(matches!(self.language, Language::German)).into()));
                     }
                     return self.offer_add(at, Some(&from), bundle, library).err().map(Err);
                 }
-                WireDrop::Refused(why) => return Some(Err(why)),
+                LetGo::Refused(why) => return Some(Err(why)),
             };
             let drawn = self.drawn.as_ref()?;
             let thread = |id: &str| drawn.weave.threads.iter().find(|thread| thread.id == id).ok_or_else(|| "The cable is no longer projected.".to_string());

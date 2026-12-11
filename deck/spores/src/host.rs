@@ -13,7 +13,7 @@ use protocol::spore_network::{End, Point};
 use protocol::spore_text::Language;
 
 use crate::authoring::edit as canvas_edit;
-use crate::hand::{self, DropTarget, WireDrop};
+use crate::hand::{self, DropTarget, LetGo};
 use crate::input::{Event, Gesture};
 use crate::weave::Drawn;
 use crate::{view, At, Hit, State};
@@ -284,16 +284,11 @@ impl Host {
             return Let::Done(true);
         }
         match drop {
-            Some(WireDrop::Edit(intent)) => {
-                let command = match intent {
-                    hand::WireIntent::Connect { from, to } => canvas_edit::Command::Connect { from, to },
-                    hand::WireIntent::Cut { thread } => canvas_edit::Command::Cut { thread },
-                    hand::WireIntent::Reconnect { thread, to } => canvas_edit::Command::Reconnect { thread, to },
-                };
-                Let::Done(canvas.command(command))
+            Some(LetGo::Edit(intent)) => {
+                Let::Done(canvas.command(intent.command()))
             }
-            Some(WireDrop::Add { from, at }) => Let::Add { from, at },
-            Some(WireDrop::Refused(why)) => {
+            Some(LetGo::Add { from, at }) => Let::Add { from, at },
+            Some(LetGo::Refused(why)) => {
                 canvas.say(why);
                 Let::Done(true)
             }
@@ -303,7 +298,7 @@ impl Host {
 
     /// The hand's let-go: the connect, cut or reconnect the drop asks, the add offer of a wire let go on the empty
     /// canvas, or the check's sentence where it was refused.
-    fn finish_wire(&mut self) -> Option<WireDrop> {
+    fn finish_wire(&mut self) -> Option<LetGo> {
         let drawn = self.drawn.as_ref()?;
         let lifted = self.hand.hand().and_then(|hand| hand.lifted);
         let target = DropTarget::at(&self.hits, &self.state.wires, self.last_at, lifted);
