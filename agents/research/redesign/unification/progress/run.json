@@ -1004,15 +1004,15 @@
    "name": "Devin B",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "running",
+   "state": "returned",
    "current": 1208,
    "task": "#1208 (S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library",
    "queue": [],
-   "recorded_at": "2026-12-11T08:28:12+01:00",
+   "recorded_at": "2026-12-11T09:57:16+01:00",
    "dispatch_id": "list-20261211-devin-b-1208u1main",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "owner authorized continuation of clean returned feature/1208-u1; replacement worker started (51a6aa15)"
+   "note": "RETURN: feature/1208-u1 @ ad2b2c8df contains main 2e75f62da; U1 current + U2 green; shepherd review/merge remains; note possible overlap in deck/space/src/shot_run.rs"
   },
   {
    "id": "devin-c",
@@ -1041,12 +1041,12 @@
    "name": "DeepSeek A",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "dispatched",
-   "current": 1234,
-   "task": "#1234 #1234 by-hand replay fails on frame 16: find the cause, test first, fix",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-11T09:13:58+01:00",
-   "dispatch_id": "list-20261211-deepseek-a-1234u1",
+   "recorded_at": "2026-12-11T10:02:21+01:00",
+   "dispatch_id": "",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1175,10 +1175,10 @@
   },
   {
    "n": 1208,
-   "state": "running",
+   "state": "returned",
    "title": "(S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library",
    "agent": "Devin B",
-   "note": "owner authorized continuation; replacement worker started"
+   "note": "RETURN: feature/1208-u1 @ ad2b2c8df; U1 current + U2 green; possible shot_run.rs overlap"
   },
   {
    "n": 1197,
@@ -1193,13 +1193,6 @@
    "title": "(S) #1198 a loop spore, looping on purpose, finite or infinite: first unit",
    "agent": "Devin A",
    "note": "RETURN: main already contains u1/u2; no work needed"
-  },
-  {
-   "n": 1234,
-   "state": "running",
-   "title": "#1234 by-hand replay fails on frame 16: find the cause, test first, fix",
-   "agent": "DeepSeek A",
-   "note": ""
   }
  ],
  "waiting": [
