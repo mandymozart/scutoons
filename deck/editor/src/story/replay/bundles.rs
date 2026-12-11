@@ -1,7 +1,8 @@
 //! A new slot's start and the Library's bundles, replayed (#1179 units 4 and 5, U19): `--gesture story,bundles --frames 34`
 //! on `deck/ui/src/story_editor/fixtures/bundles.json` (`--story-fixture`), night or day (`--theme`). Cat Pope uses the
 //! bundle "Cat Pope noir", whose new shot pictures start with "Shot picture": shot 25-1's empty picture slot opens as its
-//! instance, pinned to v1. Then the video slot's Library pick shows the canvases by bundle; New bundle makes "Cat Pope day",
+//! instance, pinned to v1. The empty video slot starts on the factory's shipped Render master, versionless. Then the
+//! video slot's Library pick shows the canvases by bundle; New bundle makes "Cat Pope day",
 //! "Scene to video" moves there and becomes where new video slots start, the bundle is renamed and this chapter uses it.
 //! Shots: `native-bundles-start.png` and `native-bundles-shelf.png`.
 use super::{mid, App, ChapterKey, MouseButton, Pick, ShotKey, CHAPTER};
@@ -9,7 +10,7 @@ use crate::library::shelf::Ask;
 use crate::show;
 use deck_kit::editor::library::Hit;
 use deck_spores::results::story as result_story;
-use deck_ui::story_editor::Piece;
+use deck_ui::story_editor::{InspectorPress, Piece};
 use winit::keyboard::{Key, NamedKey};
 
 const SCENE: &str = "story-25";
@@ -48,8 +49,13 @@ impl App {
                 }
                 self.expect_canvas_label("Instance of Shot picture")?;
             }
-            11 => self.story_click(&Pick::Representation("render".into()), true, MouseButton::Left)?,
+            10 => self.story_click(&Pick::Representation("render".into()), true, MouseButton::Left)?,
+            11 => self.inspector_click(&InspectorPress::Canvas)?,
             12 => {
+                let doc = self.story_editor.story.canvas_doc().ok_or("No chapter draft")?;
+                if result_story::canvas(doc, SCENE, "render") != Some("generator:render") || result_story::pinned::pin(doc, SCENE, "render")?.is_some() {
+                    return Err(format!("The empty video slot did not start versionless on the shipped Render master: {:?}", self.story_editor.story.status));
+                }
                 self.story_editor.story.close_canvas();
                 self.pick_story_piece(Piece::Video);
             }
@@ -61,6 +67,11 @@ impl App {
                 let start = noir.masters.iter().find(|m| m.address == "generator:shot-picture").ok_or("Shot picture is not on the shelf")?;
                 if names != ["Cat Pope noir", "Animatic, rough", "Shipped"] || start.starts.as_deref() != Some("still") || start.uses != 1 || noir.used_by != ["catpope"] {
                     return Err(format!("The shelf reads {shelf:?}"));
+                }
+                let shipped = &shelf.groups[2];
+                let shipped_rows = shipped.masters.iter().map(|m| (m.address.as_str(), m.name.as_str(), m.starts.as_deref(), m.makes.as_deref())).collect::<Vec<_>>();
+                if !shipped.factory || !shipped.here || shipped_rows != [("generator:render", "Scene to video", Some("video"), Some("video")), ("generator:ink", "Ink", None, Some("still"))] {
+                    return Err(format!("The shipped factory bundle reads {shipped:?}"));
                 }
                 self.press_shelf(&Ask::NewBundle)?;
             }
@@ -97,7 +108,7 @@ impl App {
                 if shelf.groups[0].masters.iter().any(|m| m.address == VIDEO) {
                     return Err("Scene to video stayed in Cat Pope noir".into());
                 }
-                println!("Story bundles accepted {CHAPTER} {SCENE}: shot 25-1's empty picture started as an instance of Shot picture v1 from Cat Pope noir; the Library's bundles made Cat Pope day, moved Scene to video there as where new video slots start, renamed it Cat Pope day II and this chapter uses it");
+                println!("Story bundles accepted {CHAPTER} {SCENE}: shot 25-1's empty picture started as an instance of Shot picture v1 from Cat Pope noir and the video slot started versionless on the shipped Render master; the Library's bundles made Cat Pope day, moved Scene to video there as where new video slots start, renamed it Cat Pope day II and this chapter uses it");
             }
             _ => {}
         }

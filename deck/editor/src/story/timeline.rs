@@ -47,6 +47,7 @@ impl Native {
     pub(super) fn poll_timeline(&mut self, base: &str) {
         self.stage.scene.sync_keys(&mut self.story);
         self.stage.scene.sync_review(&mut self.story);
+        self.stage.scene.sync_way_in(&mut self.story);
         if self.fixture {
             for (id, content) in self.story.finish_fixture_timeline_saves() {
                 self.stage.scene.keep_draft(&id, serde_json::json!({ "content": content }));
@@ -374,7 +375,10 @@ impl App {
         let native = &mut self.story_editor;
         match event {
             Event::Move(x, y) if native.canvas.held() => native.canvas.move_to((x, y)),
-            Event::Release if native.canvas.held() => native.canvas.release(&mut native.story),
+            Event::Release if native.canvas.held() => {
+                let library = self.library.spore_sources();
+                native.canvas.release_with_library(&mut native.story, &library)
+            }
             Event::Leave | Event::Cancel if native.canvas.held() => native.canvas.cancel(),
             _ => native.controls.timeline_input(&mut native.story, event),
         }

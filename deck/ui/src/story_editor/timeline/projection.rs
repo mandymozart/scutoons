@@ -42,7 +42,7 @@ impl Story {
         playing.next().is_none().then_some(song)
     }
 
-    pub(super) fn cut_context(&self) -> Option<(&StoryScene, Option<&Representation>)> {
+    pub(in crate::story_editor) fn cut_context(&self) -> Option<(&StoryScene, Option<&Representation>)> {
         let id = match &self.level {
             Level::Scenes => return None,
             Level::Shots(id) => id,

@@ -27,6 +27,8 @@
 		learning = '',
 		midi = '',
 		motion = '',
+		place = '',
+		camera = '',
 		mapped,
 		turns = null,
 		onset,
@@ -66,8 +68,10 @@
 		learning?: string;
 		/** MIDI's state: the inputs, or why there is none */
 		midi?: string;
-		/** #1214 U3: motion's state when the sensor is denied or unavailable */
+		/** #1214/#1215: motion's, position's and the camera's state when the sensor is denied or unavailable */
 		motion?: string;
+		place?: string;
+		camera?: string;
 		mapped: (path: string) => string;
 		/** #369: the core's controls the knobs turn by (null: none yet) */
 		turns?: KnobTurns | null;
@@ -128,6 +132,8 @@
 			{#if started}<DeckClock {clock} modes={clockModes} {strobe} onchoose={onclock} {onclick} {onstrobe} {onmidiout} />{/if}
 			{#if learn || midi}<p class="line">{learning ? m['live_deck.midi_waiting']({ knob: (all.find(([p]) => p === learning)?.[1].label ?? learning) }) : midi || m['live_deck.midi_learn_hint']()}</p>{/if}
 			{#if motion === 'denied' || motion === 'unavailable'}<p class="line" data-testid="deck-motion">{motion === 'denied' ? m['live_deck.motion_denied']() : m['live_deck.motion_unavailable']()}</p>{/if}
+			{#if place === 'denied' || place === 'unavailable'}<p class="line" data-testid="deck-place">{place === 'denied' ? m['live_deck.place_denied']() : m['live_deck.place_unavailable']()}</p>{/if}
+			{#if camera === 'denied' || camera === 'unavailable'}<p class="line" data-testid="deck-camera">{camera === 'denied' ? m['live_deck.camera_denied']() : m['live_deck.camera_unavailable']()}</p>{/if}
 			<div class="knobs">
 				{#each all as [path, spec] (path)}
 					<DeckKnob {path} {spec} value={values[path]} {turns} mapped={mapped(path)} selected={selected === path} learning={learning === path} {onset} {onpick} {ontouch} />

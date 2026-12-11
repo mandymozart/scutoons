@@ -63,6 +63,9 @@ pub struct Stage {
     pub audio: String,
     /// the rig as it plays (#431: the documents a gesture changes)
     pub bundle: Bundle,
+    /// the rigs the open rig carries (#1226 U2): the catalog's bundles of its `attach` subjects, so the stage plays
+    /// them too; set when the catalog has answered (`set_parts`)
+    parts: std::collections::BTreeMap<String, Bundle>,
     /// what the rig is to far addresses: who it holds, its far world nodes (deck-space holders.rs)
     pub reach: deck_space::holders::Reach,
     /// the rig before any draft: what the draft is the difference to
@@ -198,12 +201,13 @@ struct Ready {
     played: Option<Box<deck_space::rig::Played>>,
 }
 
-fn turn(bundle: &Bundle) -> Result<deck_space::deck::Turn> {
-    Deck::new().play(Some(bundle.clone()), "")
+fn turn(bundle: &Bundle, parts: &std::collections::BTreeMap<String, Bundle>) -> Result<deck_space::deck::Turn> {
+    // #1226 U2: the stage plays the rigs the open rig carries as well (the catalog's bundles, `Stage::set_parts`)
+    Deck::new().play_parts(Some(bundle.clone()), "", parts.clone())
 }
 
-fn prepare(bundle: Bundle) -> Result<Ready> {
-    let turn = turn(&bundle)?;
+fn prepare(bundle: Bundle, parts: &std::collections::BTreeMap<String, Bundle>) -> Result<Ready> {
+    let turn = turn(&bundle, parts)?;
     if !turn.rig {
         bail!("rig {}: it does not play on this build ({})", bundle.rig.subject, turn.note);
     }
@@ -243,21 +247,26 @@ fn carry(from: &[(String, f32)], knobs: &[Knob], controls: &mut Controls, replay
 
 /// the scene a rig bundle plays as (a pre-listened cell's piece, #630)
 pub fn bundle_scene(bundle: Bundle) -> Result<Scene> {
-    prepare(bundle).map(|r| r.scene)
+    prepare(bundle, &std::collections::BTreeMap::new()).map(|r| r.scene)
 }
 
 impl Stage {
     /// `plays` on the stage at `volume`, the difference to the rig `base` (rigs.rs `base`)
     pub fn new(base: Bundle, plays: Bundle, volume: f32) -> Result<Stage> {
-        let mut stage = Stage::start(prepare(plays)?, volume, false, deck_engine::cue::MIX, false, String::new());
+        let mut stage = Stage::start(prepare(plays, &std::collections::BTreeMap::new())?, volume, false, deck_engine::cue::MIX, false, String::new());
         stage.base = base;
         Ok(stage)
+    }
+
+    /// the rigs the open rig carries (#1226 U2): the catalog's bundles, so the stage plays them too (`rigs::Catalog::parts_of`)
+    pub fn set_parts(&mut self, parts: std::collections::BTreeMap<String, Bundle>) {
+        self.parts = parts;
     }
 
     /// a changed rig takes the stage: refused before anything stops; the sound device is let go before the new engine
     /// opens it; the camera and the turned knobs stay
     pub fn replay(&mut self, bundle: Bundle) -> Result<()> {
-        self.take(prepare(bundle)?, true)
+        self.take(prepare(bundle, &self.parts)?, true)
     }
 
     /// A scene the core resolved (Show's new scene) plays in the rig's place, the rig kept for `replay`: its cast sounds
@@ -340,7 +349,7 @@ impl Stage {
         let knobs = self.knob_values();
         // the documents as they stand now, not as they were when this engine started: a turn is stored without a replay
         let plays = ready.played.take();
-        let played = plays.as_ref().and_then(|_| turn(&self.bundle).ok()).map(|t| t.played);
+        let played = plays.as_ref().and_then(|_| turn(&self.bundle, &self.parts).ok()).map(|t| t.played);
         let camera = self.space.camera;
         let (director, current, viewing) = (self.space.dop.director.clone(), self.space.dop.current.clone(), self.space.dop.viewing.clone());
         self._events = None;
@@ -546,7 +555,7 @@ impl Stage {
         }
         let mut apply = crate::inspector::ApplyView::default();
         apply.replace_replay(report);
-        Stage { apply, part_cdn, controls, hardware, space, gpu: None, texture: None, pixel: None, pixel_buf: None, still: false, still_buf: None, tempo, handles, _audio: audio, _events: events, origin_ns: clock::now_ns(), story_seconds: 0.0, rate, started: Instant::now(), knobs, audio: audio_name, base: bundle.clone(), bundle, visible: vec![true; ports.len()], ports, node_ids, kinds, strips, inner, sends, master, master_peak: [0.0; 2], master_max: 0.0, volume, path: Vec::new(), opened: Vec::new(), core_node: node, groups, reach, scene: None, played_scene: None, dark: false, silent: Default::default(), beat: None, pill: None, per_bar: deck_core::units::PER_BAR, own_background, over: None, playing, layer: LiveLayer::default(), monitor: Monitor::default(), on_cue, clock_source, far, midi, live, cue, cue_mix, prelisten: None }
+        Stage { apply, part_cdn, controls, hardware, space, gpu: None, texture: None, pixel: None, pixel_buf: None, still: false, still_buf: None, tempo, handles, _audio: audio, _events: events, origin_ns: clock::now_ns(), story_seconds: 0.0, rate, started: Instant::now(), knobs, audio: audio_name, base: bundle.clone(), bundle, parts: std::collections::BTreeMap::new(), visible: vec![true; ports.len()], ports, node_ids, kinds, strips, inner, sends, master, master_peak: [0.0; 2], master_max: 0.0, volume, path: Vec::new(), opened: Vec::new(), core_node: node, groups, reach, scene: None, played_scene: None, dark: false, silent: Default::default(), beat: None, pill: None, per_bar: deck_core::units::PER_BAR, own_background, over: None, playing, layer: LiveLayer::default(), monitor: Monitor::default(), on_cue, clock_source, far, midi, live, cue, cue_mix, prelisten: None }
     }
 
     /// A show went live or ended (#630): what plays here becomes a preview on the cue, or plays on its outlets again –
@@ -1132,7 +1141,7 @@ mod tests {
 
     impl Plays {
         fn new(bundle: Bundle) -> Plays {
-            let ready = prepare(bundle).expect("it plays");
+            let ready = prepare(bundle, &std::collections::BTreeMap::new()).expect("it plays");
             Plays { knobs: knobs_on(&ready.graph, &ready.knobs), controls: Controls::new(&ready.graph, None), bundle: ready.bundle }
         }
 
@@ -1148,7 +1157,8 @@ mod tests {
 
         fn replay(&mut self, bundle: Bundle) {
             let from: Vec<(String, f32)> = self.knobs.iter().map(|k| (k.path.clone(), self.at(&k.path))).collect();
-            let (before, after) = (turn(&self.bundle).unwrap().played, turn(&bundle).unwrap().played);
+            let none = std::collections::BTreeMap::new();
+            let (before, after) = (turn(&self.bundle, &none).unwrap().played, turn(&bundle, &none).unwrap().played);
             let mut next = Plays::new(bundle);
             carry(&from, &next.knobs, &mut next.controls, &edit_play::Replay::new((&self.bundle.rig, &before), (&next.bundle.rig, &after)));
             *self = next;

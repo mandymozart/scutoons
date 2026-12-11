@@ -10,12 +10,19 @@ use protocol::spore_network as sp;
 /// the built-in Render canvas's Library address – the shipped "Scene to video" example (TRANSFORMS §6)
 pub const RENDER: &str = "generator:render";
 
+/// the shipped Library canvas whose address names the look Ink (#1224): the factory's inked-still master, a scene
+/// through Frame in this look into one still; the picture module itself is built into the deck
+pub const INK: &str = deck_space::story::INK;
+
 /// The built-in Render spore's kind: a story scene (or one shot) through its cameras as a video file, made by the host's
 /// stage and the one ffmpeg adapter (#1225); a browser deck cannot make it and says so.
 pub const RENDER_SPORE: &str = "render";
 
 /// what the Render spore says it does
 pub const RENDER_DETAIL: &str = "the scene through its shots' cameras as a video, made here by ffmpeg";
+
+/// the built-in Frame's one sentence in the add list and on its card
+pub const FRAME_DETAIL: &str = "one frame through the shot's camera, made here";
 
 /// The slot's base as the canvas's source spore draws it: the base representation's id, its address (`ref`) and
 /// its kind – `scene`, `still`, `video`, `song`, `script` …
@@ -111,6 +118,9 @@ fn thread(id: &str, from: (&str, &str), to: (&str, &str), signal: sp::Signal) ->
 /// the shipped Render canvas's Library name (UniverseIndex CANVASES answers the same)
 pub const RENDER_NAME: &str = "Scene to video";
 
+/// the look Ink's Library name (UniverseIndex CANVASES answers the same)
+pub const INK_NAME: &str = deck_space::story::INK_NAME;
+
 /// the spore id the authored weave reserves for the slot's own source (TRANSFORMS §6a.1: "Its own are:
 /// the source (this slot's)") – never stored in a canvas document, injected per slot
 pub(crate) const SOURCE: &str = "source";
@@ -121,7 +131,7 @@ pub(crate) const OUTPUT: &str = "output";
 
 /// does the platform ship a canvas under this `generator:<id>` (its document then comes from `author`)
 pub fn ships(canvas: &str) -> bool {
-    canvas == RENDER
+    matches!(canvas, RENDER | INK)
 }
 
 /// The slot's source as the spore its canvas requires: the base representation's id, address (`ref`) and kind.
@@ -186,6 +196,12 @@ pub(crate) fn event(id: &str, label: &str) -> spore_checks::Candidate {
     spore_checks::Candidate::new(id, label, sp::Family::Event, vec![events])
 }
 
+/// A far event scope's entry in the add list: one outlet, what reaches it from outside this canvas.
+pub(crate) fn far_event(id: &str, label: &str) -> spore_checks::Candidate {
+    let events = item("events", "Events", sp::Signal::Far, sp::Direction::Out, None, sp::InterfaceAccepts::Many);
+    spore_checks::Candidate::new(id, label, sp::Family::Far, vec![events])
+}
+
 /// A DMX input spore's entry in the add list: its threshold crossings and its channel level as a control outlet.
 pub(crate) fn dmx_event(id: &str, label: &str) -> spore_checks::Candidate {
     let events = item("events", "Threshold", sp::Signal::Event, sp::Direction::Out, None, sp::InterfaceAccepts::Many);
@@ -193,7 +209,17 @@ pub(crate) fn dmx_event(id: &str, label: &str) -> spore_checks::Candidate {
     spore_checks::Candidate::new(id, label, sp::Family::Event, vec![events, value])
 }
 
-/// the built-in Render's Interface: a scene and optional hand-drawn sketches in, Ink's Line and Hold, a video out
+/// The Render's preset item: its text names a row of deck-video's `presets.toml`, the file the run makes. The run takes a
+/// file preset (`share`, `edit-prores`, any future one); a sequence preset (`master-png`) is a folder of pictures, which
+/// the Library's one file cannot store, and deck-video refuses it by name. A preset set on an instance is an overwrite of
+/// this text, not a copy (MASTERS.md rule 7), so the canvas version pins how the video is made.
+pub const RENDER_PRESET: &str = "preset";
+
+/// The preset a Render makes its file with when its Interface names none: H.264 to share (deck-video `presets.toml`).
+pub const RENDER_PRESET_DEFAULT: &str = "share";
+
+/// the built-in Render's Interface: a scene and optional hand-drawn sketches in, the look and the video preset, Ink's
+/// Line and Hold, a video out
 pub(crate) fn render_items() -> Vec<sp::InterfaceItem> {
     use sp::{Direction::*, InterfaceAccepts::*};
     let mut sketch = item("sketch", "Sketch", sp::Signal::Picture, In, Some(vec![sp::CarriedKind::Still]), Many);
@@ -202,15 +228,30 @@ pub(crate) fn render_items() -> Vec<sp::InterfaceItem> {
     let mut look = item(FRAME_LOOK, "Look", sp::Signal::Address, In, None, One);
     look.optional = Some(true);
     look.text = Some(deck_space::story::SceneLook::Blocking.word().into());
+    let mut preset = item(RENDER_PRESET, "Preset", sp::Signal::Address, In, None, One);
+    preset.optional = Some(true);
+    preset.text = Some(RENDER_PRESET_DEFAULT.into());
     vec![
         item("start", "Start", sp::Signal::Event, In, None, Many),
         item("scene", "Scene", sp::Signal::Scene, In, Some(vec![sp::CarriedKind::Scene]), One),
         sketch,
         look,
+        preset,
         line,
         hold,
         item("out", "Video", sp::Signal::Picture, Out, Some(vec![sp::CarriedKind::Video]), One),
     ]
+}
+
+/// What preset a Render spore makes its file with: its preset item's text, else the default; a Render stored before it
+/// had the item renders the default. The name is checked by deck-video, the one place that knows the presets.
+pub fn render_preset(spore: &sp::Spore) -> String {
+    spore
+        .interface
+        .as_ref()
+        .and_then(|interface| interface.items.iter().find(|item| item.id == RENDER_PRESET))
+        .and_then(|item| item.text.clone())
+        .unwrap_or_else(|| RENDER_PRESET_DEFAULT.into())
 }
 
 /// Ink's Line and Hold (deck-space `look::ink`) as control items of Frame's and Render's Interface: their range and
@@ -482,6 +523,13 @@ pub fn loop_text(spore: &sp::Spore) -> Option<&str> {
 /// `event:address` spore whose `address` is the listened one (as the source spore's is its base's).
 pub const ADDRESSED: &str = "event:address:";
 
+/// The candidate id prefix and stored address of a Library source from another toon (#1208):
+/// `library:<toon>/<item>`, where `<item>` is the item's key in that toon's Library (`scene:nave`).
+pub const LIBRARY: &str = "library:";
+
+/// what a Library source's card says it does
+pub const LIBRARY_SOURCE_DETAIL: &str = "fires when the other toon's Library item says so; the play starts the run by hand";
+
 /// An addressed event the Chapter scope offers (#1151, TRANSFORMS §7): `address` is the listened
 /// event (`results::story::listen_address`), `label` what the row and the spore show.
 pub fn address_candidate(address: &str, label: &str) -> spore_checks::Candidate {
@@ -509,6 +557,19 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
             candidate.items.clone(),
         );
     }
+    if candidate.id.starts_with(LIBRARY) {
+        // a Library source names the source item as its address, like an addressed event names the
+        // listened one: the canvas-local `<canvas>/<id>` would hide what is heard (A14)
+        return spore(
+            id,
+            spore_checks::LIBRARY_SOURCE,
+            candidate.family,
+            (&candidate.label, Some(LIBRARY_SOURCE_DETAIL)),
+            candidate.id.clone(),
+            sp::Driver::Server,
+            candidate.items.clone(),
+        );
+    }
     if let Some(wildcard) = crate::wildcard::Wildcard::ALL
         .into_iter()
         .find(|wildcard| wildcard.kind() == candidate.id)
@@ -527,7 +588,7 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
         "render" => Some(RENDER_DETAIL),
         DRIVER | STILL_DRIVER => Some("your own AI, over the MCP"),
         INSTRUCTIONS | STILL_INSTRUCTIONS => Some("a designer makes it; the upload lands as a version"),
-        FRAME => Some("one frame through the shot's camera, made here"),
+        FRAME => Some(FRAME_DETAIL),
         PROMPT => Some("its text takes variables in braces: {action} and {view} from the slot, the master's own from each use"),
         CONDITION => Some("passes the event on while its expression holds"),
         LOOP => Some("lets a chain run again, for its rounds or without an end; the one way to loop on purpose"),
@@ -623,11 +684,36 @@ pub(crate) fn fresh(
     (spores, threads)
 }
 
-/// The shipped Render canvas's stored spores and threads for a slot requiring `requires`: never its source spore (the
-/// use injects it), and the "source" wire only when the slot has a source (without one there is nothing to weave in).
+/// A shipped canvas's stored spores and threads for a slot requiring `requires`: never its source spore (the use
+/// injects it), and the "source" wire only when the slot has a source (without one there is nothing to weave in).
 pub(crate) fn shipped(canvas: &str, requires: &[sp::Required]) -> (Vec<sp::Spore>, Vec<sp::Thread>) {
     let output = crate::startup::required(requires, OUTPUT).map_or(OUTPUT, |output| output.label.as_str());
-    let (spores, mut threads) = fresh(canvas, output, (sp::Signal::Picture, Some(sp::CarriedKind::Video)), true);
+    let video = (sp::Signal::Picture, Some(sp::CarriedKind::Video));
+    let still = (sp::Signal::Picture, Some(sp::CarriedKind::Still));
+    let (spores, mut threads) = if canvas == INK {
+        // Ink's master is the inked still: the slot's scene through Frame in this look, picked into the one still output.
+        let (mut spores, mut threads) = fresh(canvas, output, still, false);
+        let mut frame = spore(
+            "frame",
+            FRAME,
+            sp::Family::Action,
+            ("Frame", Some(FRAME_DETAIL)),
+            format!("{canvas}/frame"),
+            sp::Driver::Deck,
+            frame_items(),
+        );
+        if let Some(look) = frame.interface.as_mut().and_then(|interface| interface.items.iter_mut().find(|item| item.id == FRAME_LOOK)) {
+            look.text = Some(INK.into());
+        }
+        let at = spores.iter().position(|spore| spore.id == "pick").unwrap_or(spores.len());
+        spores.insert(at, frame);
+        threads.push(thread("start", ("by-hand", "events"), ("frame", "start"), sp::Signal::Event));
+        threads.push(thread("source", ("source", "out"), ("frame", "scene"), sp::Signal::Scene));
+        threads.push(thread("takes", ("frame", "out"), ("pick", pick::TAKES), sp::Signal::Picture));
+        (spores, threads)
+    } else {
+        fresh(canvas, output, video, true)
+    };
     if crate::startup::required(requires, SOURCE).is_none() {
         threads.retain(|t| t.id != "source");
     }
@@ -640,7 +726,7 @@ pub(crate) fn shipped(canvas: &str, requires: &[sp::Required]) -> (Vec<sp::Spore
 /// results and gets an honest warning.
 pub fn author(weave: &mut sp::Weave, canvas: &str, requires: &[sp::Required]) {
     let source = crate::startup::required(requires, SOURCE);
-    if canvas != RENDER {
+    if canvas != RENDER && canvas != INK {
         weave.problems.push(sp::Problem {
             at: weave.context.clone(),
             severity: sp::Severity::Warning,
@@ -648,17 +734,18 @@ pub fn author(weave: &mut sp::Weave, canvas: &str, requires: &[sp::Required]) {
         });
         return;
     }
+    let machine = if canvas == INK { "frame" } else { "render" };
     let (mut spores, threads) = shipped(canvas, requires);
-    // the source: the slot's base, feeding Render's scene inlet
+    // the source: the slot's base, feeding the drawing spore's scene inlet
     let mut fed = false;
     if let Some(source) = source {
         let (spore, feeds) = required_spore(source);
         fed = feeds;
-        let at = spores.iter().position(|s| s.id == "render").unwrap_or(spores.len());
+        let at = spores.iter().position(|s| s.id == machine).unwrap_or(spores.len());
         spores.insert(at, spore);
     } else {
         weave.problems.push(sp::Problem {
-            at: "render".into(),
+            at: machine.into(),
             severity: sp::Severity::Warning,
             text: "the canvas has no source: the representation is not based on another one".into(),
         });
@@ -669,7 +756,7 @@ pub fn author(weave: &mut sp::Weave, canvas: &str, requires: &[sp::Required]) {
         weave.problems.push(sp::Problem {
             at: "source".into(),
             severity: sp::Severity::Warning,
-            text: "the built-in Render takes a scene; this base cannot feed it yet".into(),
+            text: "the canvas's drawing spore takes a scene; this base cannot feed it yet".into(),
         });
     }
 }

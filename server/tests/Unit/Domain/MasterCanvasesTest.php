@@ -83,6 +83,7 @@ final class MasterCanvasesTest extends TestCase
         $byAddress = array_column($index['entries'], 'name', 'address');
         self::assertSame('Shot picture', $byAddress['generator:shot-picture'] ?? null);
         self::assertSame('Scene to video', $byAddress['generator:render'] ?? null, 'the shipped canvas stays');
+        self::assertSame('Ink', $byAddress['generator:ink'] ?? null, 'the shipped Ink look stays');
     }
 
     public function testAChapterFreezesTheMasterVersionsItsSlotsArePinnedTo(): void

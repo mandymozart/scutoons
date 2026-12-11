@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 pub enum InspectorPress {
     /// move the origin mark to the shown representation; nothing else moves
     MakeOrigin,
-    Rendering { by: String, look: deck_story::story::SceneLook },
+    Rendering { by: String, look: deck_story::story::Look },
     /// open the piece the shown representation points at
     Open,
     /// Focus the script text held by this chapter draft.
@@ -49,6 +49,10 @@ pub enum InspectorPress {
     ActionCursor(usize),
     /// the picked shot's view: one of `deck_story::shot::VIEWS`, or none
     View(Option<&'static str>),
+    /// the picked shot's way in: the kind at this place of `WayIn::kinds` (#1192)
+    WayIn(usize),
+    /// its length one step longer (true) or shorter
+    WayInLength(bool),
     /// the picked shot's picture slot (#1184): its row, where a file dropped on it is uploaded into the slot
     PictureRow,
     /// the slot's Library pick: a file or a canvas for the shot's picture
@@ -177,7 +181,7 @@ pub struct InspectorView {
     pub downstream: Vec<String>,
     /// the storyfronts that pick it (`webtoon`, `show:<id>`, `experience:<id>`), each with its look if it has one
     pub picks: Vec<String>,
-    pub rendering: Vec<(String, deck_story::story::SceneLook)>,
+    pub rendering: Vec<(String, deck_story::story::Look)>,
     /// its own fields, (label, value) rows
     pub fields: Vec<(String, String)>,
     pub script_text: Option<String>,
@@ -272,7 +276,7 @@ pub fn inspector_view(chapter: Option<&StoryChapter>, scene: &StoryScene, rep: &
         downstream,
         picks,
         rendering: scene.picks.iter().filter(|pick| pick.rep == rep.id())
-            .filter_map(|pick| Some((pick.by.clone(), pick.look.as_ref()?.builtin()?))).collect(),
+            .filter_map(|pick| Some((pick.by.clone(), pick.look.as_ref()?.clone()))).collect(),
         fields,
         script_text: None,
         script_cursor: None,
@@ -549,7 +553,7 @@ impl Story {
                 }
                 InspectorAnswer::Edited
             }
-            InspectorPress::ActionLocale(_) | InspectorPress::EditAction | InspectorPress::ActionCursor(_) | InspectorPress::View(_)
+            InspectorPress::ActionLocale(_) | InspectorPress::EditAction | InspectorPress::ActionCursor(_) | InspectorPress::View(_) | InspectorPress::WayIn(_) | InspectorPress::WayInLength(_)
             | InspectorPress::PictureRow | InspectorPress::PictureLibrary | InspectorPress::PictureCanvas => {
                 self.shot_press(press)
             }
@@ -990,9 +994,14 @@ impl InspectorView {
         }
         for (by, selected) in &self.rendering {
             row(d, t, area, &mut y, "Rendering", by);
-            let looks = deck_story::story::SceneLook::ALL;
-            let labels: Vec<_> = looks.iter().map(|look| look.label()).collect();
-            let active = looks.iter().position(|look| look == selected).unwrap();
+            use deck_story::story::{Look, SceneLook, INK};
+            let ink = Look::parse(INK).expect("Ink's address");
+            let mut looks: Vec<Look> = SceneLook::ALL.into_iter().map(Into::into).chain([ink.clone()]).collect();
+            if selected.builtin().is_none() && *selected != ink {
+                looks.push(selected.clone());
+            }
+            let labels: Vec<_> = looks.iter().map(|look| look.name()).collect();
+            let active = looks.iter().position(|look| look == selected).unwrap_or(usize::MAX);
             for (r, look) in controls::pills(d, t, area.x, y, t.size.row - 4.0, &labels, active).into_iter().zip(looks) {
                 hits.push((r, InspectorPress::Rendering { by: by.clone(), look }));
             }
@@ -1086,7 +1095,7 @@ pub(super) fn text_area(
 
 /// a kind's word on screen
 pub(super) fn row(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, label: &str, value: &str) {
-    controls::row(d, t, area, y, label, &fit_sans(d, t.size.font, value, area.w - t.size.rem(6.0)));
+    controls::row(d, t, area, y, label, value);
 }
 
 pub(super) fn line(d: &mut DrawList, t: &Tokens, area: Rect, text: &str, ink: [f32; 4]) {

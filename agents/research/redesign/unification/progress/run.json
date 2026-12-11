@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1199,
+   "task": "#1199 #1199 u4 take main in and pictures",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-10T12:57:59+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T16:04:39+01:00",
+   "dispatch_id": "list-20261211-claude-a-1199u4d",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1205,
-   "task": "#1205 #1205 the add menu: a small picture first",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-10T12:48:47+01:00",
-   "dispatch_id": "list-20261210-claude-b-draft",
+   "recorded_at": "2026-12-11T12:14:35+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -910,11 +910,11 @@
    "role": "worker",
    "color": "#d97757",
    "state": "returned",
-   "current": 1117,
-   "task": "#1117 waits for the owner's phone test; do not merge or clean the workspace",
+   "current": 1194,
+   "task": "#1194 u2 waits on the owner's answer on far event addresses",
    "queue": [],
-   "recorded_at": "2026-12-08T12:01:33+01:00",
-   "dispatch_id": "list-20261208-claude-c-1117",
+   "recorded_at": "2026-12-11T10:58:45+01:00",
+   "dispatch_id": "list-20261211-claude-c-1194cc2",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -983,20 +983,20 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "returned",
-   "current": 1224,
-   "task": "#1224 u5merge returned @ 511be6fba; validated main 4f1d0f627, newer main not included",
+   "state": "dispatched",
+   "current": 1211,
+   "task": "#1211 #1211 (S) U1 of the prep",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-10T12:48:04+01:00",
-   "dispatch_id": "list-20261210-devin-a-u5merge",
+   "recorded_at": "2026-12-11T16:04:34+01:00",
+   "dispatch_id": "list-20261211-devin-a-1211u1",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "SWE 2.1 only (free); shepherd must account for post-validation main movement"
+   "note": "RETURN: #1211 prep comment posted with inventory and 7-unit cut; read-only, no branch/worktree"
   },
   {
    "id": "devin-b",
@@ -1004,15 +1004,15 @@
    "name": "Devin B",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "returned",
+   "state": "running",
    "current": 1208,
-   "task": "#1208 unit 2 merge returned @ caf1333ab; race note: main advanced after verification",
+   "task": "#1208 #1208 (S) U4: one landing, a deck-spores add for every place",
    "queue": [],
-   "recorded_at": "2026-12-10T12:27:52+01:00",
-   "dispatch_id": "list-20261209-devin-b-u2merge",
+   "recorded_at": "2026-12-11T11:00:51+01:00",
+   "dispatch_id": "list-20261211-devin-b-1208u4",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "SWE 2.1 only (free); shepherd must merge or re-check newer main before integrating"
+   "note": "worker started (3fb98654); lane path was absent before start"
   },
   {
    "id": "devin-c",
@@ -1020,20 +1020,20 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "working",
-   "current": 1224,
-   "task": "#1224 unit 6: stage/pick UI, Library look pill, Factory master wiring",
+   "state": "dispatched",
+   "current": 1212,
+   "task": "#1212 #1212 (S) U1 of the prep",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-10T12:48:04+01:00",
-   "dispatch_id": "list-20261210-devin-c-u6",
+   "recorded_at": "2026-12-11T16:04:34+01:00",
+   "dispatch_id": "list-20261211-devin-c-1212u1",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "SWE 2.1 only (free); manual crash-recovery dispatch, no inbox marker"
+   "note": "RETURN: #1212 prep comment posted with inventory and 6-unit cut; read-only, no branch/worktree"
   },
   {
    "id": "deepseek-a",
@@ -1041,12 +1041,12 @@
    "name": "DeepSeek A",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1215,
+   "task": "#1215 #1215 U6 camera values in the deck's controls",
    "queue": [],
-   "recorded_at": "2026-12-10T11:11:44+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T15:42:57+01:00",
+   "dispatch_id": "list-20261211-deepseek-a-1215u6",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1057,12 +1057,12 @@
    "name": "DeepSeek B",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1108,
+   "task": "#1108 #1108 U1 the editor real-relay test seam",
    "queue": [],
-   "recorded_at": "2026-12-10T11:11:45+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T16:03:42+01:00",
+   "dispatch_id": "list-20261211-deepseek-b-1108u1",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1073,12 +1073,12 @@
    "name": "DeepSeek C",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1226,
+   "task": "#1226 #1226 U3 of the prep",
    "queue": [],
-   "recorded_at": "2026-12-08T22:43:01+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T15:30:02+01:00",
+   "dispatch_id": "list-20261211-deepseek-c-1226u3",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1132,20 +1132,6 @@
  ],
  "running": [
   {
-   "n": 1117,
-   "state": "running",
-   "title": "XR prototype, one target",
-   "agent": "Claude C",
-   "note": ""
-  },
-  {
-   "n": 1209,
-   "state": "running",
-   "title": "DeepSeek B, READ-ONLY: prep for #1209",
-   "agent": "DeepSeek B",
-   "note": ""
-  },
-  {
    "n": 1185,
    "state": "running",
    "title": "DeepSeek C, READ-ONLY: prep for #1185",
@@ -1160,38 +1146,115 @@
    "note": ""
   },
   {
-   "n": 1199,
-   "state": "running",
-   "title": "unit 4 draft picture",
-   "agent": "Claude B",
-   "note": ""
-  },
-  {
-   "n": 1208,
-   "state": "returned",
-   "title": "#1208 unit 2 merge returned",
-   "agent": "Devin B",
-   "note": "caf1333ab green; main advanced after verification, shepherd re-check needed"
-  },
-  {
    "n": 1224,
-   "state": "running",
-   "title": "#1224 unit 6: stage/pick UI and Library look pill",
+   "state": "returned",
+   "title": "(S) #1224 next unit: the look Ink on the stage and as a still",
    "agent": "Devin C",
-   "note": "u5merge returned @ 511be6fba green; u6 implementation in progress"
+   "note": "RETURN: no missing cheap-lane unit; main already contains u5/u6"
+  },
+  {
+   "n": 1197,
+   "state": "returned",
+   "title": "(S) #1197 loop warning while wiring and picking, by simulating the runs: first unit",
+   "agent": "Devin C",
+   "note": "RETURN: main already contains u1; no work needed"
+  },
+  {
+   "n": 1198,
+   "state": "returned",
+   "title": "(S) #1198 a loop spore, looping on purpose, finite or infinite: first unit",
+   "agent": "Devin A",
+   "note": "RETURN: main already contains u1/u2; no work needed"
   },
   {
    "n": 1222,
    "state": "running",
-   "title": "#1222 unit 6: close-out",
-   "agent": "Claude A",
+   "title": "#1222 Default scene 1: blocking figure, working floor and key light as core rules",
+   "agent": "DeepSeek B",
+   "note": ""
+  },
+  {
+   "n": 1179,
+   "state": "running",
+   "title": "#1179 u4 masters, pinned instances and bundles",
+   "agent": "Claude B",
    "note": ""
   },
   {
    "n": 1205,
    "state": "running",
-   "title": "#1205 the add menu: a small picture first",
-   "agent": "Claude B",
+   "title": "#1205 add menu next unit",
+   "agent": "Claude C",
+   "note": ""
+  },
+  {
+   "n": 1194,
+   "state": "running",
+   "title": "#1194 far spores unit 2",
+   "agent": "Claude C",
+   "note": ""
+  },
+  {
+   "n": 1208,
+   "state": "running",
+   "title": "#1208 (S) U4: one landing, a deck-spores add for every place",
+   "agent": "Devin B",
+   "note": "worker started for #1208 U4"
+  },
+  {
+   "n": 1225,
+   "state": "running",
+   "title": "#1225 next unit after U11",
+   "agent": "DeepSeek B",
+   "note": ""
+  },
+  {
+   "n": 1223,
+   "state": "running",
+   "title": "#1223 Default scene 2: first unfinished unit or prep",
+   "agent": "DeepSeek B",
+   "note": ""
+  },
+  {
+   "n": 1226,
+   "state": "running",
+   "title": "#1226 U3 of the prep",
+   "agent": "DeepSeek C",
+   "note": ""
+  },
+  {
+   "n": 1215,
+   "state": "running",
+   "title": "#1215 U6 camera values in the deck's controls",
+   "agent": "DeepSeek A",
+   "note": ""
+  },
+  {
+   "n": 1108,
+   "state": "running",
+   "title": "#1108 U1 the editor real-relay test seam",
+   "agent": "DeepSeek B",
+   "note": ""
+  },
+  {
+   "n": 1211,
+   "state": "running",
+   "title": "#1211 (S) U1 of the prep",
+   "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1212,
+   "state": "running",
+   "title": "#1212 (S) U1 of the prep",
+   "agent": "Devin C",
+   "note": ""
+  },
+  {
+   "n": 1199,
+   "state": "running",
+   "title": "#1199 u4 take main in and pictures",
+   "agent": "Claude A",
    "note": ""
   }
  ],

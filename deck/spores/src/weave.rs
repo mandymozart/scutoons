@@ -263,16 +263,23 @@ pub struct Drawn {
 const DEFAULT_FACE_ROWS: usize = 6;
 
 /// The outlet an event spore's play presses (#1151: every event spore carries one): a Deck-driven event
-/// spore's event-signal out port. Rig world events say `world`; a stored canvas's event spores keep their
-/// kind (`event:hand`, `event:changed`, `event:canvas:*`) so the stored type survives.
+/// spore's event-signal out port. A server-driven Library source carries it too: the server fires it where
+/// it runs and a hand may start its run on the canvas. Rig world events say `world`; a stored canvas's
+/// event spores keep their kind (`event:hand`, `event:changed`, `event:canvas:*`) so the stored type survives.
 pub fn event_outlet(spore: &sp::Spore) -> Option<&sp::Port> {
-    (spore.family == sp::Family::Event && spore.driver == sp::Driver::Deck
+    let driven = spore.driver == sp::Driver::Deck || spore.kind == spore_checks::LIBRARY_SOURCE;
+    (spore.family == sp::Family::Event && driven
         && (spore.kind == "world" || spore.kind.starts_with("event:"))).then(|| spore.ports.iter().find(|port|
         port.dir == sp::Direction::Out && port.signal == sp::Signal::Event)).flatten()
 }
 
 pub fn default_control(item: &sp::InterfaceItem) -> Option<sp::Control> {
     (item.dir == Direction::In && item.signal == sp::Signal::Control).then_some(sp::Control::Knob)
+}
+
+/// whether this item is Frame's or Render's look text: the one text a canvas card offers to set (#1224)
+pub fn look_text(spore: &sp::Spore, item: &sp::InterfaceItem) -> bool {
+    matches!(spore.kind.as_str(), crate::builtin::FRAME | crate::builtin::RENDER_SPORE) && item.id == crate::builtin::FRAME_LOOK
 }
 
 fn unused_hidden(w: &Weave, spore: &sp::Spore, port: &sp::Port) -> bool {
@@ -349,7 +356,11 @@ pub fn graph_with_language(w: &Weave, opened: &HashSet<String>, language: Langua
                 id: s.id.clone(),
                 title: s.label.clone(),
                 kind: family(s.family),
-                detail: crate::wildcard::word(s).or_else(|| s.detail.clone()).unwrap_or_else(|| s.kind.clone()),
+                detail: if crate::registry::spore_runs_in_scope(w.scope, s) {
+                    crate::wildcard::word(s).or_else(|| s.detail.clone()).unwrap_or_else(|| s.kind.clone())
+                } else {
+                    language.text().not_running_here.into()
+                },
                 ins: pins(Direction::In),
                 outs: pins(Direction::Out),
                 far: s.family == sp::Family::Far || crate::menu::is_far_event(s) || crate::menu::is_unreachable(s),
@@ -423,6 +434,44 @@ mod tests {
         let ins: Vec<(&str, bool)> = drawn.graph.nodes[0].ins.iter().map(|pin| (pin.label.as_str(), pin.optional)).collect();
         assert_eq!(ins, [("sketch", true), ("still", false)]);
         assert!(problems(&w).is_empty(), "an unwired inlet is no problem of the weave: {:?}", problems(&w));
+    }
+
+    #[test]
+    fn a_sound_spore_on_a_canvas_without_its_driver_projects_the_not_running_words() {
+        let port = |id: &str, dir: &str| serde_json::json!({"id": id, "label": id, "signal": "audio", "dir": dir, "many": true});
+        let item = |id: &str, dir: &str| serde_json::json!({"id": id, "label": id, "signal": "audio", "dir": dir, "accepts": "many"});
+        let w: Weave = serde_json::from_value(serde_json::json!({
+            "scope": "show", "context": "test", "levels": [], "problems": [], "stubs": [], "threads": [],
+            "spores": [{"id": "mixer", "kind": "mixer", "family": "sound", "label": "Mixer", "address": "mixer", "driver": "deck",
+                "ports": [port("in", "in"), port("out", "out")],
+                "interface": {"items": [item("in", "in"), item("out", "out")]}}]
+        })).unwrap();
+        let opened = HashSet::new();
+        assert_eq!(graph_with_language(&w, &opened, Language::English).graph.nodes[0].detail, "not running here");
+        assert_eq!(graph_with_language(&w, &opened, Language::German).graph.nodes[0].detail, "läuft hier nicht");
+        let mut rig = w.clone();
+        rig.scope = sp::Scope::Rig;
+        assert_eq!(graph_with_language(&rig, &opened, Language::English).graph.nodes[0].detail, "mixer", "the rig runs its deck-driven sound");
+    }
+
+    #[test]
+    fn a_library_source_on_a_canvas_without_the_server_driver_projects_the_not_running_words() {
+        let item = serde_json::json!({"id": "events", "label": "Events", "signal": "event", "dir": "out", "accepts": "many"});
+        let port = serde_json::json!({"id": "events", "label": "Events", "signal": "event", "dir": "out", "many": true});
+        let w: Weave = serde_json::from_value(serde_json::json!({
+            "scope": "show", "context": "test", "levels": [], "problems": [], "stubs": [], "threads": [],
+            "spores": [{"id": "nave-listener", "kind": protocol::spore_checks::LIBRARY_SOURCE, "family": "event",
+                "label": "catpope · Nave", "detail": "fires when the other toon's Library item says so",
+                "address": "library:catpope/scene:nave", "driver": "server",
+                "ports": [port], "interface": {"items": [item]}}]
+        })).unwrap();
+        let opened = HashSet::new();
+        assert_eq!(graph_with_language(&w, &opened, Language::English).graph.nodes[0].detail, "not running here");
+        assert_eq!(graph_with_language(&w, &opened, Language::German).graph.nodes[0].detail, "läuft hier nicht");
+        let mut story = w.clone();
+        story.scope = sp::Scope::Story;
+        assert_eq!(graph_with_language(&story, &opened, Language::English).graph.nodes[0].detail,
+            "fires when the other toon's Library item says so", "the story canvas has the server driver");
     }
 
     #[test]

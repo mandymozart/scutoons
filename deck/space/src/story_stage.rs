@@ -14,6 +14,8 @@ mod clip;
 mod keys;
 #[cfg(not(target_arch = "wasm32"))]
 mod review;
+#[cfg(not(target_arch = "wasm32"))]
+mod way_in;
 mod render;
 #[cfg(test)]
 mod tests;
@@ -35,9 +37,9 @@ pub struct Stage {
     rebuild: BTreeSet<String>,
     fixture: Option<Fixture>,
     selected: Option<String>,
-    frame: Option<Result<Frame, String>>,
+    frame: Option<Result<Box<Frame>, String>>,
     #[cfg(not(target_arch = "wasm32"))]
-    prepared: Option<(String, Result<Frame, String>)>,
+    prepared: Option<(String, Result<Box<Frame>, String>)>,
     #[cfg(not(target_arch = "wasm32"))]
     compared: render::Compared,
 }
@@ -55,11 +57,11 @@ fn scene_frame(
     scene: crate::scene::Scene,
     content: Content,
     _doc: SceneDocument,
-) -> Result<Frame, Waiting> {
+) -> Result<Box<Frame>, Waiting> {
     let frame = Frame::new(id, scene, content).map_err(Waiting::Error)?;
     #[cfg(not(target_arch = "wasm32"))]
     let frame = frame.with_curves(_doc.curves);
-    Ok(frame)
+    Ok(Box::new(frame))
 }
 
 impl Stage {
@@ -144,7 +146,7 @@ impl Stage {
     }
 
     pub fn frame(&mut self) -> Option<&mut Frame> {
-        self.frame.as_mut()?.as_mut().ok()
+        self.frame.as_mut()?.as_mut().ok().map(|frame| &mut **frame)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -160,7 +162,7 @@ impl Stage {
         self.frame
             .as_ref()
             .and_then(|frame| frame.as_ref().ok())
-            .map_or(&[], Frame::cameras)
+            .map_or(&[], |frame| frame.cameras())
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -180,7 +182,7 @@ impl Stage {
         }
     }
 
-    fn prepare_scene(&self, reference: &str) -> Result<Frame, Waiting> {
+    fn prepare_scene(&self, reference: &str) -> Result<Box<Frame>, Waiting> {
         let root = scene_ref(reference)?;
         let doc = self.resolved(&root, &|_| None)?.doc;
         let fillers = BTreeMap::new();

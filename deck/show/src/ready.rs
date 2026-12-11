@@ -8,6 +8,8 @@
 //! what is needed and the words are here, once.
 use crate::document::{self, Cell, Pinned, Show};
 use crate::flash::{self, Assignment};
+use deck_module::ctx::Status;
+use deck_module::layout::Sensor;
 use protocol::{Flash, FlashReport};
 use std::fmt;
 
@@ -90,6 +92,8 @@ pub enum Lack {
     Outlet { show: Pinned, outlet: String },
     /// a piece the outlet's cells name does not play here (not on the deck, or broken)
     Piece { piece: String, row: String, why: String },
+    /// a sensor a loaded canvas wants is not live on this deck: a line, never a block on GO (INPUT.md "A deck says what it has")
+    Sensor { sensor: Sensor, status: Status },
 }
 
 impl fmt::Display for Lack {
@@ -100,6 +104,7 @@ impl fmt::Display for Lack {
             // the piece's own reason names it already (deck-space piece.rs: "scene:x is not on this deck")
             Lack::Piece { piece, row, why } if why.contains(piece.as_str()) => write!(f, "row {row}: {why}"),
             Lack::Piece { piece, row, why } => write!(f, "row {row}: {piece}: {why}"),
+            Lack::Sensor { sensor, status } => write!(f, "{}: {}", sensor.name(), status.word()),
         }
     }
 }
@@ -170,11 +175,13 @@ pub struct Deck {
     /// such outlet), the newest last and a few of them – the way back to the deck's own version checks from it too;
     /// a show a flash did not say it for is not here
     needed: Vec<(Pinned, Option<Vec<Need>>)>,
+    /// #1214: the sensors the adapter was asked for and their state, in the order it told them
+    sensors: Vec<(Sensor, Status)>,
 }
 
 impl Deck {
     pub fn new(outlet: &str) -> Deck {
-        Deck { outlet: outlet.to_string(), standing: None, running: None, last: None, id: None, keep: None, unsaved: false, mappings: 0, device: None, owner: true, taken: None, kept: None, seen: false, needed: Vec::new() }
+        Deck { outlet: outlet.to_string(), standing: None, running: None, last: None, id: None, keep: None, unsaved: false, mappings: 0, device: None, owner: true, taken: None, kept: None, seen: false, needed: Vec::new(), sensors: Vec::new() }
     }
 
     fn running(&self) -> Pinned {
@@ -205,6 +212,28 @@ impl Deck {
         self.device = Some(device.to_string());
     }
 
+    /// #1214: a sensor's state as the adapter knows it (asked at the Start tap, granted, denied, absent). Whether it changed.
+    pub fn set_sensor(&mut self, sensor: Sensor, status: Status) -> bool {
+        match self.sensors.iter_mut().find(|(s, _)| *s == sensor) {
+            Some((_, was)) if *was == status => false,
+            Some((_, was)) => {
+                *was = status;
+                true
+            }
+            None => {
+                self.sensors.push((sensor, status));
+                true
+            }
+        }
+    }
+
+    /// #1214: what the deck lacks of the sensors it was asked for (`motion: unavailable`, `motion: denied`), for the
+    /// report and the HUD; a sensor still asking or live is no line.
+    pub fn sensor_lacks(&self) -> Vec<Lack> {
+        let missing = |s: Status| matches!(s, Status::Unavailable | Status::Denied);
+        self.sensors.iter().filter(|(_, st)| missing(*st)).map(|&(sensor, status)| Lack::Sensor { sensor, status }).collect()
+    }
+
     /// #471: whether the person at the deck is its owner (proposal, owner 2026-11-10 "Move on now": the owner may always go
     /// back, anyone else unless the flash was locked).
     pub fn set_owner(&mut self, owner: bool) {
@@ -224,6 +253,10 @@ impl Deck {
         r.device = self.device.clone();
         r.kept = self.kept.as_ref().map(|k| flash::wire(&k.own));
         r.own = self.kept.as_ref().map(|k| k.on_own);
+        // the sensor lines follow the pieces' on every report and are not counted in `ready`
+        let mut lacks: Vec<String> = r.lacks.take().unwrap_or_default().into_iter().filter(|l| !sensor_line(l)).collect();
+        lacks.extend(self.sensor_lacks().iter().map(ToString::to_string));
+        r.lacks = (!lacks.is_empty()).then_some(lacks);
         r
     }
 
@@ -438,13 +471,19 @@ pub fn lacks(show: &Pinned, outlet: &str, doc: Result<Show, String>, has: impl F
     needs(&doc, outlet).into_iter().filter_map(|n| has(&n.piece).err().map(|why| Lack::Piece { piece: n.piece, row: n.row, why })).collect()
 }
 
+/// a report line a sensor's state wrote (`motion: denied`), replaced by today's on the next report
+fn sensor_line(line: &str) -> bool {
+    Sensor::ALL.iter().any(|s| line.strip_prefix(s.name()).is_some_and(|rest| rest.starts_with(": ")))
+}
+
 /// The report's line, for the HUD and the editor's list: `FLASH top@3 ready`, `FLASH top@3: 2 missing`, `FLASH refused: …`.
 pub fn line(r: &FlashReport) -> String {
     let run = if r.running.id.is_empty() { "nothing".to_string() } else { format!("{}@{}", r.running.id, r.running.version) };
     if !r.accepted {
         return format!("FLASH refused: {} – runs {run}", r.why.as_deref().unwrap_or("?"));
     }
-    match (r.ready, r.lacks.as_ref().map_or(0, Vec::len)) {
+    let missing = r.lacks.iter().flatten().filter(|l| !sensor_line(l)).count();
+    match (r.ready, missing) {
         (Some(true), _) => format!("FLASH {run} ready"),
         (Some(false), n) => format!("FLASH {run}: {n} missing"),
         // a conductor's report: what it runs
@@ -592,6 +631,25 @@ mod tests {
         let r = deck.check(&show, read(TOP), |_| Ok(()));
         assert_eq!((r.ready, line(&r)), (Some(true), "FLASH top@3 ready".to_string()));
         assert_eq!(r.outlet.as_deref(), Some("left"));
+    }
+
+    #[test]
+    fn a_missing_sensor_is_a_line_of_the_report_and_never_a_block() {
+        let mut deck = Deck::new("left");
+        let show = deck.take(&flash(Some(pin("top", 3)), 1)).unwrap();
+        assert!(deck.set_sensor(Sensor::Motion, Status::Unavailable));
+        assert!(!deck.set_sensor(Sensor::Motion, Status::Unavailable), "the same state is no change");
+        let r = deck.check(&show, read(TOP), |_| Ok(()));
+        assert_eq!(r.lacks.as_deref(), Some(&["motion: unavailable".to_string()][..]), "without a device the line says so");
+        assert_eq!((r.ready, line(&r)), (Some(true), "FLASH top@3 ready".to_string()), "a missing sensor never blocks GO");
+        deck.set_sensor(Sensor::Position, Status::Asking);
+        deck.set_sensor(Sensor::Motion, Status::Denied);
+        let r = deck.check(&show, read(TOP), |p| if p == "scene:ghost" { Err("scene:ghost is not on this deck".into()) } else { Ok(()) });
+        assert_eq!(r.lacks.as_deref(), Some(&["row exit: scene:ghost is not on this deck".to_string(), "motion: denied".to_string()][..]));
+        assert_eq!(line(&r), "FLASH top@3: 1 missing", "only the pieces count");
+        deck.set_sensor(Sensor::Motion, Status::Live);
+        deck.set_sensor(Sensor::Position, Status::Denied);
+        assert_eq!(deck.about().lacks.as_deref(), Some(&["row exit: scene:ghost is not on this deck".to_string(), "position: denied".to_string()][..]), "today's state replaces the old line");
     }
 
     #[test]

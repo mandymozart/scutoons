@@ -4,6 +4,7 @@
 //! words 1, 2, 23, 24). Edits go through deck-story's one writer (`deck_story::shot`) and the one chapter-draft save,
 //! as the slices' do (#1111). Native editor only: on wasm the Inspector stays as it was.
 use super::inspector::{line, num, row, text_area, InspectorAnswer, InspectorPress};
+use super::way_in::{WayIn, WayInChange};
 use super::{DraftTarget, Pick, ShotKey, Story};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::text::Field;
@@ -36,6 +37,8 @@ pub struct ShotView {
     pub action: String,
     /// the view, when it is one of `VIEWS`
     pub view: Option<&'static str>,
+    /// how the play comes onto it from the shot before (#1192): read from the shown scene by the core
+    pub way_in: Option<WayIn>,
     /// the picture slot's value as stored (`asset`: a file's `image:` / `video:` address or a canvas's `generator:`)
     pub picture: Option<String>,
     pub cursor: Option<usize>,
@@ -78,6 +81,7 @@ impl Story {
             length: self.shot_seconds(scene, shot),
             action: shot.action_in(&locale).unwrap_or_default().to_string(),
             view: shot.view(),
+            way_in: self.way_in_view(),
             picture: shot.rest.get("asset").and_then(serde_json::Value::as_str).map(str::to_string),
             cursor: edit.map(|edit| edit.field.cursor),
             selection: edit.and_then(|edit| edit.field.selection()),
@@ -130,6 +134,8 @@ impl Story {
             InspectorPress::PictureCanvas => {
                 if self.open_shot_canvas(&view.key) { InspectorAnswer::Canvas } else { InspectorAnswer::Ignored }
             }
+            InspectorPress::WayIn(at) => self.way_in_answer(WayInChange::Kind(at)),
+            InspectorPress::WayInLength(longer) => self.way_in_answer(WayInChange::Length(longer)),
             InspectorPress::View(pressed) => {
                 // the picked view pressed again: the shot has none
                 let next = pressed.filter(|pressed| view.view != Some(*pressed));
@@ -138,6 +144,10 @@ impl Story {
             }
             _ => InspectorAnswer::Ignored,
         }
+    }
+
+    fn way_in_answer(&mut self, change: WayInChange) -> InspectorAnswer {
+        if self.ask_way_in(change) { InspectorAnswer::Edited } else { InspectorAnswer::Ignored }
     }
 
     /// One edit of the picked shot through the one chapter-draft save; a refusal lands in the status.
@@ -201,7 +211,7 @@ impl Story {
     pub(super) fn shot_rows(&self, view: &ShotView) -> usize {
         // the head, camera, length, the action's head, its lines, the view's label and pills, the picture's head,
         // its row and pills, a spare row
-        10 + view.action.split('\n').count().max(1)
+        10 + view.action.split('\n').count().max(1) + view.way_in.as_ref().map_or(0, |way| 4 + usize::from(way.length.is_some()))
     }
 }
 
@@ -231,6 +241,9 @@ impl ShotView {
             hits.push((r, InspectorPress::View(Some(view))));
         }
         y += t.size.row;
+        if let Some(way) = &self.way_in {
+            y = way.draw(d, t, Rect { y, ..area }, hits);
+        }
         // the shot's picture, a slot like every other (#1114, #1153): a file dropped on its row is uploaded into it,
         // the Library picks a file or a canvas, the Canvas float holds its canvas
         y += controls::section(d, t, area.x, y, area.w, "PICTURE", false);

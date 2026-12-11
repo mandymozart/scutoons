@@ -10,20 +10,20 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-10T12:58+01:00 — main c81b0a073, not pushed
+STATE 2026-12-11T16:04+01:00 — main 6d8f4a982, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
-- Claude B: dispatched #1205 — #1205 #1205 the add menu: a small picture first [list-20261210-claude-b-draft] → #1204 startup context, when the Claude slot is free
-- Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
+- Claude A: dispatched #1199 — #1199 #1199 u4 take main in and pictures [list-20261211-claude-a-1199u4d] → #1183 with #1179 u4 and u5: the proof on scene 25
+- Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
+- Claude C: returned #1194 — #1194 u2 waits on the owner's answer on far event addresses [list-20261211-claude-c-1194cc2]
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
-- Devin A: returned #1224 — #1224 u5merge returned @ 511be6fba; validated main 4f1d0f627, newer main not included [list-20261210-devin-a-u5merge] → #1193 u2: one loop search
-- Devin B: returned #1208 — #1208 unit 2 merge returned @ caf1333ab; race note: main advanced after verification [list-20261209-devin-b-u2merge]
-- Devin C: working #1224 — #1224 unit 6: stage/pick UI, Library look pill, Factory master wiring [list-20261210-devin-c-u6] → #1206 u1: the show row as a weave, after #1203
-- DeepSeek A: idle #None —  [-]
-- DeepSeek B: idle #None —  [-]
-- DeepSeek C: idle #None —  [-]
+- Devin A: dispatched #1211 — #1211 #1211 (S) U1 of the prep [list-20261211-devin-a-1211u1] → #1193 u2: one loop search
+- Devin B: running #1208 — #1208 #1208 (S) U4: one landing, a deck-spores add for every place [list-20261211-devin-b-1208u4]
+- Devin C: dispatched #1212 — #1212 #1212 (S) U1 of the prep [list-20261211-devin-c-1212u1] → #1206 u1: the show row as a weave, after #1203
+- DeepSeek A: dispatched #1215 — #1215 #1215 U6 camera values in the deck's controls [list-20261211-deepseek-a-1215u6]
+- DeepSeek B: dispatched #1108 — #1108 #1108 U1 the editor real-relay test seam [list-20261211-deepseek-b-1108u1]
+- DeepSeek C: dispatched #1226 — #1226 #1226 U3 of the prep [list-20261211-deepseek-c-1226u3]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
 - Qwen A: parked #None — Parked by the owner: slow and wrong on a one-file test [-]
@@ -34,15 +34,15 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
-- c6655a3a5 Merge #1223: unit 2, a bundle names its starter scene and New Scene takes the nearest. Refs #1223
-- 373c1fca7 Merge #1194: unit 1, far spores drawn dashed and saying when their source is unreachable. Refs #1194
-- e2c4271a9 Merge #1225: unit 6, Render draws clip frames on a 40 ms budget, its job tested, the fixtures' detail text. Refs #1225
-- 155f28d3c Merge #1197: unit 2, the loop hint in the editor's status line. Refs #1197
-- 7ea64ae79 Merge #1197: unit 1, the loop warning's core walk. Refs #1197
-- 77703b953 Merge #1198: unit 2, a loop without an end, its Stop and its round in the detail. Refs #1198
-- ecad317ff Merge #1223: unit 1, a new scene starts from the Starter scene in the Library. Refs #1223
-- ea53ce8ba Merge #1198: unit 1, the finite loop spore. Refs #1198
-Heavy lock: free · nobody waits
+- aeec8a66b Merge #1020: the surface format's texel width sets the copy's row pitch. Refs #1020
+- 3e7b11996 Merge #1215 U5: MediaPipe Face Landmarker in the page worker. Refs #1215
+- f53790caf Merge #1226 U2: a rig plays its attached parts as one scene. Refs #1226
+- 102aaec21 Merge #1021: OPEN EDITOR in the deck menus beside OPEN CREATOR. Refs #1021
+- 64ba3f90d Merge #1215 U4: the camera tracker worker on the page. Refs #1215
+- aee387a89 Merge #1226 U1: the drum machine as a rig bundle. Refs #1226
+- 449a85307 Merge #1215 U2 and U3: camera fold at the wasm boundary, the Start-tap gate. Refs #1215
+- f566ed3dc Merge main into feature/1215-u2: the U3 camera gate and main's phone motion. Refs #1215
+Heavy lock: held by deepseek-a-1215u6-dev since 16:01 · waiting, in order: ·   1. probe-exit3
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

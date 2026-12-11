@@ -33,6 +33,18 @@ pub enum WireIntent {
     Reconnect { thread: String, to: End },
 }
 
+impl WireIntent {
+    /// The canvas edit that is this intent, for a host whose document takes `authoring::edit` commands.
+    pub fn command(self) -> crate::authoring::edit::Command {
+        use crate::authoring::edit::Command;
+        match self {
+            Self::Connect { from, to } => Command::Connect { from, to },
+            Self::Cut { thread } => Command::Cut { thread },
+            Self::Reconnect { thread, to } => Command::Reconnect { thread, to },
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DropTarget {
     Pin(Pin),
@@ -53,7 +65,8 @@ impl DropTarget {
 }
 
 #[derive(Debug, PartialEq)]
-pub enum WireDrop {
+/// What a wire let go asks, the same for every host: an edit, the add offer of the empty canvas, or the check's sentence.
+pub enum LetGo {
     Edit(WireIntent),
     Add { from: End, at: (f32, f32) },
     Refused(String),
@@ -168,13 +181,13 @@ impl WireDrag {
     pub fn finish_checked(
         &mut self, drawn: &Drawn, opened: &HashSet<String>, target: DropTarget, at: (f32, f32),
         language: Language, check: impl FnOnce(&End, &End, Option<&str>) -> Result<(), String>,
-    ) -> Option<WireDrop> {
+    ) -> Option<LetGo> {
         let hand = self.finish_drag(at)?;
         match target {
             DropTarget::Elsewhere => None,
             DropTarget::Blank => Some(match hand.lifted {
-                Some(thread) => WireDrop::Edit(Drop::Cut(thread).intent(drawn, opened)?),
-                None => WireDrop::Add { from: end(drawn, opened, hand.from)?, at },
+                Some(thread) => LetGo::Edit(Drop::Cut(thread).intent(drawn, opened)?),
+                None => LetGo::Add { from: end(drawn, opened, hand.from)?, at },
             }),
             DropTarget::Pin(pin) => {
                 if hand.lifted.and_then(|index| drawn.graph.links.get(index))
@@ -183,13 +196,13 @@ impl WireDrag {
                     return None;
                 }
                 if let Err(why) = hand.check_target(drawn, opened, pin, language, check) {
-                    return Some(WireDrop::Refused(why));
+                    return Some(LetGo::Refused(why));
                 }
                 let drop = match hand.lifted {
                     Some(thread) => Drop::Reconnect { thread, to: pin },
                     None => Drop::Weave { from: hand.from, to: pin },
                 };
-                Some(WireDrop::Edit(drop.intent(drawn, opened)?))
+                Some(LetGo::Edit(drop.intent(drawn, opened)?))
             }
         }
     }
@@ -366,8 +379,8 @@ mod tests {
             let drop = drag.finish_checked(&drawn, &opened, DropTarget::Pin(pin), (30., 0.), Language::English,
                 |from, to, lifted| preview.check(from, to, lifted, Language::English));
             match refusal {
-                Some(why) => assert_eq!(drop, Some(WireDrop::Refused(why.sentence(Language::English))), "{id}"),
-                None => assert_eq!(drop, Some(WireDrop::Edit(WireIntent::Connect {
+                Some(why) => assert_eq!(drop, Some(LetGo::Refused(why.sentence(Language::English))), "{id}"),
+                None => assert_eq!(drop, Some(LetGo::Edit(WireIntent::Connect {
                     from: End { spore: "source".into(), port: "out".into() },
                     to: End { spore: id.into(), port: "in".into() },
                 }))),
@@ -401,7 +414,7 @@ mod tests {
         assert!(drag.hand().unwrap().check_target(&drawn, &opened, (2, false, 0), Language::English, check).is_ok());
         assert_eq!(
             drag.finish_checked(&drawn, &opened, DropTarget::Pin((1, false, 0)), (30., 0.), Language::English, check),
-            Some(WireDrop::Refused("This outlet carries video. The inlet takes still.".into())),
+            Some(LetGo::Refused("This outlet carries video. The inlet takes still.".into())),
         );
         start(&mut drag);
         let blank = Rect { x: 0., y: 0., w: 40., h: 40. };
@@ -413,7 +426,7 @@ mod tests {
         let wire = deck_kit::base::wire::Wire::hang(at, (38., 10.), 8.);
         assert_eq!(DropTarget::at(&hits, &[(0, wire)], at, None), DropTarget::Elsewhere);
         let target = DropTarget::at(&hits, &[(0, wire)], at, Some(0));
-        let Some(WireDrop::Add { from, at: placed }) =
+        let Some(LetGo::Add { from, at: placed }) =
             drag.finish_checked(&drawn, &opened, target, at, Language::English, check)
         else { panic!("blank release should offer insertions") };
         assert_eq!(placed, at);

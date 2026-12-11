@@ -54,7 +54,7 @@ export interface MotionStartOptions {
 export type MotionCoreSource = MotionCore | string | URL | (() => Promise<MotionCore>);
 
 /** deck-core's motion rules in their own live_core.wasm instance, fetched lazily at the Start tap. */
-export async function motionCoreFromWasm(wasm: string | URL): Promise<MotionCore> {
+export async function motionCoreFromWasm(wasm: string | URL): Promise<MotionSensors> {
 	const answer = await fetch(wasm);
 	if (!answer.ok) throw new Error(`live_core.wasm: ${answer.status}`);
 	const core = await WasmCore.instantiate(await answer.arrayBuffer(), 48_000, 2);

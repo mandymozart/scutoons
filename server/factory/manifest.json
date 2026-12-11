@@ -1,6 +1,6 @@
 {
     "id": "scutoons",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "author": "SCUTOONS",
     "items": {
         "module:walk": {
@@ -1246,6 +1246,22 @@
                 }
             },
             "sha256": "a675c7880525e97775c6e99ee470f8fa09bf46a8a3e4332673f4ea1c2df9b4c6"
+        },
+        "canvas-bundle:shipped": {
+            "revision": 1,
+            "document": {
+                "id": "shipped",
+                "name": "Shipped",
+                "factory": true,
+                "masters": [
+                    "generator:render",
+                    "generator:ink"
+                ],
+                "starts": {
+                    "video": "generator:render"
+                }
+            },
+            "sha256": "d98074ac0b1cad603e674bf2183604f1a29f9b916c59ab85c420182c61dbaceb"
         }
     }
 }

@@ -22,6 +22,9 @@ pub struct AnimaticFrame {
     pub shot: Option<String>,
     pub reference: Option<String>,
     pub camera: Option<String>,
+    /// the way into the shot: the camera of the shot played before it in the same story scene, and when this shot
+    /// began (s); none for a scene's first shot or the same camera
+    pub way_from: Option<(String, f64)>,
     pub next_scene: Option<String>,
     pub next_reference: Option<String>,
     pub seconds: f64,
@@ -29,6 +32,15 @@ pub struct AnimaticFrame {
     pub per_bar: u32,
     pub playing: bool,
     pub seeked: bool,
+}
+
+/// the camera of the shot before `shot` in `scene` and when `shot` begins, when the two shots have different cameras
+fn way_from(story: &Story, scene: &deck_story::story::StoryScene, shot: &str) -> Option<(String, f64)> {
+    let spans = shot_spans(story, scene)?;
+    let at = spans.iter().position(|(s, ..)| s.id == shot)?;
+    let (before, (now, start, _)) = (spans.get(at.checked_sub(1)?)?.0, &spans[at]);
+    let (from, to) = (before.camera.as_ref()?, now.camera.as_ref()?);
+    (from != to).then(|| (from.clone(), *start))
 }
 
 impl NativeTimeline {
@@ -154,6 +166,7 @@ impl Controls {
             shot: shot.map(|shot| shot.id.clone()),
             reference: reference(scene),
             camera: shot.and_then(|shot| shot.camera.clone()),
+            way_from: shot.and_then(|shot| way_from(story, scene, &shot.id)),
             next_scene: next.map(str::to_owned),
             next_reference: next.and_then(|id| story.scene_by_id(id)).and_then(reference),
             seconds: cursor.at,

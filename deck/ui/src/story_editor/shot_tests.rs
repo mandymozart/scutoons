@@ -198,7 +198,8 @@ fn the_shots_picture_is_a_slot_its_library_and_canvas_the_one_machinery() {
     for shown in ["PICTURE", "Library", "Canvas"] {
         assert!(texts.contains(&shown), "{shown} in {texts:?}");
     }
-    assert!(texts.iter().any(|text| text.starts_with("image:cat/first")), "the slot's file, fitted to the row: {texts:?}");
+    let fitted = |text: &&str| *text == "image:cat/first.png" || (text.starts_with("image:cat/") && text.ends_with('…'));
+    assert!(texts.iter().any(fitted), "the slot's file, fitted to the row: {texts:?}");
     assert!(hits.iter().any(|(_, p)| *p == InspectorPress::PictureRow), "the row a file is dropped on");
     // Library: the host's pick is asked for this shot's slot; nothing is written here
     press(&mut story, &InspectorPress::PictureLibrary);
@@ -209,4 +210,29 @@ fn the_shots_picture_is_a_slot_its_library_and_canvas_the_one_machinery() {
     assert_eq!(story.canvas_slot(), Some(&CanvasSlot { scene: SCENE.into(), representation: "shots/first/asset".into() }));
     // a shot without a picture says none
     assert_eq!(picked("second").shot_inspector().unwrap().picture, None);
+}
+
+#[test]
+fn the_way_in_is_the_shown_scenes_read_and_its_presses_are_asked_of_the_host() {
+    let mut story = picked("second");
+    assert_eq!(story.way_in_wanted(), Some(("fixture-main".into(), "close".into())), "the shown scene and the shot's camera");
+    assert_eq!(story.shot_inspector().unwrap().way_in, None, "nothing shown before the host read it");
+    let read = WayIn { scene: "fixture-main".into(), camera: "close".into(), kinds: vec!["cut", "glide"], on: 1, length: Some("2 bars".into()), editable: true };
+    story.receive_way_in(Some(read.clone()));
+    assert_eq!(story.shot_inspector().unwrap().way_in, Some(read.clone()));
+    let texts = draw(&story).0.texts().iter().map(|t| t.to_string()).collect::<Vec<_>>();
+    for shown in ["WAY IN", "cut", "glide", "2 bars", "Longer"] {
+        assert!(texts.iter().any(|t| t == shown), "{shown} in {texts:?}");
+    }
+    assert_eq!(press(&mut story, &InspectorPress::WayIn(0)), InspectorAnswer::Edited);
+    press(&mut story, &InspectorPress::WayInLength(true));
+    let asked: Vec<WayInChange> = story.take_way_in_edits().into_iter().map(|e| e.change).collect();
+    assert_eq!(asked, [WayInChange::Kind(0), WayInChange::Length(true)]);
+    assert!(story.saved_fixture().is_none(), "the host writes the scene's row, nothing here");
+    // a scene that follows a base: its way in reads, no chip is pressable
+    story.receive_way_in(Some(WayIn { editable: false, ..read }));
+    assert!(!draw(&story).1.iter().any(|(_, p)| matches!(p, InspectorPress::WayIn(_))));
+    // another shot's reading is not this one's
+    story.pick(Pick::Shot(key("first")));
+    assert_eq!(story.shot_inspector().unwrap().way_in, None);
 }

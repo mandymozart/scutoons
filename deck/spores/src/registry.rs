@@ -1,7 +1,7 @@
 //! The one add list (ONE-CANVAS.md, unit 1): the spores a canvas can add, from one provider for each family. What is
 //! offered depends on what is open (`Sources`) and on nothing else; the place the canvas is opened on only says which of
 //! it is relevant there (`Relevance`), so every canvas is given the same ids. A new family is one more provider.
-use crate::builtin::{self, dmx_event, event, ADDRESSED, HAND};
+use crate::builtin::{self, dmx_event, event, far_event, ADDRESSED, HAND, LIBRARY};
 use crate::results::{pick, story};
 use crate::wildcard::Wildcard;
 use deck_space::graph::Kind;
@@ -16,6 +16,19 @@ use serde_json::Value;
 pub struct Sources<'a> {
     pub chapter: Option<Chapter<'a>>,
     pub rig: Option<&'a Bundle>,
+    /// the Library items of other toons the host holds (#1208 unit 1); empty until a host passes them
+    pub library: &'a [LibraryItem],
+}
+
+/// A Library item of another toon a host holds: the parts a source candidate is offered from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryItem {
+    /// the toon the item belongs to (`catpope`)
+    pub toon: String,
+    /// the item's key in that toon's Library, A14-shaped (`scene:nave`)
+    pub item: String,
+    /// what a person reads in the list
+    pub label: String,
 }
 
 #[derive(Clone, Copy)]
@@ -47,6 +60,40 @@ impl Place<'_> {
     fn plays_sound(&self) -> bool {
         matches!(self, Place::Rig { track: true })
     }
+
+    /// The runtime drivers a place has for a stored spore. A rig level with a track is the one canvas
+    /// with the deck's sound engine today; slot and master canvases are authoring surfaces and a row is
+    /// the conductor's. `editor` is every canvas's authoring-time driver.
+    pub fn drivers(&self) -> &'static [sp::Driver] {
+        match self {
+            Place::Slot { .. } | Place::Master => &[sp::Driver::Editor, sp::Driver::Server],
+            Place::Rig { track: true } => &[sp::Driver::Deck, sp::Driver::Editor],
+            Place::Rig { track: false } => &[sp::Driver::Editor],
+            Place::Row => &[sp::Driver::Conductor, sp::Driver::Editor],
+        }
+    }
+
+    pub fn runs_driver(&self, driver: sp::Driver) -> bool {
+        self.drivers().contains(&driver)
+    }
+
+    /// Whether the candidate's own driver is one this place runs. Sound candidates become deck-driven
+    /// spores (`builtin::candidate_spore`, the rig's projection); a Library source becomes server-driven
+    /// there too. The other families keep the driver's present meaning on their canvas, so the minimal
+    /// unit opens the fact for the sound engine and the Library source only.
+    fn runs_candidate(&self, candidate: &Candidate) -> bool {
+        if candidate.id.starts_with(LIBRARY) {
+            return self.runs_driver(sp::Driver::Server);
+        }
+        candidate.family != sp::Family::Sound || self.runs_driver(sp::Driver::Deck)
+    }
+}
+
+/// Whether `spore` runs on the canvas scope it is drawn in. The scope is what a stored weave carries of
+/// its place; a rig's sound nodes are compiled into the rig, a sound spore stored on any other canvas
+/// only stands there until the ticket that makes it run.
+pub fn spore_runs_in_scope(scope: sp::Scope, spore: &sp::Spore) -> bool {
+    protocol::spore_checks::spore_runs_in_scope(scope, spore)
 }
 
 /// A family of spores. `offers` does not see the place: a place cannot take an entry away.
@@ -55,7 +102,7 @@ struct Provider {
     fits: fn(&Place, &Candidate) -> bool,
 }
 
-const PROVIDERS: [Provider; 12] = [
+const PROVIDERS: [Provider; 14] = [
     Provider { offers: |_| vec![event(HAND, "By hand")], fits: |place, _| !matches!(place, Place::Rig { track: false }) },
     Provider { offers: own_events, fits: |place, candidate| place.makes_versions() || (matches!(place, Place::Row) && candidate.id.starts_with(canvas_events::KIND)) },
     Provider { offers: midi, fits: |place, _| place.plays_sound() },
@@ -66,9 +113,13 @@ const PROVIDERS: [Provider; 12] = [
     Provider { offers: |_| vec![Candidate::new(builtin::CONDITION, "Condition", sp::Family::Rule, builtin::condition_items(""))], fits: |place, _| place.makes_versions() },
     Provider { offers: |_| vec![Candidate::new(builtin::LOOP, "Loop", sp::Family::Rule, builtin::loop_items(""))], fits: |place, _| place.makes_versions() },
     Provider { offers: |_| Wildcard::ALL.map(Wildcard::candidate).into(), fits: |place, _| place.makes_versions() },
-    Provider { offers: modules, fits: |place, _| place.plays_sound() },
+    Provider { offers: modules, fits: |place, _| place.plays_sound() || place.makes_versions() || matches!(place, Place::Row) },
+    // no far transport or grant exists yet (#1151's external remainder), so the wide scopes are listed but fit no canvas yet
+    Provider { offers: wide_events, fits: |_, _| false },
     Provider { offers: chapter_events, fits: of_another_use },
     Provider { offers: target_events, fits: |place, _| matches!(place, Place::Slot { .. }) },
+    // a Library source from another toon: relevant where a canvas can hear a far source (slot, rig track, row)
+    Provider { offers: library_sources, fits: |place, _| matches!(place, Place::Slot { .. } | Place::Rig { track: true } | Place::Row) },
 ];
 
 /// Every spore a canvas can add, each with its relevance for `place`.
@@ -77,6 +128,7 @@ pub fn candidates(sources: &Sources, place: &Place) -> Vec<Candidate> {
         let mut offered = (provider.offers)(sources);
         for candidate in &mut offered {
             candidate.relevance = if (provider.fits)(place, candidate) { Relevance::Here } else { Relevance::Elsewhere };
+            candidate.runs_here = place.runs_candidate(candidate);
         }
         offered
     }).collect()
@@ -84,7 +136,12 @@ pub fn candidates(sources: &Sources, place: &Place) -> Vec<Candidate> {
 
 /// The list on a rig's canvas; `from` is the outlet of a wire let go on it.
 pub fn on_rig(checks: &SporeWireChecks, from: Option<&sp::End>) -> Vec<Candidate> {
-    let sources = Sources { rig: Some(checks.bundle()), ..Sources::default() };
+    on_rig_with_library(checks, from, &[])
+}
+
+/// The list on a rig's canvas with the Library items its host holds.
+pub fn on_rig_with_library(checks: &SporeWireChecks, from: Option<&sp::End>, library: &[LibraryItem]) -> Vec<Candidate> {
+    let sources = Sources { rig: Some(checks.bundle()), library, ..Sources::default() };
     let mut all = candidates(&sources, &Place::Rig { track: checks.add_track().is_some() });
     if from.is_some_and(|from| !checks.starts_patch(from)) {
         for patch in all.iter_mut().filter(|candidate| candidate.id == Kind::Events.name()) {
@@ -99,6 +156,16 @@ fn own_events(_: &Sources) -> Vec<Candidate> {
     let mut all = vec![event(&story::event_kind(story::CHANGED), "On change")];
     all.extend(canvas_events::ALL.map(|name| event(&story::event_kind(name), name)));
     all
+}
+
+/// The wider event scopes as ordinary rows of the one list. Their transport is not built (#1151's external remainder):
+/// each names the clearance it would need, through the same missing-clearance refusal as every other row.
+fn wide_events(_: &Sources) -> Vec<Candidate> {
+    let mut toon = far_event("event:toon", "Toon event");
+    toon.clearance = Some("toon editor".into());
+    let mut universe = far_event("event:universe", "Universe event");
+    universe.clearance = Some("two-toon listener grant".into());
+    vec![toon, universe]
 }
 
 fn midi(_: &Sources) -> Vec<Candidate> {
@@ -158,6 +225,14 @@ fn target_events(sources: &Sources) -> Vec<Candidate> {
     sources.chapter.map(|chapter| story::target_events(chapter.doc, chapter.address, chapter.targets)).unwrap_or_default()
 }
 
+/// The other toons' Library items, one source candidate each: `library:<toon>/<item>` cannot collide with the
+/// canvas's own things, which never carry the `library` word (A14: places and sources never share a word).
+fn library_sources(sources: &Sources) -> Vec<Candidate> {
+    sources.library.iter()
+        .map(|item| event(&format!("{LIBRARY}{}/{}", item.toon, item.item), &format!("{} · {}", item.toon, item.label)))
+        .collect()
+}
+
 /// What the platform ships, with nothing open.
 #[cfg(test)]
 pub(crate) fn shipped() -> Vec<Candidate> {
@@ -167,7 +242,7 @@ pub(crate) fn shipped() -> Vec<Candidate> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::menu::{add_rows, AddPage};
+    use crate::menu::{add_rows, Access, Group};
     use protocol::spore_text::Language;
     use serde_json::json;
 
@@ -198,14 +273,14 @@ mod tests {
     fn a_slot_a_rig_and_a_row_are_given_the_same_ids() {
         let (doc, rig) = (doc(), rig());
         let targets = |_: &str| vec!["catpope".to_string()];
-        let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig) };
+        let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig), library: &[] };
         let ids = |place: Place| candidates(&sources, &place).into_iter().map(|c| c.id).collect::<Vec<_>>();
         let slot = ids(SLOT);
         for place in [Place::Master, Place::Rig { track: true }, Place::Rig { track: false }, Place::Row] {
             assert_eq!(ids(place), slot, "{place:?}");
         }
         for id in [
-            "event:hand", "event:changed", "event:canvas:failed", "event:midi:16", "event:canvas:drone:canvas.started",
+            "event:hand", "event:changed", "event:canvas:failed", "event:toon", "event:universe", "event:midi:16", "event:canvas:drone:canvas.started",
             "render", "pick", "prompt", "condition", "loop", "wildcard:canon", "mixer", "events",
             "event:address:story:chapter:catpope:3/story-25/render#canvas.failed",
             "event:address:story:chapter:catpope:3/story-26/render#canvas.failed",
@@ -232,13 +307,14 @@ mod tests {
     fn the_place_says_what_is_relevant() {
         let (doc, rig) = (doc(), rig());
         let targets = |_: &str| vec!["catpope".to_string()];
-        let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig) };
-        let shipped = [
+        let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig), library: &[] };
+        let mut shipped = vec![
             "event:hand", "event:changed", "event:canvas:started", "event:canvas:succeeded", "event:canvas:failed",
             "event:canvas:refused", "event:canvas:picked", "render", "driver", "instructions", "frame", "driver:still", "instructions:still", "pick",
             "prompt", "condition", "loop", "wildcard:slot", "wildcard:shot",
             "wildcard:canon", "wildcard:sketches",
         ];
+        shipped.extend(node_kinds());
         assert_eq!(here(&candidates(&sources, &Place::Master)), shipped);
         let slot = candidates(&sources, &SLOT);
         let slot = here(&slot);
@@ -263,6 +339,134 @@ mod tests {
             assert!(row.iter().any(|id| *id == story::event_kind(name)), "{name} in {row:?}");
         }
         assert!(!row.contains(&"event:changed"), "a row has no base whose change it hears");
+        assert!(row.ends_with(&node_kinds()), "a module may stand on the row's canvas: {row:?}");
+    }
+
+    fn empty_weave(scope: sp::Scope) -> sp::Weave {
+        sp::Weave {
+            scope,
+            context: "test".into(),
+            levels: Vec::new(),
+            spores: Vec::new(),
+            threads: Vec::new(),
+            stubs: Vec::new(),
+            problems: Vec::new(),
+            canvas: None,
+            home: None,
+        }
+    }
+
+    #[test]
+    fn a_sound_module_added_on_a_slot_canvas_is_stored_without_a_validation_refusal() {
+        let list = candidates(&Sources::default(), &SLOT);
+        let module = list.iter().find(|candidate| candidate.id == "mixer").unwrap();
+        let spore = builtin::candidate_spore(module, "mixer", "generator:render");
+        assert_eq!((spore.family, spore.driver), (sp::Family::Sound, sp::Driver::Deck));
+        let mut doc = crate::authoring::CanvasDoc {
+            canvas: crate::authoring::FORMAT,
+            id: "generator:render".into(),
+            name: "Render".into(),
+            home: "story:chapter:catpope:3/story-25/render".into(),
+            version: 1,
+            clone_of: None,
+            archived: false,
+            listeners_off: Default::default(),
+            variables: Default::default(),
+            spores: Vec::new(),
+            threads: Vec::new(),
+            stubs: Vec::new(),
+            layout: None,
+        };
+        let command = crate::authoring::edit::Command::Add {
+            spore: Box::new(spore),
+            at: sp::Point { x: 4.0, y: 3.0 },
+            join: None,
+        };
+        let slot = doc.home.clone();
+        assert!(doc.edit(&slot, &empty_weave(sp::Scope::Story), &command).unwrap(), "the stored canvas takes the not-running spore");
+        assert_eq!(doc.spores[0].kind, "mixer");
+    }
+
+    #[test]
+    fn a_module_on_a_slot_or_row_is_addable_with_the_not_running_words() {
+        for (place, scope) in [(SLOT, sp::Scope::Story), (Place::Row, sp::Scope::Show)] {
+            let list = candidates(&Sources::default(), &place);
+            let module = list.iter().find(|candidate| candidate.id == "mixer").unwrap();
+            assert_eq!(module.relevance, Relevance::Here, "the module may stand there");
+            assert!(!module.runs_here, "its deck driver is not there");
+            for (language, words) in [(Language::English, "not running here"), (Language::German, "läuft hier nicht")] {
+                let rows = add_rows(&empty_weave(scope), None, &list, language, &Access::default()).unwrap();
+                let row = rows.rows.iter().find(|row| row.addition.spore_kind == "mixer").expect("the module row");
+                assert!(row.addable(), "the note does not disable the add");
+                assert_eq!(row.chip.as_deref(), Some(words));
+                assert!(row.shown_detail().contains(words), "{}", row.shown_detail());
+            }
+        }
+        let rig = candidates(&Sources::default(), &Place::Rig { track: true });
+        let mixer = rig.iter().find(|candidate| candidate.id == "mixer").unwrap();
+        assert!(mixer.runs_here, "the rig's deck driver runs it");
+        let rows = add_rows(&empty_weave(sp::Scope::Rig), None, &rig, Language::English, &Access::default()).unwrap();
+        assert!(rows.rows.iter().find(|row| row.addition.spore_kind == "mixer").unwrap().chip.is_none());
+        assert!(here(&candidates(&Sources::default(), &Place::Rig { track: false })).is_empty(), "the rig keeps its compiled-only rule");
+    }
+
+    #[test]
+    fn a_library_source_from_another_toon_is_here_on_a_slot_a_rig_track_and_a_row() {
+        let items = [LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
+        let sources = Sources { library: &items, ..Sources::default() };
+        for place in [SLOT, Place::Rig { track: true }, Place::Row] {
+            let list = candidates(&sources, &place);
+            let source = list.iter().find(|candidate| candidate.id == "library:catpope/scene:nave")
+                .unwrap_or_else(|| panic!("the source is offered on {place:?}"));
+            assert_eq!(source.relevance, Relevance::Here, "{place:?}");
+        }
+        // the same id everywhere: the offers do not see the place, and the id shares no word with the canvas's own things
+        let slot = candidates(&sources, &SLOT).into_iter().map(|c| c.id).collect::<Vec<_>>();
+        for place in [Place::Rig { track: true }, Place::Row, Place::Master, Place::Rig { track: false }] {
+            assert_eq!(candidates(&sources, &place).into_iter().map(|c| c.id).collect::<Vec<_>>(), slot, "{place:?}");
+        }
+        let unique: std::collections::HashSet<_> = slot.iter().collect();
+        assert_eq!(unique.len(), slot.len(), "an id names one entry");
+        assert!(slot.iter().filter(|id| id.starts_with(LIBRARY)).count() == 1, "one fixture item, one source id");
+        // a master and a trackless rig level list it as Elsewhere: nothing there hears a far source
+        for place in [Place::Master, Place::Rig { track: false }] {
+            let source = candidates(&sources, &place).into_iter().find(|c| c.id == "library:catpope/scene:nave").unwrap();
+            assert_eq!(source.relevance, Relevance::Elsewhere, "{place:?}");
+        }
+        // nothing offered without a host passing the items
+        assert!(!candidates(&Sources::default(), &SLOT).iter().any(|c| c.id.starts_with(LIBRARY)));
+    }
+
+    #[test]
+    fn a_library_source_builds_its_server_driven_spore_with_the_source_address() {
+        let items = [LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
+        let sources = Sources { library: &items, ..Sources::default() };
+        let slot = candidates(&sources, &SLOT);
+        let candidate = slot.iter().find(|candidate| candidate.id == "library:catpope/scene:nave").unwrap();
+        assert!(candidate.runs_here, "a story canvas has the server driver");
+        let spore = builtin::candidate_spore(candidate, "nave-listener", "generator:render");
+        assert_eq!(spore.kind, protocol::spore_checks::LIBRARY_SOURCE);
+        assert_eq!(spore.address, "library:catpope/scene:nave");
+        assert_eq!((spore.family, spore.driver), (sp::Family::Event, sp::Driver::Server));
+        assert_eq!(spore.detail.as_deref(), Some(builtin::LIBRARY_SOURCE_DETAIL));
+        assert!(spore.interface.as_ref().unwrap().items.iter().any(|item| item.id == "events" && item.dir == sp::Direction::Out));
+        assert_eq!(crate::weave::event_outlet(&spore).map(|port| port.id.as_str()), Some("events"), "the source carries its play");
+        assert!(protocol::spore_checks::interface_problems(&spore).is_empty());
+        assert!(protocol::spore_checks::spore_runs_in_scope(sp::Scope::Story, &spore));
+
+        for (place, scope) in [(Place::Row, sp::Scope::Show), (Place::Rig { track: true }, sp::Scope::Rig)] {
+            let list = candidates(&sources, &place);
+            let candidate = list.iter().find(|candidate| candidate.id == "library:catpope/scene:nave").unwrap();
+            assert_eq!(candidate.relevance, Relevance::Here, "the source may stand there");
+            assert!(!candidate.runs_here, "the place has no server driver");
+            assert!(!protocol::spore_checks::spore_runs_in_scope(scope, &spore));
+            for (language, words) in [(Language::English, "not running here"), (Language::German, "läuft hier nicht")] {
+                let rows = add_rows(&empty_weave(scope), None, &list, language, &Access::default()).unwrap();
+                let row = rows.rows.iter().find(|row| row.addition.spore_kind == candidate.id).expect("the Library source row");
+                assert!(row.addable(), "the note does not disable the add");
+                assert_eq!(row.chip.as_deref(), Some(words));
+            }
+        }
     }
 
     #[test]
@@ -270,15 +474,14 @@ mod tests {
         let rig = rig();
         let checks = rig.spore_wire_checks("drone").unwrap();
         let weave = rig.spores("drone").unwrap();
-        let rows = |from: Option<&sp::End>, page| add_rows(&weave, from, &on_rig(&checks, from), Language::English, page).unwrap();
-        let labels = |rows: Vec<crate::menu::AddRow>| rows.into_iter().map(|row| row.label).collect::<Vec<_>>();
-        let mut palette = vec!["By hand", "Listen to an event…"];
-        palette.extend(node_kinds());
-        assert_eq!(labels(rows(None, AddPage::Palette)), palette);
-        let events = rows(None, AddPage::Here);
-        let refused: Vec<_> = events.iter().filter(|row| row.reason.is_some()).map(|row| row.label.as_str()).collect();
-        assert_eq!(refused, [canvas_events::SUCCEEDED, canvas_events::FAILED, canvas_events::PICKED]);
-        assert!(events.iter().any(|row| row.label == "drone · canvas.started"));
+        let list = |from: Option<&sp::End>| add_rows(&weave, from, &on_rig(&checks, from), Language::English, &Access::default()).unwrap();
+        let all = list(None);
+        let fits: Vec<&str> = all.rows.iter().filter(|row| row.group == Group::Fits).map(|row| row.label.as_str()).collect();
+        assert_eq!(fits[0], "By hand");
+        assert!(fits.contains(&"drone · canvas.started") && fits.contains(&"DMX channel 512") && node_kinds().iter().all(|kind| fits.contains(kind)), "{fits:?}");
+        assert!(all.rows.iter().any(|row| row.label == "Render" && row.group == Group::Elsewhere), "an entry that does not fit is listed, not hidden");
+        assert!(all.rows.iter().all(|row| row.reason.is_none() || matches!(row.addition.spore_kind.as_str(), "event:toon" | "event:universe")),
+            "only the wide scopes' missing clearances refuse a row, never its place: {:?}", all.rows.iter().filter_map(|row| row.reason.as_ref()).collect::<Vec<_>>());
 
         // an Events patch's start takes a local note: By hand, not a tone's output
         let starts = |from: sp::End| on_rig(&checks, Some(&from)).iter()
@@ -287,6 +490,7 @@ mod tests {
         assert!(starts(sp::End { spore: hand.id.clone(), port: "events".into() }));
         assert!(!starts(sp::End { spore: "fifth".into(), port: "out".into() }));
         let root = rig.spore_wire_checks("").unwrap();
-        assert!(add_rows(&rig.spores("").unwrap(), None, &on_rig(&root, None), Language::English, AddPage::Palette).unwrap().is_empty());
+        let root = add_rows(&rig.spores("").unwrap(), None, &on_rig(&root, None), Language::English, &Access::default()).unwrap();
+        assert!(root.rows.iter().all(|row| row.group == Group::Elsewhere) && !root.rows.is_empty(), "a level that plays nothing fits nothing and still lists everything");
     }
 }

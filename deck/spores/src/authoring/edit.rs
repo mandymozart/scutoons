@@ -44,8 +44,12 @@ pub enum Command {
     Cut { thread: String },
     /// a wire's inlet end moved onto another inlet
     Reconnect { thread: String, to: sp::End },
-    /// a prompt spore's text set (#1177): the prompt the master's weave holds, variables in braces
+    /// a text a spore holds set: a prompt spore's prompt (#1177), variables in braces, or Frame's or Render's
+    /// look (#1224) – on an instance either is an overwrite of the master's text, never a copy
     SetText { spore: String, text: String },
+    /// one named text item of a spore set (#1225 unit 11): Render's `preset`, or any other item the spore holds;
+    /// on an instance an overwrite of the master's text, never a copy
+    SetItemText { spore: String, item: String, text: String },
     /// one of the master's own prompt variables declared or taken back (#1177): the names each use sets a value for
     Declare { name: String, declared: bool },
     /// a control item's value set inside its range (Frame's and Render's Line and Hold)
@@ -65,9 +69,11 @@ pub enum Change {
 impl Command {
     pub fn change(&self) -> Change {
         match self {
-            Command::Move { .. } | Command::SetText { .. } | Command::Declare { .. } | Command::SetValue { .. } => {
-                Change::Overwrite
-            }
+            Command::Move { .. }
+            | Command::SetText { .. }
+            | Command::SetItemText { .. }
+            | Command::Declare { .. }
+            | Command::SetValue { .. } => Change::Overwrite,
             Command::Add { .. } => Change::Addition,
             Command::Remove { .. } | Command::Connect { .. } | Command::Cut { .. } | Command::Reconnect { .. } => {
                 Change::Weave
@@ -82,22 +88,19 @@ impl Command {
         match self {
             Command::Move { at } => at.iter().map(|(id, _)| path(&["layout", "placed", id])).collect(),
             Command::SetText { spore, .. } => {
-                let item = doc.spores.iter().find(|known| known.id == *spore).map_or(builtin::PROMPT_ITEM, |known| text_item(&known.kind));
-                vec![path(&["spores", spore, "interface", "items", item, "text"])]
+                // one command names no item: a prompt spore's text is its prompt, a condition's its expression, Frame's and Render's its look.
+                // Every path is returned; a spore holds only one of them and a missing one lands nowhere.
+                vec![
+                    path(&["spores", spore, "interface", "items", builtin::PROMPT_ITEM, "text"]),
+                    path(&["spores", spore, "interface", "items", builtin::CONDITION_ITEM, "text"]),
+                    path(&["spores", spore, "interface", "items", builtin::FRAME_LOOK, "text"]),
+                ]
             }
+            Command::SetItemText { spore, item, .. } => vec![path(&["spores", spore, "interface", "items", item, "text"])],
             Command::Declare { .. } => vec![path(&["variables"])],
             Command::SetValue { spore, item, .. } => vec![path(&["spores", spore, "interface", "items", item, "value"])],
             _ => Vec::new(),
         }
-    }
-}
-
-/// the item that holds the text of a spore of this kind: a prompt's, or a condition's expression
-fn text_item(kind: &str) -> &'static str {
-    if kind == builtin::CONDITION {
-        builtin::CONDITION_ITEM
-    } else {
-        builtin::PROMPT_ITEM
     }
 }
 
@@ -396,26 +399,62 @@ impl CanvasDoc {
                 true
             }
             Command::SetText { spore, text } => {
-                let item = self
-                    .spores
-                    .iter_mut()
-                    .find(|known| known.id == *spore && (known.kind == builtin::PROMPT || known.kind == builtin::CONDITION))
-                    .and_then(|known| {
-                        let item = text_item(&known.kind);
-                        known.interface.as_mut().and_then(|interface| interface.items.iter_mut().find(|known| known.id == item))
-                    })
+                let Some(known) = self.spores.iter_mut().find(|known| known.id == *spore) else {
+                    return Err("This spore holds no text.".into());
+                };
+                let (item_id, prompt, look) = match known.kind.as_str() {
+                    builtin::PROMPT => (builtin::PROMPT_ITEM, true, false),
+                    builtin::CONDITION => (builtin::CONDITION_ITEM, false, false),
+                    builtin::FRAME => (builtin::FRAME_LOOK, false, true),
+                    builtin::RENDER_SPORE => (builtin::FRAME_LOOK, false, true),
+                    _ => return Err("This spore holds no text.".into()),
+                };
+                let label = known.label.clone();
+                let item = known
+                    .interface
+                    .as_mut()
+                    .and_then(|interface| interface.items.iter_mut().find(|item| item.id == item_id))
                     .ok_or("This spore holds no text.")?;
                 if item.text.as_deref() == Some(text.as_str()) {
                     return Ok(false);
                 }
-                // what the engine cannot read is refused here, not at the run: a broken brace, a function, a list; a
-                // condition's wrong expression is kept and says what is wrong on its card, where it was typed
-                if item.id == builtin::PROMPT_ITEM {
+                if prompt {
+                    // what the engine cannot read is refused here, not at the run: a broken brace, a function, a list;
+                    // a condition's wrong expression is kept and says what is wrong on its card, where it was typed
                     if let Some(problem) = deck_space::variables::syntax_problems(text).into_iter().next() {
                         return Err(problem.text);
                     }
                 }
+                if look && deck_space::story::Look::parse(text).is_none() {
+                    return Err(format!("{}: its look {text:?} is no look.", label));
+                }
                 item.text = Some(text.clone());
+                true
+            }
+            Command::SetItemText { spore, item, text } => {
+                let Some(known) = self.spores.iter_mut().find(|known| known.id == *spore) else {
+                    return Err("This spore holds no text.".into());
+                };
+                let label = known.label.clone();
+                let held = known
+                    .interface
+                    .as_mut()
+                    .and_then(|interface| interface.items.iter_mut().find(|held| held.id == *item))
+                    .ok_or("This spore holds no text.")?;
+                if held.text.as_deref() == Some(text.as_str()) {
+                    return Ok(false);
+                }
+                // the same guards SetText applies, chosen by the item's id
+                if *item == builtin::PROMPT_ITEM {
+                    let problem = deck_space::variables::syntax_problems(text).into_iter().next();
+                    if let Some(problem) = problem {
+                        return Err(problem.text);
+                    }
+                }
+                if *item == builtin::FRAME_LOOK && deck_space::story::Look::parse(text).is_none() {
+                    return Err(format!("{label}: its look {text:?} is no look."));
+                }
+                held.text = Some(text.clone());
                 true
             }
             Command::SetValue { spore, item, value } => {

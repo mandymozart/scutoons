@@ -33,8 +33,8 @@ use crate::live_cameras::{Held, Holders, Holding, Seat};
 use crate::rig::Stream;
 use protocol::lines::{line, Lines, DATAGRAM_MAX};
 use protocol::{
-    Assign, CameraFlash, CameraForce, CameraLeave, Cameras, DeckEvent, DeckEvents, DeckGraph, DeckListen, DeckMidi, DeckQuality, DeckSynced, DeckValues, Empty, Envelope, HandPose, HandRecord, HandState, HandView, Hello,
-    LinkQuality, LiveCamera, Loose, Message, Ping, Rename, Resume, Role, SceneSync, ShowRole, Snapshot, SyncState, Tempo, To, VoteCast, VoteOpen,
+    Assign, CameraFlash, CameraForce, CameraLeave, Cameras, DeckEvent, DeckEvents, DeckGraph, DeckListen, DeckMidi, DeckQuality, DeckSynced, DeckValues, Empty, Envelope, HandMotion, HandPose, HandRecord, HandState, HandView, Hello,
+    LinkQuality, LiveCamera, Loose, Message, MotionStatus, Ping, Rename, Resume, Role, SceneSync, ShowRole, Snapshot, SyncState, Tempo, To, VoteCast, VoteOpen,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -299,6 +299,8 @@ pub enum Out {
     /// #469: the editor (a conductor) hears a phone's pose (a late or malformed one never comes out), state, Record / Stop
     /// and Recenter; a phone the editor's view
     HandPose { client: String, pose: HandPose },
+    /// #1214: a deck (and the editor) hears a phone's motion sensor – a late or malformed sample never comes out
+    HandMotion { client: String, motion: HandMotion },
     HandState { client: String, state: HandState },
     HandRecord { client: String, on: bool },
     HandRecenter { client: String },
@@ -528,6 +530,8 @@ pub struct Client {
     hand_state: Option<HandState>,
     hand_view: Option<HandView>,
     poses: HashMap<String, f64>,
+    /// #1214: each phone's newest motion sample's `t`
+    motions: HashMap<String, f64>,
     /// the phones heard and still in the session
     hands: std::collections::BTreeSet<String>,
     /// #478: the roles the relay says this client may take (with how many are in each), and whether the conductor locked it
@@ -595,6 +599,7 @@ impl Client {
             hand_state: None,
             hand_view: None,
             poses: HashMap::new(),
+            motions: HashMap::new(),
             hands: Default::default(),
             roles: Vec::new(),
             locked: false,
@@ -1005,14 +1010,14 @@ impl Client {
         }
     }
 
-    /// #438: a QUIC datagram – only `deck.values` and #469 `hand.pose`, and it does not move the resume's `seq` (it can
+    /// #438: a QUIC datagram – only `deck.values`, #469 `hand.pose` and #1214 `hand.motion`, and it does not move the resume's `seq` (it can
     /// overtake the stream)
     pub fn quic_datagram(&mut self, now: f64, bytes: &[u8]) {
         if !self.on_quic() {
             return;
         }
         let Ok(e) = serde_json::from_slice::<Envelope>(bytes) else { return };
-        if matches!(e.message, Message::DeckValues(_) | Message::HandPose(_)) {
+        if matches!(e.message, Message::DeckValues(_) | Message::HandPose(_) | Message::HandMotion(_)) {
             self.envelope(now, e, false);
         }
     }
@@ -1466,6 +1471,12 @@ impl Client {
         self.joined && self.send_on(Message::HandPose(HandPose { t, p: p.to_vec(), q: q.to_vec() }), true)
     }
 
+    /// #1214: a phone's motion sensor at `t` (its clock, ms) – only while joined; a live sample on QUIC a datagram, a
+    /// state (denied, unavailable) on the stream, as it must arrive
+    pub fn hand_motion(&mut self, t: f64, status: MotionStatus, v: &[f64]) -> bool {
+        self.joined && self.send_on(Message::HandMotion(HandMotion { t, status, v: v.to_vec() }), status == MotionStatus::Live)
+    }
+
     /// #469: what the phone tracks – kept, sent again after every welcome (`ua` trimmed to 300 characters)
     pub fn hand_state(&mut self, mut s: HandState) {
         s.ua = s.ua.map(|ua| ua.chars().take(300).collect());
@@ -1572,6 +1583,12 @@ impl Client {
                         self.out.push(Out::Deck(In::Held(Held::Pose { camera: camera.to_string(), pose: pose.clone() })));
                     }
                     self.out.push(Out::HandPose { client: from, pose });
+                }
+            }
+            Message::HandMotion(motion) => {
+                if motion.well_formed() && !self.motions.get(&from).is_some_and(|t| motion.t <= *t) {
+                    self.motions.insert(from.clone(), motion.t);
+                    self.out.push(Out::HandMotion { client: from, motion });
                 }
             }
             Message::HandState(state) => {
@@ -2891,6 +2908,36 @@ mod tests {
         c.quic_opened(1.0);
         c.quic_stream(2.0, (stamped(welcome("c2", json!({}))).to_string() + "\n").as_bytes());
         assert_eq!((c.rung(), c.line().as_str()), (Some("QUIC"), "HANDHELD c2 @ H QUIC"));
+    }
+
+    /// #1214: the phone sends a live sample as a datagram and a state on the stream; a deck hears the newest sample only
+    #[test]
+    fn a_phones_motion_goes_out_lossy_and_a_deck_hears_the_newest() {
+        assert_eq!(protocol::HAND_MOTION_CHANNELS, deck_module::layout::Sensor::Motion.channels() as usize, "the wire and the core agree");
+        let sample = [0.1, 9.8, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+        let quic = |role: &str, client: &str| {
+            let mut c = Client::new(serde_json::from_value(json!({ "relay": "wss://h.test:7070/live/H?quic=udp.test:443", "role": role, "token": "t" })).unwrap()).unwrap();
+            c.start(0.0);
+            c.quic_opened(1.0);
+            c.quic_stream(2.0, (stamped(welcome(client, json!({}))).to_string() + "\n").as_bytes());
+            c.take();
+            c
+        };
+        let mut phone = quic("handheld", "c2");
+        assert!(phone.hand_motion(10.0, MotionStatus::Live, &sample));
+        assert!(phone.hand_motion(11.0, MotionStatus::Denied, &[]));
+        let outs = phone.take();
+        assert!(matches!(&outs[..], [Out::Datagram(d), Out::Stream(s)] if d.contains(r#""status":"live""#) && s.contains(r#""status":"denied""#)), "{outs:?}");
+
+        let mut deck = quic("output", "d1");
+        let gram = |t: f64, status: &str, v: &[f64]| json!({ "v": 1, "seq": 0, "from": "c2", "kind": "hand.motion", "p": { "t": t, "status": status, "v": v } }).to_string();
+        deck.quic_datagram(3.0, gram(10.0, "live", &sample).as_bytes());
+        deck.quic_datagram(4.0, gram(9.0, "live", &sample).as_bytes()); // overtaken
+        deck.quic_datagram(5.0, gram(12.0, "live", &sample[..3]).as_bytes()); // malformed
+        deck.quic_stream(6.0, (stamped(serde_json::from_str(&gram(13.0, "denied", &[])).unwrap()).to_string() + "\n").as_bytes());
+        let heard: Vec<(String, f64, MotionStatus)> =
+            deck.take().into_iter().filter_map(|o| if let Out::HandMotion { client, motion } = o { Some((client, motion.t, motion.status)) } else { None }).collect();
+        assert_eq!(heard, [("c2".to_string(), 10.0, MotionStatus::Live), ("c2".to_string(), 13.0, MotionStatus::Denied)]);
     }
 
     #[test]

@@ -190,7 +190,7 @@
 					"type": "string"
 				},
 				"text": {
-					"description": "The item's own text, where it holds one instead of a number: a prompt spore's prompt (#1177), read through the core's text engine in its PROMPT dialect. Omit for an item without a text.",
+					"description": "The item's own text, where it holds one instead of a number: a prompt spore's prompt (#1177), read through the core's text engine in its PROMPT dialect, or Frame's and Render's look (#1224). Omit for an item without a text.",
 					"type": "string"
 				},
 				"optional": {
@@ -791,6 +791,22 @@
 				"reason"
 			]
 		},
+		"SporeMove": {
+			"description": "One spore carried to a place: the canvas rems the host writes into the document's placed places.",
+			"type": "object",
+			"properties": {
+				"spore": {
+					"type": "string"
+				},
+				"at": {
+					"$ref": "#/definitions/Point"
+				}
+			},
+			"required": [
+				"spore",
+				"at"
+			]
+		},
 		"SporeJoin": {
 			"description": "The wire an added spore brings with it (deck-protocol spore_checks.rs `SporeJoin`): from which end it comes, into which inlet.",
 			"type": "object",
@@ -1066,6 +1082,26 @@
 					]
 				},
 				{
+					"description": "A spore's held text pressed (Frame's or Render's look): the host offers what it may become.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "text"
+						},
+						"spore": {
+							"type": "string"
+						},
+						"item": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"kind",
+						"spore",
+						"item"
+					]
+				},
+				{
 					"description": "A button pressed.",
 					"type": "object",
 					"properties": {
@@ -1252,6 +1288,25 @@
 						"kind",
 						"spore",
 						"at"
+					]
+				},
+				{
+					"description": "Spores carried and let go: each to its place (canvas rems), for the host that owns the document to write.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "move_spores"
+						},
+						"moves": {
+							"type": "array",
+							"items": {
+								"$ref": "#/definitions/SporeMove"
+							}
+						}
+					},
+					"required": [
+						"kind",
+						"moves"
 					]
 				},
 				{

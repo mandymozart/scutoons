@@ -2,11 +2,11 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://scutoons.com/schema/live/protocol.v1.json",
   "title": "SCUTOONS Live relay protocol v1",
-  "description": "agents/research/LIVE.md B.6. One envelope per message, JSON over one WebSocket per client. The generator (deck/protocol/generate.ts) reads only the subset used here: object / string / integer / number / boolean / array / $ref / enum / const / oneOf discriminated by `kind` / additionalProperties maps. Edit this file, run `npm run generate -w shared/live`, commit both outputs.",
+  "description": "agents/research/LIVE.md B.6. One envelope per message, JSON over one WebSocket per client. The generator (deck/protocol/generate.ts) reads only the subset used here: object / string / integer / number / boolean / array / $ref / enum / const / oneOf discriminated by `kind` / anyOf of string alternatives (a pattern that starts an address prefix is TypeScript's template literal type) / additionalProperties maps. Edit this file, run `npm run generate -w shared/live`, commit both outputs.",
   "$ref": "#/definitions/Envelope",
   "definitions": {
     "Role": {
-      "description": "LIVE.md B.2. `uplink` is the local relay connected to the hosted one (B.6 Uplink). `reader` (#90, SHOW.md §7) is a phone reading the chapter: all it sends is its `story` events, to the conductor (#527: only while it drives, `reader.drive`). `seat` (#90, SHOW.md §4) is a child conductor's relay in its parent's session, its group is the seat's id. `handheld` (#469, research/HANDHELD-CAMERA.md) is a phone as a handheld camera: it joins with the token the API hands it for one pairing code, all it sends is its `hand.*` messages, to the conductor (the storyboard editor), and it hears `hand.view`.",
+      "description": "LIVE.md B.2. `uplink` is the local relay connected to the hosted one (B.6 Uplink). `reader` (#90, SHOW.md §7) is a phone reading the chapter: all it sends is its `story` events, to the conductor (#527: only while it drives, `reader.drive`). `seat` (#90, SHOW.md §4) is a child conductor's relay in its parent's session, its group is the seat's id. `handheld` (#469, research/HANDHELD-CAMERA.md) is a phone as a handheld camera: it joins with the token the API hands it for one pairing code, all it sends is its `hand.*` messages, to the conductor (the storyboard editor; #1214 its `hand.motion` to the decks too), and it hears `hand.view`.",
       "type": "string",
       "enum": ["conductor", "output", "bridge", "performer", "musician", "audience", "uplink", "reader", "seat", "handheld"]
     },
@@ -91,6 +91,7 @@
         { "type": "object", "properties": { "kind": { "const": "address" }, "p": { "$ref": "#/definitions/Address" } }, "required": ["kind", "p"] },
         { "type": "object", "properties": { "kind": { "const": "address.answer" }, "p": { "$ref": "#/definitions/AddressAnswer" } }, "required": ["kind", "p"] },
         { "type": "object", "properties": { "kind": { "const": "hand.pose" }, "p": { "$ref": "#/definitions/HandPose" } }, "required": ["kind", "p"] },
+        { "type": "object", "properties": { "kind": { "const": "hand.motion" }, "p": { "$ref": "#/definitions/HandMotion" } }, "required": ["kind", "p"] },
         { "type": "object", "properties": { "kind": { "const": "hand.state" }, "p": { "$ref": "#/definitions/HandState" } }, "required": ["kind", "p"] },
         { "type": "object", "properties": { "kind": { "const": "hand.record" }, "p": { "$ref": "#/definitions/HandRecord" } }, "required": ["kind", "p"] },
         { "type": "object", "properties": { "kind": { "const": "hand.recenter" }, "p": { "$ref": "#/definitions/Empty" } }, "required": ["kind", "p"] },
@@ -443,7 +444,12 @@
       "description": "#1106: how a picked scene is drawn (the storyfront's pick resolved): the look; the scene's lights are its own light objects (#1187)",
       "type": "object",
       "properties": {
-        "look": { "type": "string", "enum": ["blocking", "previs", "detail"] }
+        "look": {
+          "anyOf": [
+            { "type": "string", "enum": ["blocking", "previs", "detail"] },
+            { "type": "string", "pattern": "^generator:[a-z0-9][a-z0-9._-]*$" }
+          ]
+        }
       },
       "required": ["look"],
       "additionalProperties": false
@@ -809,6 +815,22 @@
       },
       "required": ["t", "p", "q"],
       "additionalProperties": false
+    },
+    "HandMotion": {
+      "description": "#1214: a handheld → relay → the session's decks and conductor: the phone's motion sensor. `t` = the phone's clock (ms); `status` its state; `v` = while `live` the motion channels (accel x y z in m/s² with gravity, rotation rate x y z in rad/s, orientation quaternion x y z w: 10 numbers, deck-module's `Sensor::Motion`), else empty. Latest wins: on QUIC a datagram; one not newer than the last from that phone is dropped (by the relay and by the receiving client); only a handheld (it joined with a token) sends it; never logged or replayed.",
+      "type": "object",
+      "properties": {
+        "t": { "type": "number" },
+        "status": { "$ref": "#/definitions/MotionStatus" },
+        "v": { "type": "array", "items": { "type": "number" } }
+      },
+      "required": ["t", "status", "v"],
+      "additionalProperties": false
+    },
+    "MotionStatus": {
+      "description": "#1214: a phone's motion sensor as it says it – the words of deck-module's `Status` (ctx.rs `word`) a phone can be in.",
+      "type": "string",
+      "enum": ["live", "denied", "unavailable"]
     },
     "HandMode": {
       "description": "#469: what the phone tracks – WebXR (position + rotation), the orientation sensor (rotation only), nothing yet.",

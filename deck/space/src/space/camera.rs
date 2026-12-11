@@ -222,6 +222,17 @@ pub struct Orbit {
     glide_t: f32,
     /// where a motion module moved the camera this frame, on top of all the above: the picture's view (none: the base)
     pub over: Option<Over>,
+    /// a tracked phone's camera: it is the picture's view and lens whole, its roll with it
+    #[cfg(any(feature = "way-b", test))]
+    pub held: Option<Held>,
+}
+
+/// A tracked camera: its pose in the scene (metres) and its lens in the deck's clip space (depth 0..1).
+#[cfg(any(feature = "way-b", test))]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Held {
+    pub pose: Mat4,
+    pub proj: Mat4,
 }
 
 /// A camera's view as a motion module left it (space/motion.rs): eye and aim, the vertical field of view, an orthographic
@@ -284,6 +295,20 @@ impl Orbit {
             glide_from: Shot { target, yaw, pitch, distance, fov_y: FOV_Y, ortho: None },
             glide_t: 0.0,
             over: None,
+            #[cfg(any(feature = "way-b", test))]
+            held: None,
+        }
+    }
+
+    /// whether a tracked phone holds the camera
+    pub fn tracked(&self) -> bool {
+        #[cfg(any(feature = "way-b", test))]
+        {
+            self.held.is_some()
+        }
+        #[cfg(not(any(feature = "way-b", test)))]
+        {
+            false
         }
     }
 
@@ -383,6 +408,10 @@ impl Orbit {
 
     /// the eye the picture sees from (a motion module's, else the base's)
     pub fn eye(&self) -> Vec3 {
+        #[cfg(any(feature = "way-b", test))]
+        if let Some(h) = self.held {
+            return h.pose.w_axis.xyz();
+        }
         self.over.map_or_else(|| self.base_eye(), |o| o.eye)
     }
 
@@ -510,10 +539,18 @@ impl Orbit {
     }
 
     pub fn view(&self) -> Mat4 {
+        #[cfg(any(feature = "way-b", test))]
+        if let Some(h) = self.held {
+            return h.pose.inverse();
+        }
         Mat4::look_at_rh(self.eye(), self.aim(), Vec3::Y)
     }
 
     pub fn proj(&self, aspect: f32) -> Mat4 {
+        #[cfg(any(feature = "way-b", test))]
+        if let Some(h) = self.held {
+            return h.proj;
+        }
         let (fov_y, distance, ortho) = self.over.map_or_else(|| self.lens(), |o| (o.fov_y, self.distance, o.ortho));
         // far back mid-blend the near plane moves out with the eye, so the depth keeps its precision
         let near = (distance * 0.005).max(0.05);

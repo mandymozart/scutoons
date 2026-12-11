@@ -53,5 +53,7 @@
 	{ "v": 1, "seq": 47, "from": "relay", "to": { "client": "c8" }, "kind": "roles", "p": { "roles": [{ "id": "tenor", "label": "tenor", "here": 2 }] } },
 	{ "v": 1, "seq": 0, "from": "", "kind": "assign", "p": { "client": "c8", "group": "" } },
 	{ "v": 1, "seq": 48, "from": "c1", "kind": "assign", "p": { "client": "c9", "group": "click", "lock": true } },
-	{ "v": 1, "seq": 49, "from": "relay", "to": { "role": "conductor" }, "kind": "presence", "p": { "groups": { "tenor": 2 }, "ready": [], "who": { "c8": { "group": "tenor", "nick": "Anna", "device": "browser" }, "c9": { "group": "click", "nick": "pc", "device": "native", "locked": true } } } }
+	{ "v": 1, "seq": 49, "from": "relay", "to": { "role": "conductor" }, "kind": "presence", "p": { "groups": { "tenor": 2 }, "ready": [], "who": { "c8": { "group": "tenor", "nick": "Anna", "device": "browser" }, "c9": { "group": "click", "nick": "pc", "device": "native", "locked": true } } } },
+	{ "v": 1, "seq": 50, "from": "c7", "kind": "hand.motion", "p": { "t": 1200.5, "status": "live", "v": [0.1, 9.8, 0.2, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 1.0] } },
+	{ "v": 1, "seq": 51, "from": "c7", "kind": "hand.motion", "p": { "t": 1300.5, "status": "denied", "v": [] } }
 ]

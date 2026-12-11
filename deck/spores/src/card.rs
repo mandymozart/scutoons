@@ -17,6 +17,14 @@ pub struct FaceRow<'a> {
     pub item_index: usize,
     pub control: Option<Control>,
     pub pin: Option<(Side, usize)>,
+    /// Frame's or Render's look: a text the host may set, drawn and pressed as one
+    pub text_edit: bool,
+}
+
+/// what a row of a spore's face answers to
+pub enum FaceHit {
+    Control(usize, Control),
+    Text(usize),
 }
 
 /// how strong the kind's colour is: in the border, the head's tint, the line under the head
@@ -32,7 +40,7 @@ pub struct Boxed {
     pub editor: Option<Rect>,
     pub more: Option<Rect>,
     pub play: Option<Rect>,
-    pub controls: Vec<(Rect, usize, Control)>,
+    pub controls: Vec<(Rect, FaceHit)>,
 }
 
 pub struct Card<'a> {
@@ -44,6 +52,8 @@ pub struct Card<'a> {
     pub openable: bool,
     /// the head shows the node's detail instead of its kind's word (a wildcard's "here: …", #1176)
     pub worded: bool,
+    /// the fact a stored spore says where its driver is not ("not running here"); it never disables editing
+    pub not_running: Option<&'static str>,
     pub problem_rows: usize,
     pub has_footer: bool,
     pub face: &'a [FaceRow<'a>],
@@ -133,12 +143,20 @@ fn head_line(d: &mut DrawList, t: &Tokens, card: &Card<'_>, (o, w, head): ((f32,
         end -= pad * 0.6;
         r
     });
-    // a far spore whose source cannot be reached says so in its head
-    let word = if n.far && n.detail.contains(crate::menu::UNREACHABLE) { "source unreachable" } else if (card.openable || card.playable || card.worded) && !n.detail.is_empty() { &n.detail } else { n.kind };
+    // a stored spore whose driver is not here says so; a far spore whose source cannot be reached says that instead
+    let word = if let Some(note) = card.not_running {
+        note
+    } else if n.far && n.detail.contains(crate::menu::UNREACHABLE) {
+        "source unreachable"
+    } else if (card.openable || card.playable || card.worded) && !n.detail.is_empty() {
+        &n.detail
+    } else {
+        n.kind
+    };
     let word_w = d.sans_width(small, word);
     let room = (end - x).max(0.0);
     // a wildcard's "here: …" is what the card says here: it may take more of the head than a kind's word
-    let share = if card.worded || word == "source unreachable" { 0.6 } else { 0.45 };
+    let share = if card.not_running.is_some() { 0.7 } else if card.worded || word == "source unreachable" { 0.6 } else { 0.45 };
     let word_w = if word_w <= room * share { word_w } else { 0.0 };
     let name_room = (room - word_w - if word_w > 0.0 { pad } else { 0.0 }).max(0.0);
     d.sans(x, o.1 + (head - font * 1.25) * 0.5, font, &sans_fit(d, &n.title, font, name_room), t.color.text);
@@ -280,7 +298,7 @@ fn preview(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, h): ((f32, f32), f32, 
     }
 }
 
-fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Cam, rows: &[FaceRow<'_>], shown: &dyn Seen) -> Vec<(Rect, usize, Control)> {
+fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Cam, rows: &[FaceRow<'_>], shown: &dyn Seen) -> Vec<(Rect, FaceHit)> {
     let mut hits = Vec::new();
     let rem = cam.unit * cam.view.zoom;
     let font = t.size.small * cam.view.zoom;
@@ -326,9 +344,16 @@ fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Cam, r
             }
             None => {}
         }
-        if row.item.signal != protocol::spore_network::Signal::Audio {
+        if row.text_edit {
+            let text = row.item.text.as_deref().unwrap_or("");
+            let shown = deck_space::story::Look::parse(text).map_or_else(|| text.to_string(), |look| look.name().to_string());
+            let shown = sans_fit(d, &shown, font, 2.6 * rem);
+            let w = d.sans_width(font, &shown);
+            d.sans(control.x + control.w - w, y + (h - font * 1.25) * 0.5, font, &shown, t.color.muted);
+            hits.push((control, FaceHit::Text(row.item_index)));
+        } else if row.item.signal != protocol::spore_network::Signal::Audio {
             if let Some(action @ (Control::Knob | Control::Scrub | Control::Toggle | Control::Button)) = row.control {
-                hits.push((hit, row.item_index, action));
+                hits.push((hit, FaceHit::Control(row.item_index, action)));
             }
         }
     }
@@ -443,7 +468,7 @@ mod tests {
         }
     }
 
-    fn paint(n: &Node, selected: bool) -> DrawList {
+    fn paint_noted(n: &Node, selected: bool, not_running: Option<&'static str>) -> DrawList {
         let t = Tokens::new(Theme::Night, 16.0);
         let mut d = DrawList::new(0.6);
         let cam = Cam { at: (0.0, 0.0), view: View::default(), unit: 16.0, dir: Direction::Lr };
@@ -452,8 +477,12 @@ mod tests {
         if selected {
             v.selected.push(n.id.clone());
         }
-        card(&mut d, &t, Card { node: n, placed: &p, tint: None, playable: false, enterable: false, openable: false, worded: false, problem_rows: 0, has_footer: false, face: &[] }, &cam, &v);
+        card(&mut d, &t, Card { node: n, placed: &p, tint: None, playable: false, enterable: false, openable: false, worded: false, not_running, problem_rows: 0, has_footer: false, face: &[] }, &cam, &v);
         d
+    }
+
+    fn paint(n: &Node, selected: bool) -> DrawList {
+        paint_noted(n, selected, None)
     }
 
     #[test]
@@ -461,6 +490,13 @@ mod tests {
         let n = Node { id: "left".into(), title: "left".into(), kind: "character", ins: vec![Pin::new("mood", Signal::Control).valued("shy")], ..Node::default() };
         let d = paint(&n, false);
         assert_eq!(d.texts(), ["left", "character", "mood", "shy"]);
+    }
+
+    #[test]
+    fn a_spore_whose_driver_is_not_here_says_so_in_its_head() {
+        let n = Node { id: "mixer".into(), title: "mixer".into(), kind: "sound", detail: "mixes sound".into(), ..Node::default() };
+        let d = paint_noted(&n, false, Some("not running here"));
+        assert_eq!(d.texts(), ["mixer", "not running here"]);
     }
 
     #[test]

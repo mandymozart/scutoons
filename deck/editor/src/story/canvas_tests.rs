@@ -75,7 +75,7 @@ fn a_master_without_wildcards_offers_no_try_on_and_its_right_click_says_it_is_sh
     canvas.sync(&story);
     let master = canvas.master.as_ref().expect("the shipped Render opens as a master");
     assert_eq!(master.try_on(), None);
-    assert!(canvas.context(&mut story, (0.0, 0.0)));
+    assert!(canvas.context_with_library(&mut story, (0.0, 0.0), &[]));
     assert!(canvas.menu.is_none());
     assert_eq!(story.status.as_deref(), Some(result_master::READ_ONLY));
 }
@@ -113,10 +113,74 @@ fn the_heads_words_stand_clear_of_its_controls_at_every_width() {
         let mut d = DrawList::new(0.6);
         canvas.draw(&story, &mut d, &t, area, (-1.0, -1.0));
         assert!(d.texts().contains(&"Instance of Script to video"), "{w}: {:?}", d.texts());
-        let controls = canvas.hits.iter().filter(|(_, hit)| matches!(hit, Hit::Flow(_) | Hit::Fit | Hit::Note));
+        let controls = canvas.host.hits.iter().filter(|(_, hit)| matches!(hit, Hit::Flow(_) | Hit::Fit | Hit::Note));
         let end = controls.map(|(r, _)| r.x + r.w).fold(0.0, f32::max);
-        let row = canvas.hits.iter().find(|(_, hit)| matches!(hit, Hit::Canvas)).map(|(r, _)| r.y).unwrap();
+        let row = canvas.host.hits.iter().find(|(_, hit)| matches!(hit, Hit::Canvas)).map(|(r, _)| r.y).unwrap();
         let said = canvas.said(&story).width(&d, &t);
         assert!(w - said >= end || row >= 2.0 * t.size.row, "{w}: the words ({said}) lie over the controls (to {end})");
     }
 }
+
+/// #1208 U2: the slot host feeds the Library items it holds into the one add list; the fixture item is a row.
+#[test]
+fn a_library_item_is_in_the_slots_add_rows() {
+    let mut story = story();
+    assert!(story.open_canvas());
+    let mut canvas = StoryCanvas::default();
+    canvas.sync(&story);
+    let library = [registry::LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
+    assert!(canvas.offer_add(&story, None, (12.0, 10.0), &library));
+    let ask = canvas.take_add().expect("the add menu opens");
+    let row = ask.list.rows.iter().find(|row| row.addition.spore_kind == "library:catpope/scene:nave")
+        .expect("the Library item is one of menu::add_rows' rows");
+    assert_eq!(row.label, "catpope · Nave");
+    assert!(row.addable(), "{}", row.shown_detail());
+}
+
+/// #1225 unit 11: Render's preset item offers every deck-video preset, and the chosen one lands on the canvas where
+/// the next run reads it.
+#[test]
+fn the_renders_preset_offers_the_presets_and_the_chosen_one_is_stored() {
+    let mut story = story();
+    assert!(story.open_canvas());
+    let mut canvas = StoryCanvas::default();
+    canvas.sync(&story);
+    canvas.offer_text(&mut story, "render".into(), "preset".into(), (0.0, 0.0));
+    let mut shown: Vec<(String, bool)> = canvas
+        .menu
+        .as_ref()
+        .expect("the preset menu opens")
+        .rows
+        .iter()
+        .map(|(row, action)| match action {
+            Action::Text { spore, item, text, .. } => {
+                assert_eq!(spore, "render");
+                assert_eq!(item, "preset");
+                (text.clone(), row.enabled)
+            }
+            _ => panic!("a preset row"),
+        })
+        .collect();
+    shown.sort();
+    assert_eq!(
+        shown,
+        [
+            ("edit-prores".to_string(), true),
+            ("master-png".to_string(), true),
+            ("share".to_string(), false),
+        ],
+        "every preset is offered, the stored one is the row already set"
+    );
+    // pick master-png on the row the menu drew
+    let menu = canvas.menu.as_mut().unwrap();
+    menu.rects = (0..menu.rows.len()).map(|i| Rect { x: 0.0, y: i as f32 * 20.0, w: 100.0, h: 20.0 }).collect();
+    assert!(canvas.press(&mut story, (50.0, 21.0), false));
+    assert!(story.status.is_none(), "{:?}", story.status);
+    // the overwrite is stored on the slot; the run reads the chosen name
+    let chapter = story.chapter_key().expect("the chapter").address();
+    let doc = story.canvas_doc().expect("the chapter draft");
+    let weave = result_story::project(doc, &chapter, "story-fixture", "render", "render").unwrap();
+    let render = weave.spores.iter().find(|spore| spore.id == "render").unwrap();
+    assert_eq!(builtin::render_preset(render), "master-png");
+}
+

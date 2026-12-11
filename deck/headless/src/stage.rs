@@ -63,6 +63,11 @@ impl Stage {
         let node = graph.first(Kind::Space).ok_or("the scene has no space node – no stage to pick on")?;
         let mut space = Space::new(&graph, node, &scene.being, std::path::Path::new(""), Portraits::manual());
         space.set_stage(&scene.stage);
+        // The headless host draws no GPU look at all; `render_plan` is the shared CPU-side plan. Plan Ink here without
+        // linking its GPU implementation: a rendering deck still decides through `look::carried` and the `ink` feature.
+        if scene.stage.pick_look.as_ref().is_some_and(|look| look.word() == deck_space::story::INK) {
+            space.set_drawing(deck_space::look::Drawing::Ink(Default::default()));
+        }
         space.set_parts(&scene.parts);
         space.set_view(VIEW.0, VIEW.1);
         let hands = Hands { table: Table::new(&graph), turned: Vec::new() };
@@ -76,14 +81,17 @@ impl Stage {
         let post: Vec<_> = p.post.passes().iter().map(|e| e.name()).collect();
         let shaders: Vec<_> = self.graph.nodes.iter().filter(|n| p.shaders && n.kind == Kind::Shader)
             .map(|n| &n.id).collect();
-        json!({ "look": self.space.scene_look, "material": if p.clay { "clay" } else { "scene" },
+        let passes: Vec<_> = p.passes.then_some(deck_space::look::Pass::ALL).into_iter().flatten().map(|pass| pass.word()).collect();
+        let ink = self.space.ink.map(|controls| json!({ "line": controls.line, "hold": controls.hold }));
+        json!({ "look": self.space.drawn_look().word(), "material": if p.clay { "clay" } else { "scene" },
             "clips": p.clips, "fog": p.fog, "glow": p.glow, "lightBudget": p.lights,
             "key": if p.key { "core" } else { "scene" }, "workingFloor": self.space.working_floor(),
+            "passes": passes, "passScale": p.passes.then_some(deck_space::look::SCALE), "ink": ink,
             "shaders": shaders, "post": post })
     }
 
     /// A camera word (`scene:<id> > shot:<id>` / `move:<id>`) to the stage's camera, as a deck's Space takes the relay's
-    /// `address`; its glide later: did (camera, not_mine), what the stage looks through, its lens.
+    /// `address`; its glide later: did (camera, not_mine), what the stage looks through, the shots a way in goes between, its lens.
     pub fn camera(&mut self, address: &str, action: &str) -> Value {
         if let Some(camera) = self.camera.take() {
             self.space.set_camera(None, camera);
@@ -95,8 +103,10 @@ impl Stage {
             deck_space::space::dop::Viewing::Primary => "primary".to_string(),
             deck_space::space::dop::Viewing::Shot(id) => format!("shot:{id}"),
         };
+        // a way in still on its way: the two shots it goes between (none: a cut, or it arrived)
+        let between = self.space.dop.lit_shots().map(|(from, to, _)| format!("{from} > {to}"));
         let c = &self.space.camera;
-        json!({ "did": if took { "camera" } else { "not_mine" }, "viewing": viewing, "ortho": c.ortho.map(|h| round(f64::from(h), 2)), "fov": round(f64::from(c.fov_y.to_degrees()), 1) })
+        json!({ "did": if took { "camera" } else { "not_mine" }, "viewing": viewing, "between": between, "ortho": c.ortho.map(|h| round(f64::from(h), 2)), "fov": round(f64::from(c.fov_y.to_degrees()), 1) })
     }
 
     fn frames(&mut self, n: usize) {

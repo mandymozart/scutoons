@@ -150,9 +150,36 @@ fn a_pick_keeps_its_look_across_a_view_change_and_new_picks_inherit_the_view() {
     let Some(StageRequest::Save(save)) = story.stage_action(StageAction::AddPick("show:matinee".into()), &[]) else {
         panic!("no new pick");
     };
-    assert_eq!(save.content["scenes"][0]["picks"][3], json!({"by":"show:matinee","rep":"alternate","look":"previs"}));
+    assert_eq!(save.content["scenes"][0]["picks"][4], json!({"by":"show:matinee","rep":"alternate","look":"previs"}));
     story.finish_fixture_save();
     assert!(story.stage_action(StageAction::AddPick("show:matinee".into()), &[]).is_none());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn a_library_look_pick_stays_an_address_and_can_be_edited_in_the_inspector() {
+    use deck_story::story::{Look, SceneLook, INK};
+    let mut fixture: serde_json::Value = serde_json::from_str(include_str!("fixtures/looks.json")).unwrap();
+    fixture["chapters"]["chapter:catpope:3"]["scenes"][0]["picks"].as_array_mut().unwrap()
+        .push(json!({"by":"show:painterly","rep":"blocking","look":"generator:painterly"}));
+    let mut story = Story::default();
+    story.load_native_fixture(&fixture.to_string()).unwrap();
+    story.open_chapter(ChapterKey::parse("chapter:catpope:3").unwrap());
+    story.pick(Pick::Scene("story-fixture".into()));
+    story.pick(Pick::Representation("blocking".into()));
+    let ink = Look::parse(INK).unwrap();
+    let painterly = Look::parse("generator:painterly").unwrap();
+    let rendering = story.inspector().unwrap().rendering;
+    assert!(rendering.contains(&("show:inked".into(), ink.clone())));
+    assert!(rendering.contains(&("show:painterly".into(), painterly)), "an open Library address is kept, not dropped");
+    story.stage_action(StageAction::Storyfront("show:inked".into()), &[]);
+    assert_eq!(story.stage_look(), ink);
+    assert_eq!(story.inspector_press(InspectorPress::Rendering { by: "show:inked".into(), look: SceneLook::Detail.into() }), InspectorAnswer::Edited);
+    story.finish_fixture_timeline_saves();
+    let saved: serde_json::Value = serde_json::from_str(&story.saved_fixture().unwrap()).unwrap();
+    let picks = saved["chapters"]["chapter:catpope:3"]["scenes"][0]["picks"].as_array().unwrap();
+    assert_eq!(picks.iter().find(|pick| pick["by"] == "show:inked").unwrap()["look"], "detail");
+    assert_eq!(picks.iter().find(|pick| pick["by"] == "show:painterly").unwrap()["look"], "generator:painterly");
 }
 
 #[cfg(not(target_arch = "wasm32"))]

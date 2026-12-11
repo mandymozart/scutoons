@@ -5,12 +5,13 @@ use deck_kit::editor::controls::Rect;
 use deck_space::rig::Bundle;
 use deck_spores::{
     Hit, State,
-    hand::{DropTarget, Hand, WireDrag, WireDrop, WireIntent, WirePreview},
+    host::{Canvas, Head, Host},
+    hand::{DropTarget, LetGo, WireIntent, WirePreview},
     input::{Event, Gesture},
-    menu::{self, Action, AddRow, Line},
+    menu::{self, Access, Action, AddList, Line},
     results::{edit as result_edit, rig as result_rig},
     view,
-    weave::{self, Drawn},
+    weave,
 };
 use protocol::spore_checks::{SporeAddition, WireRefusal};
 use protocol::spore_network::{Control, Direction, End, FaceEntry, Point, Signal, Weave};
@@ -28,21 +29,42 @@ enum FacePress {
     Reset,
 }
 
-struct InsideDrag {
-    id: String,
-    from: (f32, f32),
-    point: Point,
-    scale: f32,
+/// A member of an unfolded group held by the pointer: the host's one carry of that one spore and the pixels per rem
+/// it was taken at; its let-go is the group's `move_spore_in_group`.
+type InsideDrag = (deck_spores::host::Carry, f32);
+
+/// Where the held member would stand were it let go at `at`: its id and place (rems); none below the drag step.
+fn inside_at(drag: &InsideDrag, at: (f32, f32)) -> Option<(String, Point)> {
+    drag.0.moves(at, drag.1)?.into_iter().next()
 }
 
-impl InsideDrag {
-    fn position(&self, at: (f32, f32)) -> Option<Point> {
-        let (x, y) = (at.0 - self.from.0, at.1 - self.from.1);
-        (x.hypot(y) >= deck_spores::pick::DRAG).then(|| Point {
-            x: self.point.x + f64::from(x / self.scale),
-            y: self.point.y + f64::from(y / self.scale),
-        })
+/// What the host asks of the rig: it only reads the drawn rig, so a press may take a pin when it may be edited and
+/// never a spore to carry (its let-go is the bundle's own).
+struct Gate {
+    edit: bool,
+}
+
+impl Canvas for Gate {
+    fn command(&mut self, _: deck_spores::authoring::edit::Command) -> bool {
+        false
     }
+    fn read_only(&mut self) -> bool {
+        !self.edit
+    }
+    fn say(&mut self, _: String) {}
+    fn authored(&self, _: &deck_spores::weave::Drawn, _: &str) -> bool {
+        false
+    }
+}
+
+/// The rig's head says nothing beside the host's controls.
+struct NoWords;
+
+impl Head for NoWords {
+    fn width(&self, _: &DrawList, _: &Tokens) -> f32 {
+        0.0
+    }
+    fn draw(&mut self, _: &mut DrawList, _: &Tokens, _: Rect, _: (f32, f32)) {}
 }
 
 pub(crate) struct CardMenu {
@@ -57,25 +79,21 @@ type ResultMenu = ((f32, f32), Vec<(result_edit::Row, result_edit::Command)>);
 #[derive(Default)]
 pub struct RigSpores {
     language: Language,
-    state: State,
+    host: Host,
     basis: Option<Bundle>,
     level: Option<Weave>,
-    drawn: Option<Drawn>,
     context: String,
     area: Option<Rect>,
-    hits: Vec<(Rect, Hit)>,
-    hand: WireDrag,
     preview: Option<WirePreview>,
     border_preview: BTreeMap<String, Result<(), String>>,
     inside_drag: Option<InsideDrag>,
-    unit: f32,
     card_menu: Option<CardMenu>,
     revision: u64,
     result_pointer: result_edit::Pointer,
     result_rem: f32,
     result_edit: Option<result_edit::Command>,
     result_menu: Option<ResultMenu>,
-    add: Option<((f32, f32), Vec<AddRow>)>,
+    add: Option<((f32, f32), std::rc::Rc<AddList>)>,
     left_pressed: bool,
     last_press: Option<(Hit, std::time::Instant)>,
     pending: Option<Gesture>,
@@ -103,7 +121,7 @@ impl RigSpores {
     /// Coordinates from the last painted frame, for the editor's scripted gestures.
     pub(crate) fn pin_point(&self, address: &str, out: bool) -> Option<(f32, f32)> {
         let (node, label) = address.rsplit_once('.')?;
-        let graph = &self.drawn.as_ref()?.graph;
+        let graph = &self.host.drawn.as_ref()?.graph;
         let i = graph.nodes.iter().position(|n| n.id == node)?;
         let pins = if out {
             &graph.nodes[i].outs
@@ -111,27 +129,27 @@ impl RigSpores {
             &graph.nodes[i].ins
         };
         let k = pins.iter().position(|p| p.label == label)?;
-        let (_, r) = self.state.pins.iter().find(|(at, _)| *at == (i, out, k))?;
+        let (_, r) = self.host.state.pins.iter().find(|(at, _)| *at == (i, out, k))?;
         Some((r.x + r.w / 2., r.y + r.h / 2.))
     }
 
     pub(crate) fn card_point(&self, id: &str) -> Option<(f32, f32)> {
-        self.hit_point(Hit::Node(self.drawn.as_ref()?.graph.node(id)?))
+        self.hit_point(Hit::Node(self.host.drawn.as_ref()?.graph.node(id)?))
     }
 
     pub(crate) fn border_point(&self, path: &str) -> Option<(f32, f32)> {
-        let w = &self.drawn.as_ref()?.weave;
+        let w = &self.host.drawn.as_ref()?.weave;
         let edge = w.threads.iter().find(|edge| edge.home.as_ref().is_some_and(|home| home.path == path))?;
         self.hit_point(Hit::Stub(w.stubs.iter().position(|stub| stub.thread == edge.id)?))
     }
 
     fn hit_point(&self, target: Hit) -> Option<(f32, f32)> {
-        let (r, _) = self.hits.iter().find(|(_, hit)| *hit == target)?;
+        let (r, _) = self.host.hits.iter().find(|(_, hit)| *hit == target)?;
         for y in [0.18, 0.52, 0.78] {
             for x in [0.35, 0.62, 0.15, 0.83] {
                 let at = (r.x + r.w * x, r.y + r.h * y);
                 if self.at(at) && !self.face_hits.iter().any(|(r, _)| r.has(at.0, at.1))
-                    && self.hits.iter().rev().find(|(r, _)| r.has(at.0, at.1)).is_some_and(|(_, hit)| *hit == target)
+                    && self.host.hits.iter().rev().find(|(r, _)| r.has(at.0, at.1)).is_some_and(|(_, hit)| *hit == target)
                 {
                     return Some(at);
                 }
@@ -141,24 +159,24 @@ impl RigSpores {
     }
 
     pub(crate) fn result_point(&self, id: &str) -> Option<(f32, f32)> {
-        let drawn = self.drawn.as_ref()?;
-        self.hits.iter().find_map(|(rect, hit)| {
+        let drawn = self.host.drawn.as_ref()?;
+        self.host.hits.iter().find_map(|(rect, hit)| {
             if !matches!(hit, Hit::Node(_) | Hit::GroupName(_)) { return None; }
-            (result_edit::target(&self.state, &drawn.weave, *hit).as_deref() == Some(id))
+            (result_edit::target(&self.host.state, &drawn.weave, *hit).as_deref() == Some(id))
                 .then_some((rect.x + rect.w * 0.5, rect.y + rect.h * 0.5))
         })
     }
 
     pub(crate) fn result_pixels_per_rem(&self) -> f32 {
-        self.result_rem * self.state.view.zoom
+        self.result_rem * self.host.state.view.zoom
     }
 
     pub(crate) fn play_point(&self, spore: &str) -> Option<(f32, f32)> {
-        self.hit_point(Hit::Play(self.drawn.as_ref()?.graph.node(spore)?))
+        self.hit_point(Hit::Play(self.host.drawn.as_ref()?.graph.node(spore)?))
     }
 
     pub(crate) fn control_point(&self, spore: &str, item: &str) -> Option<(f32, f32)> {
-        let drawn = self.drawn.as_ref()?;
+        let drawn = self.host.drawn.as_ref()?;
         let node = drawn.graph.nodes.iter().position(|n| n.id == spore)?;
         let slot = drawn
             .weave
@@ -171,6 +189,7 @@ impl RigSpores {
             .iter()
             .position(|i| i.id == item)?;
         let (rect, _) = self
+            .host
             .hits
             .iter()
             .find(|(_, hit)| matches!(hit, Hit::Control(n, i, _) if *n == node && *i == slot))?;
@@ -178,45 +197,45 @@ impl RigSpores {
     }
 
     pub(crate) fn wire_point(&self, from: &str, to: &str) -> Option<(f32, f32)> {
-        let drawn = self.drawn.as_ref()?;
+        let drawn = self.host.drawn.as_ref()?;
         let edge = drawn.graph.links.iter().position(|wire| {
             let a = &drawn.graph.nodes[wire.from.0];
             let b = &drawn.graph.nodes[wire.to.0];
             format!("{}.{}", a.id, a.outs[wire.from.1].label) == from
                 && format!("{}.{}", b.id, b.ins[wire.to.1].label) == to
         })?;
-        let (_, wire) = self.state.wires.iter().find(|(index, _)| *index == edge)?;
+        let (_, wire) = self.host.state.wires.iter().find(|(index, _)| *index == edge)?;
         let points = wire.points();
         points.get(points.len() / 2).copied()
     }
 
     pub(crate) fn blank_point(&self, away: (f32, f32)) -> Option<(f32, f32)> {
-        let canvas = self.state.canvas;
-        let lifted = self.hand.hand().and_then(|hand| hand.lifted);
+        let canvas = self.host.state.canvas;
+        let lifted = self.host.hand.hand().and_then(|hand| hand.lifted);
         (1..8).flat_map(|x| (1..8).map(move |y| (canvas.x + canvas.w * x as f32 / 8., canvas.y + canvas.h * y as f32 / 8.)))
             .find(|at| (at.0 - away.0).hypot(at.1 - away.1) >= deck_spores::pick::DRAG
                 && !self.face_hits.iter().any(|(rect, _)| rect.has(at.0, at.1))
-                && DropTarget::at(&self.hits, &self.state.wires, *at, lifted) == DropTarget::Blank)
+                && DropTarget::at(&self.host.hits, &self.host.state.wires, *at, lifted) == DropTarget::Blank)
     }
 
     pub(crate) fn frame_pins(&mut self, from: &str, to: &str) {
         if let (Some(a), Some(b)) = (self.pin_point(from, true), self.pin_point(to, false)) {
-            let canvas = self.state.canvas;
+            let canvas = self.host.state.canvas;
             let center = ((a.0 + b.0) / 2. - canvas.x, (a.1 + b.1) / 2. - canvas.y);
             let ratio = (canvas.w * 0.55 / (a.0 - b.0).abs().max(1.))
                 .min(canvas.h * 0.48 / (a.1 - b.1).abs().max(1.));
-            self.state
+            self.host.state
                 .view
-                .zoom_to(center, (self.state.view.zoom * ratio).min(1.2));
-            self.state
+                .zoom_to(center, (self.host.state.view.zoom * ratio).min(1.2));
+            self.host.state
                 .view
                 .pan_by((canvas.w / 2. - center.0, canvas.h / 2. - center.1));
-            self.state.touched = true;
+            self.host.state.touched = true;
         }
     }
 
     fn member<'a>(&'a self, id: &'a str) -> Option<(&'a str, &'a str)> {
-        let group = self.state.unfolded_around(id)?;
+        let group = self.host.state.unfolded_around(id)?;
         let member = id.strip_prefix(group)?.strip_prefix('/')?;
         self.basis.as_ref()?.rig.spore_groups.iter()
             .any(|authored| authored.id == group && authored.members.iter().any(|id| id == member))
@@ -224,11 +243,11 @@ impl RigSpores {
     }
 
     fn cancel_drag(&mut self) {
-        self.hand.cancel();
+        self.host.cancel();
         self.preview = None;
         self.border_preview.clear();
         self.inside_drag = None;
-        self.state.moving_inside = None;
+        self.host.state.moving_inside = None;
     }
 
     fn cancel_result_drag(&mut self) -> bool {
@@ -239,37 +258,37 @@ impl RigSpores {
         self.revision = self.revision.wrapping_add(1);
         self.cancel_drag();
         self.cancel_result_drag();
-        self.state.cancel_control_drag();
-        self.state.grab = None;
-        self.state.boxing = None;
+        self.host.state.cancel_control_drag();
+        self.host.state.grab = None;
+        self.host.state.boxing = None;
         self.pending = None;
         self.face_change = None;
         self.add = None;
         self.card_menu = None;
         self.result_menu = None;
         self.last_press = None;
-        self.hits.clear();
+        self.host.hits.clear();
         self.face_hits.clear();
-        self.drawn = self.level.as_ref().map(|level| {
-            let weave = weave::with_unfolded(level, &self.state.unfolded);
-            weave::graph_with_language(&weave, &self.state.opened_ports, self.language)
+        self.host.drawn = self.level.as_ref().map(|level| {
+            let weave = weave::with_unfolded(level, &self.host.state.unfolded);
+            weave::graph_with_language(&weave, &self.host.state.opened_ports, self.language)
         });
-        let shown = |id: &str| self.drawn.as_ref().is_some_and(|drawn| drawn.graph.node(id).is_some());
-        self.state.selected.retain(|id| shown(id));
-        if self.state.focus.as_deref().is_some_and(|id| !shown(id)) {
-            self.state.focus = None;
+        let shown = |id: &str| self.host.drawn.as_ref().is_some_and(|drawn| drawn.graph.node(id).is_some());
+        self.host.state.selected.retain(|id| shown(id));
+        if self.host.state.focus.as_deref().is_some_and(|id| !shown(id)) {
+            self.host.state.focus = None;
             self.face_open = false;
         }
     }
 
     fn refresh_ports(&mut self) {
-        if let Some(drawn) = &mut self.drawn {
-            *drawn = weave::graph_with_language(&drawn.weave, &self.state.opened_ports, self.language);
+        if let Some(drawn) = &mut self.host.drawn {
+            *drawn = weave::graph_with_language(&drawn.weave, &self.host.state.opened_ports, self.language);
         }
     }
 
     pub(crate) fn navigate(&mut self, address: &str) {
-        let Some(drawn) = &self.drawn else { return };
+        let Some(drawn) = &self.host.drawn else { return };
         if !drawn.weave.levels.iter().any(|level| level.address == address)
             && !drawn.weave.spores.iter().any(|spore| spore.enter.as_deref() == Some(address)) {
             return;
@@ -281,7 +300,7 @@ impl RigSpores {
         } else {
             address.strip_prefix("rig/").unwrap_or_default().to_string()
         };
-        self.state = State::with_menus();
+        self.host.state = State::with_menus();
         self.level = None;
         self.redraw_level();
         self.basis = None;
@@ -291,11 +310,11 @@ impl RigSpores {
     pub fn draw(&mut self, d: &mut DrawList, t: &Tokens, bundle: &Bundle, area: Rect, cursor: (f32, f32), secs: f32) {
         if self.basis.as_ref() != Some(bundle) {
             if self.basis.as_ref().is_some_and(|old| old.rig.subject != bundle.rig.subject) {
-                self.state = State::with_menus();
+                self.host.state = State::with_menus();
                 self.context.clear();
                 self.face_open = false;
             }
-            self.state.menus = true;
+            self.host.state.menus = true;
             self.body_target = None;
             self.basis = Some(bundle.clone());
             self.level = result_rig::project(bundle, &self.context, self.language).or_else(|_| {
@@ -306,45 +325,35 @@ impl RigSpores {
                 let address = spore.enter.as_deref()?.strip_prefix("rig/")?;
                 (spore.kind == "group").then(|| (spore.id.clone(), address))
             }).collect();
-            self.state.unfoldable = Some(groups.keys().cloned().collect());
-            self.state.unfolded.retain(|id, inside| {
+            self.host.state.unfoldable = Some(groups.keys().cloned().collect());
+            self.host.state.unfolded.retain(|id, inside| {
                 let Some(fresh) = groups.get(id).and_then(|address| result_rig::project(bundle, address, self.language).ok()) else { return false };
                 *inside = fresh;
                 true
             });
             self.redraw_level();
         }
-        self.unit = t.size.rem(1.0);
         self.area = Some(area);
-        self.hits.clear();
+        self.host.hits.clear();
         self.face_hits.clear();
-        let Some(drawn) = &self.drawn else { return };
-        let head = Rect { h: t.size.row.min(area.h), ..area };
-        let canvas = Rect { y: area.y + head.h, h: (area.h - head.h).max(0.0), ..area };
-        let empty = protocol::spore_network::Canvas::default();
+        let Some(drawn) = &self.host.drawn else { return };
         self.result_rem = t.size.rem(1.0);
         let preview = self.result_pointer.preview(cursor).and_then(|edit| result_edit::preview_canvas(&drawn.weave, edit));
-        let doc = preview.as_ref().or(drawn.weave.canvas.as_ref()).unwrap_or(&empty);
-        self.state.secs = secs;
-        d.clip(Some(area));
-        self.hits = view::head(d, t, &self.state, (&drawn.graph, &drawn.weave.levels), head, cursor);
-        let laid = view::lay(t, &mut self.state, (&drawn.graph, &drawn.frames, doc, Some(&drawn.weave)), cursor, canvas);
-        let lent = view::Lent {
-            weave: Some(&drawn.weave), german: matches!(self.language, Language::German), flow: Some(secs),
-            lifted: self.hand.hand().and_then(|hand| hand.lifted), marked: &[], editing: &|_| None,
-        };
-        self.hits.extend(view::paint(d, t, &mut self.state, (&drawn.graph, &laid, doc), lent, cursor));
-        if let Some(hand) = self.hand.hand() {
-            view::paint_hand(d, t, &laid.cam, &self.state, hand, self.preview.as_ref(), cursor);
-            view::paint_border_targets(d, t, &laid, |index| drawn.weave.stubs.get(index)
-                .is_some_and(|stub| self.border_preview.get(&stub.thread).is_some_and(Result::is_ok)));
-        }
-        d.clip(None);
+        self.host.state.secs = secs;
+        self.host.german = matches!(self.language, Language::German);
+        self.host.flow = Some(secs);
+        let (shown, borders) = (&self.preview, &self.border_preview);
+        self.host.draw_over(d, t, area, cursor, preview.as_ref(), &mut NoWords, &mut |d, laid, host| {
+            let (Some(hand), Some(drawn)) = (host.hand.hand(), host.drawn.as_ref()) else { return };
+            view::paint_hand(d, t, &laid.cam, &host.state, hand, shown.as_ref(), cursor);
+            view::paint_border_targets(d, t, laid, |index| drawn.weave.stubs.get(index)
+                .is_some_and(|stub| borders.get(&stub.thread).is_some_and(Result::is_ok)));
+        });
         self.draw_face(d, t, area);
     }
 
     fn face_spore(&self) -> Option<&protocol::spore_network::Spore> {
-        let id = self.state.focus.as_deref()?;
+        let id = self.host.state.focus.as_deref()?;
         self.level.as_ref()?.spores.iter().find(|spore| spore.id == id && spore.interface.is_some())
     }
 
@@ -428,9 +437,10 @@ impl RigSpores {
             if edit { self.choose_face(action.clone()); }
             return true;
         }
-        let Some(drawn) = &self.drawn else { return true };
-        let hit = self.hits.iter().rev().find(|(r, _)| r.has(cursor.0, cursor.1)).map(|(_, hit)| *hit).unwrap_or(Hit::Canvas);
+        if self.host.drawn.is_none() { return true; }
+        let hit = self.host.hit_at(cursor).unwrap_or(Hit::Canvas);
         if edit && alt {
+            let Some(drawn) = &self.host.drawn else { return true };
             if let Hit::Control(node, item, _) = hit {
                 self.body_target = drawn.graph.nodes.get(node)
                     .and_then(|node| self.level.as_ref()?.spores.iter().find(|spore| spore.id == node.id))
@@ -443,7 +453,7 @@ impl RigSpores {
                     .and_then(|node| drawn.weave.spores.iter().find(|spore| spore.id == node.id).map(|spore| (node.id.clone(), spore)))
                     .and_then(|(id, spore)| {
                         let dir = if out { Direction::Out } else { Direction::In };
-                        weave::visible_ports(&drawn.weave, spore, self.state.opened_ports.contains(&id))
+                        weave::visible_ports(&drawn.weave, spore, self.host.state.opened_ports.contains(&id))
                             .filter(|port| port.dir == dir).nth(k)
                             .filter(|port| port.signal == Signal::Audio)
                             .map(|port| (self.context.clone(), id, port.id.clone()))
@@ -451,14 +461,15 @@ impl RigSpores {
                 return true;
             }
         }
-        if edit && self.hand.press_wire(&drawn.graph, &self.state.wires, Some(hit), shift, cursor) {
+        if edit && self.host.press_wire(&mut Gate { edit }, hit, cursor, shift) {
             self.preview = self.wire_preview();
             return true;
         }
+        let Some(drawn) = &self.host.drawn else { return true };
         let now = std::time::Instant::now();
         let double = self.last_press.take().is_some_and(|(prior, at)| prior == hit && now.duration_since(at).as_millis() <= 350);
         let hit = match hit {
-            Hit::Node(index) if shift && result_edit::target(&self.state, &drawn.weave, hit).is_some() => Hit::NodeAlso(index),
+            Hit::Node(index) if shift && result_edit::target(&self.host.state, &drawn.weave, hit).is_some() => Hit::NodeAlso(index),
             other => other,
         };
         let event = if double && matches!(hit, Hit::Node(_)) {
@@ -471,36 +482,36 @@ impl RigSpores {
             if let Hit::Node(i) = hit {
                 let id = &drawn.graph.nodes[i].id;
                 if self.member(id).is_some() {
-                    self.inside_drag = self.state.inside_positions.get(id).map(|point| InsideDrag {
-                        id: id.clone(), from: cursor, point: point.clone(), scale: self.unit * self.state.view.zoom,
+                    self.inside_drag = self.host.state.inside_positions.get(id).map(|point| {
+                        let carry = deck_spores::host::Carry { from: cursor, bases: vec![(id.clone(), point.clone())] };
+                        (carry, self.host.scale())
                     });
                 }
             }
         }
-        let unfolding = self.state.unfolded.len();
-        self.state.handle(Event::Shift(shift));
+        let unfolding = self.host.state.unfolded.len();
+        self.host.state.handle(Event::Shift(shift));
         if edit {
-            let scale = self.result_rem * self.state.view.zoom;
-            self.result_edit = self.result_pointer.press(&self.state, &drawn.weave, hit, cursor, scale);
+            let scale = self.result_rem * self.host.state.view.zoom;
+            self.result_edit = self.result_pointer.press(&self.host.state, &drawn.weave, hit, cursor, scale);
             if self.result_edit.is_some() {
                 return true;
             }
         }
-        let (_, gesture) = self.state.handle_weave(event, Some(&drawn.weave));
+        let gesture = self.host.press_event(&mut Gate { edit }, event, cursor);
+        if self.host.hand.hand().is_some() {
+            self.preview = self.wire_preview();
+            self.border_preview = self.border_options();
+        }
         match gesture {
             Some(Gesture::Enter(address) | Gesture::Level(address)) => self.navigate(&address),
             Some(Gesture::Menu { spore, at }) => self.offer_card_menu(spore, at),
             Some(gesture @ Gesture::Refused(_)) => self.pending = Some(gesture),
-            Some(Gesture::TakePin(pin)) if edit => {
-                self.hand.start(Hand::take(&drawn.graph, pin), cursor);
-                self.preview = self.wire_preview();
-                self.border_preview = self.border_options();
-            }
             Some(gesture @ Gesture::Fire { .. }) => self.pending = Some(gesture),
             Some(gesture @ (Gesture::Set { .. } | Gesture::Group(_))) if edit => self.pending = Some(gesture),
             _ => {}
         }
-        if self.state.unfolded.len() != unfolding {
+        if self.host.state.unfolded.len() != unfolding {
             self.redraw_level();
         } else if matches!(hit, Hit::HiddenPorts(_)) {
             self.refresh_ports();
@@ -518,27 +529,28 @@ impl RigSpores {
     pub fn pointer(&mut self, cursor: (f32, f32)) -> bool {
         if !self.left_pressed { return false; }
         if let Some(drag) = &self.inside_drag {
-            self.state.moving_inside = drag.position(cursor).map(|point| (drag.id.clone(), point));
-            self.state.touched |= self.state.moving_inside.is_some();
+            self.host.state.moving_inside = inside_at(drag, cursor);
+            self.host.state.touched |= self.host.state.moving_inside.is_some();
             return true;
         }
-        let (_, gesture) = self.state.handle_weave(Event::Drag { at: cursor }, self.drawn.as_ref().map(|drawn| &drawn.weave));
+        self.host.moved(cursor);
+        let (_, gesture) = self.host.state.handle_weave(Event::Drag { at: cursor }, self.host.drawn.as_ref().map(|drawn| &drawn.weave));
         if let Some(gesture @ (Gesture::Set { .. } | Gesture::Refused(_))) = gesture { self.pending = Some(gesture); }
         true
     }
 
     pub fn escape(&mut self) -> bool {
-        let control = self.state.cancel_control_drag();
+        let control = self.host.state.cancel_control_drag();
         if self.cancel_result_drag() {
-            self.state.handle(Event::Release);
+            self.host.state.handle(Event::Release);
             return true;
         }
         if self.body_target.take().is_some() { return true; }
         if self.face_change.take().is_some() { return true; }
         if self.pending.take().is_some() { return true; }
-        if self.inside_drag.is_none() && self.hand.hand().is_none() && !control { return false; }
+        if self.inside_drag.is_none() && self.host.hand.hand().is_none() && !control { return false; }
         self.cancel_drag();
-        self.state.handle(Event::Release);
+        self.host.state.handle(Event::Release);
         true
     }
 
@@ -548,7 +560,7 @@ impl RigSpores {
             self.face_scroll = if delta.1 < 0.0 { self.face_scroll.saturating_add(1) } else { self.face_scroll.saturating_sub(1) };
             return true;
         }
-        self.state.handle(Event::Wheel { at: cursor, delta, fingers, pinch });
+        self.host.wheel_with(cursor, delta, fingers, pinch);
         true
     }
 
@@ -557,14 +569,14 @@ impl RigSpores {
     }
 
     fn touches_inside(&self, id: &str) -> bool {
-        let inside = |spore| self.state.unfolded_around(spore).is_some();
-        inside(id) || self.drawn.as_ref().is_some_and(|drawn| drawn.weave.threads.iter().any(|edge|
+        let inside = |spore| self.host.state.unfolded_around(spore).is_some();
+        inside(id) || self.host.drawn.as_ref().is_some_and(|drawn| drawn.weave.threads.iter().any(|edge|
             edge.id == id && (inside(&edge.from.spore) || inside(&edge.to.spore))))
     }
 
     fn border_options(&self) -> BTreeMap<String, Result<(), String>> {
-        let Some((from, group)) = self.drawn.as_ref().and_then(|drawn| {
-            let mut from = self.hand.hand()?.outlet(drawn, &self.state.opened_ports)?;
+        let Some((from, group)) = self.host.drawn.as_ref().and_then(|drawn| {
+            let mut from = self.host.hand.hand()?.outlet(drawn, &self.host.state.opened_ports)?;
             let (group, member) = self.member(&from.spore)?;
             let group = group.to_owned();
             from.spore = member.into();
@@ -581,8 +593,8 @@ impl RigSpores {
     }
 
     fn wire_preview(&self) -> Option<WirePreview> {
-        let drawn = self.drawn.as_ref()?;
-        let targets = self.hand.hand()?.targets(drawn, &self.state.opened_ports)?;
+        let drawn = self.host.drawn.as_ref()?;
+        let targets = self.host.hand.hand()?.targets(drawn, &self.host.state.opened_ports)?;
         let checks = self.basis.as_ref()?.spore_wire_checks(&self.context).ok()?;
         let from_inside = self.member(&targets.from.spore).is_some()
             || targets.lifted.as_deref().is_some_and(|thread| self.touches_inside(thread));
@@ -596,8 +608,13 @@ impl RigSpores {
         targets.preview(reasons)
     }
 
-    fn offer_add(&mut self, at: (f32, f32), from: Option<&End>, bundle: &Bundle) -> Result<(), String> {
-        self.add_page(at, from, bundle, menu::AddPage::Palette)
+    fn offer_add(&mut self, at: (f32, f32), from: Option<&End>, bundle: &Bundle, library: &[deck_spores::registry::LibraryItem]) -> Result<(), String> {
+        if self.basis.as_ref() != Some(bundle) { return Err("The rig changed.".into()); }
+        let Some(drawn) = &self.host.drawn else { return Ok(()) };
+        let candidates = deck_spores::registry::on_rig_with_library(&bundle.spore_wire_checks(&self.context)?, from, library);
+        let list = menu::add_rows(&drawn.weave, from, &candidates, self.language, &Access::default()).map_err(|why| why.sentence(self.language))?;
+        self.add = Some((at, std::rc::Rc::new(list)));
+        Ok(())
     }
 
     fn check_menu(&self, bundle: &Bundle, revision: u64) -> Result<(), String> {
@@ -607,39 +624,24 @@ impl RigSpores {
         Ok(())
     }
 
-    pub(crate) fn open_page(&mut self, bundle: &Bundle, revision: u64, at: (f32, f32), page: menu::AddPage) -> Result<(), String> {
-        self.check_menu(bundle, revision)?;
-        self.add_page(at, None, bundle, page)
-    }
-
-    fn add_page(&mut self, at: (f32, f32), from: Option<&End>, bundle: &Bundle, page: menu::AddPage) -> Result<(), String> {
-        if self.basis.as_ref() != Some(bundle) { return Err("The rig changed.".into()); }
-        let Some(drawn) = &self.drawn else { return Ok(()) };
-        let candidates = deck_spores::registry::on_rig(&bundle.spore_wire_checks(&self.context)?, from);
-        let rows = menu::add_rows(&drawn.weave, from, &candidates, self.language, page).map_err(|why| why.sentence(self.language))?;
-        if rows.is_empty() {
-            if from.is_some() {
-                return Err(menu::no_fit(matches!(self.language, Language::German)).into());
-            }
-        } else {
-            self.add = Some((at, rows));
-        }
-        Ok(())
-    }
-
     pub fn context(&mut self, at: (f32, f32), bundle: &Bundle, edit: bool) -> bool {
+        self.context_with_library(at, bundle, edit, &[])
+    }
+
+    /// The right click with the Library items the host holds.
+    pub fn context_with_library(&mut self, at: (f32, f32), bundle: &Bundle, edit: bool, library: &[deck_spores::registry::LibraryItem]) -> bool {
         if !self.at(at) { return false; }
-        if self.basis.as_ref() != Some(bundle) || self.hand.hand().is_some()
+        if self.basis.as_ref() != Some(bundle) || self.host.hand.hand().is_some()
             || self.face_hits.iter().any(|(rect, _)| rect.has(at.0, at.1))
         {
             return true;
         }
         if edit {
-            if let Some(drawn) = &self.drawn {
-                if let Some(id) = self.hits.iter().rev().find(|(rect, _)| rect.has(at.0, at.1))
-                    .and_then(|(_, hit)| result_edit::target(&self.state, &drawn.weave, *hit))
+            if let Some(drawn) = &self.host.drawn {
+                if let Some(id) = self.host.hits.iter().rev().find(|(rect, _)| rect.has(at.0, at.1))
+                    .and_then(|(_, hit)| result_edit::target(&self.host.state, &drawn.weave, *hit))
                 {
-                    let rows = result_edit::menu(&drawn.weave, &id, &self.state.selected);
+                    let rows = result_edit::menu(&drawn.weave, &id, &self.host.state.selected);
                     if !rows.is_empty() {
                         self.result_menu = Some((at, rows));
                         return true;
@@ -647,24 +649,24 @@ impl RigSpores {
                 }
             }
         }
-        if let Some(hit) = self.hits.iter().rev().find(|(rect, _)| rect.has(at.0, at.1)).map(|(_, hit)| *hit) {
-            let (_, gesture) = self.state.handle_weave(Event::Context { hit, at }, self.drawn.as_ref().map(|drawn| &drawn.weave));
+        if let Some(hit) = self.host.hits.iter().rev().find(|(rect, _)| rect.has(at.0, at.1)).map(|(_, hit)| *hit) {
+            let (_, gesture) = self.host.state.handle_weave(Event::Context { hit, at }, self.host.drawn.as_ref().map(|drawn| &drawn.weave));
             if let Some(Gesture::Menu { spore, at }) = gesture {
                 self.offer_card_menu(spore, at);
                 return true;
             }
         }
-        if edit && DropTarget::at(&self.hits, &self.state.wires, at, None) == DropTarget::Blank
+        if edit && DropTarget::at(&self.host.hits, &self.host.state.wires, at, None) == DropTarget::Blank
         {
             // Opening an empty menu in a level without an insertion provider has no effect.
-            let _ = self.offer_add(at, None, bundle);
+            let _ = self.offer_add(at, None, bundle, library);
         }
         true
     }
 
     fn offer_card_menu(&mut self, spore: String, at: (f32, f32)) {
-        let Some(drawn) = &self.drawn else { return };
-        let lines = menu::lines(&self.state, &drawn.weave, &spore, matches!(self.language, Language::German));
+        let Some(drawn) = &self.host.drawn else { return };
+        let lines = menu::lines(&self.host.state, &drawn.weave, &spore, matches!(self.language, Language::German));
         self.card_menu = Some(CardMenu { revision: self.revision, spore, at, lines });
     }
 
@@ -674,17 +676,17 @@ impl RigSpores {
 
     pub(crate) fn card_action(&mut self, bundle: &Bundle, revision: u64, spore: &str, action: Action) -> Result<(), String> {
         self.check_menu(bundle, revision)?;
-        let Some(drawn) = &self.drawn else { return Ok(()) };
-        let before = self.state.unfolded.len();
-        match self.state.run(&drawn.weave, spore, action) {
+        let Some(drawn) = &self.host.drawn else { return Ok(()) };
+        let before = self.host.state.unfolded.len();
+        match self.host.state.run(&drawn.weave, spore, action) {
             Some(Gesture::Enter(address)) => self.navigate(&address),
             Some(Gesture::Unfold { spore, address }) => {
                 let Some(group) = address.strip_prefix("rig/group:") else { return Ok(()) };
                 let inside = result_rig::project(bundle, &format!("group:{group}"), self.language).map_err(|why| format!("{why:#}"))?;
-                self.state.unfold(&spore, inside);
+                self.host.state.unfold(&spore, inside);
                 self.redraw_level();
             }
-            _ if self.state.unfolded.len() != before => self.redraw_level(),
+            _ if self.host.state.unfolded.len() != before => self.redraw_level(),
             _ => {}
         }
         Ok(())
@@ -701,7 +703,7 @@ impl RigSpores {
         result_rig::edit(bundle, &self.context, command)
     }
 
-    pub fn take_add_menu(&mut self) -> Option<(u64, (f32, f32), Vec<AddRow>)> {
+    pub fn take_add_menu(&mut self) -> Option<(u64, (f32, f32), std::rc::Rc<AddList>)> {
         let (at, rows) = self.add.take()?;
         Some((self.revision, at, rows))
     }
@@ -712,8 +714,13 @@ impl RigSpores {
     }
 
     pub fn release(&mut self, cursor: (f32, f32), bundle: &Bundle, edit: bool) -> (bool, Option<Result<Bundle, String>>) {
-        let took = self.at(cursor) || self.hand.hand().is_some();
-        let (_, gesture) = self.state.handle_weave(Event::Release, self.drawn.as_ref().map(|drawn| &drawn.weave));
+        self.release_with_library(cursor, bundle, edit, &[])
+    }
+
+    /// The button let go with the Library items the host holds.
+    pub fn release_with_library(&mut self, cursor: (f32, f32), bundle: &Bundle, edit: bool, library: &[deck_spores::registry::LibraryItem]) -> (bool, Option<Result<Bundle, String>>) {
+        let took = self.at(cursor) || self.host.hand.hand().is_some();
+        let (_, gesture) = self.host.state.handle_weave(Event::Release, self.host.drawn.as_ref().map(|drawn| &drawn.weave));
         let gesture = self.pending.take().or(gesture);
         let face = self.face_change.take();
         let pointer_edit = self.result_pointer.release(cursor);
@@ -721,16 +728,16 @@ impl RigSpores {
         let preview = self.preview.take();
         let borders = std::mem::take(&mut self.border_preview);
         let drag = self.inside_drag.take();
-        self.state.moving_inside = None;
+        self.host.state.moving_inside = None;
         if !edit || !self.at(cursor) {
-            self.hand.cancel();
+            self.host.hand.cancel();
             return (took, None);
         }
         if (face.is_some() || matches!(gesture, Some(Gesture::Set { .. } | Gesture::Group(_)))) && self.basis.as_ref() != Some(bundle) {
             return (true, Some(Err("The rig changed while the edit was held.".into())));
         }
         if let Some(drag) = drag {
-            let change = drag.position(cursor).and_then(|point| self.member(&drag.id).map(|(group, member)| {
+            let change = inside_at(&drag, cursor).and_then(|(id, point)| self.member(&id).map(|(group, member)| {
                 if self.basis.as_ref() != Some(bundle) {
                     return Err("The rig changed while the card was held.".into());
                 }
@@ -749,7 +756,7 @@ impl RigSpores {
             let next = match gesture {
                 Gesture::Set { spore, item, value } => bundle.set_spore_control(&self.context, &spore, &item, value),
                 Gesture::Group(spores) => {
-                    if let Some(command) = self.drawn.as_ref().and_then(|drawn| result_edit::group_command(&drawn.weave, &spores)) {
+                    if let Some(command) = self.host.drawn.as_ref().and_then(|drawn| result_edit::group_command(&drawn.weave, &spores)) {
                         self.apply_result(bundle, self.revision, command)
                     } else {
                         bundle.group_spores(&self.context, &spores)
@@ -761,13 +768,13 @@ impl RigSpores {
             return (true, Some(next));
         }
         let change = (|| {
-            let lifted = self.hand.hand()?.lifted;
-            let drawn = self.drawn.as_ref()?;
+            self.host.hand.hand()?;
+            let drawn = self.host.drawn.as_ref()?;
             let over_face = self.face_hits.iter().any(|(rect, _)| rect.has(cursor.0, cursor.1));
-            let border = (!over_face).then(|| self.hits.iter().rev()
+            let border = (!over_face).then(|| self.host.hits.iter().rev()
                 .find(|(rect, _)| rect.has(cursor.0, cursor.1)).map(|(_, hit)| *hit)).flatten();
             if let Some(Hit::Stub(index)) = border {
-                let mut from = self.hand.finish_outlet(drawn, &self.state.opened_ports, cursor)?;
+                let mut from = self.host.hand.finish_outlet(drawn, &self.host.state.opened_ports, cursor)?;
                 let stub = drawn.weave.stubs.get(index)?;
                 let (group, member) = self.member(&from.spore)?;
                 let group = group.to_owned();
@@ -780,30 +787,26 @@ impl RigSpores {
                 return Some(allowed.and_then(|()|
                     bundle.connect_group_outlet(&self.context, &group, &from, &stub.thread, self.language)));
             }
-            let target = if over_face {
-                DropTarget::Elsewhere
-            } else {
-                DropTarget::at(&self.hits, &self.state.wires, cursor, lifted)
-            };
-            let drop = self.hand.finish_checked(self.drawn.as_ref()?, &self.state.opened_ports, target, cursor,
-                self.language, |from, to, lifted| {
-                    preview.as_ref().ok_or_else(|| WireRefusal::MissingPort.sentence(self.language))?
-                        .check(from, to, lifted, self.language)
-                })?;
+            self.host.moved(cursor);
+            let language = self.language;
+            let drop = self.host.finish_wire_with(over_face.then_some(DropTarget::Elsewhere), language, |from, to, lifted| {
+                preview.as_ref().ok_or_else(|| WireRefusal::MissingPort.sentence(language))?
+                    .check(from, to, lifted, language)
+            })?;
             if self.basis.as_ref() != Some(bundle) {
                 return Some(Err("The rig changed while the wire was held.".into()));
             }
             let intent = match drop {
-                WireDrop::Edit(intent) => intent,
-                WireDrop::Add { from, at } => {
+                LetGo::Edit(intent) => intent,
+                LetGo::Add { from, at } => {
                     if self.member(&from.spore).is_some() {
                         return Some(Err(menu::refused_text(matches!(self.language, Language::German)).into()));
                     }
-                    return self.offer_add(at, Some(&from), bundle).err().map(Err);
+                    return self.offer_add(at, Some(&from), bundle, library).err().map(Err);
                 }
-                WireDrop::Refused(why) => return Some(Err(why)),
+                LetGo::Refused(why) => return Some(Err(why)),
             };
-            let drawn = self.drawn.as_ref()?;
+            let drawn = self.host.drawn.as_ref()?;
             let thread = |id: &str| drawn.weave.threads.iter().find(|thread| thread.id == id).ok_or_else(|| "The cable is no longer projected.".to_string());
             Some(match intent {
                 WireIntent::Connect { from, to } => bundle.connect_spore_wire(&self.context, &from, &to),
@@ -876,7 +879,7 @@ mod tests {
         let fold = panel.take_card_menu().unwrap();
         assert!(fold.lines.iter().any(|line| line.enabled && line.action == Action::Fold));
         panel.card_action(&bundle, fold.revision, &fold.spore, Action::Fold).unwrap();
-        assert!(panel.state.unfolded.is_empty());
+        assert!(panel.host.state.unfolded.is_empty());
     }
 
     #[test]
@@ -894,7 +897,7 @@ mod tests {
                 let mut panel = RigSpores { context: context.into(), ..RigSpores::with_language(language) };
                 let mut draw = DrawList::new(0.6);
                 panel.draw(&mut draw, &tokens, &bundle, area, (-1., -1.), 0.);
-                (panel.drawn.unwrap().weave, draw)
+                (panel.host.drawn.unwrap().weave, draw)
             };
             for (context, label) in [("", scene), ("mix1", rig)] {
                 let (_, draw) = draw_at(context);
@@ -934,7 +937,7 @@ mod tests {
             assert!(panel.take_release(true));
             panel.release(to, bundle, true).1.unwrap()
         };
-        let compiled = panel.drawn.as_ref().unwrap().weave.stubs.iter().enumerate()
+        let compiled = panel.host.drawn.as_ref().unwrap().weave.stubs.iter().enumerate()
             .find(|(_, stub)| !panel.level.as_ref().unwrap().threads.iter().any(|wire| wire.id == stub.thread)).unwrap().0;
         let to = panel.hit_point(Hit::Stub(compiled)).unwrap();
         assert!(release_on_border(&mut panel, &base, to).unwrap_err().contains("editable receiver"));
@@ -966,7 +969,7 @@ mod tests {
         let mut panel = RigSpores { context: "voices".into(), ..RigSpores::default() };
         draw(&mut panel, &reopened);
         let same_home = |panel: &RigSpores, id| {
-            let edge = panel.drawn.as_ref().unwrap().weave.threads.iter()
+            let edge = panel.host.drawn.as_ref().unwrap().weave.threads.iter()
                 .find(|thread| thread.home.as_ref().is_some_and(|home| home.path == "/route/2")).unwrap();
             assert_eq!(edge.from.spore, id);
             assert_eq!(edge.home.as_ref().unwrap().doc, "rig:character.unfolded-test");
@@ -975,7 +978,7 @@ mod tests {
         menu(&mut panel, &reopened, "group-1", Action::Unfold);
         draw(&mut panel, &reopened);
         same_home(&panel, "group-1/second");
-        assert_eq!(panel.state.inside_positions["group-1/second"], moved.rig.spore_groups[0].placed["second"]);
+        assert_eq!(panel.host.state.inside_positions["group-1/second"], moved.rig.spore_groups[0].placed["second"]);
         menu(&mut panel, &reopened, "group-1/second", Action::Fold);
         draw(&mut panel, &reopened);
         same_home(&panel, "group-1");
@@ -992,5 +995,23 @@ mod tests {
         assert!(panel.pointer((120., 30.)));
         assert!(panel.take_release(true));
         assert!(!panel.take_release(true));
+    }
+
+    /// #1208 U2: the rig host feeds the Library items it holds into the one add list; the fixture item is a row.
+    #[test]
+    fn a_library_item_is_in_the_rig_add_rows() {
+        let bundle = Bundle::core("character.catpope").unwrap().unwrap();
+        let mut panel = RigSpores { context: "fft".into(), ..RigSpores::default() };
+        panel.draw(
+            &mut DrawList::new(0.6), &Tokens::default(), &bundle,
+            Rect { x: 0., y: 0., w: 960., h: 720. }, (-1., -1.), 0.,
+        );
+        let library = [deck_spores::registry::LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
+        panel.offer_add((12., 10.), None, &bundle, &library).unwrap();
+        let (_, list) = panel.add.as_ref().expect("the add menu opens");
+        let row = list.rows.iter().find(|row| row.addition.spore_kind == "library:catpope/scene:nave")
+            .expect("the Library item is one of menu::add_rows' rows");
+        assert_eq!(row.label, "catpope · Nave");
+        assert!(row.addable(), "{}", row.shown_detail());
     }
 }

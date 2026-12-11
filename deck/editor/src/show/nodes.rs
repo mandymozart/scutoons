@@ -127,7 +127,7 @@ impl Host {
     fn nodes_gesture(&mut self, g: Gesture) {
         let c = self.shown().rows.get(self.row).map(|r| r.weave.canvas.clone()).unwrap_or_default();
         match g {
-            Gesture::OpenEditor(_) | Gesture::Level(_) | Gesture::Enter(_) | Gesture::Follow(_) | Gesture::Set { .. } | Gesture::Fire { .. } | Gesture::Menu { .. } | Gesture::Unfold { .. } | Gesture::Refused(_) => {}
+            Gesture::OpenEditor(_) | Gesture::Level(_) | Gesture::Enter(_) | Gesture::Follow(_) | Gesture::Set { .. } | Gesture::Text { .. } | Gesture::Fire { .. } | Gesture::Menu { .. } | Gesture::Unfold { .. } | Gesture::Refused(_) => {}
             Gesture::TakeSpore { id, from } => self.nodes.hand = Some(Hand::Node { node: id, from }),
             Gesture::TakePin(at) => self.pin_press(at),
             Gesture::Fold(node) => {
@@ -172,10 +172,11 @@ impl Host {
 
     /// One add row as the row edit the host applies: the same `SporeAddition` in as every canvas, one
     /// `Command::Add`-shaped op out (`rows::Edit::AddSpore`: spore, place, optional join). deck-show checks it.
-    pub(super) fn row_spore_add(&self, addition: &protocol::spore_checks::SporeAddition, at: protocol::spore_network::Point) -> Result<deck_show::rows::Edit, String> {
+    pub(super) fn row_spore_add(&self, addition: &protocol::spore_checks::SporeAddition, at: protocol::spore_network::Point, library: &[deck_spores::registry::LibraryItem]) -> Result<deck_show::rows::Edit, String> {
         let show = self.shown();
         let Some(row) = show.rows.get(self.row).map(|r| r.id.clone()) else { return Err("no row selected".into()) };
-        let candidates = deck_spores::registry::candidates(&deck_spores::registry::Sources::default(), &deck_spores::registry::Place::Row);
+        let sources = deck_spores::registry::Sources { library, ..deck_spores::registry::Sources::default() };
+        let candidates = deck_spores::registry::candidates(&sources, &deck_spores::registry::Place::Row);
         let candidate = candidates.iter().find(|candidate| candidate.id == addition.spore_kind)
             .ok_or_else(|| format!("{}: no such spore here", addition.spore_kind))?;
         let id = deck_show::rows::free_spore_id(show, &row, &candidate.label)?;

@@ -230,12 +230,12 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
         if let Some(rows) = spore.faces.as_ref().and_then(|face| face.spore.as_ref()) {
             return rows.iter().filter_map(|entry| {
                 let (item_index, item) = interface.items.iter().enumerate().find(|(_, item)| item.id == entry.item)?;
-                Some(FaceRow { item, item_index, control: entry.control, pin: if entry.port { pin(item) } else { None } })
+                Some(FaceRow { item, item_index, control: entry.control, pin: if entry.port { pin(item) } else { None }, text_edit: crate::weave::look_text(spore, item) })
             }).collect();
         }
         interface.items.iter().enumerate().filter_map(|(item_index, item)| {
             let pin = pin(item)?;
-            Some(FaceRow { item, item_index, control: weave::default_control(item), pin: Some(pin) })
+            Some(FaceRow { item, item_index, control: weave::default_control(item), pin: Some(pin), text_edit: crate::weave::look_text(spore, item) })
         }).collect()
     }).collect();
     let problems: Vec<Vec<_>> = g.nodes.iter().map(|node| {
@@ -447,8 +447,11 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         let has_footer = hidden_counts[i] > 0 && !node.collapsed;
         let playable = spore.and_then(weave::event_outlet).is_some();
         let worded = spore.is_some_and(|spore| crate::wildcard::Wildcard::of(spore).is_some() || (spore.kind == crate::builtin::CONDITION && spore.detail.is_some()));
+        let not_running = spore.filter(|spore| lent.weave.is_some_and(|weave| !crate::registry::spore_runs_in_scope(weave.scope, spore))).map(|_| {
+            if lent.german { protocol::spore_text::Language::German } else { protocol::spore_text::Language::English }.text().not_running_here
+        });
         let stacked = if node.collapsed { 0 } else { problems[i].len() + usize::from(expressions[i].is_some()) };
-        let card = crate::card::Card { node, placed: p, tint, playable, enterable, openable, worded, problem_rows: stacked, has_footer, face: &faces[i] };
+        let card = crate::card::Card { node, placed: p, tint, playable, enterable, openable, worded, not_running, problem_rows: stacked, has_footer, face: &faces[i] };
         let r = crate::card::card(d, t, card, cam, &*s);
         if !node.collapsed {
             let z = cam.view.zoom;
@@ -480,7 +483,10 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
             let chip = crate::card::hidden_ports(d, t, r.body, cam.view.zoom, hidden_counts[i], s.opened_ports.contains(&node.id), cursor);
             hits.push((chip, Hit::HiddenPorts(i)));
         }
-        hits.extend(r.controls.into_iter().map(|(rect, item, action)| (rect, Hit::Control(i, item, action))));
+        hits.extend(r.controls.into_iter().map(|(rect, hit)| (rect, match hit {
+            crate::card::FaceHit::Control(item, action) => Hit::Control(i, item, action),
+            crate::card::FaceHit::Text(item) => Hit::Text(i, item),
+        })));
         if let Some(f) = r.fold {
             hits.push((f, Hit::Fold(i)));
         }

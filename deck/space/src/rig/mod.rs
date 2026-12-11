@@ -235,6 +235,16 @@ pub struct Variant {
     pub values: BTreeMap<String, f32>,
 }
 
+/// Where a rig's carried parts come from (#1226 U2, body.rs `Attached`): a part's subject (`item.takeyari-exhaust`) →
+/// the bundle that plays it; none = the part is left out, and the flatten's notes say so. The scene resolver passes the
+/// catalog's rigs, the editor its catalog; `no_parts` is a rig played alone.
+pub type Parts<'a> = &'a dyn Fn(&str) -> Option<Bundle>;
+
+/// no carried rigs at hand: a rig played alone
+pub fn no_parts(_: &str) -> Option<Bundle> {
+    None
+}
+
 /// What a rig needs to play: the instruments and presets by id (scene-content delivers them, #195), and the descriptor
 /// of a code rig's policy module by its name (#408).
 #[derive(Debug, Clone, Default)]

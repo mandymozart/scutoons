@@ -307,7 +307,7 @@ pub struct InterfaceItem {
 	pub value: Option<f64>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub unit: Option<String>,
-	/// The item's own text, where it holds one instead of a number: a prompt spore's prompt (#1177), read through the core's text engine in its PROMPT dialect. Omit for an item without a text.
+	/// The item's own text, where it holds one instead of a number: a prompt spore's prompt (#1177), read through the core's text engine in its PROMPT dialect, or Frame's and Render's look (#1224). Omit for an item without a text.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub text: Option<String>,
 	/// An inlet the run can go without (#1178, MASTERS rule 9: a hand-drawn sketch for a shot): unwired, the spore gets an empty input and the canvas still runs. Omit for a required inlet; only an In item may set it.
@@ -614,6 +614,13 @@ pub struct AddAction {
 	pub reason: Option<String>,
 }
 
+/// One spore carried to a place: the canvas rems the host writes into the document's placed places.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SporeMove {
+	pub spore: String,
+	pub at: Point,
+}
+
 /// The wire an added spore brings with it (deck-protocol spore_checks.rs `SporeJoin`): from which end it comes, into which inlet.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SporeJoin {
@@ -746,6 +753,12 @@ pub enum Gesture {
 		item: String,
 		value: f64,
 	},
+	/// A spore's held text pressed (Frame's or Render's look): the host offers what it may become.
+	#[serde(rename = "text")]
+	Text {
+		spore: String,
+		item: String,
+	},
 	/// A button pressed.
 	#[serde(rename = "fire")]
 	Fire {
@@ -799,6 +812,11 @@ pub enum Gesture {
 	TakeSpore {
 		spore: String,
 		at: Vec<f64>,
+	},
+	/// Spores carried and let go: each to its place (canvas rems), for the host that owns the document to write.
+	#[serde(rename = "move_spores")]
+	MoveSpores {
+		moves: Vec<SporeMove>,
 	},
 	/// A spore's inside to fetch (the level at `address`) and hand back to unfold in place.
 	#[serde(rename = "unfold")]
@@ -868,6 +886,7 @@ impl Gesture {
 			Gesture::Enter { .. } => "enter",
 			Gesture::Follow { .. } => "follow",
 			Gesture::Set { .. } => "set",
+			Gesture::Text { .. } => "text",
 			Gesture::Fire { .. } => "fire",
 			Gesture::Fold { .. } => "fold",
 			Gesture::Group { .. } => "group",
@@ -878,6 +897,7 @@ impl Gesture {
 			Gesture::EditNote { .. } => "editNote",
 			Gesture::TakePort { .. } => "takePort",
 			Gesture::TakeSpore { .. } => "takeSpore",
+			Gesture::MoveSpores { .. } => "move_spores",
 			Gesture::Unfold { .. } => "unfold",
 			Gesture::Refused { .. } => "refused",
 			Gesture::Menu { .. } => "menu",

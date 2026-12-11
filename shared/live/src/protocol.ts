@@ -1,6 +1,6 @@
 // GENERATED from deck/protocol/schema.json by deck/protocol/generate.ts – edit the schema, run `npm run generate -w shared/live`.
-// agents/research/LIVE.md B.6. One envelope per message, JSON over one WebSocket per client. The generator (deck/protocol/generate.ts) reads only the subset used here: object / string / integer / number / boolean / array / $ref / enum / const / oneOf discriminated by `kind` / additionalProperties maps. Edit this file, run `npm run generate -w shared/live`, commit both outputs.
-/** LIVE.md B.2. `uplink` is the local relay connected to the hosted one (B.6 Uplink). `reader` (#90, SHOW.md §7) is a phone reading the chapter: all it sends is its `story` events, to the conductor (#527: only while it drives, `reader.drive`). `seat` (#90, SHOW.md §4) is a child conductor's relay in its parent's session, its group is the seat's id. `handheld` (#469, research/HANDHELD-CAMERA.md) is a phone as a handheld camera: it joins with the token the API hands it for one pairing code, all it sends is its `hand.*` messages, to the conductor (the storyboard editor), and it hears `hand.view`. */
+// agents/research/LIVE.md B.6. One envelope per message, JSON over one WebSocket per client. The generator (deck/protocol/generate.ts) reads only the subset used here: object / string / integer / number / boolean / array / $ref / enum / const / oneOf discriminated by `kind` / anyOf of string alternatives (a pattern that starts an address prefix is TypeScript's template literal type) / additionalProperties maps. Edit this file, run `npm run generate -w shared/live`, commit both outputs.
+/** LIVE.md B.2. `uplink` is the local relay connected to the hosted one (B.6 Uplink). `reader` (#90, SHOW.md §7) is a phone reading the chapter: all it sends is its `story` events, to the conductor (#527: only while it drives, `reader.drive`). `seat` (#90, SHOW.md §4) is a child conductor's relay in its parent's session, its group is the seat's id. `handheld` (#469, research/HANDHELD-CAMERA.md) is a phone as a handheld camera: it joins with the token the API hands it for one pairing code, all it sends is its `hand.*` messages, to the conductor (the storyboard editor; #1214 its `hand.motion` to the decks too), and it hears `hand.view`. */
 export type Role = 'conductor' | 'output' | 'bridge' | 'performer' | 'musician' | 'audience' | 'uplink' | 'reader' | 'seat' | 'handheld';
 
 /** Who a message reaches. Every field narrows; all missing = everyone the sender may reach. */
@@ -78,6 +78,7 @@ export type Message =
 	| { kind: 'address'; p: Address }
 	| { kind: 'address.answer'; p: AddressAnswer }
 	| { kind: 'hand.pose'; p: HandPose }
+	| { kind: 'hand.motion'; p: HandMotion }
 	| { kind: 'hand.state'; p: HandState }
 	| { kind: 'hand.record'; p: HandRecord }
 	| { kind: 'hand.recenter'; p: Empty }
@@ -391,7 +392,7 @@ export interface PieceSrc {
 
 /** #1106: how a picked scene is drawn (the storyfront's pick resolved): the look; the scene's lights are its own light objects (#1187) */
 export interface StoryPick {
-	look: 'blocking' | 'previs' | 'detail';
+	look: 'blocking' | 'previs' | 'detail' | `generator:${string}`;
 }
 
 /** scroll: the chapter's slices running one after the other. */
@@ -710,6 +711,16 @@ export interface HandPose {
 	p: number[];
 	q: number[];
 }
+
+/** #1214: a handheld → relay → the session's decks and conductor: the phone's motion sensor. `t` = the phone's clock (ms); `status` its state; `v` = while `live` the motion channels (accel x y z in m/s² with gravity, rotation rate x y z in rad/s, orientation quaternion x y z w: 10 numbers, deck-module's `Sensor::Motion`), else empty. Latest wins: on QUIC a datagram; one not newer than the last from that phone is dropped (by the relay and by the receiving client); only a handheld (it joined with a token) sends it; never logged or replayed. */
+export interface HandMotion {
+	t: number;
+	status: MotionStatus;
+	v: number[];
+}
+
+/** #1214: a phone's motion sensor as it says it – the words of deck-module's `Status` (ctx.rs `word`) a phone can be in. */
+export type MotionStatus = 'live' | 'denied' | 'unavailable';
 
 /** #469: what the phone tracks – WebXR (position + rotation), the orientation sensor (rotation only), nothing yet. */
 export type HandMode = 'xr' | 'orientation' | 'none';

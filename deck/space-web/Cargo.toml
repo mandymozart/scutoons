@@ -18,6 +18,9 @@ crate-type = ["cdylib", "rlib"]
 # #427: a dev build of the browser deck – `?scene=` plays the sandboxes too (`npm run build:wasm -w shared/live-deck --
 # --sandbox`); the published build carries none
 sandbox = ["deck-space/sandbox"]
+# the way-B measurement (way_b.rs; agents/research/XR-WAY-B-TEST.md): `npm run build:wasm -w shared/live-deck -- --way-b`,
+# into a folder of its own – the published build carries none of it
+way-b = ["deck-space/way-b", "web-sys/HtmlMediaElement", "web-sys/HtmlVideoElement"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # the `video` node plays on the deck's own playback (deck-media), WebCodecs as its hardware (webcodecs.rs)

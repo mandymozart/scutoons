@@ -213,6 +213,9 @@ pub struct SpaceGpu {
     figure_uniform: Box<FigureUniform>,
     /// what modules draw (drawn.rs)
     drawn: super::drawn::DrawnGpu,
+    /// a tracked phone's camera picture behind the space (way_b/picture.rs)
+    #[cfg(any(feature = "way-b", test))]
+    camera_picture: Option<crate::way_b::picture::CameraPicture>,
     /// the scene's passes while the look asks for them (prepass.rs), the layouts and format they are made with
     #[cfg(feature = "ink")]
     passes: Option<super::prepass::Passes>,
@@ -231,6 +234,15 @@ pub struct SpaceGpu {
 }
 
 impl SpaceGpu {
+    /// the phone camera's picture from now on: `size` pixels, made when it is asked for or the camera's size changed
+    #[cfg(any(feature = "way-b", test))]
+    pub fn camera_picture(&mut self, device: &wgpu::Device, size: (u32, u32)) -> &mut crate::way_b::picture::CameraPicture {
+        if self.camera_picture.as_ref().is_none_or(|p| p.size != size) {
+            self.camera_picture = Some(crate::way_b::picture::CameraPicture::new(device, crate::stage::OFFSCREEN, DEPTH, size));
+        }
+        self.camera_picture.as_mut().expect("made above")
+    }
+
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, space: &Space, color: wgpu::TextureFormat, size: (u32, u32)) -> SpaceGpu {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("space"), source: wgpu::ShaderSource::Wgsl(SHADER.into()) });
         let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -522,6 +534,8 @@ impl SpaceGpu {
             figure_nodes: Vec::new(),
             figure_uniform: Box::new(bytemuck::Zeroable::zeroed()),
             drawn,
+            #[cfg(any(feature = "way-b", test))]
+            camera_picture: None,
             #[cfg(feature = "ink")]
             passes: None,
             #[cfg(feature = "ink")]
@@ -944,6 +958,10 @@ impl SpaceGpu {
         let final_target = target;
         let target = post.map_or(target, |(_, s)| s);
         let mut rp = space_pass(enc, target, &self.depth, clear);
+        #[cfg(any(feature = "way-b", test))]
+        if let Some(p) = &self.camera_picture {
+            p.draw(queue, &mut rp, size);
+        }
         self.forward(&mut rp, &draw, solid, all);
         drop(rp);
         if let Some((p, _)) = post {

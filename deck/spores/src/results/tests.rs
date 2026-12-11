@@ -867,14 +867,24 @@ fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub()
     assert_eq!(story::frame::waiting(&doc, chapter, "story-25", "render").unwrap(), None, "no Frame waits here");
     let wanted = story::render::wanted(&doc, chapter, "story-25", "render").unwrap().unwrap();
     assert_eq!((wanted.run, wanted.scene.as_str(), wanted.shot.as_deref()), (1, "scene:blocking", None));
-    assert_eq!(story::render::file_name("render", 1), "render-render-1.mp4");
+    assert_eq!(wanted.preset, "share", "the shipped canvas names the default, so the run shares");
+    let preset = spore("render").interface.as_ref().unwrap().items.iter().find(|item| item.id == crate::builtin::RENDER_PRESET).unwrap();
+    assert_eq!((preset.text.as_deref(), preset.optional), (Some("share"), Some(true)), "the Interface names the default and takes no wire");
+    let mut old = spore("render").clone();
+    for interface in old.interface.iter_mut() {
+        interface.items.retain(|item| item.id != crate::builtin::RENDER_PRESET);
+    }
+    assert_eq!(crate::builtin::render_preset(&old), "share", "a Render stored before the preset item makes the default");
+    assert_eq!(story::render::file_name("render", 1, "mp4"), "render-render-1.mp4");
+    assert_eq!(story::render::file_name("render", 1, "mov"), "render-render-1.mov", "the preset's container names the file");
+    assert_eq!(story::render::master_name("render", 1), "render-render-1-master.zip", "a sequence's pictures land as one master zip");
     let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
     assert!(stored.items().is_empty() && stored.picked().is_none(), "nothing lands before the host's video");
 
     // A Frame's landing does not take a Render's run; a picture is no video; the video lands as a passed version.
-    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 1, Ok("image:a.png".into())).is_err());
-    assert!(!story::render::land(&mut doc, chapter, "story-25", "render", 2, Ok("video:a.mp4".into())).unwrap());
-    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 1, Ok("video:catpope/3/render-render-1.mp4".into())).unwrap());
+    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 1, Ok("image:a.png".into()), Vec::new()).is_err());
+    assert!(!story::render::land(&mut doc, chapter, "story-25", "render", 2, Ok("video:a.mp4".into()), Vec::new()).unwrap());
+    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 1, Ok("video:catpope/3/render-render-1.mp4".into()), Vec::new()).unwrap());
     let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
     assert_eq!(stored.items().len(), 1);
     assert!(matches!(&stored.items()[0].take, Take::Passed(artifact) if artifact.work == "video:catpope/3/render-render-1.mp4"));
@@ -885,7 +895,7 @@ fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub()
 
     // A second run that cannot be made fails honestly, with the host's sentence.
     assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
-    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 2, Err("Render needs ffmpeg; none was found.".into())).unwrap());
+    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 2, Err("Render needs ffmpeg; none was found.".into()), Vec::new()).unwrap());
     let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
     assert!(matches!(&stored.items()[1].take, Take::Failed(why) if why.contains("ffmpeg")));
     let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
@@ -902,6 +912,119 @@ fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub()
         story::run(&mut doc, chapter, "story-25", "blocking", &fire, Point { x: 0.0, y: 0.0 }),
         Err("The slot has no canvas to run.".into())
     );
+}
+
+#[test]
+fn a_render_makes_its_file_with_the_preset_its_spore_names() {
+    // #1225 unit 7: the preset is a setting on the Render spore, so the canvas version pins it; the run reads it there.
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "canon": "blocking",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    let mut canvas = story::canvas_doc(&doc, &id).unwrap().unwrap();
+    let render = canvas.spores.iter_mut().find(|spore| spore.id == "render").unwrap();
+    let preset = render
+        .interface
+        .as_mut()
+        .unwrap()
+        .items
+        .iter_mut()
+        .find(|item| item.id == crate::builtin::RENDER_PRESET)
+        .expect("a Render's Interface names its preset");
+    assert_eq!(preset.text.as_deref(), Some("share"), "a new canvas starts at the default");
+    preset.text = Some("edit-prores".into());
+    crate::authoring::store(&mut doc, &canvas).unwrap();
+
+    story::render::TEST_HOSTED.with(|hosted| hosted.set(true));
+    let fire = sp::End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    let wanted = story::render::wanted(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(wanted.preset, "edit-prores", "the run reads the preset from the canvas's spore, not a fixed share");
+}
+
+#[test]
+fn an_item_with_tools_round_trips_through_the_stored_document() {
+    // #1225 unit 8: the tools are a fact of the run, stored with the item and read back as they were written.
+    let tools = vec![
+        Tool { name: "ffmpeg".into(), version: "2020-04-17".into() },
+        Tool { name: "libx264".into(), version: String::new() },
+    ];
+    let mut results = Results::new("story:chapter:catpope:3/story-25/render");
+    let ticket = results.restart(Some(spec("generator:walk", 5))).started.unwrap();
+    let done = results.finish_with(&ticket, vec![Take::Passed(artifact("clip"))], tools.clone(), &PickSpore::default());
+    assert!(matches!(done, Finish::Finished { .. }));
+    let text = serde_json::to_string(&results).unwrap();
+    let restored: Results = serde_json::from_str(&text).unwrap();
+    assert_eq!(restored.items()[0].tools, tools);
+    assert_eq!(serde_json::to_string(&restored).unwrap(), text, "the item keeps its shape");
+}
+
+#[test]
+fn an_item_from_before_the_tools_field_loads_with_none_and_writes_no_empty_key() {
+    // A stored document from before the field still loads: no tools, and nothing is written for that absence.
+    let mut results = Results::new("story:chapter:catpope:3/story-25/render");
+    let ticket = results.restart(Some(spec("generator:walk", 5))).started.unwrap();
+    results.finish(&ticket, vec![Take::Passed(artifact("clip"))], &PickSpore::default());
+    let old = serde_json::to_string(&results).unwrap();
+    assert!(!old.contains("tools"), "no empty list is written: {old}");
+    let before: Results = serde_json::from_str(&old).unwrap();
+    assert!(before.items().iter().all(|item| item.tools.is_empty()));
+    assert_eq!(serde_json::to_string(&before).unwrap(), old, "the old document keeps its shape");
+}
+
+#[test]
+fn a_landing_stores_the_tools_it_was_given() {
+    // The Render's landing writes the tools the host ran with on the version, and the picker still takes the newest.
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "canon": "blocking",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    story::render::TEST_HOSTED.with(|hosted| hosted.set(true));
+    let fire = sp::End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    let tools = vec![
+        Tool { name: "ffmpeg".into(), version: "2020-04-17".into() },
+        Tool { name: "libx264".into(), version: String::new() },
+    ];
+    assert!(story::render::land(&mut doc, chapter, "story-25", "render", 1, Ok("video:catpope/3/render-render-1.mp4".into()), tools.clone()).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(stored.items()[0].tools, tools);
+    assert_eq!(stored.picked().map(|item| item.id), Some(ItemId { run: 1, take: None }), "the picker's rule is untouched");
+    let level = story::level("story-25", "render");
+    let json: serde_json::Value = serde_json::from_str(doc["spore_results"][&level].as_str().unwrap()).unwrap();
+    assert_eq!(json["items"][0]["tools"][0]["name"], "ffmpeg");
+    assert_eq!(json["items"][0]["tools"][1]["version"], "");
+}
+
+#[test]
+fn the_pickers_rule_is_untouched_by_tools() {
+    // Tools sit on the item only: the latest rule still picks the newest version, and an earlier item keeps its list.
+    let mut results = Results::new("story:chapter:catpope:3/story-25/render");
+    let first = results.restart(Some(spec("generator:walk", 5))).started.unwrap();
+    let tools = vec![Tool { name: "ffmpeg".into(), version: "7.0".into() }];
+    results.finish_with(&first, vec![Take::Passed(artifact("first"))], tools.clone(), &PickSpore::default());
+    assert_eq!(results.picked().map(|item| item.id), Some(ItemId { run: 1, take: None }));
+    let second = results.restart(Some(spec("generator:walk", 5))).started.unwrap();
+    results.finish(&second, vec![Take::Passed(artifact("second"))], &PickSpore::default());
+    assert_eq!(results.picked().map(|item| item.id), Some(ItemId { run: 2, take: None }), "the latest still wins");
+    assert_eq!(results.items()[0].tools, tools, "an earlier version is not marked stale for its tools");
 }
 
 #[test]
@@ -1199,6 +1322,44 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
     let own = story::canvas(&other, "story-25", "second").unwrap().to_string();
     assert_ne!(own, id);
     assert_eq!(story::canvas_doc(&other, &own).unwrap().unwrap().threads.len(), shared.threads.len() - 1);
+}
+
+#[test]
+fn a_library_source_spore_stores_on_a_slot_canvas_and_validates() {
+    use crate::authoring::edit::Command;
+    use crate::registry::{candidates, LibraryItem, Place, Sources};
+
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let canvas = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    let items = [LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
+    let sources = Sources { library: &items, ..Sources::default() };
+    let place = Place::Slot { chapter, scene: "story-25", representation: "render" };
+    let list = candidates(&sources, &place);
+    let candidate = list.iter().find(|candidate| candidate.id == "library:catpope/scene:nave").unwrap();
+    let source = crate::builtin::candidate_spore(candidate, "nave-listener", &canvas);
+    let add = Command::Add { spore: Box::new(source), at: Point { x: 12.0, y: 4.0 }, join: None };
+    assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &add).unwrap());
+
+    let stored = story::canvas_doc(&doc, &canvas).unwrap().unwrap();
+    let spore = stored.spores.iter().find(|spore| spore.id == "nave-listener").expect("the add stored the source");
+    assert_eq!(spore.kind, protocol::spore_checks::LIBRARY_SOURCE);
+    assert_eq!(spore.address, "library:catpope/scene:nave");
+    assert_eq!((spore.family, spore.driver), (sp::Family::Event, sp::Driver::Server));
+    assert!(protocol::spore_checks::interface_problems(spore).is_empty());
+    let projected = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+    assert!(projected.spores.iter().any(|spore| spore.id == "nave-listener"));
+    assert!(!projected.problems.iter().any(|problem| problem.at == "nave-listener" && problem.severity == sp::Severity::Error),
+        "the stored source validates: {:?}", projected.problems);
 }
 
 #[test]
@@ -1938,7 +2099,7 @@ fn two_uses(chapter: &str) -> (serde_json::Value, String, String) {
 
 #[test]
 fn the_chapter_scope_browses_the_other_canvases_events_with_their_addresses() {
-    use crate::menu::{add_rows, AddPage};
+    use crate::menu::{add_rows, Access};
     use protocol::spore_text::Language;
 
     let chapter = "chapter:catpope:3";
@@ -1948,26 +2109,17 @@ fn the_chapter_scope_browses_the_other_canvases_events_with_their_addresses() {
     assert_eq!(offered.len(), protocol::canvas_events::ALL.len(), "the other use's own events, not this one's");
     assert!(offered.iter().all(|c| c.id.starts_with("event:address:story:chapter:catpope:3/story-25/render#canvas.")));
     let weave = story::project(&doc, chapter, "story-26", "render", "render").unwrap();
-    let scopes = add_rows(&weave, None, &candidates, Language::English, AddPage::Scopes).unwrap();
-    let row = scopes.iter().find(|row| row.label == "Chapter").unwrap();
-    assert_eq!((row.addition.spore_kind.as_str(), row.reason.as_deref()), ("@chapter", None));
-    let rows = add_rows(&weave, None, &candidates, Language::English, AddPage::Chapter).unwrap();
+    let list = add_rows(&weave, None, &candidates, Language::English, &Access::default()).unwrap();
+    let rows: Vec<_> = list.rows.iter().filter(|row| row.group == crate::menu::Group::Fits && row.addition.spore_kind.starts_with(crate::builtin::ADDRESSED)).collect();
     assert_eq!(rows.len(), 5);
+    assert!(rows.iter().all(|row| row.reason.is_none()), "the other canvases' events are plain rows, listed and added like any other");
     assert!(rows.iter().any(|row| row.label == "story-25/render \u{2014} canvas.failed"));
-    // the palette does not list the addressed events loose
-    let palette = add_rows(&weave, None, &candidates, Language::English, AddPage::Palette).unwrap();
-    assert!(!palette.iter().any(|row| row.addition.spore_kind.starts_with(crate::builtin::ADDRESSED)));
     // the instantiated spore keeps the stored address and is an addressed event spore
     let failed = offered.iter().find(|c| c.id.ends_with("#canvas.failed")).unwrap();
     let spore = crate::builtin::candidate_spore(failed, "on-25-failed", &second);
     assert_eq!(spore.kind, "event:address");
     assert_eq!(spore.address, story::listen_address(chapter, "story-25", "render", "canvas.failed"));
     assert!(crate::weave::event_outlet(&spore).is_some(), "it carries its play");
-
-    // no other use offered (a chapter of one canvas, a rig): the scope stays grey with its reason
-    let scopes = add_rows(&weave, None, &crate::registry::shipped(), Language::English, AddPage::Scopes).unwrap();
-    let row = scopes.iter().find(|row| row.label == "Chapter").unwrap();
-    assert!(row.addition.spore_kind.is_empty() && row.reason.is_some());
 }
 
 #[test]
@@ -2151,18 +2303,12 @@ fn a_far_listener_is_unreachable_even_when_switched_on() {
         assert!(far.detail.as_deref().unwrap().contains("source unreachable"));
         story::switch_listener(&mut doc, chapter, "story-26", "render", "far").unwrap();
     }
-    let scopes = crate::menu::add_rows(&story::project(&doc, chapter, "story-26", "render", "Render").unwrap(),
-        None, &crate::registry::shipped(), protocol::spore_text::Language::English, crate::menu::AddPage::Scopes).unwrap();
-    let toon = scopes.iter().find(|row| row.label == "Toon").unwrap();
-    assert!(toon.reason.as_deref().unwrap().contains("canvas"));
-    assert!(!toon.reason.as_deref().unwrap().contains("rig"));
-    assert!(scopes.iter().find(|row| row.label == "Universe").unwrap().reason.as_deref().unwrap().contains("two-toon"));
 }
 
 /// the add list on story-26's render, with the chapter open
 fn on_story_26(doc: &serde_json::Value, chapter: &str, targets: &dyn Fn(&str) -> Vec<String>) -> Vec<protocol::spore_checks::Candidate> {
     use crate::registry::{candidates, Chapter, Place, Sources};
-    let sources = Sources { chapter: Some(Chapter { doc, address: chapter, targets }), rig: None };
+    let sources = Sources { chapter: Some(Chapter { doc, address: chapter, targets }), rig: None, library: &[] };
     candidates(&sources, &Place::Slot { chapter, scene: "story-26", representation: "render" })
 }
 
@@ -2235,7 +2381,7 @@ fn wire_listener(doc: &mut serde_json::Value, chapter: &str, (scene, rep, canvas
 
 #[test]
 fn the_chapter_scope_offers_a_scenes_targets_found_lost_and_tap() {
-    use crate::menu::{add_rows, AddPage};
+    use crate::menu::{add_rows, Access};
     use protocol::spore_text::Language;
 
     let chapter = "chapter:catpope:3";
@@ -2248,17 +2394,13 @@ fn the_chapter_scope_offers_a_scenes_targets_found_lost_and_tap() {
     assert!(!offered.iter().any(|c| c.id.contains("/disabled#")));
     assert!(offered.iter().any(|c| c.label == "poster/wall \u{2014} catpope \u{2014} target.tap"));
 
-    // the targets alone open the Chapter scope, beside the canvases' own events
+    // the targets are rows beside the canvases' own events
     let mut candidates = crate::registry::shipped();
     candidates.extend(offered);
     let weave = story::project(&doc, chapter, "story-26", "render", "render").unwrap();
-    let scopes = add_rows(&weave, None, &candidates, Language::English, AddPage::Scopes).unwrap();
-    let row = scopes.iter().find(|row| row.label == "Chapter").unwrap();
-    assert_eq!((row.addition.spore_kind.as_str(), row.reason.as_deref()), ("@chapter", None));
-    let rows = add_rows(&weave, None, &candidates, Language::English, AddPage::Chapter).unwrap();
-    assert_eq!(rows.len(), 6);
-    let palette = add_rows(&weave, None, &candidates, Language::English, AddPage::Palette).unwrap();
-    assert!(!palette.iter().any(|row| row.addition.spore_kind.starts_with(crate::builtin::ADDRESSED)));
+    let list = add_rows(&weave, None, &candidates, Language::English, &Access::default()).unwrap();
+    let rows = list.rows.iter().filter(|row| row.group == crate::menu::Group::Fits && row.addition.spore_kind.starts_with(crate::builtin::ADDRESSED)).count();
+    assert_eq!(rows, 6);
 
     // the made spore is an addressed event listener with its play, local to the chapter
     let found = candidates.iter().find(|c| c.id.ends_with("/catpope#target.found")).unwrap();

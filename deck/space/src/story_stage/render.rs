@@ -76,15 +76,17 @@ pub struct Frame {
     node: usize,
     content: Content,
     cameras: Vec<String>,
-    overview: Option<View>,
-    preview: Option<View>,
+    overview: Option<Box<View>>,
+    preview: Option<Box<View>>,
     pub(super) rendered_shot: Option<String>,
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) curves: BTreeMap<String, deck_core::curve::Curve>,
     playhead: Option<PlayheadTime>,
+    /// the way into the shot looked through: the shot played before it and when the shot began (s of the show clock)
+    way: Option<(String, f64)>,
     /// Frame's still on its way: its shot and size, and its own camera view
     #[cfg(not(target_arch = "wasm32"))]
-    still: Option<(StillKey, View)>,
+    still: Option<(StillKey, Box<View>)>,
 }
 
 /// a still's shot and size
@@ -177,6 +179,7 @@ impl Frame {
             #[cfg(not(target_arch = "wasm32"))]
             curves: BTreeMap::new(),
             playhead: None,
+            way: None,
             #[cfg(not(target_arch = "wasm32"))]
             still: None,
         })
@@ -243,6 +246,12 @@ impl Frame {
         self.playhead = playhead;
     }
 
+    /// Story's play comes onto the shot looked through from shot `from`, the shot having begun at `at` s (way_in.rs);
+    /// none: the shot is looked through as it is
+    pub fn set_way_in(&mut self, way: Option<(String, f64)>) {
+        self.way = way;
+    }
+
     /// A view of the scene: from outside (`preview` false), or the camera view a shot is seen through.
     fn view(&self, target: &Target<'_>, preview: bool, size: (u32, u32), assets: &impl Fn(&Files) -> (Portraits, Figures)) -> View {
         let (portraits, figures) = assets(&Files::of(&self.scene, &self.content));
@@ -285,7 +294,7 @@ impl Frame {
         let fresh = !matches!(&self.still, Some((key, _)) if key.0 == shot && key.1 == size);
         if fresh {
             let view = self.view(target, true, size, &assets);
-            self.still = Some(((shot.to_string(), size), view));
+            self.still = Some(((shot.to_string(), size), Box::new(view)));
         }
         let distance = self.curves.get(&format!("camera.shot.{shot}.distance")).and_then(|curve| moment.distance(curve));
         let paint = ViewPaint {
@@ -296,6 +305,7 @@ impl Frame {
             look,
             controls,
             lighting_camera: Some(Through::Shot(shot)),
+            way: None,
         };
         let Some((_, view)) = self.still.as_mut() else { return Ok(None) };
         let mut encoder = target.device.create_command_encoder(&Default::default());
@@ -355,7 +365,7 @@ impl Frame {
         let overview_size = scene_place.map(|place| size(place, target.scale));
         let camera_size = size(camera_place, target.scale);
         if let (None, Some(size)) = (&self.overview, overview_size) {
-            self.overview = Some(self.view(target, false, size, &assets));
+            self.overview = Some(Box::new(self.view(target, false, size, &assets)));
         }
         let camera = match camera {
             Through::Scene => Some(Through::Scene),
@@ -363,7 +373,7 @@ impl Frame {
             _ => None,
         };
         if camera.is_some() && self.preview.is_none() {
-            self.preview = Some(self.view(target, true, camera_size, &assets));
+            self.preview = Some(Box::new(self.view(target, true, camera_size, &assets)));
         }
         #[cfg(not(target_arch = "wasm32"))]
         let time = {
@@ -381,6 +391,7 @@ impl Frame {
             look: scene_look,
             controls: Controls::default(),
             lighting_camera: camera,
+            way: self.way.as_ref().map(|(from, at)| (from.as_str(), *at)),
         };
         let (mut marks, mut floor) = (Vec::new(), Vec::new());
         let overview = self.overview.as_mut().zip(overview_size).map(|(overview, size)| {
@@ -469,6 +480,8 @@ struct ViewPaint<'a> {
     look: &'a Look,
     controls: Controls,
     lighting_camera: Option<Through<'a>>,
+    /// the way into the shot looked through (`Frame::set_way_in`)
+    way: Option<(&'a str, f64)>,
 }
 
 struct View {
@@ -598,10 +611,6 @@ impl View {
         }
         space.fit_screen(size.0 as f32, size.1 as f32);
         space.set_ground(target.ground);
-        if let Some((camera, distance)) = camera {
-            look(space, camera, distance);
-        }
-        let centre = space.stage_centre();
         let tempo = paint.playhead.map_or_else(
             || crate::tempo::Now {
                 bpm: clock.bpm,
@@ -611,6 +620,15 @@ impl View {
             },
             PlayheadTime::clock,
         );
+        // on the way into the shot the core's move holds the camera; else the shot is looked through
+        let entering = match (camera, paint.way) {
+            (Some((Through::Shot(to), _)), Some((from, at))) => space.enter_shot(from, to, at, &crate::space::dop::Clock::of(time, &tempo)),
+            _ => false,
+        };
+        if let Some((camera, distance)) = camera.filter(|_| !entering) {
+            look(space, camera, distance);
+        }
+        let centre = space.stage_centre();
         space.update(dt, time, &mut self.knobs, &tempo, &|_, _| 0.0);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(renderer) = &mut self.renderer {
@@ -619,7 +637,9 @@ impl View {
         #[cfg(target_arch = "wasm32")]
         self.gpu.sync(target.device, target.queue, space);
         if let Some((camera, distance)) = camera {
-            look(space, camera, distance);
+            if !entering {
+                look(space, camera, distance);
+            }
         } else if resized || centre != space.stage_centre() {
             frame_overview(space, size);
         }

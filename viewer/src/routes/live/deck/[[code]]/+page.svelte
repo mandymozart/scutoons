@@ -348,7 +348,7 @@
 	async function start() {
 		if (!engine || starting) return;
 		starting = true;
-		void ctl.startMotion(`${WASM_BASE}live_core.wasm`); // #1214 U3: the same tap is the motion prompt; its answer never holds the deck back
+		void ctl.startSensors(`${WASM_BASE}live_core.wasm`); // #1214/#1215 U3: the same tap is the sensors' one prompt; its answer never holds the deck back
 		started = await engine.start();
 		if (!started) relayStatus = engine.snapshot().error;
 		starting = false;
@@ -392,7 +392,7 @@
 				learn={ctl.learn}
 				learning={ctl.learning}
 				midi={ctl.midiStatus}
-				motion={ctl.motionState} mapped={ctl.mapped}
+				motion={ctl.motionState} place={ctl.placeState} camera={ctl.cameraState} mapped={ctl.mapped}
 				turns={ctl.hands?.c ?? null}
 				onset={(p, v) => engine?.deck?.setParam(p, v)}
 				onpick={ctl.pick}

@@ -43,3 +43,6 @@ libm = "0.2"
 deck-space = { path = "../space", default-features = false, features = ["sandbox"] }
 serde_json.workspace = true
 rustfft = { version = "6", default-features = false }
+# tests/sensors.rs: a real instance behind the seam (wasmtime), its module written in WAT
+deck-module-host = { path = "../module-host" }
+wat = "1"

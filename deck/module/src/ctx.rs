@@ -98,6 +98,17 @@ impl Status {
     pub fn live(self) -> bool {
         matches!(self, Status::Live | Status::Replay)
     }
+
+    /// the word a deck's report and HUD say for it (`motion: denied`)
+    pub const fn word(self) -> &'static str {
+        match self {
+            Status::Unavailable => "unavailable",
+            Status::Asking => "asking",
+            Status::Denied => "denied",
+            Status::Live => "live",
+            Status::Replay => "replay",
+        }
+    }
 }
 
 /// `motion`: accel x y z (m/s², gravity included), rotation rate x y z (rad/s), orientation quaternion x y z w

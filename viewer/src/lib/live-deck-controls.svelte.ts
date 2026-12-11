@@ -1,24 +1,21 @@
-// The browser deck's controls as page state (#209): the selection (the sticks follow it), MIDI learn and Web MIDI, the
-// mappings per deck – a thin layer over @scutoons/live-deck's Hands (which bridges deck-space's controls, wasm). The
-// route (/live/deck) and its panel read these runes; the logic stays in Rust (DECISIONS 2026-10-31).
-import { Hands, MotionGate, connectMidi, midiSupported, pollPad, type MidiLink, type MotionCoreSource, type MotionSample, type PadSink, type Spec } from '@scutoons/live-deck';
+// The browser deck's controls as page state (#209): the selection, MIDI learn and Web MIDI, the sensors, the mappings per
+// deck – a thin layer over @scutoons/live-deck's Hands (deck-space's controls, wasm); the logic stays in Rust.
+import { Hands, MotionGate, CameraGate, PlaceGate, connectMidi, midiSupported, pollPad, sensorCore, type MidiLink, type MotionSample, type PadSink, type Spec } from '@scutoons/live-deck';
 import { m } from '$lib/paraglide/messages.js';
 
 export class DeckControlsState {
 	hands: Hands | null = $state.raw(null);
-	/** the being rings what the panel selects (SpaceView.select) */
-	onSelect: (name: string) => void = () => {};
-	/** #1214: one motion sample for the sound engine's device bus (the page wires it when the deck exists) */
-	onMotionSample?: (sample: MotionSample) => void;
+	onSelect: (name: string) => void = () => {}; // the being rings what the panel selects (SpaceView.select)
+	onMotionSample?: (sample: MotionSample) => void; // #1214: one sample for the sound engine's device bus
 	selection = $state('');
 	learn = $state(false);
 	learning = $state('');
 	midiStatus = $state('');
-	motionState = $state(''); // #1214 U3: the motion gate's last answer; the panel names 'denied' / 'unavailable'
-	/** bumped when the mappings change: the knobs re-read their labels */
-	private tick = $state(0);
+	motionState = $state(''); // #1214/#1215: the sensor gates' last answers; the panel names 'denied' / 'unavailable'
+	placeState = $state(''); cameraState = $state('');
+	private tick = $state(0); // bumped when the mappings change: the knobs re-read their labels
 	private midi: MidiLink | null = null;
-	private motion = new MotionGate();
+	private motion = new MotionGate(); private place = new PlaceGate(); private camera = new CameraGate();
 	/** #228: a Gamepad API pad on the two sticks and the selection (A / Y cycle it – the core's rules) */
 	private readonly pad: PadSink = {
 		stickDown: (side) => this.hands?.stickDown(side),
@@ -54,10 +51,7 @@ export class DeckControlsState {
 		return this.hands?.c.knob() ?? '';
 	});
 
-	/** stick `side`'s [x, y] labels now (the core's) */
 	labels = (side: number) => [...(this.hands?.c.stick_labels(side) ?? [])];
-
-	/** what drives `path` over MIDI */
 	mapped = (path: string) => (this.tick >= 0 && this.hands ? this.hands.mapped(path) : '');
 
 	/** select by name: a tap on the being (`fromPanel` false) or a knob in the panel – the being rings that */
@@ -108,8 +102,14 @@ export class DeckControlsState {
 		this.midi?.send(bytes, atMs);
 	}
 
-	/** #1214 U3/U5: the deck's Start tap is the motion sensor's one prompt; its readings wait for the frame tick */
-	startMotion = async (core: MotionCoreSource) => (this.motionState = await this.motion.start(this.hands?.text, core));
+	/** #1214/#1215: the deck's Start tap is the sensors' one prompt; the readings wait for the frame tick */
+	startSensors = async (source: string | URL) => {
+		const core = sensorCore(source), place = this.place.start(this.hands?.text, core);
+		const camera = this.camera.start(this.hands?.text, source);
+		this.motionState = await this.motion.start(this.hands?.text, core);
+		this.placeState = await place;
+		this.cameraState = await camera;
+	};
 	async startMidi() {
 		if (this.midi) return;
 		if (!midiSupported()) {
@@ -129,7 +129,7 @@ export class DeckControlsState {
 		// no pad: the sticks that were down go up
 		if (this.hands) pollPad(this.hands.c, [], this.pad);
 		this.midi?.close();
-		this.motion.close();
+		this.motion.close(); this.place.close(); this.camera.close();
 		this.hands?.c.free?.();
 	}
 }

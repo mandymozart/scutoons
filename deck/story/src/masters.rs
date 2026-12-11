@@ -494,7 +494,7 @@ mod tests {
 
     fn all() -> Vec<Bundle> {
         vec![
-            bundle("shipped", &["render"], &[("video", "render")]),
+            bundle("shipped", &["render", "ink"], &[("video", "render")]),
             bundle("cat-pope-noir", &["shot-picture", "script-to-scene"], &[("still", "shot-picture"), ("scene", "script-to-scene")]),
             bundle("rough", &["shot-sketch"], &[("still", "shot-sketch")]),
         ]
@@ -579,7 +579,7 @@ mod tests {
     #[test]
     fn a_bundle_is_stored_against_the_others_the_masters_there_are_and_the_one_it_replaces() {
         let all = all();
-        let masters: Vec<String> = ["render", "shot-picture", "script-to-scene", "shot-sketch"].iter().map(|m| format!("generator:{m}")).collect();
+        let masters: Vec<String> = ["render", "ink", "shot-picture", "script-to-scene", "shot-sketch"].iter().map(|m| format!("generator:{m}")).collect();
         let saved = all[1].clone();
         assert!(saved.save_problems("cat-pope-noir", &all, Some(&masters), Some(&saved)).is_empty(), "saved again over itself");
         let p = saved.save_problems("other", &all, Some(&masters[..1]), None);

@@ -11,7 +11,7 @@ use super::address::{dmx_channel_number, node_port, Address, Leaf, CAMERA, DMX, 
 use super::instrument::canonical;
 use super::policy::{self, Member};
 use super::wiring::Home;
-use super::{ApplyEntry, Library, Rig, TrackPatch};
+use super::{ApplyEntry, Library, Parts, Rig, TrackPatch};
 use crate::modreg::{self, ModuleDef};
 use crate::scene::{LinkDef, NodeDef, Scene};
 use anyhow::{bail, Result};
@@ -19,6 +19,10 @@ use std::collections::BTreeMap;
 
 /// a mixer's inputs (graph.rs `Kind::Mixer`)
 const MIXER_INPUTS: usize = 4;
+
+/// the nodes a rig's scene has once and its carried parts share (scene_resolve.rs `SHARED`): the sink, the being and
+/// the clock – a part's audio sums into the carrier's `out`, its being wires into the carrier's `space`
+const SHARED: [&str; 3] = ["out", "space", "tempo"];
 
 /// a track's part of `Flattened::tracks`: which preset the play chose for it (after the variants and `chosen`)
 #[derive(Debug)]
@@ -36,6 +40,8 @@ pub(crate) struct Flattened {
     pub homes: Vec<Home>,
     pub report: Vec<ApplyEntry>,
     pub tracks: Vec<FlattenedTrack>,
+    /// what plays less than written: a carried part the lookup does not have, a part that does not play, a loop (#1226)
+    pub notes: Vec<String>,
 }
 
 fn node(id: &str, kind: &str, params: &[(&str, f32)]) -> NodeDef {
@@ -56,6 +62,24 @@ pub(crate) fn prefixed(track: &str, r: &str) -> String {
     format!("{track}_{n}.{p}")
 }
 
+/// a link end of a carried part under its spot's prefix; the shared nodes (`out`, `space`, `tempo`) stay single (#1226)
+fn part_end(end: &str, prefix: &str) -> String {
+    match end.split_once('.') {
+        Some((n, p)) if !SHARED.contains(&n) => format!("{prefix}{n}.{p}"),
+        Some(_) => end.to_string(),
+        None if SHARED.contains(&end) => end.to_string(),
+        None => format!("{prefix}{end}"),
+    }
+}
+
+/// an exposed path (`voice_voice.ratio`, a counted group `seq.step1..16 <= seq.steps`) under a part's prefix (#1226)
+fn part_being(prefix: &str, e: &str) -> String {
+    match e.split_once(" <= ") {
+        Some((a, b)) => format!("{prefix}{} <= {prefix}{}", a.trim(), b.trim()),
+        None => format!("{prefix}{e}"),
+    }
+}
+
 impl Rig {
     /// The rig played for `persona` and `mood` (`Rig::play`) as one scene; checked as a graph.
     pub fn flatten(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>) -> Result<Scene> {
@@ -73,21 +97,45 @@ impl Rig {
         Ok((f.scene, f.homes))
     }
 
+    /// `flatten` with the rigs it carries (`Parts`): its own play and each part's play folded into one scene (#1226 U2)
+    pub fn flatten_parts(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, parts: Parts) -> Result<Scene> {
+        Ok(self.flatten_homes_parts(lib, persona, mood, &BTreeMap::new(), parts)?.0)
+    }
+
+    /// `flatten_homes` with the carried parts (#1226 U2)
+    pub fn flatten_homes_parts(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, parts: Parts) -> Result<(Scene, Vec<Home>)> {
+        let f = self.flattened_parts(lib, persona, mood, chosen, &super::MemberLayers::default(), parts)?;
+        Ok((f.scene, f.homes))
+    }
+
     /// `flatten_homes` and the play's own outcome (the tracks' presets and the apply report) of the same play (#1166);
     /// a scene member's layers (#1164) play in it (rig/mod.rs `MemberLayers`, empty for a rig played alone)
     pub(crate) fn flattened(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers) -> Result<Flattened> {
+        self.flattened_parts(lib, persona, mood, chosen, member, &super::no_parts)
+    }
+
+    /// `flattened` with where the rigs it carries come from (`Parts`, body.rs `Attached`, #1226 U2): the carrier's own
+    /// play folds each part's play into one scene (below); `no_parts` leaves a carrier playing alone.
+    pub(crate) fn flattened_parts(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers, parts: Parts) -> Result<Flattened> {
+        let mut visiting = std::collections::BTreeSet::from([self.subject.clone()]);
+        self.flattened_visiting(lib, persona, mood, chosen, member, parts, &mut visiting)
+    }
+
+    fn flattened_visiting(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers, parts: Parts, visiting: &mut std::collections::BTreeSet<String>) -> Result<Flattened> {
         match self.extended(lib)? {
-            Some((rig, lib)) => rig.flatten_plain(&lib, persona, mood, chosen, member, true),
-            None => self.flatten_plain(lib, persona, mood, chosen, member, false),
+            Some((rig, lib)) => rig.flatten_plain(&lib, persona, mood, chosen, member, true, parts, visiting),
+            None => self.flatten_plain(lib, persona, mood, chosen, member, false, parts, visiting),
         }
     }
 
     /// `flattened` of a rig that extends none (`extended`: the rig it extended was folded in)
-    fn flatten_plain(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers, extended: bool) -> Result<Flattened> {
+    fn flatten_plain(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers, extended: bool, parts: Parts, visiting: &mut std::collections::BTreeSet<String>) -> Result<Flattened> {
         self.check(lib)?;
         let (played, member_entries, member_problems) = self.play_member(lib, persona, mood, chosen, member)?;
-        // an extended rig whose every track is off or taken over leaves the being alone; muting every own track is refused
-        if played.is_empty() && !(extended && self.tracks.is_empty()) {
+        // an extended rig whose every track is off or taken over leaves the being alone; a carrier with no track of its
+        // own plays its parts (#1226); muting every own track is refused
+        let bare = self.tracks.is_empty() && (extended || !self.attached.is_empty());
+        if played.is_empty() && !bare {
             bail!("rig {}: every track is muted", self.subject);
         }
         member_problems.into_result()?;
@@ -191,11 +239,75 @@ impl Rig {
                 scene.being.expose.extend(d.params.iter().map(|p| format!("{}.{}", policy::NODE, p.name)));
             }
         }
+        // #1226 U2: the rig's carried parts play in the same scene – each under its spot's prefix, its audio at the
+        // carrier's `out`, its being at the carrier's `space` – so the canvas (`Bundle::spores`, the same play) has them
+        let mut part_report = Vec::new();
+        let mut part_tracks = Vec::new();
+        let mut notes = Vec::new();
+        if !self.attached.is_empty() {
+            self.fold_parts(&mut scene, &mut homes, &mut part_report, &mut part_tracks, &mut notes, parts, visiting);
+        }
         crate::graph::Graph::build(&scene).map_err(|e| e.context(format!("rig {} flattened", self.subject)))?;
         debug_assert_eq!(homes.len(), scene.links.len(), "one home per link");
-        let report = played.iter().flat_map(|p| p.report.iter().cloned()).chain(member_entries).collect();
-        let tracks = played.iter().map(|p| FlattenedTrack { track: p.track.clone(), preset: p.preset.clone() }).collect();
-        Ok(Flattened { scene, homes, report, tracks })
+        let report = played.iter().flat_map(|p| p.report.iter().cloned()).chain(member_entries).chain(part_report).collect();
+        let tracks = played.iter().map(|p| FlattenedTrack { track: p.track.clone(), preset: p.preset.clone() }).chain(part_tracks).collect();
+        Ok(Flattened { scene, homes, report, tracks, notes })
+    }
+
+    /// Fold the rigs it carries into `scene` (#1226 U2, body.rs `Attached`): each part plays its own bundle (its own
+    /// library, its own extends) and its nodes and links merge here under its spot's prefix – `out`, `space` and `tempo`
+    /// stay single, so its audio sums into the carrier's sink and its being wires into the carrier's. A part the lookup
+    /// does not have, a part that does not play, and a rig already in the chain are notes, not a refused carrier. The
+    /// part's links are `Home::Compiled`: the carrier's document does not hold them.
+    fn fold_parts(&self, scene: &mut Scene, homes: &mut Vec<Home>, report: &mut Vec<ApplyEntry>, tracks: &mut Vec<FlattenedTrack>, notes: &mut Vec<String>, parts: Parts, visiting: &mut std::collections::BTreeSet<String>) {
+        for a in &self.attached {
+            let Some(subject) = a.subject() else { continue };
+            let prefix = format!("{}_", a.spot);
+            if !visiting.insert(subject.to_string()) {
+                notes.push(format!("attach {}: itself in a loop at '{}' – left out", a.rig, a.spot));
+                continue;
+            }
+            let folded = parts(subject).map(|bundle| {
+                let lib = bundle.library();
+                let flat = bundle.rig.flattened_visiting(&lib, None, None, &BTreeMap::new(), &super::MemberLayers::default(), parts, visiting);
+                (flat, prefix)
+            });
+            match folded {
+                None => notes.push(format!("rig {}: no part {subject} at hand ('{}' at '{}'): it stays silent", self.subject, a.rig, a.spot)),
+                Some((Err(e), _)) => notes.push(format!("rig {}: the part {} at '{}' does not play: {e:#}", self.subject, a.rig, a.spot)),
+                Some((Ok(f), prefix)) => {
+                    for node in f.scene.nodes {
+                        if SHARED.contains(&node.id.as_str()) {
+                            continue;
+                        }
+                        let mut node = NodeDef { id: format!("{prefix}{}", node.id), ..node };
+                        // a code rig's policy drives its own tracks: its strips and targets under the part's prefix
+                        if node.id == format!("{prefix}{}", policy::NODE) {
+                            policy::reprefix(&mut node, &prefix);
+                        }
+                        scene.nodes.push(node);
+                    }
+                    for l in f.scene.links {
+                        scene.links.push(LinkDef { from: part_end(&l.from, &prefix), to: part_end(&l.to, &prefix), ..l });
+                        homes.push(Home::Compiled);
+                    }
+                    #[cfg(feature = "being")]
+                    {
+                        // a part's being joins the carrier's: the carrier's own character wins, a part names one only
+                        // when the carrier names none
+                        if scene.being.character.is_empty() {
+                            scene.being.character.clone_from(&f.scene.being.character);
+                        }
+                        scene.being.expose.extend(f.scene.being.expose.iter().map(|e| part_being(&prefix, e)));
+                        scene.being.labels.extend(f.scene.being.labels.into_iter().map(|(k, v)| (part_being(&prefix, &k), v)));
+                    }
+                    report.extend(f.report);
+                    tracks.extend(f.tracks);
+                    notes.extend(f.notes);
+                }
+            }
+            visiting.remove(subject);
+        }
     }
 
     /// The tracks that sound summed on their strips (`policy::strip` over them: `mix1` takes the first four, each next

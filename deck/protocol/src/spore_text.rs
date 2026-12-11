@@ -77,6 +77,7 @@ pub struct Text {
     pub rig_bus: &'static str,
     pub unmatched_local_port: &'static str,
     pub unknown_incoming_audio_bus: &'static str,
+    pub not_running_here: &'static str,
 }
 
 const EN: Text = Text {
@@ -84,6 +85,7 @@ const EN: Text = Text {
     rig_bus: "rig",
     unmatched_local_port: "Stub has no matching local port.",
     unknown_incoming_audio_bus: "The incoming audio bus is unknown.",
+    not_running_here: "not running here",
 };
 
 const DE: Text = Text {
@@ -91,4 +93,5 @@ const DE: Text = Text {
     rig_bus: "Rig",
     unmatched_local_port: "Kein passender lokaler Anschluss für diese Verbindung.",
     unknown_incoming_audio_bus: "Der eingehende Audiobus ist unbekannt.",
+    not_running_here: "läuft hier nicht",
 };

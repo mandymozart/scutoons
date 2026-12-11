@@ -2382,8 +2382,9 @@ impl App {
         if self.menu.take().is_some() {
             return;
         }
+        let spore_library = self.library.spore_sources();
         if button == MouseButton::Right
-            && self.rig_spores.context(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none())
+            && self.rig_spores.context_with_library(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none(), &spore_library)
         {
             self.open_spore_menu();
             return;
@@ -2396,7 +2397,7 @@ impl App {
         }
         // #551: Show's right click on a cell of the rows band is the same typeahead, on the selected cells of a row
         // (show/ask.rs); elsewhere the stage pans as in Build
-        if self.workspace == show::Workspace::Show && button == MouseButton::Right && self.show.context(x, y) {
+        if self.workspace == show::Workspace::Show && button == MouseButton::Right && self.show.context_with_library(x, y, &spore_library) {
             return;
         }
         if self.workspace == show::Workspace::Story && button == MouseButton::Right
@@ -2882,6 +2883,11 @@ impl App {
                     self.drop_scene();
                     self.stage.path.clear();
                     self.stage.apply.clear_missing();
+                    // #1226 U2: the rigs the opened rig carries, from the catalog the open came from – the stage plays them
+                    if let Some(catalog) = self.rigs.catalog() {
+                        let parts = catalog.parts_of(&plays.rig);
+                        self.stage.set_parts(parts);
+                    }
                     if let Err(err) = self.stage.replay(plays) {
                         self.refuse(format!("{err:#}"), x, y);
                         continue;
@@ -2930,6 +2936,11 @@ impl App {
                 self.drop_scene();
                 self.stage.path.clear();
                 self.stage.apply.clear_missing();
+                // #1226 U2: what the rig carries plays with it (the catalog, when it has answered by now)
+                if let Some(catalog) = self.rigs.catalog() {
+                    let parts = catalog.parts_of(&o.bundle.rig);
+                    self.stage.set_parts(parts);
+                }
                 if let Err(err) = self.stage.replay(o.bundle.clone()) {
                     return self.refuse(format!("{err:#}"), x, y);
                 }
@@ -3002,6 +3013,19 @@ impl App {
     /// a row chosen: connected from the armed port, or the port found is armed
     fn pick(&mut self, id: usize) {
         if self.menu.as_ref().is_some_and(|menu| !menu.ta.enabled(id)) { return; }
+        if let Some(open) = self.menu.as_mut() {
+            let (x, y) = (open.ta.x, open.ta.y);
+            match open.add.get(id).cloned() {
+                // a refused row says its one sentence and leaves the menu where it is
+                Some(adding::Choice::Refused(why)) => return self.refuse(why, x, y),
+                Some(adding::Choice::ShowAll { at, list }) => {
+                    open.ta = list.typeahead(x, y, true, open.ta.query());
+                    open.add = adding::spore_choices(&at, &list);
+                    return;
+                }
+                _ => {}
+            }
+        }
         let Some(menu) = self.menu.take() else { return };
         let (x, y) = (menu.ta.x, menu.ta.y);
         if let Some(list) = menu.preset {
@@ -3244,7 +3268,8 @@ impl App {
                 }
             }
         }
-        let (_, change) = self.rig_spores.release(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none());
+        let spore_library = self.library.spore_sources();
+        let (_, change) = self.rig_spores.release_with_library(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none(), &spore_library);
         if let Some(change) = change {
             self.change_spores(change, "Edited rig in Spores".into(), self.cursor.0, self.cursor.1);
         }
@@ -3655,6 +3680,9 @@ impl App {
         self.follow_nodes();
         let story_fixture_seconds = self.story_fixture_seconds();
         let tree_add = self.tree_add_available();
+        if self.workspace == show::Workspace::Story {
+            self.open_story_add_menu();
+        }
         let (Some(window), Some(gpu), Some(ui)) = (self.window.clone(), self.gpu.as_mut(), self.ui.as_mut()) else { return };
         self.stage.space.being.hold(self.wire, false);
         // Wire shows a level of the tree, Play every node

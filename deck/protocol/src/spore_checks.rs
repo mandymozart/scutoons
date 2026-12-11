@@ -2,9 +2,26 @@ use std::collections::{HashMap, HashSet};
 
 use crate::event_rules::reach;
 use crate::spore_network::{
-    CarriedKind, Direction, End, Family, InterfaceAccepts, InterfaceItem, Port, Problem, Severity,
+    CarriedKind, Direction, Driver, End, Family, InterfaceAccepts, InterfaceItem, Port, Problem, Scope, Severity,
     Signal, Spore, Thread, Transport, Weave,
 };
+
+/// The kind string of a Library source from another toon (#1208): an event spore whose stored
+/// address names the source item (`library:<toon>/<item>`). The run-scope fact matches the string
+/// here, this crate's one copy; deck-spores `builtin` stores it.
+pub const LIBRARY_SOURCE: &str = "event:library";
+
+/// Whether `spore` runs on the canvas scope it is drawn in. The minimal fact is the sound engine's:
+/// sound spores are deck-driven and a rig is the scope whose deck compiles and plays them; stored on
+/// another canvas they only stand there until the ticket that makes them run. A Library source is the
+/// server's source and a story canvas is the scope that has that driver. Other families keep the
+/// driver's present meaning on their canvas.
+pub fn spore_runs_in_scope(scope: Scope, spore: &Spore) -> bool {
+    if spore.kind == LIBRARY_SOURCE {
+        return spore.driver == Driver::Server && scope == Scope::Story;
+    }
+    spore.family != Family::Sound || (spore.driver == Driver::Deck && scope == Scope::Rig)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WireKind {
@@ -110,11 +127,22 @@ pub struct Candidate {
     pub family: Family,
     pub items: Vec<InterfaceItem>,
     pub relevance: Relevance,
+    /// The clearance a member must hold to add it (a paid spore's); none: any member may.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clearance: Option<String>,
+    /// Whether the place this list was made for runs the spore. True for candidates carried from
+    /// before the fact was named and for places the unit has not opened yet.
+    #[serde(default = "runs_here")]
+    pub runs_here: bool,
+}
+
+fn runs_here() -> bool {
+    true
 }
 
 impl Candidate {
     pub fn new(id: impl Into<String>, label: impl Into<String>, family: Family, items: Vec<InterfaceItem>) -> Self {
-        Self { id: id.into(), label: label.into(), family, items, relevance: Relevance::Here }
+        Self { id: id.into(), label: label.into(), family, items, relevance: Relevance::Here, clearance: None, runs_here: true }
     }
 }
 

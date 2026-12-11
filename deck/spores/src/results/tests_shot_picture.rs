@@ -188,6 +188,32 @@ fn frame_alone(doc: &mut Value, shot: &str) -> String {
 }
 
 #[test]
+fn a_frame_look_set_on_an_instance_is_visible_and_serialized_as_an_overwrite() {
+    let mut doc = blocked();
+    let _ = master(&mut doc);
+    let slot = picture("sb-25-1");
+    edit(&mut doc, &slot, Command::SetText { spore: "frame".into(), text: deck_space::story::INK.into() });
+
+    let results = story::results(&doc, CHAPTER, SCENE, &slot).unwrap().unwrap();
+    let own = results.over(PICTURE);
+    let at = ["spores", "frame", "interface", "items", "look", "text"];
+    let overwrite = own.overwrites.iter().find(|overwrite| overwrite.at.iter().map(String::as_str).eq(at)).expect("the look overwrite");
+    assert_eq!(overwrite.value, json!(deck_space::story::INK));
+    assert_eq!(overwrite.seen, Some(json!("blocking")));
+
+    let weave = story::project(&doc, CHAPTER, SCENE, &slot, "picture").unwrap();
+    let frame = weave.spores.iter().find(|spore| spore.id == "frame").unwrap();
+    let look = frame.interface.as_ref().unwrap().items.iter().find(|item| item.id == builtin::FRAME_LOOK).unwrap();
+    assert_eq!(look.text.as_deref(), Some(deck_space::story::INK), "the instance's cards and run read the overwrite");
+
+    let no_look = story::canvas_edit(&mut doc, CHAPTER, SCENE, &slot, &Command::SetText { spore: "frame".into(), text: "toon".into() }).unwrap_err();
+    assert!(no_look.contains("\"toon\" is no look"), "{no_look}");
+    edit(&mut doc, &slot, Command::SetText { spore: "frame".into(), text: "blocking".into() });
+    let results = story::results(&doc, CHAPTER, SCENE, &slot).unwrap().unwrap();
+    assert!(results.over(PICTURE).overwrites.is_empty(), "back at the master's look, no overwrite is stored");
+}
+
+#[test]
 fn frame_alone_to_the_pick_gives_a_picture_with_no_driver() {
     let mut doc = blocked();
     let slot = frame_alone(&mut doc, "sb-25-5");
@@ -331,4 +357,36 @@ fn the_editor_fixture_is_this_proof() {
     }
     let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("the fixture: SCUTOONS_WRITE_FIXTURE=1")).unwrap();
     assert_eq!(stored, fixture, "the fixture is stale: SCUTOONS_WRITE_FIXTURE=1 cargo test -p deck-spores the_editor_fixture");
+}
+
+#[test]
+fn ink_set_on_a_frame_instance_is_its_text_overwrite_and_taken_back_to_the_masters() {
+    let mut doc = blocked();
+    let (shot_picture, _noir) = master(&mut doc);
+    let slot = picture("sb-25-3");
+    assert!(driver::take_master(&mut doc, SCENE, &slot, &shot_picture).unwrap());
+    let frame_look = |doc: &Value| {
+        let weave = story::project(doc, CHAPTER, SCENE, &slot, "picture").unwrap();
+        let frame = weave.spores.iter().find(|s| s.id == "frame").unwrap();
+        builtin::frame_look(frame).unwrap()
+    };
+    let version = story::canvas_doc(&doc, PICTURE).unwrap().unwrap().version;
+    assert_eq!(frame_look(&doc), deck_space::story::SceneLook::Blocking.into());
+
+    let ink = Command::SetText { spore: "frame".into(), text: deck_space::story::INK.into() };
+    assert!(story::canvas_edit(&mut doc, CHAPTER, SCENE, &slot, &ink).unwrap());
+    assert_eq!(frame_look(&doc), deck_space::story::Look::parse(deck_space::story::INK).unwrap());
+    assert_eq!(story::canvas_doc(&doc, PICTURE).unwrap().unwrap().version, version, "the master is untouched");
+    assert_eq!(story::canvas_label(&doc, CHAPTER, SCENE, &slot).unwrap(), Some("Instance of Shot picture".into()));
+    let overwrites = story::overwrites(&doc, CHAPTER, SCENE, &slot).unwrap();
+    assert_eq!(overwrites.len(), 1);
+    assert_eq!(overwrites[0].spore.as_deref(), Some("frame"));
+    assert_eq!(overwrites[0].at, ["spores", "frame", "interface", "items", "look", "text"].iter().map(|part| part.to_string()).collect::<Vec<_>>());
+
+    assert!(!story::canvas_edit(&mut doc, CHAPTER, SCENE, &slot, &ink).unwrap(), "the same look changes nothing");
+    assert_eq!(story::canvas_edit(&mut doc, CHAPTER, SCENE, &slot, &Command::SetText { spore: "frame".into(), text: "ink".into() }).unwrap_err(),
+        "Frame: its look \"ink\" is no look.");
+    let blocking = Command::SetText { spore: "frame".into(), text: "blocking".into() };
+    assert!(story::canvas_edit(&mut doc, CHAPTER, SCENE, &slot, &blocking).unwrap());
+    assert!(story::overwrites(&doc, CHAPTER, SCENE, &slot).unwrap().is_empty(), "the master's look again takes the overwrite back");
 }

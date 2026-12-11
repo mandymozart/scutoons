@@ -73,14 +73,20 @@ impl App {
                 }
                 20 => {
                     let at = self.rig_spores.blank_point(self.cursor).expect("blank canvas");
-                    assert!(self.rig_spores.context(at, &self.stage.bundle, true));
+                    let library = self.library.spore_sources();
+                    assert!(self.rig_spores.context_with_library(at, &self.stage.bundle, true, &library));
                     self.open_spore_menu();
                     assert!(self.menu.is_some(), "right click opened Add");
-                    if destination != "menu" {
+                    if destination != "menu" && !destination.starts_with("find:") {
                         let row = self.menu.as_ref().unwrap().add.iter().position(|choice| matches!(choice,
                             crate::adding::Choice::Spore { addition, .. } if addition.spore_kind == destination
                         )).expect("offered event choice");
                         self.pick(row);
+                    }
+                }
+                24 => {
+                    if let Some(query) = destination.strip_prefix("find:") {
+                        self.menu.as_mut().expect("the Add menu is open for its scripted filter").ta.insert(query);
                     }
                 }
                 _ => {}

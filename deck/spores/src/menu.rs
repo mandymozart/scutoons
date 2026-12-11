@@ -3,9 +3,8 @@
 use crate::input::Gesture;
 use crate::weave::UNFOLDED;
 use crate::State;
-use protocol::canvas_events;
 use protocol::spore_checks::{self, Candidate, Relevance, Socket, SporeAddition, SporeJoin, WireRefusal};
-use protocol::spore_network::{Direction, End, InterfaceItem, Weave};
+use protocol::spore_network::{Direction, End, InterfaceItem, Signal, Weave};
 
 pub struct WireChoice<'a> {
     pub candidate: &'a Candidate,
@@ -15,7 +14,7 @@ pub struct WireChoice<'a> {
 /// What can be made at the end of a wire let go: the candidates relevant here, with every matching inlet retained.
 pub fn wire_choices<'a>(weave: &Weave, from: &End, candidates: &'a [Candidate]) -> Result<Vec<WireChoice<'a>>, WireRefusal> {
     let output = spore_checks::endpoint(weave, from, Direction::Out)?;
-    Ok(candidates.iter().filter(|candidate| candidate.relevance == Relevance::Here).filter_map(|candidate| {
+    Ok(candidates.iter().filter_map(|candidate| {
         let inlets: Vec<_> = candidate.items.iter().filter(|item| {
             spore_checks::check_pair(output, Socket::from(*item)).is_ok()
         }).collect();
@@ -23,108 +22,295 @@ pub fn wire_choices<'a>(weave: &Weave, from: &End, candidates: &'a [Candidate]) 
     }).collect())
 }
 
+/// Who adds: what the member's rights on this canvas and the clearances they hold say about a row. The one place a row
+/// is refused for who is adding; a hand that names no rights offers every row open.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Access {
+    pub edit: bool,
+    pub cleared: Vec<String>,
+}
+
+impl Default for Access {
+    fn default() -> Self {
+        Self { edit: true, cleared: Vec::new() }
+    }
+}
+
+/// Where a row stands in the list: what fits the place (or takes the wire), what does not fit, or what a let-go wire folded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Group {
+    Fits,
+    Elsewhere,
+    Folded,
+}
+
+impl Group {
+    pub const fn id(self) -> &'static str {
+        match self {
+            Group::Fits => "fits",
+            Group::Elsewhere => "elsewhere",
+            Group::Folded => "folded",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct AddRow {
     pub label: String,
+    /// the type it carries, as a word
     pub detail: String,
+    /// the pin the type is drawn with; none on a row without a type
+    pub pin: Option<Signal>,
     pub family: &'static str,
+    pub group: Group,
+    /// the one small word after the type: what is missing, or that nothing runs it here yet
+    pub chip: Option<String>,
     pub addition: SporeAddition,
+    /// why choosing it adds nothing (a wire type, missing rights, missing clearance); none: it is added
     pub reason: Option<String>,
 }
 
-pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], language: protocol::spore_text::Language, page: AddPage) -> Result<Vec<AddRow>, WireRefusal> {
-    let row = |candidate: &Candidate, inlet: Option<&InterfaceItem>| {
-        let detail = inlet.map_or_else(|| {
-            candidate.items.iter().find(|item| item.dir == Direction::Out)
-                .or_else(|| candidate.items.first())
-                .map_or_else(String::new, kinds)
-        }, |item| format!("{} ({})", item.label, kinds(item)));
+impl AddRow {
+    /// whether picking the row adds its spore; a chip is only a fact and never disables it
+    pub fn addable(&self) -> bool {
+        self.reason.is_none()
+    }
+
+    /// the right-hand text of its line: the type, then the chip
+    pub fn side(&self) -> String {
+        match (&self.chip, self.detail.is_empty()) {
+            (Some(chip), false) => format!("{}, {chip}", self.detail),
+            (Some(chip), true) => chip.clone(),
+            (None, _) => self.detail.clone(),
+        }
+    }
+
+    /// the detail a host shows when it has no separate chip column: the refusal where there is one,
+    /// else the socket words with a non-disabling chip beside them
+    pub fn shown_detail(&self) -> String {
+        self.reason.clone().unwrap_or_else(|| self.side())
+    }
+
+    fn found_by(&self, words: &[String]) -> bool {
+        let hay = format!("{} {} {} {}", self.label, self.detail, self.chip.as_deref().unwrap_or_default(), self.family).to_lowercase();
+        words.iter().all(|word| hay.contains(word.as_str()))
+    }
+}
+
+/// what a missing right or clearance says: the chip and the one sentence
+fn refusal(candidate: &Candidate, access: &Access, german: bool) -> Option<(String, String)> {
+    let word = |en: &str, de: &str| if german { de } else { en }.to_string();
+    if !access.edit {
+        return Some((word("no rights", "keine Rechte"), word("You may not change this canvas.", "Du darfst diesen Canvas nicht ändern.")));
+    }
+    let needed = candidate.clearance.as_ref().filter(|needed| !access.cleared.contains(*needed))?;
+    Some((word("needs clearance", "braucht Freigabe"), if german {
+        format!("{} braucht die Freigabe {needed}.", candidate.label)
+    } else {
+        format!("{} needs the clearance {needed}.", candidate.label)
+    }))
+}
+
+/// Every spore of the registry as a row, none hidden: on an empty canvas those that fit the place first; at a wire let
+/// go the inlets that take its type, then every other one folded, each with the sentence for what stops it.
+pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], language: protocol::spore_text::Language, access: &Access) -> Result<AddList, WireRefusal> {
+    let german = matches!(language, protocol::spore_text::Language::German);
+    let word = |en, de| if german { de } else { en };
+    let row = |candidate: &Candidate, label: String, detail: String, group: Group, inlet: Option<&InterfaceItem>, chip: Option<String>, reason: Option<String>| {
+        // the wire's type stops a row first; who is adding stops the rest
+        let blocked = refusal(candidate, access, german);
+        let (chip, reason) = match (reason, blocked) {
+            (None, Some((chip, reason))) => (Some(chip), Some(reason)),
+            (reason, _) => (chip, reason),
+        };
+        // a spore whose driver is not on this canvas stays addable; the chip only names the fact
+        let chip = if reason.is_none() && !candidate.runs_here {
+            Some(language.text().not_running_here.into())
+        } else {
+            chip
+        };
         AddRow {
-            label: candidate.label.clone(), detail, reason: None, family: crate::weave::family(candidate.family),
+            pin: inlet.map(|item| item.signal).filter(|_| !detail.is_empty()),
+            label, detail, group, chip, reason, family: crate::weave::family(candidate.family),
             addition: SporeAddition {
                 spore_kind: candidate.id.clone(),
                 wire: from.zip(inlet).map(|(from, inlet)| SporeJoin { from: from.clone(), inlet: inlet.id.clone() }),
             },
         }
     };
-    if let Some(from) = from {
-        return Ok(wire_choices(weave, from, candidates)?.into_iter().flat_map(|choice| {
-            let candidate = choice.candidate;
-            choice.inlets.into_iter().map(move |inlet| row(candidate, Some(inlet)))
-        }).collect());
-    }
-    let german = matches!(language, protocol::spore_text::Language::German);
-    let word = |en, de| if german { de } else { en };
-    let entry = |id: &str, label: &str, reason: Option<&str>| AddRow {
-        label: label.into(), family: "event", reason: reason.map(str::to_owned),
-        detail: if id.starts_with('@') { "›" } else { "event" }.into(),
-        addition: SporeAddition { spore_kind: id.into(), wire: None },
+    let Some(from) = from else {
+        let rows = candidates.iter().map(|candidate| {
+            let shown = candidate.items.iter().find(|item| item.dir == Direction::Out).or_else(|| candidate.items.first());
+            let detail = shown.map_or_else(String::new, kinds);
+            let (group, chip) = match candidate.relevance {
+                Relevance::Here => (Group::Fits, None),
+                Relevance::Elsewhere => (Group::Elsewhere, Some(word("nothing runs it here yet", "hier läuft es noch nicht").to_string())),
+            };
+            row(candidate, candidate.label.clone(), detail, group, shown, chip, None)
+        }).collect();
+        return Ok(AddList::new(rows, None, german));
     };
-    let candidates = || candidates.iter().filter(|candidate| candidate.relevance == Relevance::Here);
-    let addressed = |candidate: &&Candidate| candidate.id.starts_with(crate::builtin::ADDRESSED);
-    // an event with an address behind it sits under its scope, not loose in the palette
-    let scoped = |candidate: &&Candidate| candidate.id.starts_with("event:") && candidate.id != crate::builtin::HAND;
-    if page == AddPage::Scopes {
-        // the Chapter scope opens when the host offers the chapter's other canvases' events (#1151)
-        // or its scenes' targets' found, lost and tap (#1140)
-        let chapter = if candidates().any(|candidate| addressed(&candidate)) {
-            entry("@chapter", word("Chapter", "Kapitel"), None)
-        } else {
-            entry("", word("Chapter", "Kapitel"), Some(word("No other canvas or target of this chapter publishes events here.", "Kein anderer Canvas und kein Target dieses Kapitels sendet hierher Ereignisse.")))
-        };
-        return Ok(vec![
-            entry("@here", word("Here", "Hier"), None),
-            chapter,
-            entry("", "Toon", Some(word("No toon event publisher is bound to this canvas.", "Kein Toon-Ereignissender ist mit diesem Canvas verbunden."))),
-            entry("", word("Universe", "Universum"), Some(word("A two-toon listener grant is required.", "Freigabe beider Toons erforderlich."))),
-            entry("@network", word("Network", "Netzwerk"), None),
-        ]);
-    }
-    if page == AddPage::Network {
-        // Inspect only subscriptions already present in this authored weave.
-        let mut rows: Vec<_> = weave.spores.iter().filter(|s| is_far_event(s)).map(|spore|
-            entry("", &spore.label, Some(word("Source unreachable — no relay transport bound.", "Quelle unerreichbar — kein Relay-Transport verbunden.")))
-        ).collect();
-        if rows.is_empty() {
-            rows.push(entry("", word("Network", "Netzwerk"), Some(word("No configured relay source.", "Keine Relay-Quelle eingerichtet."))));
+    let output = spore_checks::endpoint(weave, from, Direction::Out)?;
+    let carried = output.wire_kinds().next().map_or("", |kind| kind.as_str());
+    let mut rows = Vec::new();
+    for candidate in candidates {
+        let inlets: Vec<_> = candidate.items.iter().filter(|item| item.dir == Direction::In).collect();
+        if inlets.is_empty() {
+            let reason = WireRefusal::Direction.sentence(language);
+            rows.push(row(candidate, candidate.label.clone(), String::new(), Group::Folded, None, Some(word("no inlet", "kein Eingang").into()), Some(reason)));
         }
-        return Ok(rows);
-    }
-    if page == AddPage::Chapter {
-        return Ok(candidates().filter(addressed).map(|candidate| row(candidate, None)).collect());
-    }
-    if page == AddPage::Here {
-        let mut rows: Vec<_> = candidates().filter(|c| scoped(c) && !addressed(c)).map(|candidate| row(candidate, None)).collect();
-        for name in canvas_events::ALL.into_iter().filter(|name| !deck_space::world::SOUND_LIFECYCLE.contains(name)) {
-            if !rows.iter().any(|row| row.label == name) {
-                rows.push(entry("", name, Some(word("No result or pick publisher in this sound canvas.", "Kein Ergebnis- oder Auswahl-Publisher in diesem Sound-Canvas."))));
+        for item in inlets {
+            let label = format!("{}, {}", candidate.label, item.label);
+            match spore_checks::check_pair(output, Socket::from(item)) {
+                Ok(()) => rows.push(row(candidate, label, kinds(item), Group::Fits, Some(item), None, None)),
+                Err(why) => rows.push(row(candidate, label, kinds(item), Group::Folded, Some(item), Some(format!("{carried} {} {}", word("into", "in"), kinds(item))), Some(why.sentence(language)))),
             }
         }
-        return Ok(rows);
     }
-    let mut rows = Vec::new();
-    let mut scopes = false;
-    for candidate in candidates() {
-        if !scoped(&candidate) {
-            rows.push(row(candidate, None));
-        } else if !std::mem::replace(&mut scopes, true) {
-            rows.push(entry("@scopes", word("Listen to an event…", "Ereignisadresse wählen…"), None));
-        }
-    }
-    Ok(rows)
+    // fits first, in the registry's order, then the folded
+    rows.sort_by_key(|row| row.group == Group::Folded);
+    Ok(AddList::new(rows, Some(carried.to_string()), german))
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum AddPage { Palette, Scopes, Here, Chapter, Network }
+/// The rows of one add menu and the order a host shows them in. Ids: a row is its index; then the headers; then "Show all".
+#[derive(Debug, Clone, PartialEq)]
+pub struct AddList {
+    pub rows: Vec<AddRow>,
+    /// the kind a let-go wire carries; none on an empty canvas
+    wire: Option<String>,
+    german: bool,
+    families: Vec<&'static str>,
+}
 
-impl AddPage {
-    pub fn from_action(id: &str) -> Option<Self> {
-        match id {
-            "@scopes" => Some(Self::Scopes),
-            "@here" => Some(Self::Here),
-            "@chapter" => Some(Self::Chapter),
-            "@network" => Some(Self::Network),
-            _ => None,
+/// what an id of the list is
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Pick<'a> {
+    Add(&'a AddRow),
+    /// nothing is added; this is what the status says
+    Refuse(&'a str),
+    ShowAll,
+    Header,
+}
+
+const HEADERS: usize = 4;
+
+impl AddList {
+    fn new(rows: Vec<AddRow>, wire: Option<String>, german: bool) -> Self {
+        let mut families = Vec::new();
+        for row in rows.iter().filter(|row| row.group != Group::Fits) {
+            if !families.contains(&row.family) {
+                families.push(row.family);
+            }
         }
+        Self { rows, wire, german, families }
+    }
+
+    fn folded(&self) -> usize {
+        self.rows.iter().filter(|row| row.group == Group::Folded).count()
+    }
+
+    /// the number of ids: rows, headers, Show all
+    pub fn slots(&self) -> usize {
+        // one id is kept for "Show all" and one for the typed list's Fits header, whether the current order uses them or not
+        self.rows.len() + HEADERS + self.families.len() + 2
+    }
+
+    fn header_id(&self, n: usize) -> usize {
+        self.rows.len() + n
+    }
+
+    fn show_all_id(&self) -> usize {
+        self.rows.len() + HEADERS + self.families.len()
+    }
+
+    /// A wire menu's empty list says what the wire carries ("Takes event"); typed, the owner's two groups are both
+    /// named by place, so its fitting half needs this second Fits header id.
+    fn typed_fits_id(&self) -> usize {
+        self.show_all_id() + 1
+    }
+
+    /// the words of a header id
+    pub fn header(&self, id: usize) -> Option<String> {
+        let word = |en: &str, de: &str| if self.german { de } else { en }.to_string();
+        if id == self.typed_fits_id() {
+            return Some(word("Fits here", "Passt hierher"));
+        }
+        let n = id.checked_sub(self.rows.len())?;
+        Some(match n {
+            0 => match &self.wire {
+                Some(kind) => if self.german { format!("Nimmt {kind}") } else { format!("Takes {kind}") },
+                None => word("Fits here", "Passt hierher"),
+            },
+            1 => word("Elsewhere", "Anderswo"),
+            2 => word("Everything else", "Alles andere"),
+            3 => word("Show all", "Alle zeigen"),
+            n => (*self.families.get(n - HEADERS)?).to_string(),
+        })
+    }
+
+    pub fn pick(&self, id: usize) -> Pick<'_> {
+        match self.rows.get(id) {
+            Some(row) => row.reason.as_deref().map_or(Pick::Add(row), Pick::Refuse),
+            None if id == self.show_all_id() && self.folded() > 0 => Pick::ShowAll,
+            None => Pick::Header,
+        }
+    }
+
+    /// The ids in the order shown for `query`. Empty: "fits here", then the rest under its families (a let-go wire: what
+    /// takes it, then "Show all" or, opened, the folded). Typed: only "Fits here" and "Elsewhere", the folded rows among them.
+    pub fn order(&self, query: &str, show_all: bool) -> Vec<usize> {
+        let words: Vec<String> = query.to_lowercase().split_whitespace().map(str::to_string).collect();
+        let mut out = Vec::new();
+        let ids = |group: fn(&AddRow) -> bool| (0..self.rows.len()).filter(|&i| group(&self.rows[i]) && self.rows[i].found_by(&words)).collect::<Vec<_>>();
+        let fits = ids(|row| row.group == Group::Fits);
+        if !words.is_empty() {
+            let rest = ids(|row| row.group != Group::Fits);
+            let fits_header = if self.wire.is_some() { self.typed_fits_id() } else { self.header_id(0) };
+            for (header, rows) in [(fits_header, fits), (self.header_id(1), rest)] {
+                if !rows.is_empty() {
+                    out.push(header);
+                    out.extend(rows);
+                }
+            }
+            return out;
+        }
+        if !fits.is_empty() {
+            out.push(self.header_id(0));
+            out.extend(fits);
+        }
+        let folded = self.folded() > 0;
+        if self.wire.is_some() {
+            if show_all && folded {
+                out.push(self.header_id(3));
+                out.extend(ids(|row| row.group == Group::Folded));
+            } else if folded {
+                out.push(self.show_all_id());
+            }
+        } else if !self.families.is_empty() {
+            out.push(self.header_id(2));
+            for (n, family) in self.families.iter().enumerate() {
+                out.push(self.header_id(HEADERS + n));
+                out.extend((0..self.rows.len()).filter(|&i| self.rows[i].group != Group::Fits && self.rows[i].family == *family));
+            }
+        }
+        out
+    }
+
+    /// The kit's typeahead over the list: every row is findable, a header is no place to stand, a refused row is dim but
+    /// chosen (its sentence is the answer), `show_all` and `query` carry over when a host opens it again.
+    pub fn typeahead(self: &std::rc::Rc<Self>, x: f32, y: f32, show_all: bool, query: &str) -> deck_kit::editor::typeahead::Typeahead {
+        use deck_kit::editor::typeahead::{Item, Typeahead};
+        let items = (0..self.slots()).map(|id| match (self.rows.get(id), self.pick(id)) {
+            (Some(row), _) => Item { id, label: row.label.clone(), detail: row.side() },
+            (None, Pick::ShowAll) => Item { id, label: self.header(self.header_id(3)).unwrap_or_default(), detail: format!("{} {}", self.folded(), if self.german { "weitere" } else { "more" }) },
+            (None, _) => Item { id, label: self.header(id).unwrap_or_default(), detail: String::new() },
+        }).collect();
+        let disabled = (self.rows.len()..self.slots()).filter(|&id| id != self.show_all_id() || self.folded() == 0).collect();
+        let dim = (0..self.rows.len()).filter(|&id| self.rows[id].reason.is_some()).collect();
+        let pins = self.rows.iter().enumerate().filter_map(|(id, row)| row.pin.map(|pin| (id, pin))).collect();
+        let list = self.clone();
+        Typeahead::found_by(items, x, y, move |query| list.order(query, show_all))
+            .with_disabled(disabled).with_dim(dim).with_pins(pins).with_query(query)
     }
 }
 
@@ -155,10 +341,6 @@ pub fn is_far_event(spore: &protocol::spore_network::Spore) -> bool {
 
 fn kinds(item: &InterfaceItem) -> String {
     Socket::from(item).wire_kinds().map(|kind| kind.as_str()).collect::<Vec<_>>().join(" / ")
-}
-
-pub fn no_fit(german: bool) -> &'static str {
-    if german { "Kein passender Anschluss." } else { "Nothing fits this outlet." }
 }
 
 /// what a line of a spore's menu does
@@ -268,7 +450,7 @@ impl State {
         let ids: Vec<&str> = match &g {
             Gesture::TakeSpore { id, .. } if self.unfolded_around(id).is_some() => return None,
             Gesture::Group(ids) => ids.iter().map(String::as_str).collect(),
-            Gesture::Set { spore, .. } | Gesture::Fire { spore, .. } | Gesture::Fold(spore) => vec![spore.as_str()],
+            Gesture::Set { spore, .. } | Gesture::Text { spore, .. } | Gesture::Fire { spore, .. } | Gesture::Fold(spore) => vec![spore.as_str()],
             _ => Vec::new(),
         };
         match ids.into_iter().find(|id| self.unfolded_around(id).is_some()).map(str::to_string) {
@@ -398,29 +580,87 @@ mod tests {
         assert_eq!(rig.handle_weave(Event::Press { hit: Hit::Group, at: (0.0, 0.0) }, Some(&w)).1, Some(Gesture::Group(Vec::new())), "no inside unfolded: nothing refused");
     }
 
+    fn listed(w: &Weave, from: Option<&End>, access: &Access) -> AddList {
+        add_rows(w, from, &crate::registry::shipped(), protocol::spore_text::Language::English, access).unwrap()
+    }
+
+    fn names(list: &AddList, ids: Vec<usize>) -> Vec<String> {
+        ids.into_iter().map(|id| list.rows.get(id).map_or_else(|| list.header(id).unwrap_or_else(|| "Show all".into()), |row| row.label.clone())).collect()
+    }
+
     #[test]
-    fn a_stored_canvas_add_menu_offers_the_event_spores_by_scope() {
+    fn the_empty_canvas_lists_everything_fits_first_then_the_rest_by_family() {
+        let list = listed(&story(), None, &Access::default());
+        let all = names(&list, list.order("", false));
+        assert_eq!(all[0], "Fits here");
+        assert!(all.contains(&"Everything else".into()) && all.contains(&"DMX channel 1".into()), "nothing is hidden: {all:?}");
+        assert!(!all.iter().any(|label| label.starts_with("Listen to")), "no scope page between the member and the entry");
+        let dmx = list.rows.iter().find(|row| row.label == "DMX channel 1").unwrap();
+        assert_eq!((dmx.group, dmx.reason.is_none()), (Group::Elsewhere, true), "another place's spore is listed and added like any other");
+        assert!(dmx.chip.as_deref().is_some_and(|chip| !chip.contains("belong")));
+        assert_eq!(list.pick(list.rows.iter().position(|row| row.label == "DMX channel 1").unwrap()), Pick::Add(dmx));
+        let hand = list.rows.iter().find(|row| row.label == "By hand").unwrap();
+        assert_eq!((hand.detail.as_str(), hand.pin), ("event", Some(Signal::Event)), "the type is carried as a pin plus its word");
+        let toon = list.rows.iter().position(|row| row.label == "Toon event").expect("Toon is an ordinary row");
+        let universe = list.rows.iter().position(|row| row.label == "Universe event").expect("Universe is an ordinary row");
+        assert_eq!(list.pick(toon), Pick::Refuse("Toon event needs the clearance toon editor."));
+        assert_eq!(list.pick(universe), Pick::Refuse("Universe event needs the clearance two-toon listener grant."));
+        assert_eq!((list.rows[toon].detail.as_str(), list.rows[toon].pin), ("far", Some(Signal::Far)));
+        assert_eq!(list.rows[universe].chip.as_deref(), Some("needs clearance"));
+    }
+
+    #[test]
+    fn typing_finds_any_entry_under_only_fits_here_and_elsewhere() {
+        let list = listed(&story(), None, &Access::default());
+        let found = names(&list, list.order("dmx 12", false));
+        assert_eq!(found[0], "Elsewhere");
+        assert!(found.contains(&"DMX channel 12".into()) && found.contains(&"DMX channel 120".into()));
+        let both = names(&list, list.order("event", false));
+        assert_eq!(both.iter().filter(|name| matches!(name.as_str(), "Fits here" | "Elsewhere")).count(), 2);
+        assert!(!both.contains(&"Everything else".into()));
+        assert!(list.order("zzzz", false).is_empty());
+    }
+
+    #[test]
+    fn missing_rights_and_clearance_dim_a_row_and_say_one_sentence() {
         let w = story();
-        let candidates = crate::registry::shipped();
-        let palette = add_rows(&w, None, &candidates, protocol::spore_text::Language::English, AddPage::Palette).unwrap();
-        let labels: Vec<&str> = palette.iter().map(|row| row.label.as_str()).collect();
-        assert!(labels.contains(&"By hand") && labels.contains(&"Render") && labels.contains(&"Pick"));
-        assert!(labels.contains(&"Listen to an event…"), "the scope browser row: {labels:?}");
-        assert!(!labels.iter().any(|label| label.starts_with("canvas.")), "addressed events stay under the scopes");
-        let scopes = add_rows(&w, None, &candidates, protocol::spore_text::Language::English, AddPage::Scopes).unwrap();
-        let here = scopes.iter().find(|row| row.addition.spore_kind == "@here").expect("the here scope");
-        assert!(here.reason.is_none());
-        let network = scopes.iter().find(|row| row.addition.spore_kind == "@network").expect("the network scope");
-        assert!(network.reason.is_none());
-        assert!(scopes.iter().filter(|row| row.addition.spore_kind.is_empty()).all(|row| row.reason.is_some()),
-            "chapter, toon and universe are told why they cannot be browsed yet");
-        let here = add_rows(&w, None, &candidates, protocol::spore_text::Language::English, AddPage::Here).unwrap();
-        let labels: Vec<&str> = here.iter().map(|row| row.label.as_str()).collect();
-        assert!(labels.contains(&"On change"), "an event from another address: {labels:?}");
-        for name in ["canvas.started", "canvas.succeeded", "canvas.failed", "canvas.refused", "canvas.picked"] {
-            assert_eq!(labels.iter().filter(|label| **label == name).count(), 1, "{name} offered once, addable");
-        }
-        assert!(here.iter().all(|row| row.reason.is_none()), "the canvas's own events are addable on its own canvas");
+        let mut candidates = crate::registry::shipped();
+        candidates.iter_mut().find(|c| c.id == "render").unwrap().clearance = Some("paid".into());
+        let rows = |access: &Access| add_rows(&w, None, &candidates, protocol::spore_text::Language::English, access).unwrap();
+        let render = |list: &AddList| list.rows.iter().position(|row| row.label == "Render").unwrap();
+        let list = rows(&Access::default());
+        assert_eq!(list.pick(render(&list)), Pick::Refuse("Render needs the clearance paid."));
+        assert_eq!(list.rows[render(&list)].chip.as_deref(), Some("needs clearance"));
+        let cleared = rows(&Access { edit: true, cleared: vec!["paid".into()] });
+        assert!(matches!(cleared.pick(render(&cleared)), Pick::Add(_)));
+        let read_only = rows(&Access { edit: false, cleared: Vec::new() });
+        assert!(read_only.rows.iter().all(|row| row.reason.as_deref() == Some("You may not change this canvas.")));
+    }
+
+    #[test]
+    fn a_let_go_wire_folds_what_does_not_take_it_and_names_the_wire_type() {
+        let w = story();
+        let outlets = w.spores.iter().flat_map(|spore| spore.ports.iter().filter(|port| port.dir == Direction::Out).map(|port| End { spore: spore.id.clone(), port: port.id.clone() }));
+        let (from, list) = outlets.map(|from| { let list = listed(&w, Some(&from), &Access::default()); (from, list) })
+            .find(|(_, list)| list.rows.iter().any(|row| row.group == Group::Fits))
+            .expect("an outlet some spore takes");
+        let _ = from;
+        let fits = list.rows.iter().filter(|row| row.group == Group::Fits).count();
+        let folded = list.rows.iter().filter(|row| row.group == Group::Folded).count();
+        assert!(fits > 0 && folded > 0, "{fits} fit, {folded} folded");
+        assert!(list.rows.iter().all(|row| (row.group == Group::Fits) == row.reason.is_none()), "only a wire type stops a row here");
+        let shut = names(&list, list.order("", false));
+        assert_eq!(shut.len(), 1 + fits + 1, "the header, what fits, Show all: {shut:?}");
+        assert_eq!(list.pick(*list.order("", false).last().unwrap()), Pick::ShowAll);
+        let open = list.order("", true);
+        assert_eq!(open.len(), 1 + fits + 1 + folded);
+        let refused = list.rows.iter().find(|row| row.group == Group::Folded && row.reason.as_deref().is_some_and(|why| why.starts_with("This outlet carries"))).expect("a wire type refusal");
+        assert!(refused.chip.as_deref().is_some_and(|chip| chip.contains(" into ")), "{refused:?}");
+        let typed = list.order(&refused.label.to_lowercase(), false);
+        assert!(typed.iter().any(|id| list.rows.get(*id).is_some_and(|row| row.label == refused.label)), "the filter searches the folded rows too");
+        let fitting = list.rows.iter().find(|row| row.group == Group::Fits).unwrap().label.to_lowercase();
+        let typed = names(&list, list.order(&fitting, false));
+        assert_eq!(typed.first().map(String::as_str), Some("Fits here"), "a typed wire menu does not call the group Takes …: {typed:?}");
     }
 
     #[test]

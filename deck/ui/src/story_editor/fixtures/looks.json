@@ -85,6 +85,11 @@
               "by": "experience:poster",
               "rep": "blocking",
               "look": "detail"
+            },
+            {
+              "by": "show:inked",
+              "rep": "blocking",
+              "look": "generator:ink"
             }
           ]
         }

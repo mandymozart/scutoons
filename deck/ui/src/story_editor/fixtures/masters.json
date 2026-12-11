@@ -545,11 +545,37 @@
    {
     "id": "shipped",
     "name": "Shipped",
-    "factory": true
+    "factory": true,
+    "masters": [
+     "generator:render",
+     "generator:ink"
+    ],
+    "starts": {
+     "video": "generator:render"
+    }
    }
   ],
   "masters": [
-   "generator:scene-to-video"
-  ]
+   "generator:scene-to-video",
+   "generator:render",
+   "generator:ink"
+  ],
+  "known": [
+   [
+    "generator:render",
+    "Scene to video",
+    "video"
+   ],
+   [
+    "generator:ink",
+    "Ink",
+    "still"
+   ]
+  ],
+  "universe": {
+   "add": [
+    "shipped"
+   ]
+  }
  }
 }

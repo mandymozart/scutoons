@@ -1,6 +1,6 @@
 //! Compare: two variants (representations) of one story scene side by side on the stage, at the same shot or playhead.
 //! Looking changes nothing stored; a pick from here goes the way every pick goes.
-use super::look::look_pills;
+use super::stage::look_pills;
 use super::{representation_style, AnimaticFrame, SaveCamera, StageAction, StageHits, StageLayout, Story, Through};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;

@@ -8,11 +8,14 @@ use anyhow::{anyhow, bail, Result};
 use deck_core::stage::{node_needs, StageModule, STAGE_MODULES};
 use std::collections::BTreeMap;
 
-/// whether this build carries the module `feature` (None: the stage has no such module)
+/// whether this build carries the module or named deck capability `feature` (None: the stage has no such feature)
 pub fn built(feature: &str) -> Option<bool> {
     Some(match feature {
         "core" => true,
         "space" => cfg!(feature = "space"),
+        // Ink's implementation is deck-space's; a host feature only forwards it. Cargo unifies features in one binary,
+        // so report whether that implementation really was built in.
+        "ink" => deck_space::look::INK_BUILT,
         "events" => cfg!(feature = "events"),
         "modules" => cfg!(feature = "modules"),
         "chapter" => cfg!(feature = "chapter"),

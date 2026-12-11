@@ -296,6 +296,29 @@ impl Catalog {
         self.rigs.iter().find(|e| e.subject == subject)
     }
 
+    /// The rigs `rig` carries (#1226 U2), as its play finds them (`deck_space::rig::Parts`): each attachment's subject →
+    /// the catalog's bundle of it, with its own attachments filled the same way. A subject the catalog has not got is
+    /// left out (the play says so in its notes); a loop stops at the subject already in the chain.
+    pub fn parts_of(&self, rig: &Rig) -> BTreeMap<String, Bundle> {
+        let mut parts = BTreeMap::new();
+        let mut seen = std::collections::BTreeSet::from([rig.subject.clone()]);
+        self.fill_parts(&rig.attached, &mut parts, &mut seen);
+        parts
+    }
+
+    fn fill_parts(&self, attached: &[deck_space::rig::body::Attached], parts: &mut BTreeMap<String, Bundle>, seen: &mut std::collections::BTreeSet<String>) {
+        for a in attached {
+            let Some(subject) = a.subject() else { continue };
+            if !seen.insert(subject.to_string()) {
+                continue;
+            }
+            let Some(bundle) = self.rig(subject).and_then(|e| self.bundle(e.content.clone()).ok()) else { continue };
+            let carried = bundle.rig.attached.clone();
+            parts.insert(subject.to_string(), bundle);
+            self.fill_parts(&carried, parts, seen);
+        }
+    }
+
     /// the rig's document with what it names from the catalog, as the core bundles it; a deleted preset plays as last known
     pub fn bundle(&self, content: Value) -> Result<Bundle, String> {
         let rig: Rig = serde_json::from_value(content).map_err(|e| format!("the rig does not read: {e}"))?;

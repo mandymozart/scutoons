@@ -58,6 +58,8 @@ pub enum Gesture {
     /// Follow the address carried by a border row.
     Follow(String),
     Set { spore: String, item: String, value: f64 },
+    /// a spore's held text pressed (Frame's or Render's look): the host offers what it may become
+    Text { spore: String, item: String },
     Fire { spore: String, item: String },
     /// fold or open a spore, or a group's pill (`group:<id>`)
     Fold(String),
@@ -258,6 +260,11 @@ impl State {
                 Some(Gesture::Fire { spore: id, item })
             }),
             Hit::Control(node, item, action) => self.press_control(weave, node, item, action, at),
+            Hit::Text(node, item) => self.id(node).and_then(|spore| {
+                let item = weave?.spores.iter().find(|known| known.id == spore)?.interface.as_ref()?.items.get(item)?.id.clone();
+                self.focus_on(spore.clone());
+                Some(Gesture::Text { spore, item })
+            }),
             Hit::HiddenPorts(i) => {
                 if let Some(id) = self.id(i) {
                     if !self.opened_ports.remove(&id) {

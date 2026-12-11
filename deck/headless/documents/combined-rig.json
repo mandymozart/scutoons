@@ -1,0 +1,27 @@
+{
+  "format": 2,
+  "id": "combined-rig",
+  "toons": [],
+  "holder": [
+    {
+      "id": "carrier",
+      "at": [
+        0.0,
+        1.6,
+        0.0
+      ],
+      "rig": {
+        "ref": "rig:item.carrier"
+      }
+    }
+  ],
+  "stage": {
+    "name": "Combined rig"
+  },
+  "node": [
+    {
+      "id": "space",
+      "kind": "space"
+    }
+  ]
+}

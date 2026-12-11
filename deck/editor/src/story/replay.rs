@@ -23,6 +23,7 @@ mod masters;
 mod shot;
 mod picture;
 pub(super) mod wildcards;
+mod way_in;
 
 const CHAPTER: &str = "chapter:catpope:3";
 const SCENE: &str = "story-25";
@@ -62,6 +63,7 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("shot", 17) => "native-shot-picture.png",
         ("canvas", 13) => "native-canvas-values.png",
         ("canvas", 19) => "native-canvas-version.png",
+        ("canvas", 33) => "native-canvas-held.png",
         ("copy", copy::K_INSTANCE_SHOT) => "native-copy-instance.png",
         ("copy", copy::K_COPY_SHOT) => "native-copy-made.png",
         ("masters", masters::M_TAB_SHOT) => "native-masters-tab.png",
@@ -77,6 +79,9 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("condition", condition::K_STOP_SHOT) => "native-condition-stops.png",
         ("condition", condition::K_PASS_SHOT) => "native-condition-passes.png",
         ("condition", condition::K_WRONG_SHOT) => "native-condition-wrong.png",
+        ("way-in", way_in::WAY_INSPECTOR_SHOT) => "native-way-in-inspector.png",
+        ("way-in", way_in::WAY_HALF_SHOT) => "native-way-in-half.png",
+        ("way-in", way_in::WAY_ARRIVED_SHOT) => "native-way-in-arrived.png",
         ("shot-picture", picture::L_SHOT) => "native-shot-picture-instance.png",
         ("shot-frame", picture::L_SHOT) => "native-shot-picture-frame.png",
         ("shot-unblocked", picture::L_SHOT) => "native-shot-picture-unblocked.png",

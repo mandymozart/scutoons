@@ -244,6 +244,8 @@ struct Run {
     len: f64,
     /// its own curves: a timed fly-through's, a take's
     knots: Option<moves::Keyed>,
+    /// the shot the camera stood on when it began: its light gives way to the cue's on the way
+    left: Option<String>,
 }
 
 /// Plays cues: one at a time, the next from where the last ended.
@@ -257,6 +259,8 @@ pub struct Director {
     ended: Option<(View, f64)>,
     /// the beat the next cue starts on (a show cell's camera word on its row's bar or phrase)
     on_beat: Option<f64>,
+    /// the shot the camera stands on: the last move's, else the one it was put on (`stand_on`)
+    standing: Option<String>,
 }
 
 /// where an aim address (rig/address.rs `Aim`) stands now: a follow's subject, a shot's aim
@@ -306,6 +310,46 @@ impl Director {
         })
     }
 
+    /// the camera stands on shot `id` (none: on no shot); the next move leaves its light from there
+    pub fn stand_on(&mut self, id: Option<String>) {
+        self.standing = id;
+    }
+
+    /// A move between two shots on its way: the shot it left, the one it goes to and the share of the way (0..1, eased
+    /// as the camera moves). None for a cut, a move from or to the same shot and while nothing plays.
+    pub fn between(&self, clock: &Clock) -> Option<(&str, &str, f32)> {
+        let r = self.run.as_ref()?;
+        let left = r.left.as_deref()?;
+        if r.cue.spec.kind == MoveKind::Cut || left == r.cue.shot || r.cue.spec.repeat != Repeat::Once {
+            return None;
+        }
+        let p = progress(r, clock);
+        if !(0.0..1.0).contains(&p) {
+            return None;
+        }
+        let u = match &r.knots {
+            Some(moves::Keyed::Fly(c)) if r.cue.spec.kind == MoveKind::Fly => c.value_at(p).map_or(p as f32, |s| s as f32),
+            _ => r.cue.spec.ease.at(p as f32),
+        };
+        Some((left, r.cue.shot.as_str(), u.clamp(0.0, 1.0)))
+    }
+
+    /// A way into a shot on a clock that can be sought (Story's animatic): `cue` from the view `from` of the shot
+    /// `left`, begun at `at` s of the show clock, so any moment of it is the same pose. Plays when `clock` is on its way
+    /// (whether it is); else nothing plays.
+    pub fn enter(&mut self, cue: Cue, (left, from): (String, View), at: f64, clock: &Clock, track: Option<&Path>) -> bool {
+        let timed = track.filter(|p| cue.spec.kind == MoveKind::Fly && p.timed());
+        let length = timed.map_or(cue.spec.length, |p| p.length(cue.spec.length));
+        let knots = timed.and_then(|p| p.timing(cue.spec.length, clock.per_bar, clock.bpm)).map(moves::Keyed::Fly);
+        let run = Run { len: length.seconds(clock.per_bar, clock.bpm), cue, from: Some(from), base: Base::Secs, at, knots, left: Some(left) };
+        let on_way = (0.0..1.0).contains(&progress(&run, clock));
+        self.interrupt();
+        if on_way {
+            self.run = Some(run);
+        }
+        on_way
+    }
+
     /// the cue playing (or waiting to) and how far it is (0..1; a repeating move: in its round)
     pub fn playing(&self, clock: &Clock) -> Option<(&Cue, f32)> {
         self.run.as_ref().map(|r| (&r.cue, round(r, clock).2.clamp(0.0, 1.0) as f32))
@@ -328,11 +372,12 @@ impl Director {
             None => timed.and_then(|p| p.timing(cue.spec.length, clock.per_bar, clock.bpm)).map(moves::Keyed::Fly),
         };
         let tempo = matches!(length, crate::scene_camera::Length::Beats(_) | crate::scene_camera::Length::Bars(_));
+        let left = self.standing.clone();
         let run = if clock.running && (tempo || cue.spec.start == Start::Bar || on_beat.is_some()) {
             let at = if cue.spec.start == Start::Bar { clock.bar_after(at_beat) } else { at_beat };
-            Run { len: length.beats(clock.per_bar, clock.bpm), cue, from, base: Base::Beats, at, knots }
+            Run { len: length.beats(clock.per_bar, clock.bpm), cue, from, base: Base::Beats, at, knots, left }
         } else {
-            Run { len: length.seconds(clock.per_bar, clock.bpm), cue, from, base: Base::Secs, at: at_secs, knots }
+            Run { len: length.seconds(clock.per_bar, clock.bpm), cue, from, base: Base::Secs, at: at_secs, knots, left }
         };
         self.run = Some(run);
         if self.run.as_ref().is_some_and(|r| r.from.is_none() && progress(r, clock) >= 0.0) {
@@ -346,7 +391,10 @@ impl Director {
     pub fn step(&mut self, clock: &Clock, now: View, track: Option<&Path>, subject: Subject) -> Option<View> {
         // a camera word on a beat: what plays goes until then
         if self.on_beat.is_some_and(|b| !clock.running || clock.beat >= b) && !self.queue.is_empty() {
-            (self.run, self.ended) = (None, None);
+            if let Some(r) = self.run.take() {
+                self.standing = Some(r.cue.shot);
+            }
+            self.ended = None;
         }
         loop {
             if self.run.is_none() {
@@ -388,6 +436,7 @@ impl Director {
                 Base::Secs => start + run.len,
             };
             let done = self.run.take().map(|r| r.cue);
+            self.standing = done.as_ref().map(|c| c.shot.clone());
             if self.queue.is_empty() {
                 self.hold = done.filter(|c| c.spec.kind == MoveKind::Follow);
                 return Some(to_end);
@@ -502,6 +551,17 @@ impl Dop {
         Ok(Cue { spec: MoveSpec::of(MoveKind::Cut), to, shot: id.to_string(), aim: self.aim_of(id), focus_on: self.focus_on(id) })
     }
 
+    /// The shot `id` as a camera word goes to it (a show row's): its way in (way_in.rs) from the shot the camera stands
+    /// on, the opening when it stands on none yet; a cut when it has none, from the same shot or with `enter` off.
+    pub fn into_shot(&self, id: &str, enter: bool) -> Result<Cue, String> {
+        let opening = || (self.viewing == Viewing::Primary).then(|| self.camera.opening().map(|s| s.id.as_str())).flatten();
+        let standing = self.current.as_deref().or_else(opening);
+        match self.camera.way_in(id) {
+            Some(m) if enter && standing.is_some_and(|s| s != id) => self.cue(m.spec.clone(), id),
+            _ => self.cut(id),
+        }
+    }
+
     /// `spec` to the shot `to`
     pub fn cue(&self, spec: MoveSpec, to: &str) -> Result<Cue, String> {
         let view = self.view(to).ok_or_else(|| format!("no shot '{to}'"))?;
@@ -550,12 +610,31 @@ impl Dop {
                 // the frame stays: only the focus is the shot's
                 self.focus_shot = Some(c.shot.clone());
             } else {
+                if beat.is_none() || !self.director.active() {
+                    let standing = self.lit_shots().map(|(from, to, u)| if u < 0.5 { from } else { to }.to_string()).or_else(|| self.current.clone());
+                    self.director.stand_on(standing.or_else(|| self.camera.opening().map(|s| s.id.clone())));
+                }
                 self.current = Some(c.shot.clone());
                 self.viewing = Viewing::Shot(c.shot.clone());
                 self.focus_shot = (c.spec.kind == MoveKind::Rack).then(|| c.shot.clone());
             }
         }
         self.director.play_on(cues, beat);
+    }
+
+    /// The way into shot `to` from shot `from`, begun at `at` s of the show clock (way_in.rs): whether it is on its way
+    /// at `clock`. A cut, a shot without a move onto it or the same shot plays nothing: the view is looked through.
+    pub fn enter(&mut self, from: &str, to: &str, at: f64, clock: &Clock) -> bool {
+        let Some(spec) = self.camera.way_in(to).map(|m| m.spec.clone()).filter(|_| from != to) else { return false };
+        let (Some(view), Ok(cue)) = (self.view(from), self.cue(spec, to)) else { return false };
+        self.clock = Some(*clock);
+        if !self.director.enter(cue, (from.to_string(), view), at, clock, self.path.as_ref()) {
+            return false;
+        }
+        self.current = Some(to.to_string());
+        self.viewing = Viewing::Shot(to.to_string());
+        self.focus_shot = None;
+        true
     }
 
     /// An address action on this camera (`scene:nave`, `shot:wide` / `move:intro`): None = not a camera word of this
@@ -566,6 +645,11 @@ impl Dop {
 
     /// `word`, played from `beat` of the show clock (a show cell's camera word on its row's bar or phrase)
     pub fn word_on(&mut self, address: &str, action: &str, beat: Option<f64>) -> Option<Result<String, String>> {
+        self.word_as(address, action, beat, true)
+    }
+
+    /// `word_on`; `enter` off: a shot is cut to (the word came with its scene, which opens on it)
+    pub(crate) fn word_as(&mut self, address: &str, action: &str, beat: Option<f64>, enter: bool) -> Option<Result<String, String>> {
         let word = CameraWord::parse(action)?;
         let mine = match &self.scene {
             Some(place) => Target::parse(address).is_ok_and(|t| t.picks_up(place)),
@@ -579,7 +663,7 @@ impl Dop {
             Err(e) => return Some(Err(e)),
         };
         let cues = match &word {
-            CameraWord::Shot(id) => self.cut(id).map(|c| vec![c]),
+            CameraWord::Shot(id) => self.into_shot(id, enter).map(|c| vec![c]),
             CameraWord::Move(id) => self.chain(id),
         };
         Some(cues.map(|c| {
@@ -589,6 +673,12 @@ impl Dop {
                 None => format!("camera: {action}"),
             }
         }))
+    }
+
+    /// the two shots whose lights light the view while a move goes between them, and the share of the way (`Director::between`
+    /// at the last frame)
+    pub fn lit_shots(&self) -> Option<(&str, &str, f32)> {
+        self.director.between(self.clock.as_ref()?)
     }
 
     /// the view at `clock` while a move plays (None: the camera is the hand's)

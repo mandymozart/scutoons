@@ -284,7 +284,7 @@ impl Native {
                     self.panels.close(d, open, &mut self.controls.script);
                 } else if id == view::CANVAS_PANEL.id {
                     self.canvas.draw(&self.story, d, t, open.area, pointer);
-                    self.panels.close(d, open, &mut self.canvas.hits);
+                    self.panels.close(d, open, &mut self.canvas.host.hits);
                 } else if id == view::PAGE_PANEL.id {
                     self.story.draw_page(d, t, open.area, pointer, &mut self.controls.page);
                     self.panels.close(d, open, &mut self.controls.page);
@@ -437,9 +437,25 @@ impl App {
         !panel && self.story_stage_press(x, y)
     }
 
-    pub(crate) fn story_context(&mut self, x: f32, y: f32) -> bool {
+    /// The add menu the slot canvas asked for, opened as the kit's typeahead where it was asked.
+    pub(crate) fn open_story_add_menu(&mut self) {
+        let Some(ask) = self.story_editor.canvas.take_add() else { return };
+        let at = crate::adding::AddAt::Story { near: ask.near, library: ask.library };
+        self.menu = Some(crate::Menu {
+            ta: ask.list.typeahead(ask.at.0, ask.at.1, false, ""), from: None, far: None, rigs: false,
+            add: crate::adding::spore_choices(&at, &ask.list), far_new: None, scene: None, preset: None,
+        });
+    }
+
+    pub(crate) fn story_add(&mut self, near: protocol::spore_network::Point, addition: protocol::spore_checks::SporeAddition, library: &[deck_spores::registry::LibraryItem]) -> bool {
         let story = &mut self.story_editor;
-        story.canvas.context(&mut story.story, (x, y))
+        story.canvas.add_row(&mut story.story, near, addition, library)
+    }
+
+    pub(crate) fn story_context(&mut self, x: f32, y: f32) -> bool {
+        let library = self.library.spore_sources();
+        let story = &mut self.story_editor;
+        story.canvas.context_with_library(&mut story.story, (x, y), &library)
             || story.controls.context(&story.story, (x, y), story.panels.floats.covers(x, y))
     }
 
@@ -548,6 +564,7 @@ impl App {
                 "animatic" => self.replay_story_animatic(frames),
                 "inspector" => self.replay_story_inspector(frames),
                 "shot" => self.replay_story_shot(frames),
+                "way-in" => self.replay_story_way_in(frames),
                 "canvas" => self.replay_story_canvas(frames),
                 "masters" => self.replay_story_masters(frames),
                 "bundles" => self.replay_story_bundles(frames),
