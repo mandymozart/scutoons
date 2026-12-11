@@ -927,7 +927,7 @@
       "color": "#fa520f",
       "state": "parked",
       "current": null,
-      "task": "out of allowance; its work is in main, nothing left in this lane",
+      "task": "Out of credits (owner 2026-12-11): no tasks until the owner says so",
       "queue": [],
       "recorded_at": "2026-12-10T10:48:41+01:00",
       "dispatch_id": "list-20261209-mistral-a-u3",
@@ -943,13 +943,8 @@
       "color": "#fa520f",
       "state": "parked",
       "current": null,
-      "task": "out of allowance; its work is in main, nothing left in this lane",
-      "queue": [
-        {
-          "n": 1178,
-          "note": "optional sketch input, after #1202"
-        }
-      ],
+      "task": "Out of credits (owner 2026-12-11): no tasks until the owner says so",
+      "queue": [],
       "recorded_at": "2026-12-10T10:48:41+01:00",
       "dispatch_id": "list-20261209-mistral-b-u3",
       "mailbox": "from-mistral.md",
@@ -964,13 +959,8 @@
       "color": "#fa520f",
       "state": "parked",
       "current": null,
-      "task": "out of allowance; its work is in main, nothing left in this lane",
-      "queue": [
-        {
-          "n": 1210,
-          "note": "generated canvas types"
-        }
-      ],
+      "task": "Out of credits (owner 2026-12-11): no tasks until the owner says so",
+      "queue": [],
       "recorded_at": "2026-12-10T10:48:42+01:00",
       "dispatch_id": "list-20261209-mistral-c-prep2",
       "mailbox": "from-mistral.md",
@@ -986,12 +976,7 @@
       "state": "returned",
       "current": 1211,
       "task": "#1211 #1211 (S) U2 of the prep",
-      "queue": [
-        {
-          "n": 1193,
-          "note": "u2: one loop search"
-        }
-      ],
+      "queue": [],
       "recorded_at": "2026-12-11T22:50:24+01:00",
       "dispatch_id": "list-20261211-devin-a-1211u2",
       "mailbox": "from-devin.md",
@@ -1092,7 +1077,12 @@
       "state": "idle",
       "current": null,
       "task": "Back (owner 2026-12-11)",
-      "queue": [],
+      "queue": [
+        {
+          "n": 1178,
+          "note": "optional sketch input, moved from mistral-b"
+        }
+      ],
       "recorded_at": "2026-12-08T06:45:26+01:00",
       "note": "Allowance is back; three lanes like the others.",
       "dispatch_id": "",
@@ -1107,7 +1097,12 @@
       "state": "idle",
       "current": null,
       "task": "Back (owner 2026-12-11)",
-      "queue": [],
+      "queue": [
+        {
+          "n": 1210,
+          "note": "generated canvas types, moved from mistral-c"
+        }
+      ],
       "recorded_at": "2026-12-08T06:45:26+01:00",
       "note": "Allowance is back; three lanes like the others.",
       "dispatch_id": "",
