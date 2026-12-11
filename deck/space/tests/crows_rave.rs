@@ -177,13 +177,17 @@ fn the_drum_machine_is_a_rig_with_the_takeyari_body() {
     }
 }
 
-/// the rig file the deck plays is the fixture's rig, not a copy that drifted: `deck/native/rigs/drum_machine.toml` is the
-/// same rig and instruments as server/tests/fixtures/rigs/drum-machine.json (so the scene test above is its scene too)
+/// the rig file the deck plays is the fixture's drum graph, not a copy that drifted: `deck/native/rigs/drum_machine.toml`'s
+/// tracks, routes and body equal server/tests/fixtures/rigs/drum-machine.json's; the file alone also carries the combined
+/// rig's head (#1226 U4), which the server's item rig does not
 #[test]
-fn the_drum_machine_rig_file_is_the_fixture() {
+fn the_drum_machine_rig_file_is_the_fixture_and_carries_the_head() {
     let file = drum_machine_file();
     let fixture = drum_machine();
-    assert_eq!((&file.rig, &file.instruments), (&fixture.rig, &fixture.instruments));
+    assert_eq!((&file.rig.tracks, &file.rig.routes, &file.rig.body), (&fixture.rig.tracks, &fixture.rig.routes, &fixture.rig.body), "the drum graph is the fixture's");
+    assert_eq!(file.instruments, fixture.instruments, "the drum machine's instruments are the fixture's");
+    assert_eq!(file.rig.attached.iter().map(|a| (a.rig.as_str(), a.spot.as_str())).collect::<Vec<_>>(), [("rig:item.head", "top")], "the combined rig's first form (#1226 U4)");
+    assert!(fixture.rig.attached.is_empty(), "the server's item rig stays the drum machine alone");
 }
 
 /// scene-content's answer for `items=drum-machine` (server SceneContentRigsTest writes it): the rig a deck places is the

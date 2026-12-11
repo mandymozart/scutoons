@@ -1,10 +1,13 @@
-# The drum machine's rig (#1226 U1): the crows rave's drum graph as a rig – the first part of the combined rig
-# (research/redesign/default-scene/DEFAULT-SCENE.md §8, D9). Its tracks are `module:drumseq` and `module:analog`, so it is
-# not in the core's `rig::bundle::CORE` (the browser, the headless host and the server's catalog carry no module) but in
-# deck-native's `rig::MODULE_RIGS`: `--scene rig:drum-machine` with the modules' wasm in DECK_MODULES.
-# server/tests/fixtures/rigs/drum-machine.json is this same bundle (deck-space tests/crows_rave.rs holds them equal):
+# The drum machine's rig (#1226 U1): the crows rave's drum graph as a rig – the combined rig's first carrier and, from
+# U11, one of the parts the ring carries (research/redesign/default-scene/DEFAULT-SCENE.md §8, D9). Its tracks are
+# `module:drumseq` and `module:analog`, so it is not in the core's `rig::bundle::CORE` (the browser, the headless host and
+# the server's catalog carry no module) but in deck-native's `rig::MODULE_RIGS`: `--scene rig:drum-machine` with the
+# modules' wasm in DECK_MODULES.
+# server/tests/fixtures/rigs/drum-machine.json is this same drum graph (deck-space tests/crows_rave.rs holds them equal):
 # drumseq's punk groove into four analog drum voices, each lane cabled to its voice, its body the Takeyari node
-# (characters/takeyari-drum/takeyari-drum-regular.glb). A rig bundle (deck-space rig/bundle.rs): `[rig]` + `[[instrument]]`.
+# (characters/takeyari-drum/takeyari-drum-regular.glb). The file alone also carries the combined rig's first form (#1226
+# U4): `attach` the head (`native/rigs/head.toml`) at its Takeyari body's `top` spot – the server's item rig stays the
+# drum machine alone. A rig bundle (deck-space rig/bundle.rs): `[rig]` + `[[instrument]]`.
 
 [rig]
 subject = "item.drum-machine"
@@ -21,6 +24,9 @@ route = [
   { from = "seq:seq.lane3", to = "hat_closed:voice.notes" },
   { from = "seq:seq.lane4", to = "hat_open:voice.notes" },
 ]
+# the combined rig's first form (#1226 U4): the head hangs at the Takeyari body's top, 0.45 m over its feet (the spot is
+# the asset's, a hand spot until the model's file spots are recorded – the scenario and the sandbox scene say so)
+attach = [{ rig = "rig:item.head", spot = "top" }]
 [rig.body]
 model = "characters/takeyari-drum/takeyari-drum-regular.glb"
 height = 1.0

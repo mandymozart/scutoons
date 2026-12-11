@@ -12,7 +12,7 @@
 //!
 //! | do | arguments | answer |
 //! |---|---|---|
-//! | `load` | `scene` (a deck/ path; `lower`: the browser's split, default on), `toml` (a small scene as it is), `rig` (`character.catpope`) or `rig_toml` (a small rig bundle) + `mood`, `silent = true` (no rig plays, #425), or `document` (a scene document, #492) with `with` (its fillers) or `use` (`{ scene, with }`, checked first by the core – in `book`, the toon's references, when given; #504), `rigs`, `previews` | nodes, page (ids the engine does not carry), channels; a document: its stage |
+//! | `load` | `scene` (a deck/ path; `lower`: the browser's split, default on), `toml` (a small scene as it is), `rig` (`character.catpope`) or `rig_toml` (a small rig bundle) + `mood`, `silent = true` (no rig plays, #425), or `document` (a scene document, #492) with `with` (its fillers) or `use` (`{ scene, with }`, checked first by the core – in `book`, the toon's references, when given; #504), `rigs` (subject → a bundle's TOML or a deck/ path), `previews` | nodes, page (ids the engine does not carry), channels; a document: its stage |
 //! | `warm` | as `load`, `quanta` | – |
 //! | `run` | `ms`; `mark` (keep the audio hash); `trace` (#467: a line per clock frame) | audio (hash), peak, frames, the clock state (+ the transport's `epoch`), line, clock_out, anchors, pings, signals, piece, crossfade, gliding |
 //! | `send` | `path`, `value`, `mode` (force / blend / base), `amount` | applied |
@@ -92,8 +92,8 @@ pub struct Report {
     pub steps: Vec<Value>,
 }
 
-/// the paths of deck/ files a scenario's steps name (`scene = …`, `show = …`, `document = …`, a piece's `scene` / `bundle`) – the CLI and
-/// the tests bundle them
+/// the paths of deck/ files a scenario's steps name (`scene = …`, `show = …`, `document = …`, a piece's `scene` / `bundle`,
+/// a `rigs` entry that is a bundle's path) – the CLI and the tests bundle them
 pub fn files_of(scenario: &str) -> Vec<String> {
     let Ok(t) = scenario.parse::<toml::Table>() else { return Vec::new() };
     let steps = t.get("step").and_then(|s| s.as_array()).cloned().unwrap_or_default();
@@ -104,7 +104,12 @@ pub fn files_of(scenario: &str) -> Vec<String> {
     };
     // #246: a published scene's scripted answers (`answers = [{ status, file }]`)
     let answers = |s: &toml::Value| -> Vec<String> { s.get("answers").and_then(|a| a.as_array()).into_iter().flatten().filter_map(|a| named(a, "file")).collect() };
-    let mut out: Vec<String> = steps.iter().flat_map(|s| [named(s, "scene"), named(s, "show"), named(s, "document"), named(s, "content"), named(s, "story_fixture"), named(s, "chapter_document")].into_iter().flatten().chain(pieces(s)).chain(answers(s))).collect();
+    // #1226 U4: a rig bundle by reference (`rigs = { "item.head" = "native/rigs/head.toml" }`) – the deck's rig file, not a
+    // second copy in the scenario
+    let rig_files = |s: &toml::Value| -> Vec<String> {
+        s.get("rigs").and_then(|r| r.as_table()).into_iter().flatten().filter_map(|(_, v)| v.as_str().map(String::from)).collect()
+    };
+    let mut out: Vec<String> = steps.iter().flat_map(|s| [named(s, "scene"), named(s, "show"), named(s, "document"), named(s, "content"), named(s, "story_fixture"), named(s, "chapter_document")].into_iter().flatten().chain(pieces(s)).chain(answers(s)).chain(rig_files(s))).collect();
     out.sort();
     out.dedup();
     out
@@ -578,8 +583,20 @@ impl Run<'_> {
                 (None, Some(v)) => v.clone().try_into().map_err(|e| err(format!("with: {e}")))?,
                 (None, None) => BTreeMap::new(),
             };
-            self.own_rigs = match step.get("rigs") {
-                Some(v) => v.clone().try_into().map_err(|e| err(format!("rigs: {e}")))?,
+            // #1226 U4: a `rigs` entry is the bundle's table (as before) or the path of a bundle file of deck/
+            // (`"item.head" = "native/rigs/head.toml"` – the deck's rig file, not a second copy in the scenario)
+            self.own_rigs = match step.get("rigs").and_then(|v| v.as_table()) {
+                Some(table) => {
+                    let mut own = BTreeMap::new();
+                    for (subject, v) in table {
+                        let bundle: Rig = match v.as_str() {
+                            Some(path) => toml::from_str(self.file(path)?).map_err(|e| err(format!("{path}: {e}")))?,
+                            None => v.clone().try_into().map_err(|e| err(format!("rigs: {e}")))?,
+                        };
+                        own.insert(subject.clone(), bundle);
+                    }
+                    own
+                }
                 None => BTreeMap::new(),
             };
             // #512: scene-content's answer (`content`, a file of the bundle) – a location's set, the set's media per rung
