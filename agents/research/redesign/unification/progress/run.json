@@ -890,15 +890,15 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1192,
-   "task": "#1192 #1192 U2: the way into a shot in Story, cut by default or a move with its length",
+   "task": "#1192 #1192 U3: the way into a shot from a show's row",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-11T04:59:29+01:00",
-   "dispatch_id": "list-20261211-claude-b-CODE",
+   "recorded_at": "2026-12-11T05:56:23+01:00",
+   "dispatch_id": "list-20261211-claude-b-1192u3",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1188,13 +1188,6 @@
    "note": ""
   },
   {
-   "n": 1192,
-   "state": "running",
-   "title": "#1192 U2: the way into a shot in Story, cut by default or a move with its length",
-   "agent": "Claude B",
-   "note": ""
-  },
-  {
    "n": 1208,
    "state": "blocked",
    "title": "(S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library",
@@ -1220,6 +1213,13 @@
    "state": "running",
    "title": "#1214 U11: phone over the relay",
    "agent": "Claude C",
+   "note": ""
+  },
+  {
+   "n": 1192,
+   "state": "running",
+   "title": "#1192 U3: the way into a shot from a show's row",
+   "agent": "Claude B",
    "note": ""
   }
  ],
