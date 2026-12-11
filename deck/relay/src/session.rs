@@ -1148,7 +1148,7 @@ impl Session {
 
     /// a reader's camera words – Some: handled. A claim (refused when the camera's filter does not admit the phone,
     /// or a resume another phone overtook), Leave; and while it holds a camera its pose, state, Recenter and Record go to
-    /// the conductor and the decks (an external pose source of deck-space's camera).
+    /// the conductor and the decks (an external pose source of deck-space's camera), and #1214 its motion samples too.
     fn camera_says(&mut self, id: &str, e: &Envelope, now: i64) -> bool {
         match &e.message {
             Message::CameraClaim(c) => {
@@ -1201,6 +1201,15 @@ impl Session {
                         self.deliver(id, e.clone().to(To::client(t)));
                     }
                 }
+                true
+            }
+            // #1214: the phone that holds a camera sends its motion the way it sends its pose. A reader without a
+            // camera falls through to the reader branch's refusal, so U11's rule still names it.
+            Message::HandMotion(_) => {
+                if self.cameras.held_by(id).is_none() {
+                    return false;
+                }
+                self.hand_motion(id, e.clone(), now);
                 true
             }
             _ => false,
@@ -1766,6 +1775,46 @@ mod tests {
             r.send("hand", live(200.0 + f64::from(i), 0.0), 1000);
         }
         assert_eq!(r.s.dropped - before, 25, "a burst of 15, then the rate");
+    }
+
+    #[test]
+    fn a_camera_holding_reader_s_motion_reaches_the_decks() {
+        let mut r = room();
+        r.add("maya", Role::Reader, None);
+        r.add("ben", Role::Reader, None);
+        r.drain();
+        let live = |t: f64, x: f64| Message::HandMotion(protocol::HandMotion { t, status: protocol::MotionStatus::Live, v: vec![x, 9.8, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0] });
+        // a reader that holds nothing is refused, as U11 says
+        r.send("maya", live(5.0, 0.9), 1);
+        assert!(r.inbox("maya").iter().any(|e| matches!(&e.message, Message::Error(x) if x.code == "authority")), "no camera: no motion");
+        assert!(r.kinds("outL").is_empty());
+
+        let cam = protocol::LiveCamera { id: "scene:duet".into(), label: None, r#for: None, release_ms: None, holder: None, nick: None, away: None };
+        r.send("cond", Message::Cameras(protocol::Cameras { cameras: vec![cam] }), 2);
+        r.send("maya", Message::CameraClaim(protocol::CameraClaim { camera: "scene:duet".into(), key: "km".into(), resume: None }), 3);
+        r.drain();
+        r.send("maya", live(10.0, 0.5), 4);
+        r.send("maya", live(11.0, 0.7), 5);
+        for who in ["outL", "outR", "cond"] {
+            let heard: Vec<(f64, f64)> = r
+                .inbox(who)
+                .iter()
+                .filter_map(|e| match &e.message {
+                    Message::HandMotion(m) => Some((m.t, m.v[0])),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(heard, [(11.0, 0.7)], "{who}: the newest waiting sample");
+        }
+        // a state has no channels and still arrives
+        r.send("maya", Message::HandMotion(protocol::HandMotion { t: 12.0, status: protocol::MotionStatus::Denied, v: vec![] }), 6);
+        assert!(r.inbox("outL").iter().any(|e| matches!(&e.message, Message::HandMotion(m) if m.status == protocol::MotionStatus::Denied && m.v.is_empty())));
+
+        // another reader, holding nothing, is refused
+        r.drain();
+        r.send("ben", live(13.0, 0.0), 7);
+        assert!(r.inbox("ben").iter().any(|e| matches!(&e.message, Message::Error(x) if x.code == "authority")), "ben holds no camera");
+        assert!(r.kinds("outR").is_empty(), "ben's motion reaches no deck");
     }
 
     #[test]
