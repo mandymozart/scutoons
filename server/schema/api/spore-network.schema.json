@@ -791,6 +791,22 @@
 				"reason"
 			]
 		},
+		"SporeMove": {
+			"description": "One spore carried to a place: the canvas rems the host writes into the document's placed places.",
+			"type": "object",
+			"properties": {
+				"spore": {
+					"type": "string"
+				},
+				"at": {
+					"$ref": "#/definitions/Point"
+				}
+			},
+			"required": [
+				"spore",
+				"at"
+			]
+		},
 		"SporeJoin": {
 			"description": "The wire an added spore brings with it (deck-protocol spore_checks.rs `SporeJoin`): from which end it comes, into which inlet.",
 			"type": "object",
@@ -1272,6 +1288,25 @@
 						"kind",
 						"spore",
 						"at"
+					]
+				},
+				{
+					"description": "Spores carried and let go: each to its place (canvas rems), for the host that owns the document to write.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"const": "move_spores"
+						},
+						"moves": {
+							"type": "array",
+							"items": {
+								"$ref": "#/definitions/SporeMove"
+							}
+						}
+					},
+					"required": [
+						"kind",
+						"moves"
 					]
 				},
 				{
