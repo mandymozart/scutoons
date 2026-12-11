@@ -171,6 +171,12 @@ fn the_driver_starts_a_slot_and_makes_a_bundle() {
     assert!(taken.unwrap_err().contains("named cat pope NOIR already"));
 }
 
+fn shipped_bundle() -> Bundle {
+    let mut shipped = masters::new_bundle(&[], "Shipped").unwrap();
+    shipped.factory = true;
+    shipped
+}
+
 #[test]
 fn the_library_lays_the_masters_out_by_bundle() {
     let mut rough = masters::new_bundle(&[noir()], "Animatic, rough").unwrap();
@@ -199,6 +205,11 @@ fn the_library_lays_the_masters_out_by_bundle() {
     assert_eq!(noir_shelf.used_by, ["catpope"]);
     assert!(noir_shelf.here && laid.groups[1].here, "the chapter adds the rough one to its toon's");
     assert!(laid.groups[2].factory && !laid.groups[2].here);
+    assert!(laid.groups.iter().all(|g| !g.universe), "the universe uses nothing yet");
+    let wide = toon(&["cat-pope-noir"]);
+    let lit = shelf::shelf(&[noir(), shipped_bundle()], &library, &uses, &wide, &toons, &[&wide]);
+    assert_eq!(lit.groups.iter().map(|g| g.universe).collect::<Vec<_>>(), [true, false]);
+    assert_eq!(lit.groups[0].used_by, ["catpope", "sandbox"], "every toon inherits the universe's bundle");
     assert_eq!(laid.loose.iter().map(|m| m.address.as_str()).collect::<Vec<_>>(), ["generator:script-to-scene"]);
 
     // "new slots start here", and no longer

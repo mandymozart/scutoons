@@ -3,7 +3,8 @@
 //! bundle "Cat Pope noir", whose new shot pictures start with "Shot picture": shot 25-1's empty picture slot opens as its
 //! instance, pinned to v1. The empty video slot starts on the factory's shipped Render master, versionless. Then the
 //! video slot's Library pick shows the canvases by bundle; New bundle makes "Cat Pope day",
-//! "Scene to video" moves there and becomes where new video slots start, the bundle is renamed and this chapter uses it.
+//! "Scene to video" moves there and becomes where new video slots start, the bundle is renamed, this chapter and the
+//! universe use it and the toon leaves it out.
 //! Shots: `native-bundles-start.png` and `native-bundles-shelf.png`.
 use super::{mid, App, ChapterKey, MouseButton, Pick, ShotKey, CHAPTER};
 use crate::library::shelf::Ask;
@@ -18,7 +19,7 @@ const SHOT: &str = "shots/25-1/asset";
 const VIDEO: &str = "generator:scene-to-video";
 const B_LAST: u64 = 33;
 pub(super) const B_START_SHOT: u64 = 9;
-pub(super) const B_SHELF_SHOT: u64 = 30;
+pub(super) const B_SHELF_SHOT: u64 = 31;
 
 impl App {
     pub(in crate::story) fn replay_story_bundles(&mut self, frames: u64) -> Result<(), String> {
@@ -98,17 +99,19 @@ impl App {
                 self.scene_prompt_done(outcome);
             }
             28 => self.press_shelf(&Ask::UseHere { bundle: "cat-pope-day".into(), on: true })?,
+            29 => self.press_shelf(&Ask::UseUniverse { bundle: "cat-pope-day".into(), on: true })?,
+            30 => self.press_shelf(&Ask::UseToon { bundle: "cat-pope-day".into(), on: false })?,
             B_LAST => {
                 let shelf = &self.library.shelf.shelf;
                 let day = shelf.groups.iter().find(|group| group.id == "cat-pope-day").ok_or_else(|| format!("No new bundle: {:?}", self.story_editor.story.status))?;
                 let moved = day.masters.iter().map(|m| (m.address.as_str(), m.starts.as_deref())).collect::<Vec<_>>();
-                if day.name != "Cat Pope day II" || moved != [(VIDEO, Some("video"))] || !day.here {
+                if day.name != "Cat Pope day II" || moved != [(VIDEO, Some("video"))] || !day.here || !day.universe || !day.used_by.is_empty() {
                     return Err(format!("The new bundle reads {day:?}, {:?}", self.story_editor.story.status));
                 }
                 if shelf.groups[0].masters.iter().any(|m| m.address == VIDEO) {
                     return Err("Scene to video stayed in Cat Pope noir".into());
                 }
-                println!("Story bundles accepted {CHAPTER} {SCENE}: shot 25-1's empty picture started as an instance of Shot picture v1 from Cat Pope noir and the video slot started versionless on the shipped Render master; the Library's bundles made Cat Pope day, moved Scene to video there as where new video slots start, renamed it Cat Pope day II and this chapter uses it");
+                println!("Story bundles accepted {CHAPTER} {SCENE}: shot 25-1's empty picture started as an instance of Shot picture v1 from Cat Pope noir and the video slot started versionless on the shipped Render master; the Library's bundles made Cat Pope day, moved Scene to video there as where new video slots start, renamed it Cat Pope day II, this chapter and the universe use it and the toon leaves it out");
             }
             _ => {}
         }

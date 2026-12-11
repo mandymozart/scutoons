@@ -165,6 +165,30 @@ impl Api {
         }
     }
 
+    /// the catalog table rows of `kind` an admin keeps (`GET /api/admin/catalog/toons` …) as each row's id and data; a
+    /// member the API does not let read them gets its refusal in words
+    pub fn admin_rows(&self, kind: &str) -> Result<Vec<(String, serde_json::Value)>, String> {
+        let url = format!("{}/admin/catalog/{kind}", self.base);
+        let answer: serde_json::Value = match self.auth(Self::agent().get(&url)).call() {
+            Ok(r) => r.into_json().map_err(|e| format!("{url}: {e}"))?,
+            Err(ureq::Error::Status(code, r)) => return Err(self.refused_words(kind, code, &r.into_json().unwrap_or_default())),
+            Err(e) => return Err(format!("{url}: {e}")),
+        };
+        let rows = answer["items"].as_array().cloned().unwrap_or_default();
+        Ok(rows.into_iter().filter_map(|mut row| Some((row["id"].as_str()?.to_string(), row["data"].take()))).collect())
+    }
+
+    /// one catalog table row's data (`PUT /api/admin/catalog/<kind>/<id>` with `{ data }`): it is live at once and the
+    /// catalog's history keeps what it was
+    pub fn put_admin_row(&self, kind: &str, id: &str, data: &serde_json::Value, note: &str) -> Result<(), String> {
+        let url = format!("{}/admin/catalog/{kind}/{id}", self.base);
+        match self.auth(Self::agent().put(&url)).send_json(serde_json::json!({ "data": data, "note": note })) {
+            Ok(_) => Ok(()),
+            Err(ureq::Error::Status(code, r)) => Err(self.refused_words(&format!("{kind}:{id}"), code, &r.into_json().unwrap_or_default())),
+            Err(e) => Err(format!("{url}: {e}")),
+        }
+    }
+
     pub fn retain_placement(&self, selector: &str) -> Result<(), String> {
         let url = format!("{}/library/scene-content/keep", self.base);
         match self.auth(Self::agent().post(&url)).send_json(serde_json::json!({ "placement": selector })) {

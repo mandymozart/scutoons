@@ -16,6 +16,7 @@ pub enum Ask {
     Rename(String),
     UseHere { bundle: String, on: bool },
     UseToon { bundle: String, on: bool },
+    UseUniverse { bundle: String, on: bool },
     NewBundle,
 }
 
@@ -26,8 +27,10 @@ pub struct ShelfView {
     pub shelf: Shelf,
     /// the master chosen on the shelf (`generator:<id>`)
     pub chosen: Option<String>,
-    /// the open chapter's toon
+    /// the open chapter's toon, once the uses of the toons and the universe were read
     pub toon: Option<String>,
+    /// the universe's uses were read: the shelf offers its switch
+    pub universe: bool,
     hits: Vec<(Rect, Ask)>,
 }
 
@@ -85,6 +88,9 @@ impl ShelfView {
                 if let Some(toon) = &self.toon {
                     let uses = g.used_by.contains(toon);
                     put("This toon", if uses { "on" } else { "rest" }, Ask::UseToon { bundle: g.id.clone(), on: !uses }, &mut self.hits, d);
+                }
+                if self.universe {
+                    put("Universe", if g.universe { "on" } else { "rest" }, Ask::UseUniverse { bundle: g.id.clone(), on: !g.universe }, &mut self.hits, d);
                 }
                 if !g.factory {
                     put("Rename", "rest", Ask::Rename(g.id.clone()), &mut self.hits, d);

@@ -34,6 +34,9 @@ struct Found {
     /// the bundles each toon uses, by its id
     #[serde(default)]
     toons: BTreeMap<String, Uses>,
+    /// whether the levels' uses were read: only then the shelf offers their switches
+    #[serde(default)]
+    levels: bool,
 }
 
 /// the id of the Library scene a new scene starts from for `toon`: the nearest bundle in use (the toon's, then the universe's)
@@ -43,15 +46,49 @@ pub(crate) fn nearest_starter(api: &show::api::Api, toon: Option<&str>) -> Optio
         let answer: Option<Value> = api.catalog(kind).ok().and_then(|text| serde_json::from_str(&text).ok());
         answer.and_then(|a| a["entries"].as_array().cloned()).unwrap_or_default().into_iter().filter(|entry| entry["removed"] != true).collect()
     };
-    let uses = |entry: &Value| serde_json::from_value::<Uses>(entry["content"]["bundles"].clone()).unwrap_or_default();
     let bundles: Vec<Bundle> = docs("canvas-bundles").into_iter().filter_map(|mut entry| serde_json::from_value(entry["content"].take()).ok()).collect();
     if bundles.iter().all(|bundle| bundle.starter.is_none()) {
         return None;
     }
-    let universe = docs("meta").iter().find(|entry| entry["key"].as_str().is_some_and(|key| key.rsplit(':').next() == Some("canvases"))).map(uses).unwrap_or_default();
-    let own = toon.and_then(|toon| docs("toons").iter().find(|entry| entry["key"].as_str().and_then(|key| key.rsplit(':').next()) == Some(toon)).map(uses)).unwrap_or_default();
-    starter_of(&bundles, &[&universe, &own])
+    let levels = Levels::read(api).unwrap_or_default();
+    let own = toon.and_then(|toon| levels.toons.get(toon)).cloned().unwrap_or_default();
+    starter_of(&bundles, &[&levels.universe, &own])
 }
+
+/// the bundles each level above a chapter uses, read from the catalog rows the API keeps for an admin: the meta entry
+/// `canvases` for the universe, a toon's own row for a toon
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Levels {
+    pub universe: Uses,
+    pub toons: BTreeMap<String, Uses>,
+}
+
+/// the bundles a catalog row says its level uses
+pub(crate) fn uses_of(row: &Value) -> Uses {
+    serde_json::from_value(row["bundles"].clone()).unwrap_or_default()
+}
+
+/// `row` with `uses` as its bundles, or with none when `uses` is empty
+pub(crate) fn with_uses(mut row: Value, uses: &Uses) -> Result<Value, String> {
+    let place = row.as_object_mut().ok_or("The catalog row is no object")?;
+    match uses.is_empty() {
+        true => place.remove("bundles"),
+        false => place.insert("bundles".into(), serde_json::to_value(uses).map_err(|why| why.to_string())?),
+    };
+    Ok(row)
+}
+
+impl Levels {
+    /// `Err` = the member may not read them (the API decides): the shelf then offers no switch for these levels
+    pub(crate) fn read(api: &show::api::Api) -> Result<Levels, String> {
+        let universe = api.admin_rows("meta")?.into_iter().find(|(id, _)| id == UNIVERSE).map(|(_, row)| uses_of(&row)).unwrap_or_default();
+        let toons = api.admin_rows("toons")?.into_iter().map(|(id, row)| (id, uses_of(&row))).collect();
+        Ok(Levels { universe, toons })
+    }
+}
+
+/// the meta entry that holds the universe's uses
+const UNIVERSE: &str = "canvases";
 
 /// the scene id of the nearest starter among `bundles` for these `levels`
 fn starter_of(bundles: &[Bundle], levels: &[&Uses]) -> Option<String> {
@@ -83,11 +120,14 @@ impl Found {
                 known.push((shipped.0.to_string(), shipped.1.to_string(), shipped.2));
             }
         }
-        let uses = |entry: &Value| serde_json::from_value::<Uses>(entry["content"]["bundles"].clone()).unwrap_or_default();
-        // a member who may not read the meta entries or the toons sees no inherited bundles, the chapter's own still count
-        let quiet = |kind: &str| docs(kind).inspect_err(|why| tracing::info!("The bundles in use: {why}")).unwrap_or_default();
-        let universe = quiet("meta").iter().find(|entry| entry["key"].as_str().is_some_and(|key| key.rsplit(':').next() == Some("canvases"))).map(uses).unwrap_or_default();
-        let toons = quiet("toons").iter().filter_map(|entry| Some((entry["key"].as_str()?.rsplit(':').next()?.to_string(), uses(entry)))).collect();
+        // a member the API does not let read the levels sees no inherited bundles, the chapter's own still count
+        let (levels, read) = match Levels::read(api) {
+            Ok(levels) => (levels, true),
+            Err(why) => {
+                tracing::info!("The bundles in use: {why}");
+                (Levels::default(), false)
+            }
+        };
         // the masters new slots start with come along, so a slot that holds nothing can start at once
         let mut wanted: Vec<String> = selectors.to_vec();
         wanted.extend(bundles.iter().flat_map(|bundle| bundle.starts.values().cloned()).filter(|master| !deck_spores::builtin::ships(master)));
@@ -98,8 +138,9 @@ impl Found {
             bundles,
             masters: known.iter().map(|(address, ..)| address.clone()).collect(),
             known,
-            universe,
-            toons,
+            universe: levels.universe,
+            toons: levels.toons,
+            levels: read,
         })
     }
 }
@@ -407,5 +448,34 @@ impl Native {
             Some(())
         });
         took.then_some(words).ok_or_else(|| format!("{} is saved as a draft; the chapter draft cannot take it now", made.master.id))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_levels_row_keeps_its_other_fields_when_its_uses_change() {
+        let row = json!({ "id": "catpope", "name": "Cat Pope", "bundles": { "add": ["cat-pope-noir"] } });
+        let uses = uses_of(&row);
+        assert_eq!(uses.add, ["cat-pope-noir"]);
+        let mut next = uses.clone();
+        assert!(next.switch("shipped", false, &["shipped".to_string()]).unwrap());
+        let written = with_uses(row.clone(), &next).unwrap();
+        assert_eq!(written, json!({ "id": "catpope", "name": "Cat Pope", "bundles": { "add": ["cat-pope-noir"], "leave": ["shipped"] } }));
+        assert_eq!(uses_of(&written), next, "what is written reads back the same");
+        assert_eq!(with_uses(written, &Uses::default()).unwrap(), json!({ "id": "catpope", "name": "Cat Pope" }), "no uses of its own: no field");
+        assert!(with_uses(json!([]), &next).is_err());
+    }
+
+    #[test]
+    fn a_universe_without_a_row_starts_from_nothing() {
+        assert_eq!(uses_of(&json!({ "version": 1 })), Uses::default());
+        assert_eq!(uses_of(&Value::Null), Uses::default());
+        let mut uses = Uses::default();
+        assert!(uses.switch("shipped", true, &[]).unwrap());
+        assert_eq!(with_uses(json!({ "version": 1 }), &uses).unwrap(), json!({ "version": 1, "bundles": { "add": ["shipped"] } }));
     }
 }
