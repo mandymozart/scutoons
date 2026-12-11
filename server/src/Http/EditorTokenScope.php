@@ -18,6 +18,8 @@ final class EditorTokenScope
     private const REFUSED = '#^/api/(me/(tokens|decks)|auth)(/.*)?$#';
     /** the draft saves */
     private const DRAFTS = '#^/api/(entities|shows|scenes)/[^/]+$#';
+    /** the levels' bundle-use rows of the admin catalog (#1179): a toon's row and the universe's canvases entry; the admin role still applies */
+    private const CATALOG_ROWS = '#^/api/admin/catalog/(toons/[^/]+|meta/canvases)$#';
     private const PUBLISH = ['/api/entities/publish/plan', '/api/entities/publish', '/api/modules/compile', '/api/reviews', '/api/reviews/publish'];
 
     public static function guard(string $method, string $path): void
@@ -33,6 +35,7 @@ final class EditorTokenScope
         }
         if ($method === 'POST' && in_array($path, self::PUBLISH, true)) return;
         if ($method === 'PUT' && preg_match(self::DRAFTS, $path) === 1) return;
+        if ($method === 'PUT' && preg_match(self::CATALOG_ROWS, $path) === 1) return;
         if ($method === 'PUT' && $path === '/api/thumbs') return; // the editor's stills
         if ($method === 'PUT' && $path === '/api/me/session') return; // the deck's own row for the creator's switcher (#859, #873): own rows only
         throw self::refused();
