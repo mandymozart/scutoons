@@ -16,6 +16,8 @@ pub enum Sel {
     Track(String),
     /// a node of the graph, by index
     Node(usize),
+    /// a rig the open rig carries, at the spot of its body it hangs at (body.rs `Attached`, #1226 U8)
+    Part(String),
 }
 
 /// a character field a click types into (#1146): the persona the rig subject names
@@ -410,6 +412,31 @@ fn character(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, art: &deck_s
     }
 }
 
+/// The rows a part's inspector shows (#1226 U8): the spot it hangs at, the rig it is, its body and height and its
+/// instruments – from the rig the catalog gave for the subject, with the rig it extends already folded in (`stage::Stage::set_parts`).
+fn part_facts<'a>(attach: Option<&'a deck_space::rig::body::Attached>, part: Option<&'a deck_space::rig::Bundle>) -> Vec<(&'static str, String)> {
+    let body = part.and_then(|p| p.rig.body.as_ref());
+    let mut instruments: Vec<&str> = Vec::new();
+    if let Some(p) = part {
+        for track in &p.rig.tracks {
+            if !instruments.contains(&track.instrument.as_str()) {
+                instruments.push(track.instrument.as_str());
+            }
+        }
+    }
+    let height = body.and_then(|b| b.height).map_or_else(|| "–".to_string(), |h| {
+        let number = format!("{h:.2}");
+        format!("{} m", number.trim_end_matches('0').trim_end_matches('.'))
+    });
+    vec![
+        ("subject", attach.and_then(deck_space::rig::body::Attached::subject).unwrap_or("–").to_string()),
+        ("body", body.map_or_else(|| "–".to_string(), |b| b.model.clone())),
+        ("height", height),
+        ("hangs at", attach.map_or_else(|| "–".to_string(), |a| a.spot.clone())),
+        ("instrument", if instruments.is_empty() { "–".to_string() } else { instruments.join(" · ") }),
+    ]
+}
+
 /// The rig's policy row: the `module:<id>` driving it or "none · the tables alone"; the row's place (a click types it)
 /// back.
 fn policy(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, module: Option<&str>) -> Rect {
@@ -532,6 +559,14 @@ pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, (stage, line): (&Stage, &P
                 }
             }
             knobs(d, t, stage, (area, &mut y), Some(id), hot, &mut out);
+        }
+        Sel::Part(spot) => {
+            y += controls::section(d, t, area.x, y, area.w, "PART", true);
+            let attach = stage.bundle.rig.attached.iter().find(|a| &a.spot == spot);
+            let part = attach.and_then(deck_space::rig::body::Attached::subject).and_then(|subject| stage.carried_parts().get(subject));
+            for (label, value) in part_facts(attach, part) {
+                controls::row(d, t, area, &mut y, label, &value);
+            }
         }
         Sel::Node(node) => {
             y += controls::section(d, t, area.x, y, area.w, "NODE", true);
@@ -760,5 +795,22 @@ mod tests {
         let mut y = area.y;
         let hits = presets(&mut DrawList::new(0.6), &t, area, &mut y, &empty);
         assert!(!hits.iter().any(|(_, f)| *f == Field::PresetMenu));
+    }
+
+    #[test]
+    fn a_part_reads_its_spot_subject_body_height_and_instruments() {
+        use deck_space::rig::body::{Attached, Body};
+        let attach = Attached { rig: "rig:character.catpope".into(), spot: "top".into() };
+        let mut part = deck_space::rig::Bundle::core("character.catpope").unwrap().unwrap();
+        part.rig.body = Some(Body { model: "characters/head/head.glb".into(), height: Some(0.4), pores: Vec::new() });
+        assert_eq!(part_facts(Some(&attach), Some(&part)), vec![
+            ("subject", "character.catpope".to_string()),
+            ("body", "characters/head/head.glb".to_string()),
+            ("height", "0.4 m".to_string()),
+            ("hangs at", "top".to_string()),
+            ("instrument", "cathedral_voice · drone".to_string()),
+        ]);
+        // a spot the carrier's document no longer has, and part rigs the catalog has not got: each says so
+        assert_eq!(part_facts(None, None).iter().map(|(_, v)| v.as_str()).collect::<Vec<_>>(), ["–"; 5]);
     }
 }

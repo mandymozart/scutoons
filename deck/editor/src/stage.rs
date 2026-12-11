@@ -258,9 +258,21 @@ impl Stage {
         Ok(stage)
     }
 
-    /// the rigs the open rig carries (#1226 U2): the catalog's bundles, so the stage plays them too (`rigs::Catalog::parts_of`)
+    /// the rigs the open rig carries (#1226 U2): the catalog's bundles, so the stage plays them too (`rigs::Catalog::parts_of`);
+    /// each with the rig it extends folded in, as its play has it (a part's own tracks are the ones its inspector shows, #1226 U8)
     pub fn set_parts(&mut self, parts: std::collections::BTreeMap<String, Bundle>) {
-        self.parts = parts;
+        self.parts = parts.into_iter().map(|(subject, b)| {
+            let played = match b.extended() {
+                Ok(ext) => ext.into_owned(),
+                Err(_) => b.clone(),
+            };
+            (subject, played)
+        }).collect();
+    }
+
+    /// the rigs behind the carrier's attachments, as its play has them (#1226 U8: the tree's part rows, the inspector)
+    pub fn carried_parts(&self) -> &std::collections::BTreeMap<String, Bundle> {
+        &self.parts
     }
 
     /// a changed rig takes the stage: refused before anything stops; the sound device is let go before the new engine
@@ -376,6 +388,8 @@ impl Stage {
             next.texture = Some((tex, view, size));
         }
         let dark = self.dark;
+        // the carried rigs survive the replay: the scene just built plays them, and the tree and inspector read them (#1226 U8)
+        next.parts = std::mem::take(&mut self.parts);
         next.layer = std::mem::take(&mut self.layer);
         next.monitor = std::mem::take(&mut self.monitor);
         next.apply.carry_missing(&mut self.apply);
