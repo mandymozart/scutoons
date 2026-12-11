@@ -910,10 +910,10 @@
    "role": "worker",
    "color": "#d97757",
    "state": "dispatched",
-   "current": 1117,
-   "task": "#1117 #1117 way-b prototype: main into the branch, checks again",
+   "current": 1214,
+   "task": "#1214 #1214 One canvas: Motion and position as sources and spores, first unit",
    "queue": [],
-   "recorded_at": "2026-12-11T03:58:50+01:00",
+   "recorded_at": "2026-12-11T04:22:27+01:00",
    "dispatch_id": "list-20261211-claude-c-CODE",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -1209,9 +1209,9 @@
    "note": ""
   },
   {
-   "n": 1117,
+   "n": 1214,
    "state": "running",
-   "title": "#1117 way-b prototype: main into the branch, checks again",
+   "title": "#1214 One canvas: Motion and position as sources and spores, first unit",
    "agent": "Claude C",
    "note": ""
   }
