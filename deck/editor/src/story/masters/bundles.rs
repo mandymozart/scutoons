@@ -1,8 +1,8 @@
 //! The Library's bundles (U19, #1179 unit 5): the shelf laid out from the catalog read, and what a press on it does – New
-//! bundle, a rename, a master moved to another bundle, where new slots start, whether the open toon and chapter use a
-//! bundle. A bundle's change is saved as a new draft of `canvas-bundle:<id>`, a toon's as a draft of `toon:<id>` (the
-//! member publishes them); the chapter's is a chapter edit. The rules are deck-story's (`masters`) and deck-spores'
-//! (`results::story::shelf`, `start`).
+//! bundle, a rename, a master moved to another bundle, where new slots start, whether the universe, the open toon and chapter use
+//! a bundle. A bundle's change is saved as a new draft of `canvas-bundle:<id>`; a toon's is its
+//! catalog row and the universe's the meta entry `canvases`, both an admin's and live at once; the chapter's is a chapter
+//! edit. The rules are deck-story's (`masters`) and deck-spores' (`results::story::shelf`, `start`).
 use super::{show, App, Bundle, Native, Uses};
 use crate::library::shelf::Ask;
 use crate::scene_prompt::{Made, ScenePrompt};
@@ -19,10 +19,10 @@ impl Native {
         }
     }
 
-    /// whether the toons' uses were read: only then the shelf offers a toon's switch (a member who may not read the
-    /// toons' catalog rows sees none)
-    pub(crate) fn toons_known(&self) -> bool {
-        self.fixture || !self.masters.found.toons.is_empty()
+    /// whether the toons' and the universe's uses were read: only then the shelf offers their switches (a member the
+    /// API does not let read the catalog rows sees none)
+    pub(crate) fn levels_known(&self) -> bool {
+        self.fixture || self.masters.found.levels
     }
 
     fn known(&self) -> Vec<Known> {
@@ -98,7 +98,8 @@ impl Native {
         took.then(|| format!("This chapter {words} {bundle}")).ok_or_else(|| "the chapter draft cannot take it now".into())
     }
 
-    /// whether the open chapter's toon uses `bundle` (`on`) or leaves it out of the universe's; saved as a toon draft
+    /// whether the open chapter's toon uses `bundle` (`on`) or leaves it out of the universe's; saved in the toon's
+    /// catalog row, which the API lets an admin write
     fn use_in_toon(&mut self, bundle: &str, on: bool, api: &str) -> Result<String, String> {
         let toon = self.story.chapter_toon().ok_or("No chapter is open")?.to_string();
         let inherited = masters::used(&[&self.masters.found.universe]);
@@ -108,18 +109,29 @@ impl Native {
         }
         if !self.fixture {
             let api = show::api::Api::new(api.into());
-            let key = format!("toon:{toon}");
-            let draft = api.draft(&key)?.ok_or_else(|| format!("{key} is gone"))?;
-            let mut content = draft.content;
-            let place = content.as_object_mut().ok_or_else(|| format!("{key} is no object"))?;
-            match uses.is_empty() {
-                true => place.remove("bundles"),
-                false => place.insert("bundles".into(), serde_json::to_value(&uses).map_err(|why| why.to_string())?),
-            };
-            api.save_draft(&key, &content, draft.version, &format!("bundles: {bundle} {}", if on { "used" } else { "left out" })).map_err(|why| why.to_string())?;
+            let (_, row) = api.admin_rows("toons")?.into_iter().find(|(id, _)| *id == toon).ok_or_else(|| format!("toons:{toon} is gone"))?;
+            let row = super::with_uses(row, &uses)?;
+            api.put_admin_row("toons", &toon, &row, &format!("bundles: {bundle} {}", if on { "used" } else { "left out" }))?;
         }
         self.masters.found.toons.insert(toon.clone(), uses);
         Ok(format!("{toon} {} {bundle}", if on { "uses" } else { "leaves out" }))
+    }
+
+    /// whether the universe uses `bundle` (`on`) or no longer does; saved in the meta entry `canvases`, which the API
+    /// lets an admin write. A level below keeps leaving out what it left out.
+    fn use_in_universe(&mut self, bundle: &str, on: bool, api: &str) -> Result<String, String> {
+        let mut uses = self.masters.found.universe.clone();
+        if !uses.switch(bundle, on, &[])? {
+            return Ok(String::new());
+        }
+        if !self.fixture {
+            let api = show::api::Api::new(api.into());
+            let row = api.admin_rows("meta")?.into_iter().find(|(id, _)| id == super::UNIVERSE).map_or_else(|| serde_json::json!({ "version": 1 }), |(_, row)| row);
+            let row = super::with_uses(row, &uses)?;
+            api.put_admin_row("meta", super::UNIVERSE, &row, &format!("bundles: {bundle} {}", if on { "used" } else { "dropped" }))?;
+        }
+        self.masters.found.universe = uses;
+        Ok(format!("The universe {} {bundle}", if on { "uses" } else { "drops" }))
     }
 }
 
@@ -166,6 +178,7 @@ impl App {
             })(),
             Ask::UseHere { bundle, on } => native.use_in_chapter(&bundle, on),
             Ask::UseToon { bundle, on } => native.use_in_toon(&bundle, on, &api),
+            Ask::UseUniverse { bundle, on } => native.use_in_universe(&bundle, on, &api),
         };
         match done {
             Ok(words) if words.is_empty() => {}

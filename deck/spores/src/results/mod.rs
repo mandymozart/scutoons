@@ -9,6 +9,7 @@ pub mod gesture;
 pub mod pick;
 pub mod projection;
 pub mod rig;
+pub mod show;
 pub mod story;
 #[cfg(test)]
 mod tests;
@@ -38,6 +39,8 @@ mod tests_tab;
 mod tests_start;
 #[cfg(test)]
 mod tests_script_scene;
+#[cfg(test)]
+mod tests_show;
 #[cfg(test)]
 mod tests_shot_picture;
 

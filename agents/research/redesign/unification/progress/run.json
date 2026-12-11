@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1179,
-   "task": "#1179 u6: a creator's way to read and set the bundle uses",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-11T22:46:24+01:00",
-   "dispatch_id": "list-20261211-claude-b-1179u6",
+   "recorded_at": "2026-12-11T23:07:06+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -909,12 +909,12 @@
    "name": "Claude C",
    "role": "worker",
    "color": "#d97757",
-   "state": "returned",
+   "state": "dispatched",
    "current": 1194,
-   "task": "#1194 u2 waits on the owner's answer on far event addresses",
+   "task": "#1194 u2: far canvas events exposed by default at deck:<deck>/story:<chapter>/<scene>/<rep>#<event>",
    "queue": [],
-   "recorded_at": "2026-12-11T10:58:45+01:00",
-   "dispatch_id": "list-20261211-claude-c-1194cc2",
+   "recorded_at": "2026-12-11T22:48:55+01:00",
+   "dispatch_id": "list-20261211-claude-c-1194u2b",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -927,7 +927,7 @@
    "color": "#fa520f",
    "state": "parked",
    "current": null,
-   "task": "out of allowance; its work is in main, nothing left in this lane",
+   "task": "Out of credits (owner 2026-12-11): no tasks until the owner says so",
    "queue": [],
    "recorded_at": "2026-12-10T10:48:41+01:00",
    "dispatch_id": "list-20261209-mistral-a-u3",
@@ -943,13 +943,8 @@
    "color": "#fa520f",
    "state": "parked",
    "current": null,
-   "task": "out of allowance; its work is in main, nothing left in this lane",
-   "queue": [
-    {
-     "n": 1178,
-     "note": "optional sketch input, after #1202"
-    }
-   ],
+   "task": "Out of credits (owner 2026-12-11): no tasks until the owner says so",
+   "queue": [],
    "recorded_at": "2026-12-10T10:48:41+01:00",
    "dispatch_id": "list-20261209-mistral-b-u3",
    "mailbox": "from-mistral.md",
@@ -964,13 +959,8 @@
    "color": "#fa520f",
    "state": "parked",
    "current": null,
-   "task": "out of allowance; its work is in main, nothing left in this lane",
-   "queue": [
-    {
-     "n": 1210,
-     "note": "generated canvas types"
-    }
-   ],
+   "task": "Out of credits (owner 2026-12-11): no tasks until the owner says so",
+   "queue": [],
    "recorded_at": "2026-12-10T10:48:42+01:00",
    "dispatch_id": "list-20261209-mistral-c-prep2",
    "mailbox": "from-mistral.md",
@@ -983,20 +973,15 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "running",
+   "state": "dispatched",
    "current": 1211,
-   "task": "#1211 #1211 (S) U2 of the prep",
-   "queue": [
-    {
-     "n": 1193,
-     "note": "u2: one loop search"
-    }
-   ],
-   "recorded_at": "2026-12-11T21:27:53+01:00",
-   "dispatch_id": "list-20261211-devin-a-1211u2",
+   "task": "#1211 U3 of the prep: weave_for_slot",
+   "queue": [],
+   "recorded_at": "2026-12-11T23:06:54+01:00",
+   "dispatch_id": "list-20261211-devin-a-1211u3",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "worker started for U2 (5d06fcba); U1 integrated and old lane path absent; watcher PROGRESS posted"
+   "note": "RETURN: feature/1211-u2 @ 11e930a34 contains dispatch main 7f345c486; core checks green; shepherd review/merge remains"
   },
   {
    "id": "devin-b",
@@ -1008,11 +993,11 @@
    "current": 1208,
    "task": "#1208 #1208 (S) U4: one landing, a deck-spores add for every place",
    "queue": [],
-   "recorded_at": "2026-12-11T11:00:51+01:00",
+   "recorded_at": "2026-12-11T22:51:05+01:00",
    "dispatch_id": "list-20261211-devin-b-1208u4",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "worker started (3fb98654); lane path was absent before start"
+   "note": "owner authorized replacement worker ce7a1242 after original 3fb98654 wedged; existing branch was unchanged/clean"
   },
   {
    "id": "devin-c",
@@ -1020,17 +1005,17 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "returned",
+   "state": "dispatched",
    "current": 1212,
-   "task": "BLOCKED on devin-a's files, retry after #1211 U2",
+   "task": "#1212 U1 of the prep, retry",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-11T21:26:40+01:00",
-   "dispatch_id": "list-20261211-devin-c-1212u1",
+   "recorded_at": "2026-12-11T23:06:54+01:00",
+   "dispatch_id": "list-20261211-devin-c-1212u1b",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "BLOCKED: #1212 U1 touches deck/editor/src/show/ask.rs and nodes.rs owned by devin-a/#1211; no worktree created"
@@ -1087,30 +1072,55 @@
    "id": "codex-a",
    "vendor": "Codex",
    "name": "Codex A",
-   "role": "Unused lane",
+   "role": "Heavy lane",
    "color": "#697685",
-   "state": "parked",
-   "current": null,
-   "task": "Out of allowance until the 10th",
-   "queue": [],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "note": "Last owner-supplied report exhausted allowance. Current balance unverified; work is being recovered by active lanes, not silently restarted.",
-   "dispatch_id": "",
+   "state": "dispatched",
+   "current": 1178,
+   "task": "#1178 the rest: optional sketch input, per the newest inventory comment",
+   "queue": [
+    {
+     "n": 1178,
+     "note": "optional sketch input, moved from mistral-b"
+    }
+   ],
+   "recorded_at": "2026-12-11T23:07:13+01:00",
+   "note": "Allowance is back; three lanes like the others.",
+   "dispatch_id": "list-20261211-codex-a-1178cx",
    "worker": ""
   },
   {
    "id": "codex-b",
    "vendor": "Codex",
    "name": "Codex B",
-   "role": "Unused lane",
+   "role": "Heavy lane",
    "color": "#8b96a2",
-   "state": "parked",
-   "current": null,
-   "task": "Out of allowance until the 10th",
+   "state": "dispatched",
+   "current": 1210,
+   "task": "#1210 generated canvas types, first unit of the newest inventory comment",
+   "queue": [
+    {
+     "n": 1210,
+     "note": "generated canvas types, moved from mistral-c"
+    }
+   ],
+   "recorded_at": "2026-12-11T23:07:13+01:00",
+   "note": "Allowance is back; three lanes like the others.",
+   "dispatch_id": "list-20261211-codex-b-1210cx",
+   "worker": ""
+  },
+  {
+   "id": "codex-c",
+   "vendor": "Codex",
+   "name": "Codex C",
+   "role": "Heavy lane",
+   "color": "#a0aab5",
+   "state": "dispatched",
+   "current": 1206,
+   "task": "#1206 u1: the show row as a weave",
    "queue": [],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "note": "Second Codex lane explicitly unused. Historical exhausted allowance is not a current balance reading; no automatic paid restart.",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T23:07:13+01:00",
+   "note": "Allowance is back; three lanes like the others.",
+   "dispatch_id": "list-20261211-codex-c-1206u1",
    "worker": ""
   },
   {
@@ -1174,18 +1184,11 @@
    "note": ""
   },
   {
-   "n": 1194,
-   "state": "running",
-   "title": "#1194 far spores unit 2",
-   "agent": "Claude C",
-   "note": ""
-  },
-  {
    "n": 1208,
    "state": "running",
    "title": "#1208 (S) U4: one landing, a deck-spores add for every place",
    "agent": "Devin B",
-   "note": "worker started for #1208 U4"
+   "note": "replacement worker started after wedged original"
   },
   {
    "n": 1225,
@@ -1200,20 +1203,6 @@
    "title": "#1223 Default scene 2: first unfinished unit or prep",
    "agent": "DeepSeek B",
    "note": ""
-  },
-  {
-   "n": 1212,
-   "state": "blocked",
-   "title": "#1212 (S) U1 of the prep",
-   "agent": "Devin C",
-   "note": "BLOCKED: U1 collides with devin-a/#1211 show editor area"
-  },
-  {
-   "n": 1211,
-   "state": "running",
-   "title": "#1211 (S) U2 of the prep",
-   "agent": "Devin A",
-   "note": "worker started for #1211 U2"
   },
   {
    "n": 1215,
@@ -1244,10 +1233,45 @@
    "note": ""
   },
   {
-   "n": 1179,
+   "n": 1194,
    "state": "running",
-   "title": "u6: a creator's way to read and set the bundle uses",
-   "agent": "Claude B",
+   "title": "u2: far canvas events exposed by default at deck:<deck>/story:<chapter>/<scene>/<rep>#<event>",
+   "agent": "Claude C",
+   "note": ""
+  },
+  {
+   "n": 1212,
+   "state": "running",
+   "title": "U1 of the prep, retry",
+   "agent": "Devin C",
+   "note": ""
+  },
+  {
+   "n": 1211,
+   "state": "running",
+   "title": "U3 of the prep: weave_for_slot",
+   "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1178,
+   "state": "running",
+   "title": "the rest: optional sketch input, per the newest inventory comment",
+   "agent": "Codex A",
+   "note": ""
+  },
+  {
+   "n": 1210,
+   "state": "running",
+   "title": "generated canvas types, first unit of the newest inventory comment",
+   "agent": "Codex B",
+   "note": ""
+  },
+  {
+   "n": 1206,
+   "state": "running",
+   "title": "u1: the show row as a weave",
+   "agent": "Codex C",
    "note": ""
   }
  ],

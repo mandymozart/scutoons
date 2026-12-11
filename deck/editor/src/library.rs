@@ -1492,7 +1492,9 @@ impl crate::App {
                 self.library.set_pinned_masters(pinned);
                 self.library.set_canvases(canvases);
                 self.library.shelf.shelf = self.story_editor.shelf();
-                self.library.shelf.toon = self.story_editor.story.chapter_toon().map(str::to_string).filter(|_| self.story_editor.toons_known());
+                let known = self.story_editor.levels_known();
+                self.library.shelf.toon = self.story_editor.story.chapter_toon().map(str::to_string).filter(|_| known);
+                self.library.shelf.universe = known;
                 self.library.set(Purpose::Build, Vec::new());
                 self.library.set_context(Context { toon, open, ..Context::default() });
                 return;
