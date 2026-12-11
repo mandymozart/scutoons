@@ -10,19 +10,19 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T10:54+01:00 — main 6e796435a, not pushed
+STATE 2026-12-11T10:59+01:00 — main e07d402ea, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1209 — #1209 #1209 U1 host bones in deck-spores, then U2 [list-20261211-claude-b-1209cb2] → #1204 startup context, when the Claude slot is free
-- Claude C: dispatched #1194 — #1194 #1194 far spores unit 2 [list-20261211-claude-c-1194cc2]
+- Claude C: returned #1194 — #1194 u2 waits on the owner's answer on far event addresses [list-20261211-claude-c-1194cc2]
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
-- Devin A: running #1211 — #1211 #1211 (S) One canvas: A show cell is a slot and can hold a spore canvas [list-20261211-devin-a-1211a] → #1193 u2: one loop search
-- Devin B: returned #1208 — #1208 #1208 (S) U3: the Library source's stored spore and words [list-20261211-devin-b-1208u3]
-- Devin C: running #1212 — #1212 #1212 (S) One canvas: XR targets and events on every canvas [list-20261211-devin-c-1212a] → #1206 u1: the show row as a weave, after #1203
-- DeepSeek A: dispatched #1215 — #1215 #1215 One canvas: the camera as a sensor, face and movement as spores [list-20261211-deepseek-a-1215a]
-- DeepSeek B: dispatched #1222 — #1222 #1222 Default scene 1: blocking figure, working floor and key light as core rules [list-20261211-deepseek-b-1222a]
+- Devin A: dispatched #1211 — #1211 #1211 (S) prep: inventory and unit cut [list-20261211-devin-a-1211prep] → #1193 u2: one loop search
+- Devin B: dispatched #1208 — #1208 #1208 (S) U4: one landing, a deck-spores add for every place [list-20261211-devin-b-1208u4]
+- Devin C: dispatched #1212 — #1212 #1212 (S) prep: inventory and unit cut [list-20261211-devin-c-1212prep] → #1206 u1: the show row as a weave, after #1203
+- DeepSeek A: dispatched #1215 — #1215 #1215 prep: read-only inventory and unit cut [list-20261211-deepseek-a-1215prep]
+- DeepSeek B: dispatched #1225 — #1225 #1225 prep: unit cut for the three rows [list-20261211-deepseek-b-1225prep]
 - DeepSeek C: dispatched #1214 — #1214 #1214 One canvas: Motion and position as sources, U12 and U13 [list-20261211-deepseek-c-1214a]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- e07d402ea Merge #1208 U3: the Library source's stored spore and words. Refs #1208
 - 47e2bf3c7 Merge #1208 U1 and U2: one registry offers Library items, hosts pass the Library. Refs #1208
 - a813a79f9 Merge #1234: the by-hand fixture's producer is a driver, the replay passes frame 16. Refs #1234
 - 93ee204d1 Merge branch 'main' into feature/1208-u1
@@ -41,8 +42,7 @@ Last merges on main:
 - b4d899f37 Merge #1233: box the stage frames, deck-editor stack overflow gone. Refs #1233
 - fc5c58760 Merge main into feature/1208-u1
 - ff83868be Merge #1214 U11: hand.motion on the relay, lossy and newest wins. Refs #1214
-- 73dd787a5 Merge #1192 U3: a show row plays the shot's way in on its bar. Refs #1192
-Heavy lock: free · nobody waits
+Heavy lock: held by claude-b-1209 since 10:57 · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
