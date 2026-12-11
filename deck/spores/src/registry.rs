@@ -389,7 +389,8 @@ mod tests {
         assert_eq!(fits[0], "By hand");
         assert!(fits.contains(&"drone · canvas.started") && fits.contains(&"DMX channel 512") && node_kinds().iter().all(|kind| fits.contains(kind)), "{fits:?}");
         assert!(all.rows.iter().any(|row| row.label == "Render" && row.group == Group::Elsewhere), "an entry that does not fit is listed, not hidden");
-        assert!(all.rows.iter().all(|row| row.reason.is_none()), "no place refuses a row: {:?}", all.rows.iter().filter_map(|row| row.reason.as_ref()).collect::<Vec<_>>());
+        assert!(all.rows.iter().all(|row| row.reason.is_none() || matches!(row.addition.spore_kind.as_str(), "event:toon" | "event:universe")),
+            "only the wide scopes' missing clearances refuse a row, never its place: {:?}", all.rows.iter().filter_map(|row| row.reason.as_ref()).collect::<Vec<_>>());
 
         // an Events patch's start takes a local note: By hand, not a tone's output
         let starts = |from: sp::End| on_rig(&checks, Some(&from)).iter()
