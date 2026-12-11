@@ -1032,7 +1032,7 @@ mod tests {
         let mut panel = RigSpores { context: "voice".into(), ..RigSpores::default() };
         panel.draw(
             &mut DrawList::new(0.6), &Tokens::default(), &bundle, &std::collections::BTreeMap::new(),
-            Rect { x: 0., y: 0., w: 960., h: 720. }, (-1., -1.), 0.,
+            Frame { area: Rect { x: 0., y: 0., w: 960., h: 720. }, cursor: (-1., -1.), secs: 0. },
         );
         panel.offer_add((12., 10.), None, &bundle, &[]).unwrap();
         let (_, near, list) = panel.add.as_ref().expect("the add menu opens");
