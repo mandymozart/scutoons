@@ -1811,6 +1811,7 @@ mod tests {
         assert!(r.inbox("outL").iter().any(|e| matches!(&e.message, Message::HandMotion(m) if m.status == protocol::MotionStatus::Denied && m.v.is_empty())));
 
         // another reader, holding nothing, is refused
+        r.drain();
         r.send("ben", live(13.0, 0.0), 7);
         assert!(r.inbox("ben").iter().any(|e| matches!(&e.message, Message::Error(x) if x.code == "authority")), "ben holds no camera");
         assert!(r.kinds("outR").is_empty(), "ben's motion reaches no deck");
