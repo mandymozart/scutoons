@@ -1012,6 +1012,8 @@
 		"midi_denied": "MIDI: {reason}",
 		"motion_denied": "Bewegung: verweigert",
 		"motion_unavailable": "Bewegung: nicht verfügbar",
+		"place_denied": "Ort: verweigert",
+		"place_unavailable": "Ort: nicht verfügbar",
 		"midi_unmap": "MIDI-Zuordnung entfernen",
 		"midi_problems": "Nicht geladene Zuordnungen: {lines}",
 		"knob_hint": "{label}: hoch / runter ziehen · Shift fein · Doppelklick setzt zurück",
