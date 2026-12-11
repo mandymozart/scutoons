@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1179,
+   "task": "#1179 #1179 u4 masters, pinned instances and bundles",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-11T06:11:29+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T10:53:13+01:00",
+   "dispatch_id": "list-20261211-claude-b-1179cb",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -909,12 +909,12 @@
    "name": "Claude C",
    "role": "worker",
    "color": "#d97757",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1205,
+   "task": "#1205 #1205 add menu next unit",
    "queue": [],
-   "recorded_at": "2026-12-11T06:19:36+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T10:53:14+01:00",
+   "dispatch_id": "list-20261211-claude-c-1205cc",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -983,17 +983,17 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "returned",
-   "current": 1198,
-   "task": "#1198 (S) #1198 a loop spore, looping on purpose, finite or infinite: first unit",
+   "state": "dispatched",
+   "current": 1211,
+   "task": "#1211 #1211 (S) One canvas: A show cell is a slot and can hold a spore canvas",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-11T05:16:10+01:00",
-   "dispatch_id": "list-20261211-devin-a-1198u1",
+   "recorded_at": "2026-12-11T10:53:04+01:00",
+   "dispatch_id": "list-20261211-devin-a-1211a",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "RETURN: main 23a0de410 already contains #1198 u1/u2; no lane branch or worktree needed; #1199 remains open"
@@ -1004,15 +1004,15 @@
    "name": "Devin B",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
+   "state": "returned",
    "current": 1208,
    "task": "#1208 #1208 (S) U3: the Library source's stored spore and words",
    "queue": [],
-   "recorded_at": "2026-12-11T10:02:57+01:00",
+   "recorded_at": "2026-12-11T10:52:31+01:00",
    "dispatch_id": "list-20261211-devin-b-1208u3",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "RETURN: feature/1208-u1 @ ad2b2c8df contains main 2e75f62da; U1 current + U2 green; shepherd review/merge remains; note possible overlap in deck/space/src/shot_run.rs"
+   "note": "RETURN: feature/1208-u3 @ 6f5f6e389 contains main b1d9fce28; checks green; shepherd review/merge remains"
   },
   {
    "id": "devin-c",
@@ -1020,17 +1020,17 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "returned",
-   "current": 1197,
-   "task": "#1197 (S) #1197 loop warning while wiring and picking, by simulating the runs: first unit",
+   "state": "dispatched",
+   "current": 1212,
+   "task": "#1212 #1212 (S) One canvas: XR targets and events on every canvas",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-11T05:18:35+01:00",
-   "dispatch_id": "list-20261211-devin-c-1197u1",
+   "recorded_at": "2026-12-11T10:53:04+01:00",
+   "dispatch_id": "list-20261211-devin-c-1212a",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "RETURN: main 23a0de410 already contains #1197 u1; no lane branch or worktree needed"
@@ -1041,12 +1041,12 @@
    "name": "DeepSeek A",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1215,
+   "task": "#1215 #1215 One canvas: the camera as a sensor, face and movement as spores",
    "queue": [],
-   "recorded_at": "2026-12-11T10:02:21+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T10:53:04+01:00",
+   "dispatch_id": "list-20261211-deepseek-a-1215a",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1057,12 +1057,12 @@
    "name": "DeepSeek B",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1222,
+   "task": "#1222 #1222 Default scene 1: blocking figure, working floor and key light as core rules",
    "queue": [],
-   "recorded_at": "2026-12-11T09:13:19+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T10:53:04+01:00",
+   "dispatch_id": "list-20261211-deepseek-b-1222a",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1073,12 +1073,12 @@
    "name": "DeepSeek C",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1214,
+   "task": "#1214 #1214 One canvas: Motion and position as sources, U12 and U13",
    "queue": [],
-   "recorded_at": "2026-12-08T22:43:01+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T10:53:05+01:00",
+   "dispatch_id": "list-20261211-deepseek-c-1214a",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1153,13 +1153,6 @@
    "note": ""
   },
   {
-   "n": 1222,
-   "state": "running",
-   "title": "#1222 unit 6: close-out",
-   "agent": "Claude A",
-   "note": ""
-  },
-  {
    "n": 1199,
    "state": "running",
    "title": "#1199 u4: main into the branch, checks again",
@@ -1189,9 +1182,58 @@
   },
   {
    "n": 1208,
-   "state": "running",
+   "state": "returned",
    "title": "#1208 (S) U3: the Library source's stored spore and words",
    "agent": "Devin B",
+   "note": "RETURN: feature/1208-u3 @ 6f5f6e389; checks green"
+  },
+  {
+   "n": 1211,
+   "state": "running",
+   "title": "#1211 (S) One canvas: A show cell is a slot and can hold a spore canvas",
+   "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1212,
+   "state": "running",
+   "title": "#1212 (S) One canvas: XR targets and events on every canvas",
+   "agent": "Devin C",
+   "note": ""
+  },
+  {
+   "n": 1215,
+   "state": "running",
+   "title": "#1215 One canvas: the camera as a sensor, face and movement as spores",
+   "agent": "DeepSeek A",
+   "note": ""
+  },
+  {
+   "n": 1222,
+   "state": "running",
+   "title": "#1222 Default scene 1: blocking figure, working floor and key light as core rules",
+   "agent": "DeepSeek B",
+   "note": ""
+  },
+  {
+   "n": 1214,
+   "state": "running",
+   "title": "#1214 One canvas: Motion and position as sources, U12 and U13",
+   "agent": "DeepSeek C",
+   "note": ""
+  },
+  {
+   "n": 1179,
+   "state": "running",
+   "title": "#1179 u4 masters, pinned instances and bundles",
+   "agent": "Claude B",
+   "note": ""
+  },
+  {
+   "n": 1205,
+   "state": "running",
+   "title": "#1205 add menu next unit",
+   "agent": "Claude C",
    "note": ""
   }
  ],
