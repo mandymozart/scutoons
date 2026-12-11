@@ -130,7 +130,7 @@ mod tests {
             let t = Tokens::new(Theme::Night, BASE);
             let mut d = DrawList::new(0.6);
             self.canvas.draw(&self.story, &mut d, &t, Rect { x: 0.0, y: 0.0, w: 1600.0, h: 900.0 }, (-1.0, -1.0));
-            let of = |want: fn(&Hit) -> bool| self.canvas.hits.iter().filter(|(_, hit)| want(hit)).map(|(r, _)| *r).collect::<Vec<_>>();
+            let of = |want: fn(&Hit) -> bool| self.canvas.host.hits.iter().filter(|(_, hit)| want(hit)).map(|(r, _)| *r).collect::<Vec<_>>();
             (of(|hit| matches!(hit, Hit::Play(_)))[0], of(|hit| matches!(hit, Hit::Control(_, _, Control::Button))))
         }
 

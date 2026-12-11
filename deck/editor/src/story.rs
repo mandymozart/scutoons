@@ -284,7 +284,7 @@ impl Native {
                     self.panels.close(d, open, &mut self.controls.script);
                 } else if id == view::CANVAS_PANEL.id {
                     self.canvas.draw(&self.story, d, t, open.area, pointer);
-                    self.panels.close(d, open, &mut self.canvas.hits);
+                    self.panels.close(d, open, &mut self.canvas.host.hits);
                 } else if id == view::PAGE_PANEL.id {
                     self.story.draw_page(d, t, open.area, pointer, &mut self.controls.page);
                     self.panels.close(d, open, &mut self.controls.page);

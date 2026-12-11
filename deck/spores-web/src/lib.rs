@@ -21,7 +21,7 @@ use deck_spores::weave::Drawn;
 use protocol::spore_checks::{Candidate, WireRefusal};
 use protocol::spore_network::{Canvas, End, Startup, Weave};
 use protocol::spore_text::Language;
-use deck_spores::hand::{DropTarget, Hand, WireDrag, WireDrop, WireIntent, WirePreview};
+use deck_spores::hand::{DropTarget, Hand, WireDrag, LetGo, WireIntent, WirePreview};
 use surface::{err, pictures, CanvasSurface, PICTURES_W};
 use wasm_bindgen::prelude::*;
 use web_sys::js_sys::Function;
@@ -444,9 +444,9 @@ impl Spores {
             preview.as_ref().ok_or_else(|| WireRefusal::MissingPort.sentence(language))?.check(from, to, lifted, language)
         });
         let intent = match drop {
-            Some(WireDrop::Edit(intent)) => intent,
-            Some(WireDrop::Add { from, at }) => return self.offer_add(Some(&from), at),
-            Some(WireDrop::Refused(why)) => return self.wire_refused(why),
+            Some(LetGo::Edit(intent)) => intent,
+            Some(LetGo::Add { from, at }) => return self.offer_add(Some(&from), at),
+            Some(LetGo::Refused(why)) => return self.wire_refused(why),
             None => return,
         };
         if let Some(refused) = self.state.refuses(&intent) {

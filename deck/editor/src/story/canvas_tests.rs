@@ -113,9 +113,9 @@ fn the_heads_words_stand_clear_of_its_controls_at_every_width() {
         let mut d = DrawList::new(0.6);
         canvas.draw(&story, &mut d, &t, area, (-1.0, -1.0));
         assert!(d.texts().contains(&"Instance of Script to video"), "{w}: {:?}", d.texts());
-        let controls = canvas.hits.iter().filter(|(_, hit)| matches!(hit, Hit::Flow(_) | Hit::Fit | Hit::Note));
+        let controls = canvas.host.hits.iter().filter(|(_, hit)| matches!(hit, Hit::Flow(_) | Hit::Fit | Hit::Note));
         let end = controls.map(|(r, _)| r.x + r.w).fold(0.0, f32::max);
-        let row = canvas.hits.iter().find(|(_, hit)| matches!(hit, Hit::Canvas)).map(|(r, _)| r.y).unwrap();
+        let row = canvas.host.hits.iter().find(|(_, hit)| matches!(hit, Hit::Canvas)).map(|(r, _)| r.y).unwrap();
         let said = canvas.said(&story).width(&d, &t);
         assert!(w - said >= end || row >= 2.0 * t.size.row, "{w}: the words ({said}) lie over the controls (to {end})");
     }
