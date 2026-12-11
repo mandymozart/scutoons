@@ -1091,7 +1091,7 @@ pub(super) fn text_area(
 
 /// a kind's word on screen
 pub(super) fn row(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, label: &str, value: &str) {
-    controls::row(d, t, area, y, label, &fit_sans(d, t.size.font, value, area.w - t.size.rem(6.0)));
+    controls::row(d, t, area, y, label, value);
 }
 
 pub(super) fn line(d: &mut DrawList, t: &Tokens, area: Rect, text: &str, ink: [f32; 4]) {

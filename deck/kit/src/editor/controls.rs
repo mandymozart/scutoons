@@ -19,13 +19,19 @@ pub fn fit(text: &str, cols: usize) -> String {
 
 /// `text` in the sans face within `room` pixels at size `px`, an ellipsis where it is cut
 pub fn fit_sans(d: &DrawList, px: f32, text: &str, room: f32) -> String {
-    if d.sans_width(px, text) <= room {
+    fit_face(d, Font::Sans, px, text, room)
+}
+
+/// `text` in `font` within `room` pixels at size `px`, an ellipsis where it is cut
+pub fn fit_face(d: &DrawList, font: Font, px: f32, text: &str, room: f32) -> String {
+    let width = |s: &str| d.measure(font, px, s, 0.0);
+    if width(text) <= room {
         return text.to_string();
     }
     let mut s = String::new();
     for c in text.chars() {
         s.push(c);
-        if d.sans_width(px, &s) + d.sans_width(px, "…") > room {
+        if width(&s) + width("…") > room {
             s.pop();
             break;
         }
@@ -646,7 +652,9 @@ pub fn row(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, label: &str, v
     let font = t.size.font;
     let at = *y + (t.size.tree_row - font * 1.25) * 0.5;
     d.sans(area.x, at, font, label, t.color.muted);
-    d.text(area.x + (area.w * 0.42).min(96.0), at, font, value, t.color.text);
+    let column = (area.w * 0.42).min(96.0);
+    let value = fit_face(d, Font::Mono, font, value, area.w - column);
+    d.text(area.x + column, at, font, &value, t.color.text);
     *y += t.size.tree_row;
 }
 
@@ -1083,6 +1091,21 @@ mod tests {
 
     fn list() -> DrawList {
         DrawList::new(0.6)
+    }
+
+    #[test]
+    fn a_rows_value_is_cut_with_an_ellipsis_in_the_room_its_face_takes() {
+        let (mut d, t) = (list(), Tokens::default());
+        let area = Rect { x: 0.0, y: 0.0, w: 220.0, h: 400.0 };
+        let mut y = 0.0;
+        row(&mut d, &t, area, &mut y, "Picture", "image:cat/second-shot-of-the-chapter.png");
+        row(&mut d, &t, area, &mut y, "Camera", "close");
+        let texts = d.texts();
+        assert_eq!(texts[3], "close", "a value that fits stays whole");
+        let cut = texts[1];
+        assert!(cut.starts_with("image:cat/sec") && cut.ends_with('…'), "{cut}");
+        let column = (area.w * 0.42).min(96.0);
+        assert!(column + d.measure(Font::Mono, t.size.font, cut, 0.0) <= area.w, "the value ends inside the row: {cut}");
     }
 
     #[test]
