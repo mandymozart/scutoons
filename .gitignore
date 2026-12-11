@@ -17,6 +17,9 @@ node_modules
 /logs/map-paint
 /logs/figma-*
 
+# #1215 U5: tasks-vision's wasm copied beside the committed face model (scripts/fetch-face-model.mjs, 14.9 MB each – never committed)
+/viewer/static/models/face_landmarker/wasm/
+
 # Python bytecode caches
 __pycache__/
 *.pyc

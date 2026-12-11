@@ -64,6 +64,7 @@
 		"shared/live-deck/src/camera-start.ts": "adapter: the camera source's Start-tap gate – getUserMedia only when the loaded text names a face: or frame: source, live_core.wasm only after the grant, the stream stopped on close (#1215)",
 		"shared/live-deck/src/camera-tracker.ts": "adapter: the camera tracker worker's body – one frame's luma grid, the face model's 55 numbers and the sample it posts, every frame released after use (#1215 U4)",
 		"shared/live-deck/src/camera-worker.ts": "adapter: the stream's frames at the model's rate into the tracker worker, one ImageBitmap per tick, latest wins, the capture and worker closed with the deck (#1215 U4)",
+		"shared/live-deck/src/camera-model.ts": "adapter: MediaPipe Face Landmarker behind the tracker worker's CameraModel – the model and tasks-vision wasm from our own static files, the dev fake for browser checks, the licence and version beside the model (#1215 U5)",
 		"shared/live-deck/src/motion.ts": "adapter: DeviceMotion and DeviceOrientation events into the core's motion sample; deck-core fold/shake/quaternion answers through live-core wasm (#1214)",
 		"shared/live-deck/src/motion-start.ts": "adapter: the motion sensor's Start-tap permission gate and its live-core wasm instance; DeviceMotion events themselves are motion.ts (#1214)",
 		"shared/live-deck/src/place.ts": "adapter: the Start tap's geolocation watch into deck-core's place fold through live-core wasm (#1214)",

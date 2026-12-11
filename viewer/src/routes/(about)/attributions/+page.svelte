@@ -15,6 +15,7 @@
 	const APACHE = { text: 'Apache-2.0', href: 'https://www.apache.org/licenses/LICENSE-2.0' };
 	const CC_BY_4 = { text: 'CC BY 4.0', href: 'https://creativecommons.org/licenses/by/4.0/' };
 	const VEROVIO = '6.3.0'; // package-lock.json – change with the dependency
+	const MEDIAPIPE = '1.3.0'; // @mediapipe/tasks-vision in package-lock.json – change with the dependency
 
 	const GROUPS: Group[] = [
 		{
@@ -63,6 +64,8 @@
 				[{ text: 'TensorFlow.js', href: 'https://github.com/tensorflow/tfjs' }, ' – © Google LLC – ', APACHE],
 				[{ text: '@tensorflow-models/mobilenet', href: 'https://github.com/tensorflow/tfjs-models/tree/master/mobilenet' }, ' – © Google LLC – ', APACHE],
 				[{ text: 'MobileNet V2 (1.0, 224) weights', href: 'https://www.kaggle.com/models/google/mobilenet-v2' }, ' – Google – ', APACHE],
+				[{ text: `MediaPipe Tasks ${MEDIAPIPE}`, href: 'https://github.com/google-ai-edge/mediapipe' }, ' – © Google LLC – ', APACHE],
+				[{ text: 'MediaPipe Face Landmarker model (float16, v1)', href: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task' }, ' – Google – ', APACHE],
 				[{ text: 'jsQR', href: 'https://github.com/cozmo/jsQR' }, ' – Cosmo Wolfe – ', APACHE]
 			]
 		},
