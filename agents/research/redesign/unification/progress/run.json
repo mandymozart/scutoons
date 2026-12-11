@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1184,
+   "task": "#1184 #1184 Story: the shot's Inspector (action, view, its picture slot) and the Action lane",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-10T17:32:56+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-11T03:57:24+01:00",
+   "dispatch_id": "list-20261211-claude-b-CODE",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -983,7 +983,7 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
+   "state": "returned",
    "current": 1205,
    "task": "#1205 (S) #1205 leftovers: type as pin plus word in the typeahead row, first header while typing on a wire menu, Toon and Universe rows, pictures",
    "queue": [
@@ -992,11 +992,11 @@
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-11T00:32:19+01:00",
+   "recorded_at": "2026-12-11T01:29:17+01:00",
    "dispatch_id": "list-20261211-devin-a-CODE",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "SWE 2.1 only (free); integrator review/merge remains"
+   "note": "RETURN: feature/1205-u2 @ da32359f6, contains main 0f4e700c; checks green; shepherd merge must account for overlap with #1208-u1 in registry.rs"
   },
   {
    "id": "devin-b",
@@ -1004,15 +1004,15 @@
    "name": "Devin B",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
+   "state": "returned",
    "current": 1208,
    "task": "#1208 (S) #1208 next unit: one way to add a spore, on every canvas",
    "queue": [],
-   "recorded_at": "2026-12-11T00:32:20+01:00",
+   "recorded_at": "2026-12-11T01:01:02+01:00",
    "dispatch_id": "list-20261211-devin-b-CODE",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "SWE 2.1 only (free); integrator review/merge remains"
+   "note": "RETURN: feature/1208-u1 @ d6ea1ec3d, contains main 0f4e700c; checks green; shepherd review/merge remains"
   },
   {
    "id": "devin-c",
@@ -1020,7 +1020,7 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
+   "state": "returned",
    "current": 1224,
    "task": "#1224 (S) #1224 next unit: the look Ink on the stage and as a still",
    "queue": [
@@ -1029,11 +1029,11 @@
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-11T00:32:20+01:00",
+   "recorded_at": "2026-12-11T00:37:15+01:00",
    "dispatch_id": "list-20261211-devin-c-CODE",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "SWE 2.1 only (free); main advanced to f9e08dc2 during validation and is not contained"
+   "note": "RETURN: local main 0f4e700c already contains u5/u6; no cheap-lane unit remained; no code or checks needed"
   },
   {
    "id": "deepseek-a",
@@ -1182,30 +1182,37 @@
   },
   {
    "n": 1205,
-   "state": "running",
+   "state": "returned",
    "title": "(S) #1205 leftovers: type as pin plus word in the typeahead row, first header while typing on a wire menu, Toon and Universe rows, pictures",
    "agent": "Devin A",
-   "note": ""
+   "note": "RETURN: feature/1205-u2 @ da32359f6; checks green; overlaps #1208-u1 in registry.rs"
   },
   {
    "n": 1208,
-   "state": "running",
+   "state": "returned",
    "title": "(S) #1208 next unit: one way to add a spore, on every canvas",
    "agent": "Devin B",
-   "note": ""
+   "note": "RETURN: feature/1208-u1 @ d6ea1ec3d; checks green; shepherd review/merge remains"
   },
   {
    "n": 1224,
-   "state": "running",
+   "state": "returned",
    "title": "(S) #1224 next unit: the look Ink on the stage and as a still",
    "agent": "Devin C",
-   "note": ""
+   "note": "RETURN: no missing cheap-lane unit; main already contains u5/u6"
   },
   {
    "n": 1216,
    "state": "running",
    "title": "#1216 a run for one shot also takes the figures' keys of that shot's time",
    "agent": "DeepSeek B",
+   "note": ""
+  },
+  {
+   "n": 1184,
+   "state": "running",
+   "title": "#1184 Story: the shot's Inspector (action, view, its picture slot) and the Action lane",
+   "agent": "Claude B",
    "note": ""
   }
  ],

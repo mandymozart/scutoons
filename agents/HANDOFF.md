@@ -10,17 +10,17 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T00:32+01:00 — main 3b257e29f, not pushed
+STATE 2026-12-11T03:57+01:00 — main 0f4e700c2, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
-- Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
+- Claude B: dispatched #1184 — #1184 #1184 Story: the shot's Inspector (action, view, its picture slot) and the Action lane [list-20261211-claude-b-CODE] → #1204 startup context, when the Claude slot is free
 - Claude C: returned #1117 — #1117 waits for the owner's phone test; do not merge or clean the workspace [list-20261208-claude-c-1117]
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
-- Devin A: dispatched #1205 — #1205 (S) #1205 leftovers: type as pin plus word in the typeahead row, first header while typing on a wire menu, Toon and Universe rows, pictures [list-20261211-devin-a-CODE] → #1193 u2: one loop search
-- Devin B: dispatched #1208 — #1208 (S) #1208 next unit: one way to add a spore, on every canvas [list-20261211-devin-b-CODE]
-- Devin C: dispatched #1224 — #1224 (S) #1224 next unit: the look Ink on the stage and as a still [list-20261211-devin-c-CODE] → #1206 u1: the show row as a weave, after #1203
+- Devin A: returned #1205 — #1205 (S) #1205 leftovers: type as pin plus word in the typeahead row, first header while typing on a wire menu, Toon and Universe rows, pictures [list-20261211-devin-a-CODE] → #1193 u2: one loop search
+- Devin B: returned #1208 — #1208 (S) #1208 next unit: one way to add a spore, on every canvas [list-20261211-devin-b-CODE]
+- Devin C: returned #1224 — #1224 (S) #1224 next unit: the look Ink on the stage and as a still [list-20261211-devin-c-CODE] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1233 — #1233 #1233 deck-editor stack overflow: box the stage frames, test first [list-20261210-deepseek-a-CODE]
 - DeepSeek B: dispatched #1216 — #1216 #1216 a run for one shot also takes the figures' keys of that shot's time [list-20261211-deepseek-b-CODE]
 - DeepSeek C: idle #None —  [-]
