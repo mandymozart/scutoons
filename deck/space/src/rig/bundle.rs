@@ -162,6 +162,10 @@ pub struct Played {
     /// what plays less than written (#1226 U2): a carried part the lookup does not have, a part that does not play
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
+    /// the tracks of the rigs this one carries (#1226 U9): they sound in the same scene, but they are the part's, so the
+    /// carrier's canvas draws the part as one card instead of one box per carried track
+    #[serde(skip)]
+    pub(super) part_tracks: std::collections::BTreeSet<String>,
     #[serde(skip)]
     pub(super) authored_homes: Vec<Option<protocol::spore_network::Home>>,
     #[serde(skip)]
@@ -295,7 +299,7 @@ impl Played {
         let mut it = knobs.iter().map(|k| k.path.clone());
         let sticks = [[it.next().unwrap_or_default(), it.next().unwrap_or_default()], [it.next().unwrap_or_default(), it.next().unwrap_or_default()]];
         let character = scene.being_character();
-        let played = Played { public_events: Default::default(), rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), report: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), notes: Vec::new(), authored_homes: Vec::new(), authored_faces: BTreeMap::new() };
+        let played = Played { public_events: Default::default(), rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), report: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), notes: Vec::new(), part_tracks: Default::default(), authored_homes: Vec::new(), authored_faces: BTreeMap::new() };
         Ok(played.with_facts())
     }
 
@@ -602,6 +606,7 @@ impl Bundle {
         let notes = flat.notes;
         scene.stage.background = self.background().cloned();
         let report = flat.report;
+        let part_tracks = flat.part_tracks;
         let tracks = flat.tracks.into_iter().map(|t| TrackPlays { track: t.track, preset: t.preset }).collect();
         let mut public_events = std::collections::BTreeSet::new();
         let mut knobs = Vec::new();
@@ -684,7 +689,7 @@ impl Bundle {
         let engine = super::engine::lower(&scene)?;
         let mut next_link = BTreeMap::new();
         let authored_homes = homes.iter().zip(&scene.links).map(|(home, link)| self.authored_wire_home(&lib, home, link, &mut next_link)).collect();
-        let played = Played { public_events, rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, report, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, notes, authored_homes, authored_faces: self.rig.spore_faces.clone() };
+        let played = Played { public_events, rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, report, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, notes, part_tracks, authored_homes, authored_faces: self.rig.spore_faces.clone() };
         Ok(played.with_facts())
     }
 

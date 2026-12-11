@@ -323,8 +323,9 @@ impl Played {
         let mut view = View { context: context.trim().to_string(), levels: vec!["rig".to_string()], nodes: Vec::new(), links: Vec::new(), stubs: Vec::new(), authored_homes: self.authored_homes.clone(), authored_faces: self.authored_faces.clone() };
         match &level {
             Level::Rig => {
-                // the boxes: the tracks in their order, the policy, the being, a plain scene's own nodes
-                let mut boxes: Vec<(Group, ViewNode)> = self.tracks.iter().map(|t| (Group::Track(t.track.clone()), ViewNode { id: t.track.clone(), kind: "track".into(), inputs: Vec::new(), outputs: Vec::new(), world: None, interface: None })).collect();
+                // the boxes: the tracks in their order, the policy, the being, a plain scene's own nodes; a carried
+                // rig's tracks are not boxes of this canvas – the part is one card (#1226 U9)
+                let mut boxes: Vec<(Group, ViewNode)> = self.tracks.iter().filter(|t| !self.part_tracks.contains(&t.track)).map(|t| (Group::Track(t.track.clone()), ViewNode { id: t.track.clone(), kind: "track".into(), inputs: Vec::new(), outputs: Vec::new(), world: None, interface: None })).collect();
                 for n in &w.nodes {
                     let g = group(n);
                     if g != Group::Sum && !boxes.iter().any(|(b, _)| *b == g) {

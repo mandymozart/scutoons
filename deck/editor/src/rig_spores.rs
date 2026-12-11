@@ -81,6 +81,9 @@ pub struct RigSpores {
     language: Language,
     host: Host,
     basis: Option<Bundle>,
+    /// the rigs the open rig carries as the last draw saw them (#1226 U9): their bundles keyed by subject; a change is a
+    /// new play, so the canvas's level is projected again
+    parts_seen: Option<BTreeMap<String, Bundle>>,
     level: Option<Weave>,
     context: String,
     area: Option<Rect>,
@@ -307,8 +310,8 @@ impl RigSpores {
         self.body_target = None;
     }
 
-    pub fn draw(&mut self, d: &mut DrawList, t: &Tokens, bundle: &Bundle, area: Rect, cursor: (f32, f32), secs: f32) {
-        if self.basis.as_ref() != Some(bundle) {
+    pub fn draw(&mut self, d: &mut DrawList, t: &Tokens, bundle: &Bundle, parts: &BTreeMap<String, Bundle>, area: Rect, cursor: (f32, f32), secs: f32) {
+        if self.basis.as_ref() != Some(bundle) || self.parts_seen.as_ref() != Some(parts) {
             if self.basis.as_ref().is_some_and(|old| old.rig.subject != bundle.rig.subject) {
                 self.host.state = State::with_menus();
                 self.context.clear();
@@ -317,9 +320,10 @@ impl RigSpores {
             self.host.state.menus = true;
             self.body_target = None;
             self.basis = Some(bundle.clone());
-            self.level = result_rig::project(bundle, &self.context, self.language).or_else(|_| {
+            self.parts_seen = Some(parts.clone());
+            self.level = result_rig::project_with_parts(bundle, &self.context, self.language, parts).or_else(|_| {
                 self.context.clear();
-                result_rig::project(bundle, "", self.language)
+                result_rig::project_with_parts(bundle, "", self.language, parts)
             }).ok();
             let groups: BTreeMap<_, _> = self.level.iter().flat_map(|w| &w.spores).filter_map(|spore| {
                 let address = spore.enter.as_deref()?.strip_prefix("rig/")?;
@@ -327,7 +331,7 @@ impl RigSpores {
             }).collect();
             self.host.state.unfoldable = Some(groups.keys().cloned().collect());
             self.host.state.unfolded.retain(|id, inside| {
-                let Some(fresh) = groups.get(id).and_then(|address| result_rig::project(bundle, address, self.language).ok()) else { return false };
+                let Some(fresh) = groups.get(id).and_then(|address| result_rig::project_with_parts(bundle, address, self.language, parts).ok()) else { return false };
                 *inside = fresh;
                 true
             });
@@ -855,7 +859,7 @@ mod tests {
         }
         let mut panel = RigSpores { context: "voices".into(), ..RigSpores::default() };
         let draw = |panel: &mut RigSpores| panel.draw(
-            &mut DrawList::new(0.6), &Tokens::default(), &bundle,
+            &mut DrawList::new(0.6), &Tokens::default(), &bundle, &std::collections::BTreeMap::new(),
             Rect { x: 0., y: 0., w: 960., h: 720. }, (-1., -1.), 0.,
         );
         draw(&mut panel);
@@ -896,7 +900,7 @@ mod tests {
             let draw_at = |context: &str| {
                 let mut panel = RigSpores { context: context.into(), ..RigSpores::with_language(language) };
                 let mut draw = DrawList::new(0.6);
-                panel.draw(&mut draw, &tokens, &bundle, area, (-1., -1.), 0.);
+                panel.draw(&mut draw, &tokens, &bundle, &std::collections::BTreeMap::new(), area, (-1., -1.), 0.);
                 (panel.host.drawn.unwrap().weave, draw)
             };
             for (context, label) in [("", scene), ("mix1", rig)] {
@@ -917,7 +921,7 @@ mod tests {
         let base = base.group_spores("voices", &["first".into(), "second".into()]).unwrap();
         let mut panel = RigSpores { context: "voices".into(), ..RigSpores::default() };
         let draw = |panel: &mut RigSpores, bundle: &Bundle| panel.draw(
-            &mut DrawList::new(0.6), &Tokens::default(), bundle,
+            &mut DrawList::new(0.6), &Tokens::default(), bundle, &std::collections::BTreeMap::new(),
             Rect { x: 0., y: 0., w: 400., h: 340. }, (-1., -1.), 0.,
         );
         let menu = |panel: &mut RigSpores, bundle: &Bundle, id: &str, action| {
@@ -1003,7 +1007,7 @@ mod tests {
         let bundle = Bundle::core("character.catpope").unwrap().unwrap();
         let mut panel = RigSpores { context: "fft".into(), ..RigSpores::default() };
         panel.draw(
-            &mut DrawList::new(0.6), &Tokens::default(), &bundle,
+            &mut DrawList::new(0.6), &Tokens::default(), &bundle, &std::collections::BTreeMap::new(),
             Rect { x: 0., y: 0., w: 960., h: 720. }, (-1., -1.), 0.,
         );
         let library = [deck_spores::registry::LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
@@ -1013,5 +1017,37 @@ mod tests {
             .expect("the Library item is one of menu::add_rows' rows");
         assert_eq!(row.label, "catpope · Nave");
         assert!(row.addable(), "{}", row.shown_detail());
+    }
+
+    /// #1226 U9: the canvas shows each rig the open rig carries as one card at the spot it hangs at – named after the
+    /// part, the spot in its detail – with the carrier's route into it as a cable to that card; the part's own tracks are
+    /// no boxes of this canvas, and the part's own nodes are not loose cards here.
+    #[test]
+    fn the_canvas_shows_the_carrier_s_parts_and_the_route_into_one() {
+        use deck_space::rig::body::{Attached, Body};
+        use deck_space::rig::Route;
+        let mut carrier = Bundle::empty("item.carrier");
+        carrier.rig.body = Some(Body { model: "characters/catpope/coat.glb".into(), height: None, pores: Vec::new() });
+        carrier.rig.attached = vec![Attached { rig: "rig:item.part".into(), spot: "top".into() }];
+        carrier.rig.routes = vec![Route { from: "clock:beat".into(), to: "spot:top/voice:voice.freq".into(), scale: 1.0, offset: 0.0 }];
+        let part = Bundle::core("character.catpope").unwrap().unwrap();
+        let parts = std::collections::BTreeMap::from([("item.part".to_string(), part)]);
+
+        let mut panel = RigSpores::default();
+        let mut draw = DrawList::new(0.6);
+        panel.draw(&mut draw, &Tokens::default(), &carrier, &parts, Rect { x: 0., y: 0., w: 1280., h: 720. }, (-1., -1.), 0.);
+
+        let weave = &panel.host.drawn.as_ref().unwrap().weave;
+        let card = weave.spores.iter().find(|spore| spore.id == "part:top").expect("the part's card");
+        assert_eq!((card.kind.as_str(), card.label.as_str(), card.family), ("part", "part", protocol::spore_network::Family::Container));
+        assert_eq!(card.detail.as_deref(), Some("hangs at top"));
+        assert!(weave.spores.iter().any(|spore| spore.id == "tempo"), "the carrier's clock is a spore of this canvas");
+        assert!(!weave.spores.iter().any(|spore| spore.id.starts_with("top_")), "the part's nodes are inside its card, not loose: {:?}", weave.spores.iter().map(|s| &s.id).collect::<Vec<_>>());
+        assert!(!weave.spores.iter().any(|spore| spore.kind == "track" && matches!(spore.id.as_str(), "drone" | "voice")), "the part's tracks are no boxes here");
+        let route = weave.threads.iter().find(|thread| thread.to.spore == "part:top").expect("the route into the part");
+        assert_eq!(route.to.port, "voice_voice.freq");
+        assert_eq!(route.signal, protocol::spore_network::Signal::Control);
+        assert!(route.home.as_ref().is_some_and(|home| home.doc == "rig:item.carrier" && home.path == "/route/0"));
+        assert!(panel.card_point("part:top").is_some(), "the card is a hit on the canvas");
     }
 }

@@ -1066,3 +1066,24 @@ fn a_part_not_at_hand_is_a_note_not_a_refused_carrier() {
     assert!(f.scene.links.iter().all(|l| !l.to.starts_with("bottom_")), "no part's graph");
     assert!(f.notes.iter().any(|n| n.contains("no part item.part at hand")), "{:?}", f.notes);
 }
+
+/// #1226 U9: on the carrier's canvas the rig it carries is one card at the spot it hangs at – labelled by the spot and
+/// the rig – with the carrier's route into it as a cable to that card; the part's own track is no box of this canvas.
+#[test]
+fn a_carried_part_is_one_card_on_the_carrier_s_canvas() {
+    let mut b = carrier();
+    b.rig.routes = vec![Route { from: "clock:beat".into(), to: "spot:bottom/tone:osc.freq".into(), scale: 1.0, offset: 0.0 }];
+    let p = part();
+    let parts = |s: &str| (s == "item.part").then(|| p.clone());
+    let weave = b.spores_with_language_parts("", protocol::spore_text::Language::English, &parts).unwrap();
+    let card = weave.spores.iter().find(|spore| spore.id == "part:bottom").expect("the part's card");
+    assert_eq!((card.kind.as_str(), card.label.as_str()), ("part", "part"));
+    assert_eq!(card.detail.as_deref(), Some("hangs at bottom"));
+    assert!(card.ports.iter().any(|port| port.id == "tone_osc.freq"), "{:?}", card.ports);
+    let route = weave.threads.iter().find(|thread| thread.to.spore == "part:bottom").expect("the route into the part");
+    assert_eq!(route.to.port, "tone_osc.freq");
+    assert!(route.home.as_ref().is_some_and(|home| home.path == "/route/0"), "{:?}", route.home);
+    assert!(!weave.spores.iter().any(|spore| spore.id == "bottom_tone_osc"), "the part's node is inside its card");
+    assert!(!weave.spores.iter().any(|spore| spore.id == "tone" && spore.kind == "track"), "the part's track is no box here");
+    assert!(weave.spores.iter().any(|spore| spore.id == "hum" && spore.kind == "track"), "the carrier's own track stays");
+}

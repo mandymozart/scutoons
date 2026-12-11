@@ -4551,7 +4551,7 @@ impl App {
                     let top = y.max(visible.y);
                     let area = Rect { y: top, h: (visible.y + visible.h - top).max(0.0), ..visible };
                     if self.scene.is_none() && area.h >= row {
-                        self.rig_spores.draw(ui, t, &self.stage.bundle, area, self.cursor, self.started.elapsed().as_secs_f32());
+                        self.rig_spores.draw(ui, t, &self.stage.bundle, self.stage.carried_parts(), area, self.cursor, self.started.elapsed().as_secs_f32());
                     } else if self.scene.is_some() {
                         ui.text(a.x, y, t.size.small, "Open a rig to weave it in Spores.", t.color.muted);
                     }
