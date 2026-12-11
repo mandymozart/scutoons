@@ -4,6 +4,7 @@
 // turn and key steps, the panel's line. Here: the deck's values in and out (`setParam`), the knobs handed on as the core
 // answered them (`DeckState.sliders`), the mappings per deck in localStorage until a preset (#191) carries them.
 import type { Deck } from './deck.ts';
+import type { CameraSample } from './camera-sensors.ts';
 import type { MotionSample } from './motion-sensors.ts';
 import type { Spec } from './scene.ts';
 
@@ -37,6 +38,8 @@ export interface DeckControlsView {
 	midi(msg: Uint8Array): string;
 	/** one motion sample (deck-core's arrays and ms) → `[path, 0..1]` per mapping it drives */
 	motion(accel: Float32Array | number[], rotation: Float32Array | number[], orientation: Float32Array | number[], atMs: number): [string, number][];
+	/** one camera sample (the 52 blendshape coefficients in the model's order, the head's radians and the frame's values) → `[path, 0..1]` per camera mapping it drives */
+	camera(shapes: Float32Array | readonly number[], yaw: number, pitch: number, roll: number, energy: number, cx: number, cy: number, luma: number): [string, number][];
 	value(): number;
 	learned(): boolean;
 	mapped(path: string): string;
@@ -112,7 +115,6 @@ export class Hands {
 		this.problems = this.c.load_text(this.store.get(this.key) ?? '');
 	}
 
-	private save() { if (this.key) this.store.set(this.key, this.c.to_text()); }
 
 	/** where knob `path`'s value sits, 0..1 (the core's) */
 	norm(path: string): number { return this.c.norm(path, this.deck.value[path] ?? NaN); }
@@ -131,10 +133,7 @@ export class Hands {
 	}
 
 	/** `""` master · `being` · `knob:<path>` */
-	select(name: string) {
-		this.c.select(name);
-		this.selection = this.c.selection();
-	}
+	select(name: string) { this.c.select(name); this.selection = this.c.selection(); }
 
 	/** the [x, y] paths stick `side` drives now ("" none) */
 	sticks(side: number): string[] { return [...this.c.stick_paths(side)]; }
@@ -153,10 +152,7 @@ export class Hands {
 		if (py) this.set(py, ny);
 	}
 
-	stickUp(side: number) {
-		this.c.stick_up(side);
-		this.deck.touch = 0;
-	}
+	stickUp(side: number) { this.c.stick_up(side); this.deck.touch = 0; }
 
 	/** arm MIDI learn for `path` ("" disarms) */
 	learn(path: string) { this.c.learn(path); }
@@ -170,7 +166,7 @@ export class Hands {
 		const path = this.c.midi(msg);
 		if (!path) return null;
 		if (this.c.learned()) {
-			this.save();
+			if (this.key) this.store.set(this.key, this.c.to_text());
 			return { path, learned: true };
 		}
 		this.set(path, this.c.value());
@@ -182,15 +178,17 @@ export class Hands {
 		for (const [path, norm] of this.c.motion(sample.accel, sample.rotation, sample.orientation, sample.atMs)) this.set(path, norm);
 	}
 
+	/** one camera sample: every path a camera mapping drives, set like a MIDI control */
+	camera(sample: CameraSample) {
+		for (const [path, norm] of this.c.camera(sample.shapes, sample.yaw, sample.pitch, sample.roll, sample.energy, sample.centroid[0], sample.centroid[1], sample.luma)) this.set(path, norm);
+	}
+
 	/** what drives `path` ("CC 7 · 1", "" none) */
 	mapped(path: string): string {
 		return this.c.mapped(path);
 	}
 
-	unmap(path: string) {
-		this.c.unmap(path);
-		this.save();
-	}
+	unmap(path: string) { this.c.unmap(path); if (this.key) this.store.set(this.key, this.c.to_text()); }
 
 	/** the mappings as a preset would carry them (#191) */
 	get text(): string {

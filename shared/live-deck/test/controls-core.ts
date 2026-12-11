@@ -35,7 +35,7 @@ export function answer<T>(name: string, ...args: unknown[]): T {
 /** A stand-in for space-web's `DeckControls` on the deck's own scene: the selection, the knobs and the sticks answer
  *  from the fixture, the pad replays its script frame by frame (and checks the page handed in the script's state); MIDI
  *  learn binds one CC (the mapping logic is tested in Rust); `calls` records what the page handed in. */
-export function controlsOf(): DeckControlsView & { calls: unknown[][]; motionHits: [string, number][] } {
+export function controlsOf(): DeckControlsView & { calls: unknown[][]; motionHits: [string, number][]; cameraHits: [string, number][] } {
 	const calls: unknown[][] = [];
 	let selection = '';
 	let frame = 0;
@@ -44,9 +44,11 @@ export function controlsOf(): DeckControlsView & { calls: unknown[][]; motionHit
 	let bound = '';
 	let last = { value: 0, learned: false };
 	const motionHits: [string, number][] = [];
+	const cameraHits: [string, number][] = [];
 	return {
 		calls,
 		motionHits,
+		cameraHits,
 		set_deck: (sliders, sticks) => void calls.push(['set_deck', JSON.parse(sliders), sticks]),
 		select: (n) => void (selection = n),
 		selection: () => selection,
@@ -86,6 +88,10 @@ export function controlsOf(): DeckControlsView & { calls: unknown[][]; motionHit
 		motion: (accel, rotation, orientation, atMs) => {
 			calls.push(['motion', [...accel], [...rotation], [...orientation], atMs]);
 			return motionHits;
+		},
+		camera: (shapes, yaw, pitch, roll, energy, cx, cy, luma) => {
+			calls.push(['camera', [...shapes], yaw, pitch, roll, energy, cx, cy, luma]);
+			return cameraHits;
 		},
 		value: () => last.value,
 		learned: () => last.learned,
