@@ -1,0 +1,76 @@
+name = "a show row that goes to a shot comes onto it the shot's way in; a cut row cuts as before"
+about = "#1192 U3: the shot wide has a way in, the scene's own first move that ends on it (deck-space way_in.rs, set in Story's shot Inspector): a glide of 4 s. The show's rows go to iso (no way in: a cut, orthographic at once) and then to wide: the deck's camera glides from iso, the shot it stood on, and 1.25 s into the row it is still between the two (Dop `into_shot`), with the light going over (deck-space `lit_shots`). The same path a deck's Space takes the relay's address"
+
+[[step]]
+do = "load"
+document = "../server/tests/fixtures/scenes/templates/stage.json"
+
+[step.camera]
+lens = { focal = 30.0 }
+
+[[step.camera.shot]]
+id = "wide"
+target = [0.0, 1.0, 0.0]
+yaw = 20.0
+pitch = 8.0
+distance = 6.0
+lens = { focal = 50.0 }
+
+[[step.camera.move]]
+id = "into-wide"
+to = "wide"
+kind = "glide"
+length = { seconds = 4.0 }
+
+[[step.camera.shot]]
+id = "iso"
+target = [0.0, 0.5, 0.0]
+yaw = 45.0
+pitch = 35.0
+distance = 12.0
+lens = { projection = "orthographic", size = 5.0 }
+
+[[step]]
+do = "show"
+show = "show/fixtures/camera-shot.show.json"
+outlet = "left"
+expect = { rows = ["opening", "overhead", "closer"] }
+
+[step.pieces."scene:stage"]
+toml = """
+[stage]
+name = "stage"
+transition_secs = 0.5
+
+[[node]]
+id = "light"
+kind = "osc"
+freq = 220.0
+gain = 0.8
+
+[[node]]
+id = "out"
+kind = "audio_out"
+
+[[link]]
+from = "light"
+to = "out.in"
+"""
+
+# the first row picks no shot: no camera word, the scene opens on its own
+[[step]]
+do = "fire"
+row = "opening"
+expect = { do = "load", piece = "scene:stage", playing = "scene:stage" }
+
+# the overhead row goes to iso, which has no way in: a cut, orthographic at once
+[[step]]
+do = "fire"
+row = "overhead"
+expect = { addresses = ["scene:stage > shot:iso: camera"], camera = { viewing = "shot:iso", ortho = 5.0 } }
+
+# the next row goes to wide, which has a way in: it glides from iso, and is on its way after 75 frames
+[[step]]
+do = "fire"
+row = "closer"
+expect = { addresses = ["scene:stage > shot:wide: camera"], camera = { viewing = "shot:wide", between = "iso > wide" } }
