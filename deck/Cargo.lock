@@ -608,6 +608,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "camera-probe-module"
+version = "0.1.0"
+dependencies = [
+ "deck-core",
+ "deck-module",
+]
+
+[[package]]
 name = "cast"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
