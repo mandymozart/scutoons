@@ -109,7 +109,7 @@ fn a_row_to_a_shot_with_a_way_in_glides_there_in_the_light_between_and_a_cut_row
     let wide = space.camera.eye();
     let (device, queue) = device();
     space.fit_screen(SIZE.0 as f32, SIZE.1 as f32);
-    let mut gpu = SpaceGpu::new(&device, &queue, &mut space, FORMAT, SIZE);
+    let mut gpu = SpaceGpu::new(&device, &queue, &space, FORMAT, SIZE);
     gpu.sync(&device, &queue, &mut space);
     let at_wide = draw(&device, &queue, &mut gpu, &space, t);
     // the next row goes to close: its glide of two bars, 4 s at 120 bpm, from wide
