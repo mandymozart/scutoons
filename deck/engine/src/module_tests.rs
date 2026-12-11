@@ -182,7 +182,7 @@ impl ModuleInstance for Fake {
 }
 
 /// the stand-in modules by name: descriptor JSON (ABI v2) and behaviour
-const MODULES: [(&str, &str, Plays); 8] = [
+const MODULES: [(&str, &str, Plays); 9] = [
     (
         "t_wide",
         r#"{"abi":2,"name":"t_wide","version":"1","params":[{"name":"p","min":0,"max":1,"default":0.5}],"ports":[
@@ -221,6 +221,12 @@ const MODULES: [(&str, &str, Plays); 8] = [
         "t_motion_listener",
         r#"{"abi":2,"name":"t_motion_listener","version":"1","params":[],"ports":[
             {"name":"shake","dir":"in","type":"event","names":["motion.shake"],"capacity":16}]}"#,
+        Plays::Listener,
+    ),
+    (
+        "t_camera_listener",
+        r#"{"abi":2,"name":"t_camera_listener","version":"1","params":[],"ports":[
+            {"name":"blink","dir":"in","type":"event","names":["face.blink"],"capacity":16}]}"#,
         Plays::Listener,
     ),
     (
@@ -718,6 +724,42 @@ to=\"li.cross\"
         let seen = src.seen(0);
         let seen = seen.lock().unwrap();
         assert_eq!(seen.events.len(), 1, "one shake reaches the cabled module input");
+        assert_eq!(seen.events[0].1.kind(), Some(EvKind::Event));
+        assert_eq!(seen.events[0].1.frame, 0, "a trigger plays on the next block");
+    }
+
+    /// #1215 U7: the camera adapter's rate-capped blink is a routed deck event; the camera world node's cable
+    /// carries `face.blink` into the module input like any other device event.
+    #[test]
+    fn a_camera_blink_reaches_the_camera_world_nodes_cable_once() {
+        use deck_core::sensors::CameraSample;
+        use deck_events::adapters::camera::Camera;
+        let text = "[[node]]\nid=\"w\"\nkind=\"world\"\nsource=\"camera\"\nlisten=[\"face.blink\"]\n\
+                    [[node]]\nid=\"li\"\nkind=\"module:t_camera_listener\"\n[[link]]\nfrom=\"w.events\"\nto=\"li.blink\"\n";
+        let (mut e, mut h, src) = build(text, 2);
+        let routing = h.events.take_routing();
+        let mut outlets = routing.outlets;
+        let mut camera = Camera::new(&mut h.events.names, None);
+        let sample = |at_ms, closed: f32| {
+            let mut shapes = [0.0; 52];
+            shapes[deck_core::sensors::FACE_EYE_BLINK_LEFT] = closed;
+            shapes[deck_core::sensors::FACE_EYE_BLINK_RIGHT] = closed;
+            CameraSample { shapes, yaw: 0.0, pitch: 0.0, roll: 0.0, energy: 0.0, centroid: [0.0; 2], luma: 0.0, at_ms }
+        };
+        let mut out = Vec::new();
+        assert!(!camera.feed(&sample(0.0, 0.0), &mut out), "open eyes");
+        assert!(camera.feed(&sample(100.0, 0.9), &mut out));
+        assert!(!camera.feed(&sample(150.0, 0.9), &mut out), "inside the cap: one physical blink");
+        assert_eq!(out.len(), 1);
+        for ev in out {
+            for &t in routing.table.targets(ev.name) {
+                outlets[t as usize].push(ev.clone()).unwrap();
+            }
+        }
+        quantum(&mut e, 2);
+        let seen = src.seen(0);
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.events.len(), 1, "one blink reaches the cabled module input");
         assert_eq!(seen.events[0].1.kind(), Some(EvKind::Event));
         assert_eq!(seen.events[0].1.frame, 0, "a trigger plays on the next block");
     }
