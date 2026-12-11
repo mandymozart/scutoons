@@ -23,19 +23,19 @@ export class DeckControlsState {
 		stickUp: (side) => this.hands?.stickUp(side),
 		selected: () => this.choose(this.hands?.c.selection() ?? '', true)
 	};
-	/** once a frame (the page's loop): the motion samples since the last frame, then the connected pad */
+	/** once a frame (the page's loop): the motion and camera samples since the last frame, then the connected pad */
 	poll() {
 		const hands = this.hands;
 		if (!hands) return;
 		for (const reading of this.motion.takeReadings()) { hands.motion(reading.sample); this.onMotionSample?.(reading.sample); }
+		for (const reading of this.camera.takeReadings()) hands.camera(reading.sample);
 		pollPad(hands.c, typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [], this.pad);
 	}
 
 	/** #191: the deck's knobs changed (a rig's, or the deck's own scene's again) – the sticks and the selection follow */
 	useParams(specs: Record<string, Spec>, sticks: [string, string][] | null) {
 		this.hands?.useParams(specs, sticks);
-		this.selection = this.hands?.selection ?? '';
-		this.tick++;
+		this.selection = this.hands?.selection ?? ''; this.tick++;
 	}
 
 	/** the panel's line: what the sticks drive now (the core's) */

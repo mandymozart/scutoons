@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { Hands, arcPoint, deflection, mappingKey, type Store } from '../src/controls.ts';
 import { connectMidi, midiSupported, type MidiAccessLike, type MidiInputLike, type MidiOutputLike } from '../src/midi.ts';
 import type { MotionSample } from '../src/motion.ts';
+import type { CameraSample } from '../src/camera-sensors.ts';
 import { answer, controlsOf } from './controls-core.ts';
 import { OWN_PARAMS } from './own.ts';
 
@@ -108,6 +109,21 @@ test('Hands: every motion sample reaches the controls and sets its mapped paths'
 		'the stub view records every sample'
 	);
 	assert.equal(deck.value[path], answer('value_at', path, 1), 'the motion control\'s 0..1 on the knob\'s range – the core\'s');
+});
+
+test('Hands: a camera sample reaches the core and sets its mapped paths', () => {
+	const c = controlsOf();
+	const deck = fakeDeck();
+	const h = new Hands(c, deck, OWN_PARAMS);
+	const path = Object.keys(OWN_PARAMS).find((p) => answer('value_at', p, 1) !== undefined)!;
+	c.cameraHits.push([path, 1]);
+	const shapes = [1, ...new Array(51).fill(0)];
+	const sample: CameraSample = { shapes, yaw: Math.PI / 4, pitch: 0, roll: 0, energy: 0.6, centroid: [0.25, 0.75], luma: 0.4, atMs: 10 };
+	h.camera(sample);
+	assert.deepEqual(c.calls.filter((call) => call[0] === 'camera'), [
+		['camera', shapes, sample.yaw, sample.pitch, sample.roll, sample.energy, sample.centroid[0], sample.centroid[1], sample.luma]
+	]);
+	assert.equal(deck.value[path], answer('value_at', path, 1), 'the camera control\'s 0..1 on the knob\'s range – the core\'s');
 });
 
 test('Web MIDI: every input\'s messages, inputs plugged in later, closed cleanly', async () => {

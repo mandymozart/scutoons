@@ -53,7 +53,7 @@ mod way_b;
 /// the browser's video decoders behind deck-media
 mod webcodecs;
 
-use deck_core::sensors::MotionSample;
+use deck_core::sensors::{CameraSample, MotionSample};
 use deck_space::controls::{Controls, Midi, Selection};
 use deck_space::graph::{Graph, Kind};
 use deck_space::quality::{Governor, Gpu, Level, Presets};
@@ -1270,6 +1270,25 @@ impl DeckControls {
         let sample = MotionSample::new(xyz(&accel), xyz(&rotation), q(&orientation), at_ms);
         let out = js_sys::Array::new();
         for (path, norm) in self.c.motion(&sample) {
+            let hit = js_sys::Array::new();
+            hit.push(&JsValue::from_str(path));
+            hit.push(&JsValue::from_f64(norm as f64));
+            out.push(&hit);
+        }
+        out
+    }
+
+    /// One camera sample in deck-core's channel semantics (the 52 blendshape coefficients in the model's order, the head's
+    /// yaw, pitch and roll in radians, the frame's movement energy, the moving content's centroid x/y and the mean luma):
+    /// `[path, 0..1]` per camera mapping it drives, like a bound MIDI control.
+    pub fn camera(&self, shapes: Vec<f32>, yaw: f32, pitch: f32, roll: f32, energy: f32, centroid_x: f32, centroid_y: f32, luma: f32) -> js_sys::Array {
+        let mut coefficients = [0.0f32; 52];
+        for (i, value) in coefficients.iter_mut().enumerate() {
+            *value = shapes.get(i).copied().unwrap_or(0.0);
+        }
+        let sample = CameraSample { shapes: coefficients, yaw, pitch, roll, energy, centroid: [centroid_x, centroid_y], luma, at_ms: 0.0 };
+        let out = js_sys::Array::new();
+        for (path, norm) in self.c.camera(&sample) {
             let hit = js_sys::Array::new();
             hit.push(&JsValue::from_str(path));
             hit.push(&JsValue::from_f64(norm as f64));
