@@ -17,7 +17,6 @@ use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls;
 use deck_spores::authoring::edit as canvas_edit;
 use deck_spores::results::story::loops::LoopWarning;
-use deck_spores::builtin;
 use deck_spores::host::{Canvas, Head, Host, Let};
 use deck_spores::input::{Event, Gesture};
 use deck_spores::menu as spore_menu;
@@ -710,34 +709,30 @@ impl StoryCanvas {
         self.add.take()
     }
 
-    /// A chosen add row: the spore made of its candidate, placed where the menu stood (`near`), joined
-    /// when the addition carries the let-go wire's join.
-    pub(crate) fn add_row(&self, story: &mut Story, near: Point, addition: spore_checks::SporeAddition, library: &[registry::LibraryItem]) -> bool {
+    /// A chosen add row through deck-spores' one landing: the spore made of its candidate, placed where the menu
+    /// stood (`near`), joined when the addition carries the let-go wire's join.
+    pub(crate) fn add_row(&self, story: &mut Story, near: Point, candidate: &spore_checks::Candidate, join: Option<spore_checks::SporeJoin>) -> bool {
         let Some(slot) = story.canvas_slot().cloned() else {
             return false;
         };
         let Some(doc) = story.canvas_doc() else {
             return false;
         };
-        let Some(canvas) = result_story::canvas(doc, &slot.scene, &slot.representation) else {
+        let landing = (|| {
+            let canvas = result_story::canvas(doc, &slot.scene, &slot.representation)?;
+            let taken = result_story::taken_spore_ids(doc, &slot.scene, &slot.representation).ok()?;
+            let place = deck_spores::add::Place { canvas, spore_ids: &taken };
+            Some(deck_spores::add::land(&place, candidate, near, join))
+        })();
+        let Some(landing) = landing else {
             return false;
         };
-        let Some(candidate) = Self::candidates(story, library)
-            .into_iter()
-            .find(|candidate| candidate.id == addition.spore_kind)
-        else {
-            return false;
-        };
-        let Ok(id) = result_story::free_spore_id(doc, &slot.scene, &slot.representation, &candidate.label) else {
-            return false;
-        };
-        let spore = builtin::candidate_spore(&candidate, &id, canvas);
         self.canvas_command(
             story,
             canvas_edit::Command::Add {
-                spore: Box::new(spore),
-                at: near,
-                join: addition.wire,
+                spore: landing.spore,
+                at: landing.at,
+                join: landing.join,
             },
         )
     }

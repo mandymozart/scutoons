@@ -170,19 +170,17 @@ impl Host {
         protocol::spore_network::Point { x: f64::from(world.0 / unit), y: f64::from(world.1 / unit) }
     }
 
-    /// One add row as the row edit the host applies: the same `SporeAddition` in as every canvas, one
+    /// One add row as the row edit the host applies: the same candidate and `SporeAddition` in as every canvas, one
     /// `Command::Add`-shaped op out (`rows::Edit::AddSpore`: spore, place, optional join). deck-show checks it.
-    pub(super) fn row_spore_add(&self, addition: &protocol::spore_checks::SporeAddition, at: protocol::spore_network::Point, library: &[deck_spores::registry::LibraryItem]) -> Result<deck_show::rows::Edit, String> {
+    pub(super) fn row_spore_add(&self, candidate: &protocol::spore_checks::Candidate, addition: &protocol::spore_checks::SporeAddition, at: protocol::spore_network::Point) -> Result<deck_show::rows::Edit, String> {
         let show = self.shown();
         let Some(row) = show.rows.get(self.row).map(|r| r.id.clone()) else { return Err("no row selected".into()) };
-        let sources = deck_spores::registry::Sources { library, ..deck_spores::registry::Sources::default() };
-        let candidates = deck_spores::registry::candidates(&sources, &deck_spores::registry::Place::Row);
-        let candidate = candidates.iter().find(|candidate| candidate.id == addition.spore_kind)
-            .ok_or_else(|| format!("{}: no such spore here", addition.spore_kind))?;
-        let id = deck_show::rows::free_spore_id(show, &row, &candidate.label)?;
+        let projected = deck_show::weave::show_weave(show, self.row);
+        let taken: Vec<String> = projected.spores.iter().map(|spore| spore.id.clone()).collect();
         let canvas = format!("show:{}/{}", show.id, row);
-        let spore = Box::new(deck_spores::builtin::candidate_spore(candidate, &id, &canvas));
-        Ok(deck_show::rows::Edit::AddSpore { row, spore, at, join: addition.wire.clone() })
+        let place = deck_spores::add::Place { canvas: &canvas, spore_ids: &taken };
+        let landing = deck_spores::add::land(&place, candidate, at, addition.wire.clone());
+        Ok(deck_show::rows::Edit::AddSpore { row, spore: landing.spore, at: landing.at, join: landing.join })
     }
 
     /// a check run: `ids` selected as shift + clicks would, then F over the canvas frames them

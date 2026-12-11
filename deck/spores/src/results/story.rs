@@ -1507,11 +1507,20 @@ fn live_listeners(doc: &Value, chapter: &str, scene: &str, representation: &str)
     Ok(live)
 }
 
-/// A spore id free on the slot's canvas: none the use reads, none its master holds (one may be left out here).
-pub fn free_spore_id(doc: &Value, scene: &str, representation: &str, name: &str) -> Result<String, String> {
+/// The spore ids taken on the slot's canvas: those the use reads, those its master holds (one may be left out here),
+/// and `source`, which stays free for the use's own injected source.
+pub fn taken_spore_ids(doc: &Value, scene: &str, representation: &str) -> Result<Vec<String>, String> {
     let mut read = use_canvas(doc, scene, representation)?.ok_or("The slot has no canvas.")?;
     read.spores.extend(master(doc, scene, representation)?.into_iter().flat_map(|master| master.spores));
-    Ok(read.free_spore_id(name))
+    let mut taken: Vec<String> = read.spores.into_iter().map(|spore| spore.id).collect();
+    taken.push(builtin::SOURCE.into());
+    Ok(taken)
+}
+
+/// A spore id free on the slot's canvas: none the use reads, none its master holds (one may be left out here).
+pub fn free_spore_id(doc: &Value, scene: &str, representation: &str, name: &str) -> Result<String, String> {
+    let taken = taken_spore_ids(doc, scene, representation)?;
+    Ok(crate::add::free_spore_id(name, &taken))
 }
 
 /// The overwrites the slot's use holds over its master (MASTERS.md rule 7), each with the spore it is on and its mark:

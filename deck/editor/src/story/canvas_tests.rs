@@ -131,10 +131,17 @@ fn a_library_item_is_in_the_slots_add_rows() {
     let library = [registry::LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
     assert!(canvas.offer_add(&story, None, (12.0, 10.0), &library));
     let ask = canvas.take_add().expect("the add menu opens");
-    let row = ask.list.rows.iter().find(|row| row.addition.spore_kind == "library:catpope/scene:nave")
-        .expect("the Library item is one of menu::add_rows' rows");
-    assert_eq!(row.label, "catpope · Nave");
-    assert!(row.addable(), "{}", row.shown_detail());
+    let (candidate, addition) = {
+        let row = ask.list.rows.iter().find(|row| row.addition.spore_kind == "library:catpope/scene:nave")
+            .expect("the Library item is one of menu::add_rows' rows");
+        assert_eq!(row.label, "catpope · Nave");
+        assert!(row.addable(), "{}", row.shown_detail());
+        (row.candidate.clone(), row.addition.clone())
+    };
+    assert!(canvas.add_row(&mut story, ask.near.clone(), &candidate, addition.wire), "the slot host lands the picked candidate");
+    canvas.sync(&story);
+    let drawn = canvas.host.drawn.as_ref().expect("the canvas projects after the add");
+    assert!(drawn.weave.spores.iter().any(|spore| spore.kind == protocol::spore_checks::LIBRARY_SOURCE), "the Library source is projected");
 }
 
 /// #1225 unit 11: Render's preset item offers every deck-video preset, and the chosen one lands on the canvas where

@@ -9,7 +9,7 @@
 //! broken wire it is (§types), never silently dropped.
 use serde::{Deserialize, Serialize};
 
-use super::{overlaid, slug, value_at, CanvasDoc, Over};
+use super::{overlaid, value_at, CanvasDoc, Over};
 use crate::builtin;
 use protocol::spore_checks::{self, SporeJoin};
 use protocol::spore_network as sp;
@@ -129,23 +129,9 @@ impl CanvasDoc {
     /// A spore id the canvas does not use yet: the name's slug, numbered `-2`, `-3` … when taken.
     /// `source` stays free for the use's own injected source.
     pub fn free_spore_id(&self, name: &str) -> String {
-        let taken = |id: &str| {
-            id == builtin::SOURCE || self.spores.iter().any(|spore| spore.id == id)
-        };
-        let base = slug(name);
-        let base = if base.is_empty() { "spore" } else { base.as_str() };
-        let mut n = 1;
-        loop {
-            let id = if n == 1 {
-                base.to_string()
-            } else {
-                format!("{base}-{n}")
-            };
-            if !taken(&id) {
-                return id;
-            }
-            n += 1;
-        }
+        let mut taken: Vec<String> = self.spores.iter().map(|spore| spore.id.clone()).collect();
+        taken.push(builtin::SOURCE.into());
+        crate::add::free_spore_id(name, &taken)
     }
 
     /// Whether the command touches only what the use `own` adds: its added spores taken out, a wire to or from one

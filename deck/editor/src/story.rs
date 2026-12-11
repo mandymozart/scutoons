@@ -447,9 +447,9 @@ impl App {
         });
     }
 
-    pub(crate) fn story_add(&mut self, near: protocol::spore_network::Point, addition: protocol::spore_checks::SporeAddition, library: &[deck_spores::registry::LibraryItem]) -> bool {
+    pub(crate) fn story_add(&mut self, near: protocol::spore_network::Point, candidate: &protocol::spore_checks::Candidate, join: Option<protocol::spore_checks::SporeJoin>) -> bool {
         let story = &mut self.story_editor;
-        story.canvas.add_row(&mut story.story, near, addition, library)
+        story.canvas.add_row(&mut story.story, near, candidate, join)
     }
 
     pub(crate) fn story_context(&mut self, x: f32, y: f32) -> bool {
