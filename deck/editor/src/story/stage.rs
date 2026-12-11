@@ -147,6 +147,7 @@ impl NativeStage {
         if let Some(frame) = self.scene.frame() {
             let cache = crate::cache_dir();
             frame.set_playhead(playhead(animatic));
+            frame.set_way_in(animatic.and_then(|frame| frame.way_from.clone()));
             let cdn = paint.cdn;
             let picture = frame.draw(&mut target(&mut paint, t, &cache.join("sets")), (Some(layout.scene), layout.camera), through, &story.stage_look(), |files| {
                 crate::part_files::loaders_for(&cache, cdn, files)

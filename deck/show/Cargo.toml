@@ -26,6 +26,8 @@ deck-sequence = { path = "../sequence" }
 deck-kit = { path = "../kit", features = ["live"] }
 # #478: `role: name`, said once for the deck's Live page and the conductor (deck-ui live.rs)
 deck-ui = { path = "../ui" }
+# #1214: the one sensor vocabulary and its states (layout.rs, ctx.rs) – a deck's report names what it lacks of them
+deck-module = { path = "../module" }
 
 [dev-dependencies]
 # the sequence vectors' one reader (tests/sequence.rs)

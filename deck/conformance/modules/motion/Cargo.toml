@@ -1,0 +1,16 @@
+# motion-probe – a conformance probe of the sensor feed (#1214): a control-domain module that needs `motion` and writes
+# two of its channels each block, so a test sees a deck's sensor reading reach a module node, and a block without one
+# skipped. A test module, not a factory module: deck-native's tests/modules.rs builds it for wasm32 and plays it.
+[package]
+name = "motion-probe-module"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+deck-module = { path = "../../../module" }

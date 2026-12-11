@@ -5,6 +5,7 @@
 //! (`found_by`), and the typeahead only shows what it answers. A note (`with_note`) is one muted line under the field:
 //! why the list is empty or not fresh, said where the list would be.
 use crate::base::text::Field;
+use crate::base::signal::{Signal, SignalTable};
 use crate::base::tokens::Tokens;
 use crate::base::draw::DrawList;
 use super::controls::Rect;
@@ -54,6 +55,8 @@ pub struct Typeahead {
     find: Option<Find>,
     /// one muted line under the field (why the list is empty or not fresh)
     note: Option<String>,
+    /// a row id whose detail starts with this type's pin
+    pins: Vec<(usize, Signal)>,
 }
 
 /// every word of `query` somewhere in the item, whatever the case
@@ -64,7 +67,7 @@ fn matches(item: &Item, query: &str) -> bool {
 
 impl Typeahead {
     pub fn new(items: Vec<Item>, x: f32, y: f32) -> Typeahead {
-        let mut t = Typeahead { disabled: Vec::new(), dim: Vec::new(), items, field: Field::with(""), shown: Vec::new(), at: 0, x, y, rows: Vec::new(), frame: (0.0, 0.0, 0.0), find: None, note: None };
+        let mut t = Typeahead { disabled: Vec::new(), dim: Vec::new(), items, field: Field::with(""), shown: Vec::new(), at: 0, x, y, rows: Vec::new(), frame: (0.0, 0.0, 0.0), find: None, note: None, pins: Vec::new() };
         t.field.focused = true;
         t.narrow();
         t
@@ -92,6 +95,12 @@ impl Typeahead {
 
     pub fn with_dim(mut self, ids: Vec<usize>) -> Self {
         self.dim = ids;
+        self
+    }
+
+    /// rows whose detail is a wire type: the type's pin is drawn before its word
+    pub fn with_pins(mut self, pins: Vec<(usize, Signal)>) -> Self {
+        self.pins = pins;
         self
     }
 
@@ -234,11 +243,18 @@ impl Typeahead {
             let item = &self.items[i];
             let color = if self.disabled.contains(&item.id) || self.dim.contains(&item.id) { t.color.muted } else { t.color.text };
             let label = ui.text(x + pad, top + text_y, font, &item.label, color);
-            // the detail right-aligned in the room the label leaves, cut to it (#551: a long reason never runs over the label)
-            let room = ((WIDTH - 3.0 * pad - label) / adv).max(0.0) as usize;
+            // the detail right-aligned in the room the label leaves, its pin before the type's word where it carries one
+            let pin = self.pins.iter().find(|(id, _)| *id == item.id).map(|(_, signal)| *signal);
+            let pin_room = pin.map_or(0.0, |_| font * 0.95);
+            let room = ((WIDTH - 3.0 * pad - label - pin_room) / adv).max(0.0) as usize;
             let detail = super::controls::fit(&item.detail, room);
             let w = adv * detail.chars().count() as f32;
-            ui.text(x + WIDTH - pad - w, top + text_y, font, &detail, t.color.muted);
+            let detail_x = x + WIDTH - pad - w;
+            if let Some(signal) = pin {
+                let r = font * 0.32;
+                ui.pin((detail_x - pin_room * 0.55, top + row * 0.5), r, (signal.shape(), (1.0, 0.0)), t.color.signals.of(signal), t.color.surface);
+            }
+            ui.text(detail_x, top + text_y, font, &detail, t.color.muted);
             self.rows.push((top, i));
         }
         ui.restore_halo(halo);
@@ -333,4 +349,14 @@ mod tests {
         assert_eq!(t.chosen(), Some(1));
         assert_eq!(Typeahead::new(vec![item(1, "ab"), item(2, "cd")], 0.0, 0.0).with_query("c").chosen(), Some(2));
     }
+    #[test]
+    fn a_rows_type_starts_with_the_signals_pin() {
+        let items = vec![Item { id: 1, label: "Driver, start".into(), detail: "event".into() }, Item { id: 2, label: "Render".into(), detail: "video".into() }];
+        let mut t = Typeahead::new(items, 0.0, 0.0).with_pins(vec![(1, Signal::Event)]);
+        let mut d = DrawList::new(0.6);
+        t.draw(&mut d, &Tokens::default(), (1600.0, 900.0));
+        let triangles = d.prims().iter().filter(|prim| matches!(prim, crate::base::draw::Prim::Poly { n: 3, .. })).count();
+        assert_eq!(triangles, 1, "the event row alone has the triangle pin: {:?}", d.prims());
+    }
+
 }

@@ -392,7 +392,7 @@
 				learn={ctl.learn}
 				learning={ctl.learning}
 				midi={ctl.midiStatus}
-				motion={ctl.motionState} mapped={ctl.mapped}
+				motion={ctl.motionState} place={ctl.placeState} mapped={ctl.mapped}
 				turns={ctl.hands?.c ?? null}
 				onset={(p, v) => engine?.deck?.setParam(p, v)}
 				onpick={ctl.pick}

@@ -22,7 +22,8 @@
 //! monitor (#364, deck-core `monitor::AudioWindow`) `lc_note_block(us)`, `lc_note_analysis(us)`, `lc_note_gap(ms)`,
 //! `lc_note_warm(ms)`, `lc_monitor_take() -> ptr` (`lc_monitor_words()` f64 for the page's monitor); the browser motion
 //! adapter's deck-core sensor rules (#1214) `lc_motion_orientation(...) -> ptr` (four f32), `lc_motion_fold(...) -> ptr`
-//! (tilt.x, tilt.y, turn, accel as four f32), `lc_motion_shake(accel, at_ms) -> bool`, `lc_motion_shake_reset()`. The control
+//! (tilt.x, tilt.y, turn, accel as four f32), `lc_motion_shake(accel, at_ms) -> bool`, `lc_motion_shake_reset()`, `lc_place_fold(lat, lon, accuracy,
+//! precise) -> ptr` (place lat, lon, accuracy as three f64, coarse unless `precise`). The control
 //! half steps inside the render (every 128-frame quantum) – there is no step export. A grown memory detaches the views – the
 //! host re-makes them (shared/live-core).
 pub mod clock;
@@ -37,7 +38,7 @@ pub use crate::clock::Clock;
 pub use crate::core::{Core, DmxInputReport};
 use deck_core::lead::{AdaptiveLead, DeviceClass};
 use deck_core::monitor::AudioWindow;
-use deck_core::sensors::{fold_motion_parts, orientation_quat, MotionSample, ShakeDetector, MOTION_VALUE_ORDER};
+use deck_core::sensors::{fold_motion_parts, fold_place, orientation_quat, MotionSample, PlacePrecision, PlaceSample, ShakeDetector, MOTION_VALUE_ORDER};
 use deck_core::tempo::Anchor;
 use deck_engine::control::Context;
 
@@ -70,6 +71,8 @@ pub struct Host {
     motion_values: [f32; 4],
     motion_orientation: [f32; 4],
     motion_shake: ShakeDetector,
+    /// #1214: the position fold's last answer (`place:lat`, `place:lon`, `place:accuracy`)
+    place_values: [f64; 3],
 }
 
 /// #467: the scene a crossfade leaves – it keeps rendering while it fades out, the new one fades in over the same frames.
@@ -91,7 +94,7 @@ impl Host {
     pub fn new(rate: f32, channels: usize) -> Host {
         let lead = AdaptiveLead::of(DeviceClass::Desktop);
         let audio = AudioWindow::with_lead(lead.current(), rate);
-        Host { rate, channels, inbox: vec![0; INBOX], outbox: Vec::new(), core: None, clock: Clock::new(rate), lead, audio, words: vec![0.0; AudioWindow::WORDS], rendered: 0, context: None, fading: None, mix: Vec::new(), motion_values: [0.0; 4], motion_orientation: [0.0; 4], motion_shake: ShakeDetector::new() }
+        Host { rate, channels, inbox: vec![0; INBOX], outbox: Vec::new(), core: None, clock: Clock::new(rate), lead, audio, words: vec![0.0; AudioWindow::WORDS], rendered: 0, context: None, fading: None, mix: Vec::new(), motion_values: [0.0; 4], motion_orientation: [0.0; 4], motion_shake: ShakeDetector::new(), place_values: [0.0; 3] }
     }
 
     /// The inbox, at least `len` bytes.
@@ -296,6 +299,16 @@ impl Host {
         self.motion_shake.reset();
     }
 
+    /// #1214: one position fix through deck-core's place fold, coarse unless `precise`; the answer order is
+    /// `place:lat`, `place:lon`, `place:accuracy`, stable until the next call.
+    pub fn place_fold(&mut self, lat: f64, lon: f64, accuracy: f32, precise: bool) -> *const f64 {
+        let sample = PlaceSample { lat, lon, accuracy, heading: 0.0, speed: 0.0, at_ms: 0.0 };
+        let precision = if precise { PlacePrecision::Precise } else { PlacePrecision::Coarse };
+        let values = fold_place(&sample, precision);
+        self.place_values = [values.lat, values.lon, values.accuracy as f64];
+        self.place_values.as_ptr()
+    }
+
     /// #1214: one raw motion sample into the loaded deck's device input path; the answer is how many shake events it
     /// caused (0 or 1). A stopped engine has no bus and answers 0.
     pub fn motion_input(&mut self, sample: MotionSample) -> u32 {
@@ -431,6 +444,13 @@ pub extern "C" fn lc_motion_shake(accel: f32, at_ms: f64) -> u32 {
 #[no_mangle]
 pub extern "C" fn lc_motion_shake_reset() {
     with(|h| h.motion_shake_reset())
+}
+
+/// #1214: one geolocation fix (degrees, metres) through deck-core's place fold; `precise` 0 is the coarse default.
+/// The three f64 (lat, lon, accuracy) are at the returned address until the next place call.
+#[no_mangle]
+pub extern "C" fn lc_place_fold(lat: f64, lon: f64, accuracy: f32, precise: u32) -> *const f64 {
+    with(|h| h.place_fold(lat, lon, accuracy, precise != 0))
 }
 
 /// #1214: one raw motion sample (accel x/y/z, rotation x/y/z, orientation x/y/z/w, adapter ms) into the loaded deck's
@@ -702,5 +722,15 @@ mod tests {
         let peak = |c: usize| out[c..].iter().step_by(6).fold(0.0f32, |m, x| m.max(x.abs()));
         assert!(peak(0) > 0.3 && peak(1) > 0.3);
         assert!((2..6).all(|c| peak(c) == 0.0), "no outlet on 3..6");
+    }
+
+    #[test]
+    fn a_place_fix_comes_out_coarse_unless_precise() {
+        let mut h = Host::new(48_000.0, 2);
+        let read = |p: *const f64| unsafe { std::slice::from_raw_parts(p, 3).to_vec() };
+        let coarse = read(h.place_fold(52.512_345, 13.398_765, 8.0, false));
+        assert!((coarse[0] - 52.512).abs() < 1e-9 && (coarse[1] - 13.399).abs() < 1e-9, "{coarse:?}");
+        assert_eq!(coarse[2], 100.0);
+        assert_eq!(read(h.place_fold(52.512_345, 13.398_765, 8.0, true)), vec![52.512_345, 13.398_765, 8.0]);
     }
 }

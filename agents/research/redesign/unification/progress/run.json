@@ -897,7 +897,7 @@
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-10T17:32:56+01:00",
+   "recorded_at": "2026-12-11T06:11:29+01:00",
    "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -909,12 +909,12 @@
    "name": "Claude C",
    "role": "worker",
    "color": "#d97757",
-   "state": "returned",
-   "current": 1117,
-   "task": "#1117 waits for the owner's phone test; do not merge or clean the workspace",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-08T12:01:33+01:00",
-   "dispatch_id": "list-20261208-claude-c-1117",
+   "recorded_at": "2026-12-11T06:19:36+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -983,20 +983,20 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
-   "current": 1205,
-   "task": "#1205 (S) #1205 leftovers: type as pin plus word in the typeahead row, first header while typing on a wire menu, Toon and Universe rows, pictures",
+   "state": "returned",
+   "current": 1198,
+   "task": "#1198 (S) #1198 a loop spore, looping on purpose, finite or infinite: first unit",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-11T00:32:19+01:00",
-   "dispatch_id": "list-20261211-devin-a-CODE",
+   "recorded_at": "2026-12-11T05:16:10+01:00",
+   "dispatch_id": "list-20261211-devin-a-1198u1",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "SWE 2.1 only (free); integrator review/merge remains"
+   "note": "RETURN: main 23a0de410 already contains #1198 u1/u2; no lane branch or worktree needed; #1199 remains open"
   },
   {
    "id": "devin-b",
@@ -1004,15 +1004,15 @@
    "name": "Devin B",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
+   "state": "blocked",
    "current": 1208,
-   "task": "#1208 (S) #1208 next unit: one way to add a spore, on every canvas",
+   "task": "#1208 (S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library",
    "queue": [],
-   "recorded_at": "2026-12-11T00:32:20+01:00",
-   "dispatch_id": "list-20261211-devin-b-CODE",
+   "recorded_at": "2026-12-11T05:16:10+01:00",
+   "dispatch_id": "list-20261211-devin-b-1208u1main",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "SWE 2.1 only (free); integrator review/merge remains"
+   "note": "BLOCKED: lane workspace busy with clean returned feature/1208-u1; dispatch asks to continue it but lacks continue: marker"
   },
   {
    "id": "devin-c",
@@ -1020,20 +1020,20 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
-   "current": 1224,
-   "task": "#1224 (S) #1224 next unit: the look Ink on the stage and as a still",
+   "state": "returned",
+   "current": 1197,
+   "task": "#1197 (S) #1197 loop warning while wiring and picking, by simulating the runs: first unit",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-11T00:32:20+01:00",
-   "dispatch_id": "list-20261211-devin-c-CODE",
+   "recorded_at": "2026-12-11T05:18:35+01:00",
+   "dispatch_id": "list-20261211-devin-c-1197u1",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "SWE 2.1 only (free); main advanced to f9e08dc2 during validation and is not contained"
+   "note": "RETURN: main 23a0de410 already contains #1197 u1; no lane branch or worktree needed"
   },
   {
    "id": "deepseek-a",
@@ -1132,13 +1132,6 @@
  ],
  "running": [
   {
-   "n": 1117,
-   "state": "running",
-   "title": "XR prototype, one target",
-   "agent": "Claude C",
-   "note": ""
-  },
-  {
    "n": 1209,
    "state": "running",
    "title": "DeepSeek B, READ-ONLY: prep for #1209",
@@ -1181,25 +1174,11 @@
    "note": ""
   },
   {
-   "n": 1205,
-   "state": "running",
-   "title": "(S) #1205 leftovers: type as pin plus word in the typeahead row, first header while typing on a wire menu, Toon and Universe rows, pictures",
-   "agent": "Devin A",
-   "note": ""
-  },
-  {
-   "n": 1208,
-   "state": "running",
-   "title": "(S) #1208 next unit: one way to add a spore, on every canvas",
-   "agent": "Devin B",
-   "note": ""
-  },
-  {
    "n": 1224,
-   "state": "running",
+   "state": "returned",
    "title": "(S) #1224 next unit: the look Ink on the stage and as a still",
    "agent": "Devin C",
-   "note": ""
+   "note": "RETURN: no missing cheap-lane unit; main already contains u5/u6"
   },
   {
    "n": 1216,
@@ -1207,6 +1186,27 @@
    "title": "#1216 a run for one shot also takes the figures' keys of that shot's time",
    "agent": "DeepSeek B",
    "note": ""
+  },
+  {
+   "n": 1208,
+   "state": "blocked",
+   "title": "(S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library",
+   "agent": "Devin B",
+   "note": "BLOCKED: existing clean feature/1208-u1 workspace; missing continue marker"
+  },
+  {
+   "n": 1197,
+   "state": "returned",
+   "title": "(S) #1197 loop warning while wiring and picking, by simulating the runs: first unit",
+   "agent": "Devin C",
+   "note": "RETURN: main already contains u1; no work needed"
+  },
+  {
+   "n": 1198,
+   "state": "returned",
+   "title": "(S) #1198 a loop spore, looping on purpose, finite or infinite: first unit",
+   "agent": "Devin A",
+   "note": "RETURN: main already contains u1/u2; no work needed"
   }
  ],
  "waiting": [

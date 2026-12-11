@@ -47,6 +47,9 @@ mod model;
 mod outlet;
 mod scene;
 mod vote;
+/// the way-B measurement (a build of its own)
+#[cfg(feature = "way-b")]
+mod way_b;
 /// the browser's video decoders behind deck-media
 mod webcodecs;
 

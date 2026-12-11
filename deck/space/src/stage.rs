@@ -28,7 +28,7 @@ mod ui;
 pub use light::Light;
 
 const COMMON: &str = include_str!("shaders/stage/common.wgsl");
-const OFFSCREEN: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+pub(crate) const OFFSCREEN: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// how long a chapter's cut cross-fades (s)
 const FADE: f32 = 0.35;
 

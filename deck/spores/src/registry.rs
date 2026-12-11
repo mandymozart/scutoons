@@ -1,7 +1,7 @@
 //! The one add list (ONE-CANVAS.md, unit 1): the spores a canvas can add, from one provider for each family. What is
 //! offered depends on what is open (`Sources`) and on nothing else; the place the canvas is opened on only says which of
 //! it is relevant there (`Relevance`), so every canvas is given the same ids. A new family is one more provider.
-use crate::builtin::{self, dmx_event, event, ADDRESSED, HAND, LIBRARY};
+use crate::builtin::{self, dmx_event, event, far_event, ADDRESSED, HAND, LIBRARY};
 use crate::results::{pick, story};
 use crate::wildcard::Wildcard;
 use deck_space::graph::Kind;
@@ -110,6 +110,8 @@ const PROVIDERS: [Provider; 13] = [
     Provider { offers: |_| vec![Candidate::new(builtin::LOOP, "Loop", sp::Family::Rule, builtin::loop_items(""))], fits: |place, _| place.makes_versions() },
     Provider { offers: |_| Wildcard::ALL.map(Wildcard::candidate).into(), fits: |place, _| place.makes_versions() },
     Provider { offers: modules, fits: |place, _| place.plays_sound() || place.makes_versions() || matches!(place, Place::Row) },
+    // no far transport or grant exists yet (#1151's external remainder), so the wide scopes are listed but fit no canvas yet
+    Provider { offers: wide_events, fits: |_, _| false },
     Provider { offers: chapter_events, fits: of_another_use },
     Provider { offers: target_events, fits: |place, _| matches!(place, Place::Slot { .. }) },
     // a Library source from another toon: relevant where a canvas can hear a far source (slot, rig track, row)
@@ -145,6 +147,16 @@ fn own_events(_: &Sources) -> Vec<Candidate> {
     let mut all = vec![event(&story::event_kind(story::CHANGED), "On change")];
     all.extend(canvas_events::ALL.map(|name| event(&story::event_kind(name), name)));
     all
+}
+
+/// The wider event scopes as ordinary rows of the one list. Their transport is not built (#1151's external remainder):
+/// each names the clearance it would need, through the same missing-clearance refusal as every other row.
+fn wide_events(_: &Sources) -> Vec<Candidate> {
+    let mut toon = far_event("event:toon", "Toon event");
+    toon.clearance = Some("toon editor".into());
+    let mut universe = far_event("event:universe", "Universe event");
+    universe.clearance = Some("two-toon listener grant".into());
+    vec![toon, universe]
 }
 
 fn midi(_: &Sources) -> Vec<Candidate> {
@@ -259,7 +271,7 @@ mod tests {
             assert_eq!(ids(place), slot, "{place:?}");
         }
         for id in [
-            "event:hand", "event:changed", "event:canvas:failed", "event:midi:16", "event:canvas:drone:canvas.started",
+            "event:hand", "event:changed", "event:canvas:failed", "event:toon", "event:universe", "event:midi:16", "event:canvas:drone:canvas.started",
             "render", "pick", "prompt", "condition", "loop", "wildcard:canon", "mixer", "events",
             "event:address:story:chapter:catpope:3/story-25/render#canvas.failed",
             "event:address:story:chapter:catpope:3/story-26/render#canvas.failed",
@@ -427,7 +439,8 @@ mod tests {
         assert_eq!(fits[0], "By hand");
         assert!(fits.contains(&"drone · canvas.started") && fits.contains(&"DMX channel 512") && node_kinds().iter().all(|kind| fits.contains(kind)), "{fits:?}");
         assert!(all.rows.iter().any(|row| row.label == "Render" && row.group == Group::Elsewhere), "an entry that does not fit is listed, not hidden");
-        assert!(all.rows.iter().all(|row| row.reason.is_none()), "no place refuses a row: {:?}", all.rows.iter().filter_map(|row| row.reason.as_ref()).collect::<Vec<_>>());
+        assert!(all.rows.iter().all(|row| row.reason.is_none() || matches!(row.addition.spore_kind.as_str(), "event:toon" | "event:universe")),
+            "only the wide scopes' missing clearances refuse a row, never its place: {:?}", all.rows.iter().filter_map(|row| row.reason.as_ref()).collect::<Vec<_>>());
 
         // an Events patch's start takes a local note: By hand, not a tone's output
         let starts = |from: sp::End| on_rig(&checks, Some(&from)).iter()

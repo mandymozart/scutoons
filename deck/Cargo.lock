@@ -1335,6 +1335,7 @@ dependencies = [
  "serde",
  "serde_json",
  "toml 0.8.23",
+ "wat",
 ]
 
 [[package]]
@@ -1591,6 +1592,7 @@ version = "0.1.0"
 dependencies = [
  "deck-core",
  "deck-kit",
+ "deck-module",
  "deck-sequence",
  "deck-space",
  "deck-ui",
@@ -3329,6 +3331,13 @@ dependencies = [
  "deck-module-host",
  "module-bench",
  "serde_json",
+]
+
+[[package]]
+name = "motion-probe-module"
+version = "0.1.0"
+dependencies = [
+ "deck-module",
 ]
 
 [[package]]

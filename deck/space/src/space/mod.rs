@@ -1379,9 +1379,10 @@ impl Space {
         if !self.camera.free {
             self.open_on_scene_camera();
         }
-        // a camera word that came before its scene (a show row's cell picks the shot of a scene that starts with it)
+        // a camera word that came before its scene (a show row's cell picks the shot of a scene that starts with it): the
+        // scene opens on that shot, no way in
         if let Some((address, action, beat)) = self.camera_pending.take() {
-            if let Some(Ok(said)) = self.dop.word_on(&address, &action, beat) {
+            if let Some(Ok(said)) = self.dop.word_as(&address, &action, beat, false) {
                 tracing::info!("{address} > {said} (as the scene arrived)");
             }
         }
@@ -1402,6 +1403,12 @@ impl Space {
         self.camera.look_through(shot_of(&v));
         self.dop.viewing = dop::Viewing::Shot(id.to_string());
         self.dop.focus_shot = None;
+    }
+
+    /// The way into shot `to` from shot `from`, begun at `at` s of the show clock, as it stands at `clock` (dop `enter`):
+    /// whether it is on its way. The next `update` moves the camera there and lights the view between the two shots.
+    pub fn enter_shot(&mut self, from: &str, to: &str, at: f64, clock: &dop::Clock) -> bool {
+        self.dop.enter(from, to, at, clock)
     }
 
     /// where the ray through view pixel (`x`, `y`) meets the level `height` in front of the eye (a track point dragged)
@@ -1871,7 +1878,8 @@ impl Space {
     /// figure), then the decks'
     pub fn beings(&self) -> impl Iterator<Item = &Being> {
         // #816: the scene's own graph is drawn beside the cast when it has nodes of its own – the space node alone is the stage
-        let own = (self.cast.is_empty() || self.being.points.iter().any(|p| p.node != self.node)).then_some(&self.being);
+        // a tracked phone's stage shows what stands on its targets, no being of the deck's own
+        let own = (!self.camera.tracked() && (self.cast.is_empty() || self.being.points.iter().any(|p| p.node != self.node))).then_some(&self.being);
         let looks = self.cast.iter().filter(|c| self.drawing(c) == Drawing::Being).map(|c| &c.being);
         own.into_iter().chain(looks).chain(self.others.iter().map(|r| &r.being))
     }

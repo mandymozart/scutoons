@@ -29,6 +29,7 @@ mod look;
 mod navigation;
 mod page;
 mod shot;
+mod way_in;
 #[cfg(not(target_arch = "wasm32"))]
 mod timeline;
 #[cfg(test)]
@@ -56,6 +57,7 @@ pub use edits::{AddedEntity, KeyChange, KeyEdit, KeyField, KeyLayer, SceneKeys};
 pub use inspector::{inspector_hit, InspectorAnswer, InspectorPress, InspectorView, Piece, SliceChange, SliceSection};
 pub use review::{ReviewOf, ReviewSection};
 pub use shot::ShotView;
+pub use way_in::{WayIn, WayInChange, WayInEdit};
 pub use draw::SCRIPT_PANEL;
 pub use deck_story::script;
 #[cfg(not(target_arch = "wasm32"))]
@@ -247,6 +249,8 @@ pub struct Story {
     action_edit: Option<shot::ActionEdit>,
     /// the language the shot Inspector shows the action in (`None` = the chapter's first)
     action_locale: Option<String>,
+    /// the picked shot's way in, as the host read it, and the edits it is asked for (way_in.rs, #1192)
+    way_in: way_in::Held,
     script_pick: Option<ScriptPick>,
     script_serial: u64,
     script_epoch: u64,

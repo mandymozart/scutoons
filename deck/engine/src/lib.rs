@@ -29,6 +29,7 @@ mod module;
 pub mod motion;
 pub mod pan;
 mod route;
+pub mod sensors;
 #[cfg(feature = "events")]
 pub mod sequencer;
 pub mod sound;
@@ -427,6 +428,8 @@ pub struct Handles {
     pub(crate) feeds: Vec<(usize, usize, Param)>,
     /// the instance tables of the modules that draw: the space reads them each frame
     pub instances: Vec<Arc<deck_space::instances::Table>>,
+    /// the deck's sensor readings: a platform adapter writes them, the module nodes that declare a sensor read them
+    pub sensors: Arc<sensors::Sensors>,
 }
 
 impl Handles {
@@ -495,6 +498,7 @@ impl Engine {
             prepared: Vec::new(),
             feeds: Vec::new(),
             instances: Vec::new(),
+            sensors: Arc::new(sensors::Sensors::default()),
         };
         // the scene's tempo until the frame thread takes over
         let tempo = tempo_config(graph)?;
