@@ -130,7 +130,7 @@ fn merged_keys(kept: &[Key], written: Option<&Curve>, start: f64, end: f64) -> R
         return Ok(None);
     }
     let next = keys.iter().map(|key| key.id).max().map_or(0, |id| id + 1).max(next);
-    let stored = keys.iter().map(|key| serde_json::to_value(key)).collect::<Result<Vec<Value>, _>>().map_err(|e| e.to_string())?;
+    let stored = keys.iter().map(serde_json::to_value).collect::<Result<Vec<Value>, _>>().map_err(|e| e.to_string())?;
     let doc = serde_json::json!({ "time": "seconds", "next": next, "key": stored });
     serde_json::from_value(doc).map(Some).map_err(|e| format!("a run's figure keys at the shot's time: {e}"))
 }

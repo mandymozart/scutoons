@@ -113,3 +113,16 @@ fn a_file_refuses_one_shot_and_runs_whole() {
     assert_eq!(press(&mut doc, "render", None), Ok(Vec::new()));
     assert_eq!(results(&doc, "render").items()[0].part, None);
 }
+
+/// #1234: the fixture's driver is a Deck driver, not the built-in Render, so a by-hand run lands its own version at the
+/// press even where a Render host exists (a native editor): nothing waits for a video the fixture never makes.
+#[test]
+fn a_by_hand_run_lands_its_version_where_a_render_host_exists() {
+    story::render::TEST_HOSTED.with(|hosted| hosted.set(true));
+    let mut doc = chapter();
+    assert_eq!(press(&mut doc, "blocking", Some("25-2")), Ok(Vec::new()));
+    let made = results(&doc, "blocking");
+    assert_eq!(made.items().len(), 2, "the run's own version lands at the press: {made:?}");
+    let first = ItemId { run: 1, take: None };
+    assert_eq!(made.items()[1].part, Some(Part { shot: "25-2".into(), rest: first }), "the run is for 25-2 alone, over version 1");
+}
