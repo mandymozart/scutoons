@@ -1,6 +1,6 @@
 // The browser deck's controls as page state (#209): the selection, MIDI learn and Web MIDI, the sensors, the mappings per
 // deck – a thin layer over @scutoons/live-deck's Hands (deck-space's controls, wasm); the logic stays in Rust.
-import { Hands, MotionGate, PlaceGate, connectMidi, midiSupported, pollPad, sensorCore, type MidiLink, type MotionSample, type PadSink, type SensorCoreSource, type Spec } from '@scutoons/live-deck';
+import { Hands, MotionGate, CameraGate, PlaceGate, connectMidi, midiSupported, pollPad, sensorCore, type MidiLink, type MotionSample, type PadSink, type Spec } from '@scutoons/live-deck';
 import { m } from '$lib/paraglide/messages.js';
 
 export class DeckControlsState {
@@ -11,12 +11,11 @@ export class DeckControlsState {
 	learn = $state(false);
 	learning = $state('');
 	midiStatus = $state('');
-	motionState = $state(''); // #1214: the sensor gates' last answers; the panel names 'denied' / 'unavailable'
-	placeState = $state('');
+	motionState = $state(''); // #1214/#1215: the sensor gates' last answers; the panel names 'denied' / 'unavailable'
+	placeState = $state(''); cameraState = $state('');
 	private tick = $state(0); // bumped when the mappings change: the knobs re-read their labels
 	private midi: MidiLink | null = null;
-	private motion = new MotionGate();
-	private place = new PlaceGate();
+	private motion = new MotionGate(); private place = new PlaceGate(); private camera = new CameraGate();
 	/** #228: a Gamepad API pad on the two sticks and the selection (A / Y cycle it – the core's rules) */
 	private readonly pad: PadSink = {
 		stickDown: (side) => this.hands?.stickDown(side),
@@ -103,11 +102,13 @@ export class DeckControlsState {
 		this.midi?.send(bytes, atMs);
 	}
 
-	/** #1214: the deck's Start tap is the sensors' one prompt (one shared wasm); motion readings wait for the frame tick */
-	startMotion = async (source: SensorCoreSource) => {
+	/** #1214/#1215: the deck's Start tap is the sensors' one prompt; the readings wait for the frame tick */
+	startSensors = async (source: string | URL) => {
 		const core = sensorCore(source), place = this.place.start(this.hands?.text, core);
+		const camera = this.camera.start(this.hands?.text, source);
 		this.motionState = await this.motion.start(this.hands?.text, core);
 		this.placeState = await place;
+		this.cameraState = await camera;
 	};
 	async startMidi() {
 		if (this.midi) return;
@@ -128,8 +129,7 @@ export class DeckControlsState {
 		// no pad: the sticks that were down go up
 		if (this.hands) pollPad(this.hands.c, [], this.pad);
 		this.midi?.close();
-		this.motion.close();
-		this.place.close();
+		this.motion.close(); this.place.close(); this.camera.close();
 		this.hands?.c.free?.();
 	}
 }
