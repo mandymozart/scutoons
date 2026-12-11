@@ -5,7 +5,7 @@
 use protocol::spore_network as sp;
 use serde_json::Value;
 
-use super::super::Take;
+use super::super::{Take, Tool};
 use crate::{builtin, inputs};
 
 /// What a shot is seen through: the blocking's representation, the scene it shows, the shot's camera, and the frame's
@@ -157,10 +157,12 @@ pub fn file_name(representation: &str, run: u32) -> String {
 /// so. The canvas's events (succeeded, picked, failed) reach their listeners with the trail that started the run. Refused,
 /// the document unchanged, when the slot no longer waits for that run (a newer run took its place). `true` = landed.
 pub fn land(doc: &mut Value, chapter: &str, scene: &str, representation: &str, run: u32, still: Result<String, String>) -> Result<bool, String> {
-    land_file(doc, chapter, scene, representation, run, still, ("Frame", "image:", "picture"))
+    land_file(doc, chapter, scene, representation, run, still, ("Frame", "image:", "picture"), Vec::new())
 }
 
 /// What a host's own spore (Frame, Render) lands: the same for both, by the `(who, prefix, noun)` of the file it makes.
+/// `tools` is what the producer ran with (#1225); Frame names none.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn land_file(
     doc: &mut Value,
     chapter: &str,
@@ -169,6 +171,7 @@ pub(super) fn land_file(
     run: u32,
     made: Result<String, String>,
     (who, prefix, noun): (&str, &str, &str),
+    tools: Vec<Tool>,
 ) -> Result<bool, String> {
     let level = super::level(scene, representation);
     let Some(mut results) = super::read(doc, chapter, &level)? else {
@@ -186,7 +189,7 @@ pub(super) fn land_file(
     let trail = results.running_trail().cloned().unwrap_or_default();
     let weave = super::authored(doc, chapter, scene, representation, &spec.canvas, representation)?;
     let picker = super::PickSpore::in_weave(&weave, "pick", super::Rule::Latest).unwrap_or_default();
-    let finished = results.finish(&ticket, vec![take], &picker);
+    let finished = results.finish_with(&ticket, vec![take], tools, &picker);
     super::record_based(doc, scene, representation, &results)?;
     super::store(doc, &level, &results)?;
     let mut events = Vec::new();

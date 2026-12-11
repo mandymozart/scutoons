@@ -1702,6 +1702,7 @@ dependencies = [
 name = "deck-video"
 version = "0.1.0"
 dependencies = [
+ "crc32fast",
  "deck-media",
  "serde",
  "toml 0.8.23",

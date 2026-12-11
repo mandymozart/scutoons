@@ -1,7 +1,7 @@
 //! The core behind the Inspector beside a canvas (deck-ui `story_editor::beside`): deck-spores' reads of a prompt
 //! spore's values and a version, put in the Inspector's words; lines, parts and problems are the core's.
 use deck_spores::results::story as result_story;
-use deck_spores::results::Take;
+use deck_spores::results::{Take, Tool};
 use deck_ui::story_editor::{Beside, CanvasCore, CanvasSlot, OwnLine, OwnName, SporeValues, VersionView};
 use serde_json::Value;
 
@@ -57,7 +57,27 @@ fn beside(doc: &Value, chapter: &str, slot: &CanvasSlot, selected: &str) -> Resu
     if let Some(made_with) = read.made_with {
         rows.push(("Made by".into(), made_with));
     }
+    if !read.item.tools.is_empty() {
+        rows.push(("Tools".into(), tool_words(&read.item.tools)));
+    }
     Ok(Some(Beside::Version(VersionView { key: selected.into(), label: read.label, rows, open })))
+}
+
+/// The tools a version was made with (#1225), in the Inspector's words: "ffmpeg 7.0 · libx264". A tool whose build
+/// names no version shows its name alone.
+fn tool_words(tools: &[Tool]) -> String {
+    tools
+        .iter()
+        .map(|tool| {
+            [tool.name.as_str(), tool.version.as_str()]
+                .iter()
+                .filter(|part| !part.is_empty())
+                .copied()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// One own value of the slot's use set (`Some`) or taken back (`None`).
@@ -123,5 +143,32 @@ mod tests {
         *level = Value::String(text);
         let Some(Beside::Version(version)) = beside(&doc, CHAPTER, &slot(), "result.1").unwrap() else { panic!() };
         assert_eq!(version.open.as_deref(), Some("scene:fixture-main"));
+    }
+
+    #[test]
+    fn a_version_shows_the_tools_it_was_made_with_and_a_tool_without_a_version_keeps_its_name() {
+        let mut doc = chapter();
+        let level = "story-25/render";
+        let mut results: Value = serde_json::from_str(doc["spore_results"][level].as_str().unwrap()).unwrap();
+        results["items"][0]["tools"] = serde_json::json!([
+            { "name": "ffmpeg", "version": "2020-04-17" },
+            { "name": "libx264", "version": "" },
+        ]);
+        doc["spore_results"][level] = Value::String(results.to_string());
+        let Some(Beside::Version(version)) = beside(&doc, CHAPTER, &slot(), "result.1").unwrap() else { panic!("no version") };
+        // #1225: the tools follow Result and Made by; an empty version is not shown
+        assert_eq!(
+            version.rows,
+            [
+                ("Result".to_string(), "video:catpope/3/story-25-v1.mp4".to_string()),
+                ("Made by".into(), "Render".into()),
+                ("Tools".into(), "ffmpeg 2020-04-17 · libx264".into()),
+            ]
+        );
+        // a version from before the field shows no Tools row
+        let plain: Value = serde_json::from_str(FIXTURE).unwrap();
+        let before = plain["chapters"][CHAPTER].clone();
+        let Some(Beside::Version(version)) = beside(&before, CHAPTER, &slot(), "result.1").unwrap() else { panic!("no version") };
+        assert!(version.rows.iter().all(|(label, _)| label != "Tools"));
     }
 }
