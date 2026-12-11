@@ -123,6 +123,8 @@ pub(crate) struct AddAsk {
     pub at: (f32, f32),
     pub near: Point,
     pub list: std::rc::Rc<spore_menu::AddList>,
+    /// the Library sources the rows were built with, kept for the pick
+    pub library: std::rc::Rc<[registry::LibraryItem]>,
 }
 
 /// A head button of the mark (#1154, TRANSFORMS §7a): Keep moves the review's `seen` up to the
@@ -699,7 +701,7 @@ impl StoryCanvas {
     }
 
     /// The one add list (`registry`), with the open chapter's canvases and the targets of its held scene drafts.
-    fn candidates(story: &Story) -> Vec<spore_checks::Candidate> {
+    fn candidates(story: &Story, library: &[registry::LibraryItem]) -> Vec<spore_checks::Candidate> {
         let targets = |id: &str| {
             story
                 .scene_draft(id)
@@ -717,7 +719,7 @@ impl StoryCanvas {
             scene: &slot.scene,
             representation: &slot.representation,
         });
-        registry::candidates(&registry::Sources { chapter, rig: None, library: &[] }, &place)
+        registry::candidates(&registry::Sources { chapter, rig: None, library }, &place)
     }
 
     /// The base's draft version bump heard (#1151, TRANSFORMS §4): every canvas use of the open
@@ -770,8 +772,8 @@ impl StoryCanvas {
 
     /// The add menu at `at`: the rows the canvas's candidates give – wired to `from`'s outlet when a let-go
     /// wire asked for them (§7: "a wire let go on the empty canvas offers what can be made and wired to it").
-    fn offer_add(&mut self, story: &Story, from: Option<End>, at: (f32, f32)) -> bool {
-        let candidates = Self::candidates(story);
+    fn offer_add(&mut self, story: &Story, from: Option<End>, at: (f32, f32), library: &[registry::LibraryItem]) -> bool {
+        let candidates = Self::candidates(story, library);
         let Some(drawn) = &self.drawn else {
             return false;
         };
@@ -780,7 +782,7 @@ impl StoryCanvas {
             Err(_) => return false,
         };
         let near = self.world(at);
-        self.add = Some(AddAsk { at, near, list: std::rc::Rc::new(list) });
+        self.add = Some(AddAsk { at, near, list: std::rc::Rc::new(list), library: std::rc::Rc::from(library) });
         true
     }
 
@@ -791,7 +793,7 @@ impl StoryCanvas {
 
     /// A chosen add row: the spore made of its candidate, placed where the menu stood (`near`), joined
     /// when the addition carries the let-go wire's join.
-    pub(crate) fn add_row(&self, story: &mut Story, near: Point, addition: spore_checks::SporeAddition) -> bool {
+    pub(crate) fn add_row(&self, story: &mut Story, near: Point, addition: spore_checks::SporeAddition, library: &[registry::LibraryItem]) -> bool {
         let Some(slot) = story.canvas_slot().cloned() else {
             return false;
         };
@@ -801,7 +803,7 @@ impl StoryCanvas {
         let Some(canvas) = result_story::canvas(doc, &slot.scene, &slot.representation) else {
             return false;
         };
-        let Some(candidate) = Self::candidates(story)
+        let Some(candidate) = Self::candidates(story, library)
             .into_iter()
             .find(|candidate| candidate.id == addition.spore_kind)
         else {
@@ -1252,7 +1254,7 @@ impl StoryCanvas {
     /// The right click in the canvas: the result item's menu (pick, group, delete, fold, the pick spore's
     /// policy), an authored spore's "Remove" – and on an instance "Take back" where it is overwritten – or the add
     /// menu on the empty canvas.
-    pub(crate) fn context(&mut self, story: &mut Story, (x, y): (f32, f32)) -> bool {
+    pub(crate) fn context_with_library(&mut self, story: &mut Story, (x, y): (f32, f32), library: &[registry::LibraryItem]) -> bool {
         self.last_at = (x, y);
         if self.menu.take().is_some() {
             return true;
@@ -1329,7 +1331,7 @@ impl StoryCanvas {
             return true;
         }
         // the empty canvas: the add menu – on an instance what it adds lies over the master
-        self.offer_add(story, None, (x, y))
+        self.offer_add(story, None, (x, y), library)
     }
 
     /// A drag of a held item, spore or wire (its preview shows in `draw`). Returns true while a drag is held.
@@ -1341,7 +1343,7 @@ impl StoryCanvas {
     /// The button let go: a held result item's move is the results command the draft takes; a carried spore
     /// lands with a canvas `Move` (on an instance the use's overwrite); the hand's wire ends as the connect, cut
     /// or reconnect it asks – or the add menu a let-go on the empty canvas offers.
-    pub(crate) fn release(&mut self, story: &mut Story) -> bool {
+    pub(crate) fn release_with_library(&mut self, story: &mut Story, library: &[registry::LibraryItem]) -> bool {
         self.moving = false;
         let command = self.pointer.release(self.last_at);
         if let Some(drawn) = &self.drawn {
@@ -1374,7 +1376,7 @@ impl StoryCanvas {
                     self.canvas_command(story, command)
                 }
                 Some(WireDrop::Add { from, at }) => {
-                    self.offer_add(story, Some(from), at)
+                    self.offer_add(story, Some(from), at, library)
                 }
                 Some(WireDrop::Refused(why)) => {
                     story.status = Some(why);

@@ -17,18 +17,18 @@ pub struct Sources<'a> {
     pub chapter: Option<Chapter<'a>>,
     pub rig: Option<&'a Bundle>,
     /// the Library items of other toons the host holds (#1208 unit 1); empty until a host passes them
-    pub library: &'a [LibraryItem<'a>],
+    pub library: &'a [LibraryItem],
 }
 
 /// A Library item of another toon a host holds: the parts a source candidate is offered from.
-#[derive(Debug, Clone, Copy)]
-pub struct LibraryItem<'a> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryItem {
     /// the toon the item belongs to (`catpope`)
-    pub toon: &'a str,
+    pub toon: String,
     /// the item's key in that toon's Library, A14-shaped (`scene:nave`)
-    pub item: &'a str,
+    pub item: String,
     /// what a person reads in the list
-    pub label: &'a str,
+    pub label: String,
 }
 
 #[derive(Clone, Copy)]
@@ -98,7 +98,7 @@ struct Provider {
     fits: fn(&Place, &Candidate) -> bool,
 }
 
-const PROVIDERS: [Provider; 13] = [
+const PROVIDERS: [Provider; 14] = [
     Provider { offers: |_| vec![event(HAND, "By hand")], fits: |place, _| !matches!(place, Place::Rig { track: false }) },
     Provider { offers: own_events, fits: |place, candidate| place.makes_versions() || (matches!(place, Place::Row) && candidate.id.starts_with(canvas_events::KIND)) },
     Provider { offers: midi, fits: |place, _| place.plays_sound() },
@@ -132,7 +132,12 @@ pub fn candidates(sources: &Sources, place: &Place) -> Vec<Candidate> {
 
 /// The list on a rig's canvas; `from` is the outlet of a wire let go on it.
 pub fn on_rig(checks: &SporeWireChecks, from: Option<&sp::End>) -> Vec<Candidate> {
-    let sources = Sources { rig: Some(checks.bundle()), ..Sources::default() };
+    on_rig_with_library(checks, from, &[])
+}
+
+/// The list on a rig's canvas with the Library items its host holds.
+pub fn on_rig_with_library(checks: &SporeWireChecks, from: Option<&sp::End>, library: &[LibraryItem]) -> Vec<Candidate> {
+    let sources = Sources { rig: Some(checks.bundle()), library, ..Sources::default() };
     let mut all = candidates(&sources, &Place::Rig { track: checks.add_track().is_some() });
     if from.is_some_and(|from| !checks.starts_patch(from)) {
         for patch in all.iter_mut().filter(|candidate| candidate.id == Kind::Events.name()) {
@@ -403,7 +408,7 @@ mod tests {
 
     #[test]
     fn a_library_source_from_another_toon_is_here_on_a_slot_a_rig_track_and_a_row() {
-        let items = [LibraryItem { toon: "catpope", item: "scene:nave", label: "Nave" }];
+        let items = [LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
         let sources = Sources { library: &items, ..Sources::default() };
         for place in [SLOT, Place::Rig { track: true }, Place::Row] {
             let list = candidates(&sources, &place);

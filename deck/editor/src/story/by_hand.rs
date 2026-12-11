@@ -136,7 +136,7 @@ mod tests {
 
         fn press(&mut self, r: Rect) {
             assert!(self.canvas.press(&mut self.story, (r.x + r.w * 0.5, r.y + r.h * 0.5), false));
-            self.canvas.release(&mut self.story);
+            self.canvas.release_with_library(&mut self.story, &[]);
         }
 
         /// the shot each version of `rep` was run for
