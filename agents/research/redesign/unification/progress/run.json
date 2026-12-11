@@ -911,10 +911,10 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1214,
-   "task": "#1214 #1214 U9: native feeding of the sensors",
+   "task": "#1214 #1214 U10: a deck slot calls the sensor seam, and the browser gates feed Flashed::set_sensor",
    "queue": [],
-   "recorded_at": "2026-12-11T05:02:53+01:00",
-   "dispatch_id": "list-20261211-claude-c-CODE",
+   "recorded_at": "2026-12-11T05:10:54+01:00",
+   "dispatch_id": "list-20261211-claude-c-1214u10",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1195,13 +1195,6 @@
    "note": ""
   },
   {
-   "n": 1214,
-   "state": "running",
-   "title": "#1214 U9: native feeding of the sensors",
-   "agent": "Claude C",
-   "note": ""
-  },
-  {
    "n": 1208,
    "state": "running",
    "title": "(S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library",
@@ -1220,6 +1213,13 @@
    "state": "running",
    "title": "(S) #1198 a loop spore, looping on purpose, finite or infinite: first unit",
    "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1214,
+   "state": "running",
+   "title": "#1214 U10: a deck slot calls the sensor seam, and the browser gates feed Flashed::set_sensor",
+   "agent": "Claude C",
    "note": ""
   }
  ],

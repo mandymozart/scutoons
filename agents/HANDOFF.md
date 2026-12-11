@@ -10,11 +10,11 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T05:07+01:00 — main a1cb3feeb, not pushed
+STATE 2026-12-11T05:10+01:00 — main a0b666053, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1192 — #1192 #1192 U2: the way into a shot in Story, cut by default or a move with its length [list-20261211-claude-b-CODE] → #1204 startup context, when the Claude slot is free
-- Claude C: dispatched #1214 — #1214 #1214 U9: native feeding of the sensors [list-20261211-claude-c-CODE]
+- Claude C: dispatched #1214 — #1214 #1214 U10: a deck slot calls the sensor seam, and the browser gates feed Flashed::set_sensor [list-20261211-claude-c-1214u10]
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- a0b666053 Merge #1214 U9: the engine seam for sensors, tested through a real module instance. Refs #1214
 - fb67673ec Merge #1205 u2: pin plus word rows, typed wire menu header, Toon and Universe rows. Refs #1205
 - 23f471f46 Merge #1214 U8: the missing-sensor report line. Refs #1214
 - 50b2b0c6f Merge #1192 U1: the light goes over with a move between shots. Refs #1192
@@ -41,8 +42,7 @@ Last merges on main:
 - db24b74f5 Merge #1184: the shot picture row fits its panel with an ellipsis. Refs #1184
 - 898916910 Merge #1117: way-B phone tracking prototype, phone test passed. Refs #1117
 - b638fa59d Merge main into #1117 way-B: camera picture drawn before the forward pass, the tracked stage keeps #816's space-node rule. Refs #1117
-- 3b257e29f Merge #1224 u6: stage and pick UI, Library look pill, Factory master wiring. Refs #1224
-Heavy lock: held by claude-c-1214u9 since 05:05 · nobody waits
+Heavy lock: held by claude-b-1192 since 05:10 · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
