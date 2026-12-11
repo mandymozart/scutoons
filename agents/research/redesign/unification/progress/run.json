@@ -1004,15 +1004,15 @@
    "name": "Devin B",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "blocked",
+   "state": "running",
    "current": 1208,
    "task": "#1208 (S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library",
    "queue": [],
-   "recorded_at": "2026-12-11T05:16:10+01:00",
+   "recorded_at": "2026-12-11T08:28:12+01:00",
    "dispatch_id": "list-20261211-devin-b-1208u1main",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "BLOCKED: lane workspace busy with clean returned feature/1208-u1; dispatch asks to continue it but lacks continue: marker"
+   "note": "owner authorized continuation of clean returned feature/1208-u1; replacement worker started (51a6aa15)"
   },
   {
    "id": "devin-c",
@@ -1042,11 +1042,11 @@
    "role": "worker",
    "color": "#4d6bfe",
    "state": "dispatched",
-   "current": 1233,
-   "task": "#1233 #1233 deck-editor stack overflow: box the stage frames, test first",
+   "current": 1234,
+   "task": "#1234 #1234 by-hand replay fails on frame 16: find the cause, test first, fix",
    "queue": [],
-   "recorded_at": "2026-12-10T19:56:53+01:00",
-   "dispatch_id": "list-20261210-deepseek-a-CODE",
+   "recorded_at": "2026-12-11T09:13:58+01:00",
+   "dispatch_id": "list-20261211-deepseek-a-1234u1",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1057,12 +1057,12 @@
    "name": "DeepSeek B",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "dispatched",
-   "current": 1216,
-   "task": "#1216 #1216 a run for one shot also takes the figures' keys of that shot's time",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-11T00:32:20+01:00",
-   "dispatch_id": "list-20261211-deepseek-b-CODE",
+   "recorded_at": "2026-12-11T09:13:19+01:00",
+   "dispatch_id": "",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1167,13 +1167,6 @@
    "note": ""
   },
   {
-   "n": 1233,
-   "state": "running",
-   "title": "#1233 deck-editor stack overflow: box the stage frames, test first",
-   "agent": "DeepSeek A",
-   "note": ""
-  },
-  {
    "n": 1224,
    "state": "returned",
    "title": "(S) #1224 next unit: the look Ink on the stage and as a still",
@@ -1181,18 +1174,11 @@
    "note": "RETURN: no missing cheap-lane unit; main already contains u5/u6"
   },
   {
-   "n": 1216,
-   "state": "running",
-   "title": "#1216 a run for one shot also takes the figures' keys of that shot's time",
-   "agent": "DeepSeek B",
-   "note": ""
-  },
-  {
    "n": 1208,
-   "state": "blocked",
+   "state": "running",
    "title": "(S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library",
    "agent": "Devin B",
-   "note": "BLOCKED: existing clean feature/1208-u1 workspace; missing continue marker"
+   "note": "owner authorized continuation; replacement worker started"
   },
   {
    "n": 1197,
@@ -1207,6 +1193,13 @@
    "title": "(S) #1198 a loop spore, looping on purpose, finite or infinite: first unit",
    "agent": "Devin A",
    "note": "RETURN: main already contains u1/u2; no work needed"
+  },
+  {
+   "n": 1234,
+   "state": "running",
+   "title": "#1234 by-hand replay fails on frame 16: find the cause, test first, fix",
+   "agent": "DeepSeek A",
+   "note": ""
   }
  ],
  "waiting": [

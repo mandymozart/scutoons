@@ -3,6 +3,15 @@ use serde_json::json;
 
 const FIXTURE: &str = include_str!("../../../ui/src/story_editor/fixtures/cameras.json");
 
+/// The editor's main thread has a 1 MB stack on Windows: a `Stage` big enough to carry its frames by value
+/// overflows it on the first Story draw (#1233). Its frames and their views live behind `Box`.
+#[test]
+fn stage_fits_the_editor_main_thread_stack() {
+    let size = std::mem::size_of::<Stage>();
+    eprintln!("Stage is {size} bytes");
+    assert!(size <= 1024, "Stage is {size} bytes; the editor copies it through a 1 MB stack");
+}
+
 #[test]
 fn stage_resolves_the_picked_representation_and_its_inherited_camera_shots() {
     let mut stage = Stage::default();

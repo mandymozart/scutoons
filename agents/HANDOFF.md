@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T06:19+01:00 — main ff83868be, not pushed
+STATE 2026-12-11T09:13+01:00 — main f370372ee, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -19,10 +19,10 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
 - Devin A: returned #1198 — #1198 (S) #1198 a loop spore, looping on purpose, finite or infinite: first unit [list-20261211-devin-a-1198u1] → #1193 u2: one loop search
-- Devin B: blocked #1208 — #1208 (S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library [list-20261211-devin-b-1208u1main]
+- Devin B: running #1208 — #1208 (S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library [list-20261211-devin-b-1208u1main]
 - Devin C: returned #1197 — #1197 (S) #1197 loop warning while wiring and picking, by simulating the runs: first unit [list-20261211-devin-c-1197u1] → #1206 u1: the show row as a weave, after #1203
-- DeepSeek A: dispatched #1233 — #1233 #1233 deck-editor stack overflow: box the stage frames, test first [list-20261210-deepseek-a-CODE]
-- DeepSeek B: dispatched #1216 — #1216 #1216 a run for one shot also takes the figures' keys of that shot's time [list-20261211-deepseek-b-CODE]
+- DeepSeek A: dispatched #1234 — #1234 #1234 by-hand replay fails on frame 16: find the cause, test first, fix [list-20261211-deepseek-a-1234u1]
+- DeepSeek B: idle #None —  [-]
 - DeepSeek C: idle #None —  [-]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
@@ -34,15 +34,15 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- f370372ee Merge #1216 u1: a one-shot run also takes that shot's figure keys by shot_span. Refs #1216
+- b4d899f37 Merge #1233: box the stage frames, deck-editor stack overflow gone. Refs #1233
 - ff83868be Merge #1214 U11: hand.motion on the relay, lossy and newest wins. Refs #1214
 - 73dd787a5 Merge #1192 U3: a show row plays the shot's way in on its bar. Refs #1192
 - 34336b509 Merge #1192 U2: Story plays a move into a shot, set in the Inspector's way in. Refs #1192
 - 2bff607e0 Merge #1214 U10: modules take sensor readings through the engine. Refs #1214
 - a0b666053 Merge #1214 U9: the engine seam for sensors, tested through a real module instance. Refs #1214
 - fb67673ec Merge #1205 u2: pin plus word rows, typed wire menu header, Toon and Universe rows. Refs #1205
-- 23f471f46 Merge #1214 U8: the missing-sensor report line. Refs #1214
-- 50b2b0c6f Merge #1192 U1: the light goes over with a move between shots. Refs #1192
-Heavy lock: free · nobody waits
+Heavy lock: held by devin-b-1208u2 since 09:11 · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

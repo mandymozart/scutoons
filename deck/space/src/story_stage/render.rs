@@ -76,8 +76,8 @@ pub struct Frame {
     node: usize,
     content: Content,
     cameras: Vec<String>,
-    overview: Option<View>,
-    preview: Option<View>,
+    overview: Option<Box<View>>,
+    preview: Option<Box<View>>,
     pub(super) rendered_shot: Option<String>,
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) curves: BTreeMap<String, deck_core::curve::Curve>,
@@ -86,7 +86,7 @@ pub struct Frame {
     way: Option<(String, f64)>,
     /// Frame's still on its way: its shot and size, and its own camera view
     #[cfg(not(target_arch = "wasm32"))]
-    still: Option<(StillKey, View)>,
+    still: Option<(StillKey, Box<View>)>,
 }
 
 /// a still's shot and size
@@ -294,7 +294,7 @@ impl Frame {
         let fresh = !matches!(&self.still, Some((key, _)) if key.0 == shot && key.1 == size);
         if fresh {
             let view = self.view(target, true, size, &assets);
-            self.still = Some(((shot.to_string(), size), view));
+            self.still = Some(((shot.to_string(), size), Box::new(view)));
         }
         let distance = self.curves.get(&format!("camera.shot.{shot}.distance")).and_then(|curve| moment.distance(curve));
         let paint = ViewPaint {
@@ -365,7 +365,7 @@ impl Frame {
         let overview_size = scene_place.map(|place| size(place, target.scale));
         let camera_size = size(camera_place, target.scale);
         if let (None, Some(size)) = (&self.overview, overview_size) {
-            self.overview = Some(self.view(target, false, size, &assets));
+            self.overview = Some(Box::new(self.view(target, false, size, &assets)));
         }
         let camera = match camera {
             Through::Scene => Some(Through::Scene),
@@ -373,7 +373,7 @@ impl Frame {
             _ => None,
         };
         if camera.is_some() && self.preview.is_none() {
-            self.preview = Some(self.view(target, true, camera_size, &assets));
+            self.preview = Some(Box::new(self.view(target, true, camera_size, &assets)));
         }
         #[cfg(not(target_arch = "wasm32"))]
         let time = {

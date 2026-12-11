@@ -88,6 +88,11 @@ opt-level = 2
 [profile.dev.package.deck-space]
 opt-level = 2
 
+# naga validates WGSL with a recursive descent whose stack grows ~37 KB a level (#1233): unoptimised, the Story
+# stage's first draw overflows the editor's 1 MB main thread stack. Optimised, it needs 128–256 KB less.
+[profile.dev.package.naga]
+opt-level = 2
+
 # AV1 in deck-media (rav1d, no assembly) and its picture conversions: unoptimised – or with rav1d's debug checks of its
 # shared buffers – a dev deck decodes a 720p frame in half a second
 [profile.dev.package.rav1d]
