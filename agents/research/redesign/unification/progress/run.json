@@ -911,9 +911,9 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1214,
-   "task": "#1214 #1214 U8: the missing-sensor report line",
+   "task": "#1214 #1214 U9: native feeding of the sensors",
    "queue": [],
-   "recorded_at": "2026-12-11T04:52:55+01:00",
+   "recorded_at": "2026-12-11T05:02:53+01:00",
    "dispatch_id": "list-20261211-claude-c-CODE",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -1202,17 +1202,17 @@
    "note": ""
   },
   {
-   "n": 1214,
-   "state": "running",
-   "title": "#1214 U8: the missing-sensor report line",
-   "agent": "Claude C",
-   "note": ""
-  },
-  {
    "n": 1192,
    "state": "running",
    "title": "#1192 U2: the way into a shot in Story, cut by default or a move with its length",
    "agent": "Claude B",
+   "note": ""
+  },
+  {
+   "n": 1214,
+   "state": "running",
+   "title": "#1214 U9: native feeding of the sensors",
+   "agent": "Claude C",
    "note": ""
   }
  ],
