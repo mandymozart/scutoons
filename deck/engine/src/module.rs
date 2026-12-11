@@ -29,6 +29,7 @@ use super::control::Context;
 use super::{Block, Buf, Handles, Param, QUANTUM};
 use anyhow::{anyhow, Result};
 use deck_core::tempo::{BeatReader, TempoMap};
+use deck_module::{Sensor, Status};
 use deck_module_host::{AssetData, Backend, Ev, InBind, Layout, OutBind};
 use deck_space::context::mood_index;
 use deck_space::instances::Table;
@@ -87,6 +88,18 @@ pub trait ModuleInstance: Send {
     }
     /// what a restart job returned
     fn offer(&mut self, _done: Box<dyn Any + Send>) {}
+    /// a declared sensor's status and channels for the next call; false when the module does not declare it
+    fn set_sensor(&mut self, _sensor: Sensor, _status: Status, _values: &[f32]) -> bool {
+        false
+    }
+    /// the needed sensor that kept the last call from running, if one did
+    fn unavailable(&self) -> Option<&'static str> {
+        None
+    }
+    /// how many calls a needed sensor kept from running
+    fn skipped(&self) -> u64 {
+        0
+    }
 }
 
 /// A restart's rebuild, run off the audio thread by the platform (`Restarts::serve`).
@@ -162,6 +175,15 @@ impl<B: Backend + Send + 'static> ModuleInstance for deck_module_host::Instance<
         if let Ok(fresh) = done.downcast::<deck_module_host::Fresh<B>>() {
             deck_module_host::Instance::offer(self, *fresh);
         }
+    }
+    fn set_sensor(&mut self, sensor: Sensor, status: Status, values: &[f32]) -> bool {
+        deck_module_host::Instance::set_sensor(self, sensor, status, values)
+    }
+    fn unavailable(&self) -> Option<&'static str> {
+        deck_module_host::Instance::unavailable(self)
+    }
+    fn skipped(&self) -> u64 {
+        self.stats().unavailable
     }
 }
 
