@@ -351,6 +351,17 @@ impl Library {
         }
     }
 
+    /// The entries already held as the spore registry's Library sources. The panel's Entry carries no per-entry
+    /// toon, so the held query context names it until the answer type does.
+    pub(crate) fn spore_sources(&self) -> Vec<deck_spores::registry::LibraryItem> {
+        let Some(toon) = self.toon.as_deref().or(self.context.toon.as_deref()) else { return Vec::new() };
+        self.entries.iter().map(|entry| deck_spores::registry::LibraryItem {
+            toon: toon.to_string(),
+            item: entry.address.clone(),
+            label: entry.label.clone(),
+        }).collect()
+    }
+
     /// The workspace's own entries this frame (only the kinds its purpose loads): listed until the server answered, and
     /// lending their previews and "made for" to the server's entries of the same address.
     pub fn set(&mut self, purpose: Purpose, mut local: Vec<Entry>) {

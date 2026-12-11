@@ -75,7 +75,7 @@ fn a_master_without_wildcards_offers_no_try_on_and_its_right_click_says_it_is_sh
     canvas.sync(&story);
     let master = canvas.master.as_ref().expect("the shipped Render opens as a master");
     assert_eq!(master.try_on(), None);
-    assert!(canvas.context(&mut story, (0.0, 0.0)));
+    assert!(canvas.context_with_library(&mut story, (0.0, 0.0), &[]));
     assert!(canvas.menu.is_none());
     assert_eq!(story.status.as_deref(), Some(result_master::READ_ONLY));
 }
@@ -119,4 +119,20 @@ fn the_heads_words_stand_clear_of_its_controls_at_every_width() {
         let said = canvas.said(&story).width(&d, &t);
         assert!(w - said >= end || row >= 2.0 * t.size.row, "{w}: the words ({said}) lie over the controls (to {end})");
     }
+}
+
+/// #1208 U2: the slot host feeds the Library items it holds into the one add list; the fixture item is a row.
+#[test]
+fn a_library_item_is_in_the_slots_add_rows() {
+    let mut story = story();
+    assert!(story.open_canvas());
+    let mut canvas = StoryCanvas::default();
+    canvas.sync(&story);
+    let library = [registry::LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
+    assert!(canvas.offer_add(&story, None, (12.0, 10.0), &library));
+    let ask = canvas.take_add().expect("the add menu opens");
+    let row = ask.list.rows.iter().find(|row| row.addition.spore_kind == "library:catpope/scene:nave")
+        .expect("the Library item is one of menu::add_rows' rows");
+    assert_eq!(row.label, "catpope · Nave");
+    assert!(row.addable(), "{}", row.shown_detail());
 }

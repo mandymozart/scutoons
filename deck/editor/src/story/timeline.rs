@@ -375,7 +375,10 @@ impl App {
         let native = &mut self.story_editor;
         match event {
             Event::Move(x, y) if native.canvas.held() => native.canvas.move_to((x, y)),
-            Event::Release if native.canvas.held() => native.canvas.release(&mut native.story),
+            Event::Release if native.canvas.held() => {
+                let library = self.library.spore_sources();
+                native.canvas.release_with_library(&mut native.story, &library)
+            }
             Event::Leave | Event::Cancel if native.canvas.held() => native.canvas.cancel(),
             _ => native.controls.timeline_input(&mut native.story, event),
         }

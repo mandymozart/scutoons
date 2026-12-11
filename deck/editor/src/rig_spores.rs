@@ -596,10 +596,10 @@ impl RigSpores {
         targets.preview(reasons)
     }
 
-    fn offer_add(&mut self, at: (f32, f32), from: Option<&End>, bundle: &Bundle) -> Result<(), String> {
+    fn offer_add(&mut self, at: (f32, f32), from: Option<&End>, bundle: &Bundle, library: &[deck_spores::registry::LibraryItem]) -> Result<(), String> {
         if self.basis.as_ref() != Some(bundle) { return Err("The rig changed.".into()); }
         let Some(drawn) = &self.drawn else { return Ok(()) };
-        let candidates = deck_spores::registry::on_rig(&bundle.spore_wire_checks(&self.context)?, from);
+        let candidates = deck_spores::registry::on_rig_with_library(&bundle.spore_wire_checks(&self.context)?, from, library);
         let list = menu::add_rows(&drawn.weave, from, &candidates, self.language, &Access::default()).map_err(|why| why.sentence(self.language))?;
         self.add = Some((at, std::rc::Rc::new(list)));
         Ok(())
@@ -613,6 +613,11 @@ impl RigSpores {
     }
 
     pub fn context(&mut self, at: (f32, f32), bundle: &Bundle, edit: bool) -> bool {
+        self.context_with_library(at, bundle, edit, &[])
+    }
+
+    /// The right click with the Library items the host holds.
+    pub fn context_with_library(&mut self, at: (f32, f32), bundle: &Bundle, edit: bool, library: &[deck_spores::registry::LibraryItem]) -> bool {
         if !self.at(at) { return false; }
         if self.basis.as_ref() != Some(bundle) || self.hand.hand().is_some()
             || self.face_hits.iter().any(|(rect, _)| rect.has(at.0, at.1))
@@ -642,7 +647,7 @@ impl RigSpores {
         if edit && DropTarget::at(&self.hits, &self.state.wires, at, None) == DropTarget::Blank
         {
             // Opening an empty menu in a level without an insertion provider has no effect.
-            let _ = self.offer_add(at, None, bundle);
+            let _ = self.offer_add(at, None, bundle, library);
         }
         true
     }
@@ -697,6 +702,11 @@ impl RigSpores {
     }
 
     pub fn release(&mut self, cursor: (f32, f32), bundle: &Bundle, edit: bool) -> (bool, Option<Result<Bundle, String>>) {
+        self.release_with_library(cursor, bundle, edit, &[])
+    }
+
+    /// The button let go with the Library items the host holds.
+    pub fn release_with_library(&mut self, cursor: (f32, f32), bundle: &Bundle, edit: bool, library: &[deck_spores::registry::LibraryItem]) -> (bool, Option<Result<Bundle, String>>) {
         let took = self.at(cursor) || self.hand.hand().is_some();
         let (_, gesture) = self.state.handle_weave(Event::Release, self.drawn.as_ref().map(|drawn| &drawn.weave));
         let gesture = self.pending.take().or(gesture);
@@ -784,7 +794,7 @@ impl RigSpores {
                     if self.member(&from.spore).is_some() {
                         return Some(Err(menu::refused_text(matches!(self.language, Language::German)).into()));
                     }
-                    return self.offer_add(at, Some(&from), bundle).err().map(Err);
+                    return self.offer_add(at, Some(&from), bundle, library).err().map(Err);
                 }
                 WireDrop::Refused(why) => return Some(Err(why)),
             };
@@ -977,5 +987,23 @@ mod tests {
         assert!(panel.pointer((120., 30.)));
         assert!(panel.take_release(true));
         assert!(!panel.take_release(true));
+    }
+
+    /// #1208 U2: the rig host feeds the Library items it holds into the one add list; the fixture item is a row.
+    #[test]
+    fn a_library_item_is_in_the_rig_add_rows() {
+        let bundle = Bundle::core("character.catpope").unwrap().unwrap();
+        let mut panel = RigSpores { context: "fft".into(), ..RigSpores::default() };
+        panel.draw(
+            &mut DrawList::new(0.6), &Tokens::default(), &bundle,
+            Rect { x: 0., y: 0., w: 960., h: 720. }, (-1., -1.), 0.,
+        );
+        let library = [deck_spores::registry::LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
+        panel.offer_add((12., 10.), None, &bundle, &library).unwrap();
+        let (_, list) = panel.add.as_ref().expect("the add menu opens");
+        let row = list.rows.iter().find(|row| row.addition.spore_kind == "library:catpope/scene:nave")
+            .expect("the Library item is one of menu::add_rows' rows");
+        assert_eq!(row.label, "catpope · Nave");
+        assert!(row.addable(), "{}", row.shown_detail());
     }
 }

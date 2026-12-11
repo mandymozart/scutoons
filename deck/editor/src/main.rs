@@ -2382,8 +2382,9 @@ impl App {
         if self.menu.take().is_some() {
             return;
         }
+        let spore_library = self.library.spore_sources();
         if button == MouseButton::Right
-            && self.rig_spores.context(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none())
+            && self.rig_spores.context_with_library(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none(), &spore_library)
         {
             self.open_spore_menu();
             return;
@@ -2396,7 +2397,7 @@ impl App {
         }
         // #551: Show's right click on a cell of the rows band is the same typeahead, on the selected cells of a row
         // (show/ask.rs); elsewhere the stage pans as in Build
-        if self.workspace == show::Workspace::Show && button == MouseButton::Right && self.show.context(x, y) {
+        if self.workspace == show::Workspace::Show && button == MouseButton::Right && self.show.context_with_library(x, y, &spore_library) {
             return;
         }
         if self.workspace == show::Workspace::Story && button == MouseButton::Right
@@ -3257,7 +3258,8 @@ impl App {
                 }
             }
         }
-        let (_, change) = self.rig_spores.release(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none());
+        let spore_library = self.library.spore_sources();
+        let (_, change) = self.rig_spores.release_with_library(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none(), &spore_library);
         if let Some(change) = change {
             self.change_spores(change, "Edited rig in Spores".into(), self.cursor.0, self.cursor.1);
         }

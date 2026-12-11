@@ -18,8 +18,8 @@ use protocol::spore_checks::SporeAddition;
 pub enum AddAt {
     /// the rig's, at the revision it was opened on
     Rig(u64),
-    /// the slot canvas's, at the canvas place a spore lands
-    Story(protocol::spore_network::Point),
+    /// the slot canvas's, at the canvas place a spore lands, with the Library sources its rows were built with
+    Story { near: protocol::spore_network::Point, library: std::rc::Rc<[deck_spores::registry::LibraryItem]> },
 }
 
 /// a row of the Add typeahead
@@ -34,8 +34,8 @@ pub enum Choice {
     Spore { revision: u64, addition: SporeAddition },
     /// a row of the add menu that adds nothing: the one sentence says why (the menu stays open)
     Refused(String),
-    /// a spore added on the open chapter's slot canvas, where its menu stood
-    StorySpore { near: protocol::spore_network::Point, addition: SporeAddition },
+    /// a spore added on the open chapter's slot canvas, where its menu stood, from the Library sources the menu held
+    StorySpore { near: protocol::spore_network::Point, addition: SporeAddition, library: std::rc::Rc<[deck_spores::registry::LibraryItem]> },
     /// the let-go wire's folded rows opened, the filter kept
     ShowAll { at: AddAt, list: std::rc::Rc<deck_spores::menu::AddList> },
     Header,
@@ -61,7 +61,7 @@ pub(crate) fn spore_choices(at: &AddAt, list: &std::rc::Rc<deck_spores::menu::Ad
     use deck_spores::menu::Pick;
     (0..list.slots()).map(|id| match (list.pick(id), at) {
         (Pick::Add(row), AddAt::Rig(revision)) => Choice::Spore { revision: *revision, addition: row.addition.clone() },
-        (Pick::Add(row), AddAt::Story(near)) => Choice::StorySpore { near: near.clone(), addition: row.addition.clone() },
+        (Pick::Add(row), AddAt::Story { near, library }) => Choice::StorySpore { near: near.clone(), addition: row.addition.clone(), library: library.clone() },
         (Pick::Refuse(why), _) => Choice::Refused(why.into()),
         (Pick::ShowAll, _) => Choice::ShowAll { at: at.clone(), list: list.clone() },
         _ => Choice::Header,
@@ -196,8 +196,8 @@ impl crate::App {
             }
             return;
         }
-        if let Choice::StorySpore { near, addition } = &c {
-            if !self.story_add(near.clone(), addition.clone()) {
+        if let Choice::StorySpore { near, addition, library } = &c {
+            if !self.story_add(near.clone(), addition.clone(), library) {
                 self.refuse("Nothing was added.".into(), x, y);
             }
             return;
