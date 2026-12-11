@@ -1,8 +1,10 @@
-//! #1226 U4: the combined rig's document and its scene – the crows rave's drum machine as the carrier (its rig file
+//! #1226 U4/U5: the combined rig's document and its scene – the crows rave's drum machine as the carrier (its rig file
 //! carries `attach` the head at the Takeyari body's `top` spot) and the head a being with Cat Pope's cathedral voice and no
-//! body (native/rigs/head.toml). The document (deck/headless/documents/combined-rig.json) pins the carrier at [0, 1.6, 0];
-//! resolved with the deck's two rig files and the Takeyari's hand spots it is the sandbox scene
-//! (deck/native/scenes/sandbox/combined-rig.toml) – written here, never by hand:
+//! body (native/rigs/head.toml). U5 adds the head's two wires: a text line of `item:head` opens `trigger:sing`, which
+//! opens the FM voice's gain, and the head's own sum's level (`sound:level`, its one voice) opens the head's look's mouth.
+//! The document (deck/headless/documents/combined-rig.json) pins the carrier at [0, 1.6, 0]; resolved with the deck's two
+//! rig files and the Takeyari's hand spots it is the sandbox scene (deck/native/scenes/sandbox/combined-rig.toml) –
+//! written here, never by hand:
 //!   UPDATE_FIXTURES=1 cargo test -p deck-space --test combined_rig
 use deck_catalog::spot::{Hand, Spots};
 use deck_space::scene::Scene;
@@ -18,11 +20,12 @@ const BODY: &str = "characters/takeyari-drum/takeyari-drum-regular.glb";
 
 /// the sandbox's fixed head (the test writes it; the file is never by hand)
 const HEAD_TEXT: &str = "\
-# The combined rig (#1226 U4, research/redesign/default-scene/DEFAULT-SCENE.md §8, D9's first form): the crows rave's
+# The combined rig (#1226 U4/U5, research/redesign/default-scene/DEFAULT-SCENE.md §8, D9's first form): the crows rave's
 # drum machine as the carrier – its five tracks (drumseq's groove into four analog drum voices, the Takeyari body),
 # carrying the head (`rig:item.head`: Cat Pope's cathedral voice without her drone, no body – its being) at the body's
 # `top` spot, 0.45 m over its feet. The document (deck/headless/documents/combined-rig.json) pins the carrier at
-# [0, 1.6, 0], hung in the air.
+# [0, 1.6, 0], hung in the air. U5: a text line of the head opens its `trigger:sing` (which opens the voice's gain) and
+# its own sum's level opens its look's mouth.
 # Written by deck-space's tests/combined_rig.rs from that document, the two rig files and the Takeyari's hand spots (its
 # asset's are not recorded here) – never by hand:
 #   UPDATE_FIXTURES=1 cargo test -p deck-space --test combined_rig
@@ -126,6 +129,10 @@ fn the_combined_rig_stands_one_scene_that_sounds() {
         assert!(linked(&format!("carrier_seq_seq.lane{lane}"), &format!("carrier_{voice}_voice.notes")), "lane {lane} → {voice}");
     }
     assert!(linked("carrier_top_voice_melody.cv", "carrier_top_voice_voice.cv"), "the head's melody drives its voice");
+    // #1226 U5: the head's two wires – a text line opens its voice, the head's own sum's level opens its mouth
+    assert_eq!(node("carrier_top_trigger_sing").kind, "add");
+    assert!(linked("carrier_top_trigger_sing.out", "carrier_top_voice_voice.gain"), "the text line opens the head's voice");
+    assert!(linked("carrier_top_fft.level", "carrier_top_look.mouth"), "the head's level opens its mouth");
     // both plays sum into the carrier's one out: the drums' strip and the head's
     assert!(linked("carrier_mix1.out", "out.in"), "the drums' strip into the carrier's out");
     assert!(linked("carrier_top_mix1.out", "out.in"), "the head's strip into the carrier's out");
@@ -157,6 +164,13 @@ fn the_head_is_catpopes_voice_without_her_drone() {
     assert_eq!(played.tracks.iter().map(|t| t.track.as_str()).collect::<Vec<_>>(), ["voice"], "the voice, not the drone");
     assert!(played.nodes.iter().any(|n| n.id == "voice_voice" && n.kind == "fm"));
     assert!(!played.nodes.iter().any(|n| n.id.starts_with("drone_")), "the drone is off");
+    // #1226 U5: the line opens the voice's gain (0 = silent before it), and the head's own sum's level opens its mouth
+    let linked = |from: &str, to: &str| played.links.iter().any(|l| l.from == from && l.to == to);
+    assert!(played.nodes.iter().any(|n| n.id == "trigger_sing" && n.kind == "add"), "the part's trigger is the rig's own");
+    assert!(linked("trigger_sing.out", "voice_voice.gain"), "the text line opens the head's voice");
+    let sang = played.links.iter().find(|l| l.from == "trigger_sing.out").expect("the line's link");
+    assert!((sang.scale - 0.16).abs() < 1e-6, "the voice's own gain, not full scale: {}", sang.scale);
+    assert!(linked("fft.level", "space.mouth"), "the head's own sum's level opens its mouth");
 }
 
 /// the carrier the document pins is the drum machine, and its rig file is the one that carries the head
