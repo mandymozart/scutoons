@@ -33,6 +33,15 @@ enum FacePress {
 /// it was taken at; its let-go is the group's `move_spore_in_group`.
 type InsideDrag = (deck_spores::host::Carry, f32);
 
+/// One canvas frame's place and clock (#1226 U12): the panel's rectangle, the pointer and the seconds drawn with, so
+/// `RigSpores::draw` keeps a short argument list.
+#[derive(Clone, Copy)]
+pub(crate) struct Frame {
+    pub(crate) area: Rect,
+    pub(crate) cursor: (f32, f32),
+    pub(crate) secs: f32,
+}
+
 /// Where the held member would stand were it let go at `at`: its id and place (rems); none below the drag step.
 fn inside_at(drag: &InsideDrag, at: (f32, f32)) -> Option<(String, Point)> {
     drag.0.moves(at, drag.1)?.into_iter().next()
@@ -310,7 +319,8 @@ impl RigSpores {
         self.body_target = None;
     }
 
-    pub fn draw(&mut self, d: &mut DrawList, t: &Tokens, bundle: &Bundle, parts: &BTreeMap<String, Bundle>, area: Rect, cursor: (f32, f32), secs: f32) {
+    pub fn draw(&mut self, d: &mut DrawList, t: &Tokens, bundle: &Bundle, parts: &BTreeMap<String, Bundle>, frame: Frame) {
+        let Frame { area, cursor, secs } = frame;
         if self.basis.as_ref() != Some(bundle) || self.parts_seen.as_ref() != Some(parts) {
             if self.basis.as_ref().is_some_and(|old| old.rig.subject != bundle.rig.subject) {
                 self.host.state = State::with_menus();
@@ -873,7 +883,7 @@ mod tests {
         let mut panel = RigSpores { context: "voices".into(), ..RigSpores::default() };
         let draw = |panel: &mut RigSpores| panel.draw(
             &mut DrawList::new(0.6), &Tokens::default(), &bundle, &std::collections::BTreeMap::new(),
-            Rect { x: 0., y: 0., w: 960., h: 720. }, (-1., -1.), 0.,
+            Frame { area: Rect { x: 0., y: 0., w: 960., h: 720. }, cursor: (-1., -1.), secs: 0. },
         );
         draw(&mut panel);
         let at = panel.result_point("result.1").unwrap();
@@ -913,7 +923,7 @@ mod tests {
             let draw_at = |context: &str| {
                 let mut panel = RigSpores { context: context.into(), ..RigSpores::with_language(language) };
                 let mut draw = DrawList::new(0.6);
-                panel.draw(&mut draw, &tokens, &bundle, &std::collections::BTreeMap::new(), area, (-1., -1.), 0.);
+                panel.draw(&mut draw, &tokens, &bundle, &std::collections::BTreeMap::new(), Frame { area, cursor: (-1., -1.), secs: 0. });
                 (panel.host.drawn.unwrap().weave, draw)
             };
             for (context, label) in [("", scene), ("mix1", rig)] {
@@ -935,7 +945,7 @@ mod tests {
         let mut panel = RigSpores { context: "voices".into(), ..RigSpores::default() };
         let draw = |panel: &mut RigSpores, bundle: &Bundle| panel.draw(
             &mut DrawList::new(0.6), &Tokens::default(), bundle, &std::collections::BTreeMap::new(),
-            Rect { x: 0., y: 0., w: 400., h: 340. }, (-1., -1.), 0.,
+            Frame { area: Rect { x: 0., y: 0., w: 400., h: 340. }, cursor: (-1., -1.), secs: 0. },
         );
         let menu = |panel: &mut RigSpores, bundle: &Bundle, id: &str, action| {
             assert!(panel.context(panel.card_point(id).unwrap(), bundle, true));
@@ -1042,7 +1052,7 @@ mod tests {
         let mut panel = RigSpores { context: "fft".into(), ..RigSpores::default() };
         panel.draw(
             &mut DrawList::new(0.6), &Tokens::default(), &bundle, &std::collections::BTreeMap::new(),
-            Rect { x: 0., y: 0., w: 960., h: 720. }, (-1., -1.), 0.,
+            Frame { area: Rect { x: 0., y: 0., w: 960., h: 720. }, cursor: (-1., -1.), secs: 0. },
         );
         let library = [deck_spores::registry::LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
         panel.offer_add((12., 10.), None, &bundle, &library).unwrap();
@@ -1069,7 +1079,7 @@ mod tests {
 
         let mut panel = RigSpores::default();
         let mut draw = DrawList::new(0.6);
-        panel.draw(&mut draw, &Tokens::default(), &carrier, &parts, Rect { x: 0., y: 0., w: 1280., h: 720. }, (-1., -1.), 0.);
+        panel.draw(&mut draw, &Tokens::default(), &carrier, &parts, Frame { area: Rect { x: 0., y: 0., w: 1280., h: 720. }, cursor: (-1., -1.), secs: 0. });
 
         let weave = &panel.host.drawn.as_ref().unwrap().weave;
         let card = weave.spores.iter().find(|spore| spore.id == "part:top").expect("the part's card");
