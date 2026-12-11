@@ -162,13 +162,21 @@ impl Space {
         out.iter_mut().zip(lights).map(|(slot, light)| *slot = light).count()
     }
 
-    /// #1187: the light parts that light the view through the camera shot `shot` (none: no shot), in the scene's order –
-    /// the direction toward each light, its colour times its intensity and its softness. A light naming shots lights
-    /// only those.
+    /// The light parts that light the view through the camera shot `shot` (none: no shot), in the scene's order – the
+    /// direction toward each light, its colour times its intensity and its softness. A light naming shots lights only those.
     pub(super) fn part_lights_for<'a>(&'a self, shot: Option<&'a str>) -> impl Iterator<Item = (Vec3, [f32; 3], Option<f32>)> + 'a {
+        self.part_lights_between(shot, shot, 1.0)
+    }
+
+    /// The light parts on the way `u` (0..1) from shot `from` to shot `to`: a light of `from` alone fades out, one of
+    /// `to` alone fades in, one lighting both (or every view) stays.
+    pub(super) fn part_lights_between<'a>(&'a self, from: Option<&'a str>, to: Option<&'a str>, u: f32) -> impl Iterator<Item = (Vec3, [f32; 3], Option<f32>)> + 'a {
+        let lights = |shot: Option<&str>, shots: &[String]| shots.is_empty() || shot.is_some_and(|s| shots.iter().any(|x| x == s));
         self.parts.iter().filter_map(move |p| match &p.draw {
-            Draw::Light { rgb, soft, shots } if shots.is_empty() || shot.is_some_and(|s| shots.iter().any(|x| x == s)) => {
-                Some((p.world.transform_vector3(Vec3::Z).normalize_or_zero(), *rgb, *soft))
+            Draw::Light { rgb, soft, shots } => {
+                let share = |shot, part: f32| if lights(shot, shots) { part } else { 0.0 };
+                let w = if from == to { share(to, 1.0) } else { share(from, 1.0 - u) + share(to, u) };
+                (w > 0.0).then(|| (p.world.transform_vector3(Vec3::Z).normalize_or_zero(), rgb.map(|c| c * w), *soft))
             }
             _ => None,
         })
