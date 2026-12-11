@@ -10,17 +10,17 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T05:10+01:00 — main a0b666053, not pushed
+STATE 2026-12-11T05:55+01:00 — main 2bff607e0, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1192 — #1192 #1192 U2: the way into a shot in Story, cut by default or a move with its length [list-20261211-claude-b-CODE] → #1204 startup context, when the Claude slot is free
-- Claude C: dispatched #1214 — #1214 #1214 U10: a deck slot calls the sensor seam, and the browser gates feed Flashed::set_sensor [list-20261211-claude-c-1214u10]
+- Claude C: dispatched #1214 — #1214 #1214 U11: phone over the relay [list-20261211-claude-c-1214u11]
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
-- Devin A: dispatched #1198 — #1198 (S) #1198 a loop spore, looping on purpose, finite or infinite: first unit [list-20261211-devin-a-1198u1] → #1193 u2: one loop search
-- Devin B: dispatched #1208 — #1208 (S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library [list-20261211-devin-b-1208u1main]
-- Devin C: dispatched #1197 — #1197 (S) #1197 loop warning while wiring and picking, by simulating the runs: first unit [list-20261211-devin-c-1197u1] → #1206 u1: the show row as a weave, after #1203
+- Devin A: returned #1198 — #1198 (S) #1198 a loop spore, looping on purpose, finite or infinite: first unit [list-20261211-devin-a-1198u1] → #1193 u2: one loop search
+- Devin B: blocked #1208 — #1208 (S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library [list-20261211-devin-b-1208u1main]
+- Devin C: returned #1197 — #1197 (S) #1197 loop warning while wiring and picking, by simulating the runs: first unit [list-20261211-devin-c-1197u1] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1233 — #1233 #1233 deck-editor stack overflow: box the stage frames, test first [list-20261210-deepseek-a-CODE]
 - DeepSeek B: dispatched #1216 — #1216 #1216 a run for one shot also takes the figures' keys of that shot's time [list-20261211-deepseek-b-CODE]
 - DeepSeek C: idle #None —  [-]
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 2bff607e0 Merge #1214 U10: modules take sensor readings through the engine. Refs #1214
 - a0b666053 Merge #1214 U9: the engine seam for sensors, tested through a real module instance. Refs #1214
 - fb67673ec Merge #1205 u2: pin plus word rows, typed wire menu header, Toon and Universe rows. Refs #1205
 - 23f471f46 Merge #1214 U8: the missing-sensor report line. Refs #1214
@@ -41,8 +42,7 @@ Last merges on main:
 - b12167fd7 Merge #1214 U7: place on the browser deck, coarse by default. Refs #1214
 - db24b74f5 Merge #1184: the shot picture row fits its panel with an ellipsis. Refs #1184
 - 898916910 Merge #1117: way-B phone tracking prototype, phone test passed. Refs #1117
-- b638fa59d Merge main into #1117 way-B: camera picture drawn before the forward pass, the tracked stage keeps #816's space-node rule. Refs #1117
-Heavy lock: held by claude-b-1192 since 05:10 · nobody waits
+Heavy lock: free · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

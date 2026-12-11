@@ -911,10 +911,10 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1214,
-   "task": "#1214 #1214 U10: a deck slot calls the sensor seam, and the browser gates feed Flashed::set_sensor",
+   "task": "#1214 #1214 U11: phone over the relay",
    "queue": [],
-   "recorded_at": "2026-12-11T05:10:54+01:00",
-   "dispatch_id": "list-20261211-claude-c-1214u10",
+   "recorded_at": "2026-12-11T05:55:55+01:00",
+   "dispatch_id": "list-20261211-claude-c-1214u11",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -983,7 +983,7 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
+   "state": "returned",
    "current": 1198,
    "task": "#1198 (S) #1198 a loop spore, looping on purpose, finite or infinite: first unit",
    "queue": [
@@ -992,11 +992,11 @@
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-11T05:07:03+01:00",
+   "recorded_at": "2026-12-11T05:16:10+01:00",
    "dispatch_id": "list-20261211-devin-a-1198u1",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "RETURN: feature/1205-u2 @ da32359f6, contains main 0f4e700c; checks green; shepherd merge must account for overlap with #1208-u1 in registry.rs"
+   "note": "RETURN: main 23a0de410 already contains #1198 u1/u2; no lane branch or worktree needed; #1199 remains open"
   },
   {
    "id": "devin-b",
@@ -1004,15 +1004,15 @@
    "name": "Devin B",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
+   "state": "blocked",
    "current": 1208,
    "task": "#1208 (S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library",
    "queue": [],
-   "recorded_at": "2026-12-11T05:07:02+01:00",
+   "recorded_at": "2026-12-11T05:16:10+01:00",
    "dispatch_id": "list-20261211-devin-b-1208u1main",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "RETURN: feature/1208-u1 @ d6ea1ec3d, contains main 0f4e700c; checks green; shepherd review/merge remains"
+   "note": "BLOCKED: lane workspace busy with clean returned feature/1208-u1; dispatch asks to continue it but lacks continue: marker"
   },
   {
    "id": "devin-c",
@@ -1020,7 +1020,7 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
+   "state": "returned",
    "current": 1197,
    "task": "#1197 (S) #1197 loop warning while wiring and picking, by simulating the runs: first unit",
    "queue": [
@@ -1029,11 +1029,11 @@
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-11T05:07:03+01:00",
+   "recorded_at": "2026-12-11T05:18:35+01:00",
    "dispatch_id": "list-20261211-devin-c-1197u1",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "RETURN: local main 0f4e700c already contains u5/u6; no cheap-lane unit remained; no code or checks needed"
+   "note": "RETURN: main 23a0de410 already contains #1197 u1; no lane branch or worktree needed"
   },
   {
    "id": "deepseek-a",
@@ -1196,29 +1196,29 @@
   },
   {
    "n": 1208,
-   "state": "running",
+   "state": "blocked",
    "title": "(S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library",
    "agent": "Devin B",
-   "note": ""
+   "note": "BLOCKED: existing clean feature/1208-u1 workspace; missing continue marker"
   },
   {
    "n": 1197,
-   "state": "running",
+   "state": "returned",
    "title": "(S) #1197 loop warning while wiring and picking, by simulating the runs: first unit",
    "agent": "Devin C",
-   "note": ""
+   "note": "RETURN: main already contains u1; no work needed"
   },
   {
    "n": 1198,
-   "state": "running",
+   "state": "returned",
    "title": "(S) #1198 a loop spore, looping on purpose, finite or infinite: first unit",
    "agent": "Devin A",
-   "note": ""
+   "note": "RETURN: main already contains u1/u2; no work needed"
   },
   {
    "n": 1214,
    "state": "running",
-   "title": "#1214 U10: a deck slot calls the sensor seam, and the browser gates feed Flashed::set_sensor",
+   "title": "#1214 U11: phone over the relay",
    "agent": "Claude C",
    "note": ""
   }
