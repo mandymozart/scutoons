@@ -166,34 +166,6 @@ fn row_at(show: &Show, id: &str) -> Result<usize, String> {
     show.rows.iter().position(|r| r.id == id).ok_or_else(|| format!("no row '{id}'"))
 }
 
-/// a spore id row `row` of `show` does not use yet: the name's slug, numbered `-2`, `-3` … when taken
-pub fn free_spore_id(show: &Show, row: &str, name: &str) -> Result<String, String> {
-    let at = row_at(show, row)?;
-    let projected = crate::weave::show_weave(show, at);
-    let taken = |id: &str| projected.spores.iter().any(|spore| spore.id == id);
-    let mut slug = String::new();
-    let mut dash = false;
-    for c in name.trim().chars() {
-        if c.is_ascii_alphanumeric() {
-            slug.push(c.to_ascii_lowercase());
-            dash = false;
-        } else if !slug.is_empty() && !dash {
-            slug.push('-');
-            dash = true;
-        }
-    }
-    let slug = slug.trim_end_matches('-');
-    let base = if slug.is_empty() { "spore" } else { slug };
-    let mut n = 1;
-    loop {
-        let id = if n == 1 { base.to_string() } else { format!("{base}-{n}") };
-        if !taken(&id) {
-            return Ok(id);
-        }
-        n += 1;
-    }
-}
-
 /// the camera shot a `play` cell picks
 fn shot_of(cell: Option<&Cell>) -> Option<&str> {
     match cell? {
