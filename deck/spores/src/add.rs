@@ -1,4 +1,4 @@
-//! The one landing of a spore add (#1208 U4, ONE-CANVAS R4): every canvas turns the picked candidate into the same
+//! The one landing of a spore add: every canvas turns the picked candidate into the same
 //! stored shape – a spore addressed under its canvas, a free id of the candidate's label, the place the menu stood and
 //! the let-go wire's join. A host then lands that shape in its document. The rig's driver still compiles the kind into
 //! its instrument; using this entry point keeps the host's candidate interpretation and join the same as every other

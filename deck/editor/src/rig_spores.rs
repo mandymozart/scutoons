@@ -1014,7 +1014,7 @@ mod tests {
         assert!(!panel.take_release(true));
     }
 
-    /// #1208 U4: the rig host takes the same landing as the stored canvases, then hands the kind and join to the
+    /// The rig host takes the same landing as the stored canvases, then hands the kind and join to the
     /// rig driver's compiled part.
     #[test]
     fn a_rig_add_lands_through_the_shared_entry_before_compiling() {
