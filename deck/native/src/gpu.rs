@@ -3,7 +3,8 @@
 //! as they were in `Renderer::new`: #257 the backends the first instance gets (`WGPU_BACKEND`, else Vulkan alone on Linux –
 //! a GL backend in the instance opens its own EGL display on the Wayland connection and segfaults when the compositor
 //! dies), GL only after Vulkan found nothing, a software adapter (llvmpipe / lavapipe / WARP) as the last fallback; a
-//! non-sRGB surface format (the shaders write display values); `can_capture` when the surface's texture may be copied
+//! non-sRGB 4-byte surface format (the shaders write display values; the frame's copies lay a row out at 4 bytes a
+//! texel); `can_capture` when the surface's texture may be copied
 //! (`--screenshot`); vsync (`AutoVsync`), two frames of latency – a window that draws what the pointer holds asks for one
 //! and takes its next frame ahead (`prepare`), so the wait for the display comes before the input is read.
 use anyhow::{bail, Context, Result};
@@ -35,11 +36,18 @@ pub(crate) fn backends_fallback(tried: wgpu::Backends) -> Option<wgpu::Backends>
     (tried == wgpu::Backends::VULKAN).then_some(wgpu::Backends::all())
 }
 
-/// the format the surface is configured with: shaders write display values, so a non-sRGB format keeps them as written;
-/// otherwise the driver's first entry. The pick is a pure function of the surface's format list so it is testable without
-/// a window or an adapter (#1020).
+/// #1020: the format the surface is configured with. Shaders write display values, so a non-sRGB format keeps them as
+/// written; and the frame's copies (a screenshot, the device row's stills) lay a row out at 4 bytes a texel (`w * 4`), so
+/// only a format whose block copy size is 4 may be picked. Mesa 26.2.6's Wayland list opens with `Rgba16Float` (8 bytes);
+/// a surface running at it made wgpu refuse the copy ("bytes per row is less than a complete row"), the X1's crash loop.
+/// Non-sRGB 4-byte first, then any 4-byte entry, then the driver's first.
 pub(crate) fn pick_surface_format(formats: &[wgpu::TextureFormat]) -> Option<wgpu::TextureFormat> {
-    formats.iter().copied().find(|f| !f.is_srgb()).or_else(|| formats.first().copied())
+    formats
+        .iter()
+        .copied()
+        .find(|f| !f.is_srgb() && f.block_copy_size(None) == Some(4))
+        .or_else(|| formats.iter().copied().find(|f| f.block_copy_size(None) == Some(4)))
+        .or_else(|| formats.first().copied())
 }
 
 impl Gpu {
