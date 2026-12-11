@@ -1043,10 +1043,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1215,
-   "task": "#1215 #1215 U1: the core values and the 52 blendshape names",
+   "task": "#1215 #1215 U2 the wasm boundary and the browser contract",
    "queue": [],
-   "recorded_at": "2026-12-11T11:19:32+01:00",
-   "dispatch_id": "list-20261211-deepseek-a-1215u1",
+   "recorded_at": "2026-12-11T11:58:50+01:00",
+   "dispatch_id": "list-20261211-deepseek-a-1215u2",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1230,13 +1230,6 @@
    "note": "worker started for #1208 U4"
   },
   {
-   "n": 1215,
-   "state": "running",
-   "title": "#1215 U1: the core values and the 52 blendshape names",
-   "agent": "DeepSeek A",
-   "note": ""
-  },
-  {
    "n": 1225,
    "state": "running",
    "title": "#1225 U8: the neutral tools list on Item",
@@ -1248,6 +1241,13 @@
    "state": "running",
    "title": "#1209 U9 the rig host holds no canvas, then U3",
    "agent": "Claude B",
+   "note": ""
+  },
+  {
+   "n": 1215,
+   "state": "running",
+   "title": "#1215 U2 the wasm boundary and the browser contract",
+   "agent": "DeepSeek A",
    "note": ""
   }
  ],

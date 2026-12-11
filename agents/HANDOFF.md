@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T11:49+01:00 — main 04dd723e6, not pushed
+STATE 2026-12-11T11:58+01:00 — main dbdf25391, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1209 — #1209 #1209 U9 the rig host holds no canvas, then U3 [list-20261211-claude-b-1209cb3] → #1204 startup context, when the Claude slot is free
@@ -21,7 +21,7 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Devin A: running #1211 — #1211 #1211 (S) prep: inventory and unit cut [list-20261211-devin-a-1211prep] → #1193 u2: one loop search
 - Devin B: running #1208 — #1208 #1208 (S) U4: one landing, a deck-spores add for every place [list-20261211-devin-b-1208u4]
 - Devin C: returned #1212 — #1212 #1212 (S) prep: inventory and unit cut [list-20261211-devin-c-1212prep] → #1206 u1: the show row as a weave, after #1203
-- DeepSeek A: dispatched #1215 — #1215 #1215 U1: the core values and the 52 blendshape names [list-20261211-deepseek-a-1215u1]
+- DeepSeek A: dispatched #1215 — #1215 #1215 U2 the wasm boundary and the browser contract [list-20261211-deepseek-a-1215u2]
 - DeepSeek B: dispatched #1225 — #1225 #1225 U8: the neutral tools list on Item [list-20261211-deepseek-b-1225u8]
 - DeepSeek C: dispatched #1214 — #1214 #1214 One canvas: Motion and position as sources, U12 and U13 [list-20261211-deepseek-c-1214a]
 - Codex A: parked #None — Out of allowance until the 10th [-]
@@ -34,15 +34,15 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- dbdf25391 Merge #1215 U1: the camera values in the core, 52 blendshapes, blink detector. Refs #1215
+- 3fe453a1c Merge main into feature/1215-u1
 - 04dd723e6 Merge #1209 U1, U2, U4 and part of U5: one host in deck-spores, the carry and the rig's inside drag are the host's. Refs #1209
 - e74f83d8d Merge branch 'main' into feature/1209-u1
 - e07d402ea Merge #1208 U3: the Library source's stored spore and words. Refs #1208
 - 47e2bf3c7 Merge #1208 U1 and U2: one registry offers Library items, hosts pass the Library. Refs #1208
 - a813a79f9 Merge #1234: the by-hand fixture's producer is a driver, the replay passes frame 16. Refs #1234
 - 93ee204d1 Merge branch 'main' into feature/1208-u1
-- f370372ee Merge #1216 u1: a one-shot run also takes that shot's figure keys by shot_span. Refs #1216
-- b4d899f37 Merge #1233: box the stage frames, deck-editor stack overflow gone. Refs #1233
-Heavy lock: held by deepseek-c-1214u12c since 11:48 · waiting, in order: ·   1. deepseek-a-1215u1
+Heavy lock: held by claude-b-1209 since 11:56 · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
