@@ -21,6 +21,8 @@ export interface CameraCore {
 export interface CameraEnv {
 	/** hand every sample the tracker produced to `handler`; the returned function stops it */
 	onSample(handler: (sample: CameraSample) => void): () => void;
+	/** stop the tracker itself (its worker, its capture); the stream's stop is the start gate's */
+	close?(): void;
 }
 
 export interface CameraInputLink {
@@ -43,5 +45,5 @@ export function connectCamera(onReading: (reading: CameraReading) => void, core:
 		for (let i = 0; i < CAMERA_VALUE_ORDER.length; i++) values[CAMERA_VALUE_ORDER[i]] = folded[i];
 		onReading({ sample, values, blink: core.cameraBlink(sample.shapes, sample.atMs) });
 	});
-	return { close: () => stop() };
+	return { close: () => { stop(); env.close?.(); } };
 }
