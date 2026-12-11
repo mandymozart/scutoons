@@ -147,6 +147,14 @@ fn drum_machine() -> deck_space::rig::Bundle {
     serde_json::from_str(&std::fs::read_to_string(DRUM_MACHINE).unwrap()).unwrap()
 }
 
+/// the drum machine's rig file (#1226 U1): deck/native/rigs/drum_machine.toml, the bundle the native deck plays as
+/// `rig:drum-machine` (`deck/native/src/rig.rs` `MODULE_RIGS`)
+const DRUM_MACHINE_TOML: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../native/rigs/drum_machine.toml");
+
+fn drum_machine_file() -> deck_space::rig::Bundle {
+    toml::from_str(&std::fs::read_to_string(DRUM_MACHINE_TOML).unwrap()).unwrap()
+}
+
 /// a body-part rig: `item.drum-machine`, its tracks the drumseq and crows-rave's four drum voices with their values as
 /// written, each lane cabled to its voice, its body the Takeyari exhaust's model – the core checks it as the catalog does
 #[test]
@@ -169,6 +177,15 @@ fn the_drum_machine_is_a_rig_with_the_takeyari_body() {
     }
 }
 
+/// the rig file the deck plays is the fixture's rig, not a copy that drifted: `deck/native/rigs/drum_machine.toml` is the
+/// same rig and instruments as server/tests/fixtures/rigs/drum-machine.json (so the scene test above is its scene too)
+#[test]
+fn the_drum_machine_rig_file_is_the_fixture() {
+    let file = drum_machine_file();
+    let fixture = drum_machine();
+    assert_eq!((&file.rig, &file.instruments), (&fixture.rig, &fixture.instruments));
+}
+
 /// scene-content's answer for `items=drum-machine` (server SceneContentRigsTest writes it): the rig a deck places is the
 /// fixture's, its body served beside it as a file with its size
 #[test]
@@ -184,7 +201,7 @@ fn scene_content_serves_the_drum_machine_with_its_body() {
 
 /// crows-rave's drum-machine holder as a placed rig (`rig: rig:item.drum-machine`, no `fill`): the rig stands at the
 /// holder's place as its body – in 3D, drawn as the model once it is here – its tracks under the holder's prefix; a use
-/// cannot replace it
+/// cannot replace it. The rig is the file the native deck plays (#1226 U1), not the fixture the tests keep.
 #[test]
 fn crows_rave_s_drum_machine_holder_places_the_rig() {
     use deck_space::cast::{form_rigged, Rigged};
@@ -194,7 +211,7 @@ fn crows_rave_s_drum_machine_holder_places_the_rig() {
     let h = doc.holders.iter_mut().find(|h| h.id == "drum-machine").unwrap();
     (h.fill, h.label, h.rig) = (None, None, Some(RigPin { rig: "rig:item.drum-machine".into(), version: None, id: None, bundle_version: None }));
     assert_eq!(doc.check(), Vec::<String>::new());
-    let b = drum_machine();
+    let b = drum_machine_file();
     let rigs = |s: &str, v: Option<&str>| if s == "item.drum-machine" { Some(b.clone()) } else { core_rigs(s, v) };
     let r = resolve(&doc, &BTreeMap::new(), false, &rigs, &no_sets).unwrap();
     let look = r.scene.nodes.iter().find(|n| n.id == "drum-machine_look").expect("a look of its own");
