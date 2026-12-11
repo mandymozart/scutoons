@@ -890,15 +890,15 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1209,
-   "task": "#1209 #1209 U1 host bones in deck-spores, then U2",
+   "task": "#1209 #1209 U9 the rig host holds no canvas, then U3",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-11T10:54:23+01:00",
-   "dispatch_id": "list-20261211-claude-b-1209cb2",
+   "recorded_at": "2026-12-11T11:49:03+01:00",
+   "dispatch_id": "list-20261211-claude-b-1209cb3",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -983,7 +983,7 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
+   "state": "running",
    "current": 1211,
    "task": "#1211 #1211 (S) prep: inventory and unit cut",
    "queue": [
@@ -992,11 +992,11 @@
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-11T10:59:12+01:00",
+   "recorded_at": "2026-12-11T11:00:51+01:00",
    "dispatch_id": "list-20261211-devin-a-1211prep",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "BLOCKED: #1211 has no inventory/prep comment or unit cut; no lane worktree created"
+   "note": "worker started (4cdcaef2); lane path was absent before start"
   },
   {
    "id": "devin-b",
@@ -1004,15 +1004,15 @@
    "name": "Devin B",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
+   "state": "running",
    "current": 1208,
    "task": "#1208 #1208 (S) U4: one landing, a deck-spores add for every place",
    "queue": [],
-   "recorded_at": "2026-12-11T10:59:12+01:00",
+   "recorded_at": "2026-12-11T11:00:51+01:00",
    "dispatch_id": "list-20261211-devin-b-1208u4",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "RETURN: feature/1208-u3 @ 6f5f6e389 contains main b1d9fce28; checks green; shepherd review/merge remains"
+   "note": "worker started (3fb98654); lane path was absent before start"
   },
   {
    "id": "devin-c",
@@ -1020,7 +1020,7 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
+   "state": "returned",
    "current": 1212,
    "task": "#1212 #1212 (S) prep: inventory and unit cut",
    "queue": [
@@ -1029,11 +1029,11 @@
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-11T10:59:12+01:00",
+   "recorded_at": "2026-12-11T11:33:15+01:00",
    "dispatch_id": "list-20261211-devin-c-1212prep",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "BLOCKED: #1212 has no inventory/prep comment or unit cut; no lane worktree created"
+   "note": "RETURN: #1212 prep comment posted with inventory and 6-unit cut; read-only, no branch/worktree"
   },
   {
    "id": "deepseek-a",
@@ -1043,10 +1043,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1215,
-   "task": "#1215 #1215 prep: read-only inventory and unit cut",
+   "task": "#1215 #1215 U1: the core values and the 52 blendshape names",
    "queue": [],
-   "recorded_at": "2026-12-11T10:56:40+01:00",
-   "dispatch_id": "list-20261211-deepseek-a-1215prep",
+   "recorded_at": "2026-12-11T11:19:32+01:00",
+   "dispatch_id": "list-20261211-deepseek-a-1215u1",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1059,10 +1059,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1225,
-   "task": "#1225 #1225 prep: unit cut for the three rows",
+   "task": "#1225 #1225 U8: the neutral tools list on Item",
    "queue": [],
-   "recorded_at": "2026-12-11T10:59:13+01:00",
-   "dispatch_id": "list-20261211-deepseek-b-1225prep",
+   "recorded_at": "2026-12-11T11:19:32+01:00",
+   "dispatch_id": "list-20261211-deepseek-b-1225u8",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1202,13 +1202,6 @@
    "note": ""
   },
   {
-   "n": 1209,
-   "state": "running",
-   "title": "#1209 U1 host bones in deck-spores, then U2",
-   "agent": "Claude B",
-   "note": ""
-  },
-  {
    "n": 1194,
    "state": "running",
    "title": "#1194 far spores unit 2",
@@ -1216,38 +1209,45 @@
    "note": ""
   },
   {
-   "n": 1215,
-   "state": "running",
-   "title": "#1215 prep: read-only inventory and unit cut",
-   "agent": "DeepSeek A",
-   "note": ""
-  },
-  {
    "n": 1211,
    "state": "running",
    "title": "#1211 (S) prep: inventory and unit cut",
    "agent": "Devin A",
-   "note": ""
+   "note": "worker started for #1211 prep"
   },
   {
    "n": 1212,
-   "state": "running",
+   "state": "returned",
    "title": "#1212 (S) prep: inventory and unit cut",
    "agent": "Devin C",
-   "note": ""
+   "note": "RETURN: prep comment posted; ready for unit dispatch"
   },
   {
    "n": 1208,
    "state": "running",
    "title": "#1208 (S) U4: one landing, a deck-spores add for every place",
    "agent": "Devin B",
+   "note": "worker started for #1208 U4"
+  },
+  {
+   "n": 1215,
+   "state": "running",
+   "title": "#1215 U1: the core values and the 52 blendshape names",
+   "agent": "DeepSeek A",
    "note": ""
   },
   {
    "n": 1225,
    "state": "running",
-   "title": "#1225 prep: unit cut for the three rows",
+   "title": "#1225 U8: the neutral tools list on Item",
    "agent": "DeepSeek B",
+   "note": ""
+  },
+  {
+   "n": 1209,
+   "state": "running",
+   "title": "#1209 U9 the rig host holds no canvas, then U3",
+   "agent": "Claude B",
    "note": ""
   }
  ],

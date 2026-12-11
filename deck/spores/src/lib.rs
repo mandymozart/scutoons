@@ -7,6 +7,7 @@ pub mod builtin;
 pub mod card;
 pub mod focus;
 pub mod hand;
+pub mod host;
 pub mod input;
 pub mod inputs;
 pub mod menu;
