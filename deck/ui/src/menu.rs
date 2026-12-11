@@ -9,7 +9,7 @@
 //! The splash waits for START only when the deck is in no session; a deck told its outlet passes by itself once loaded
 //! (point 1). In the browser's full screen Esc is the browser's: M, the status line or Start open the menu (point 2).
 //!
-//! the native deck starts on the start menu over the idle scene instead (Play, Join a show, Settings, Open creator)
+//! the native deck starts on the start menu over the idle scene instead (Play, Join a show, Settings, Open creator, Open editor)
 //! and follows its stand (start.rs): a conductor drives it – the start pages give way; its conductor gone – "waiting for
 //! <show>" with Leave. A show it plays as its own conductor: Esc opens its page, GO fires the next row, LEAVE stops it and
 //! goes back to the start menu.
@@ -137,6 +137,8 @@ pub struct Facts {
     pub native: bool,
     /// the deck can open the browser on the creator (the Deck OS's session: OPEN CREATOR, the deck comes back after it)
     pub creator: bool,
+    /// the deck can hand over to its editor (a `deck-editor` beside it, deck.toml not locked): OPEN EDITOR, F9's swap
+    pub editor: bool,
     /// the deck is a machine of its own (the Deck OS): QUIT starts the stage again (RESTART), SHUTDOWN powers it off
     pub power: bool,
     /// the deck's own pages it has: F6 (Live), F5 (Scenes), F4 (Settings)
@@ -194,6 +196,8 @@ pub enum Answer {
     Shutdown,
     /// OPEN CREATOR: the browser on the creator; closing it brings the deck back
     Creator,
+    /// OPEN EDITOR: the editor instead of the stage, F9's hand-off
+    Editor,
     /// Play's row: load `Facts::play[n]`
     Play(usize),
     /// LEAVE: out of the session the deck waits in, or out of the show it plays on its own
@@ -214,6 +218,7 @@ pub enum Row {
     Continue,
     Open(Page),
     Creator,
+    Editor,
     Quit,
     /// SHUTDOWN (asks first), and the question's SHUT DOWN
     Shutdown,
@@ -227,7 +232,8 @@ pub enum Row {
     Go,
 }
 
-/// The main menu's rows (PLAY where the deck has it, OPEN CREATOR where the deck can open it, QUIT only on the native deck).
+/// The main menu's rows (PLAY where the deck has it, OPEN CREATOR / OPEN EDITOR where the deck can open them, QUIT only
+/// on the native deck).
 pub fn rows(f: &Facts) -> Vec<Row> {
     let mut out = vec![Row::Continue];
     if f.play_page {
@@ -236,6 +242,9 @@ pub fn rows(f: &Facts) -> Vec<Row> {
     out.extend([Page::Live, Page::Scenes, Page::Avatar, Page::Equip, Page::Mappings, Page::Settings, Page::Pair].map(Row::Open));
     if f.creator {
         out.push(Row::Creator);
+    }
+    if f.editor {
+        out.push(Row::Editor);
     }
     out.extend(ends(f));
     out
@@ -250,11 +259,15 @@ fn ends(f: &Facts) -> Vec<Row> {
     }
 }
 
-/// the start menu's rows: PLAY, JOIN A SHOW, SETTINGS, OPEN CREATOR where the deck can open it, QUIT on the native deck
+/// the start menu's rows: PLAY, JOIN A SHOW, SETTINGS, OPEN CREATOR / OPEN EDITOR where the deck can open them, QUIT on
+/// the native deck
 pub fn start_rows(f: &Facts) -> Vec<Row> {
     let mut out = vec![Row::Play, Row::Join, Row::Open(Page::Settings)];
     if f.creator {
         out.push(Row::Creator);
+    }
+    if f.editor {
+        out.push(Row::Editor);
     }
     out.extend(ends(f));
     out
@@ -292,6 +305,7 @@ pub fn words(row: Row, f: &Facts) -> (&'static str, String, bool) {
     match row {
         Row::Continue => ("CONTINUE", String::new(), false),
         Row::Creator => ("OPEN CREATOR", String::new(), false),
+        Row::Editor => ("OPEN EDITOR", String::new(), false),
         Row::Quit if f.power => ("RESTART", String::new(), false),
         Row::Quit => ("QUIT", String::new(), false),
         Row::Shutdown => ("SHUTDOWN", String::new(), false),
@@ -509,6 +523,10 @@ impl Menu {
                 self.close();
                 return Answer::Creator;
             }
+            Row::Editor => {
+                self.close();
+                return Answer::Editor;
+            }
             Row::Open(page) => self.stack.push(page),
             Row::Play => {
                 (self.under, self.cursor) = (self.cursor, 0);
@@ -724,6 +742,31 @@ mod tests {
         down_to(&mut m, &f, r.len() - 2);
         assert_eq!(m.input(Input::Enter, &f), Answer::Creator);
         assert!(!m.open(), "the menu closes behind it: the deck comes back on its scene");
+    }
+
+    #[test]
+    fn open_editor_sits_beside_open_creator_only_where_the_deck_can_hand_over() {
+        let f = Facts { creator: true, editor: true, ..native() };
+        assert!(!rows(&native()).contains(&Row::Editor), "a deck without its editor has no row for it");
+        assert!(!rows(&Facts { creator: true, ..native() }).contains(&Row::Editor), "a locked deck has no row for it");
+        let r = rows(&f);
+        assert_eq!(r[r.len() - 3..], [Row::Creator, Row::Editor, Row::Quit]);
+        assert_eq!(words(Row::Editor, &f), ("OPEN EDITOR", String::new(), false));
+        let mut m = Menu::new(true);
+        m.input(Input::Open, &f);
+        down_to(&mut m, &f, r.len() - 2);
+        assert_eq!(m.input(Input::Enter, &f), Answer::Editor);
+        assert!(!m.open(), "the menu closes behind it: the editor takes over");
+    }
+
+    #[test]
+    fn the_start_menu_offers_open_editor_beside_open_creator_too() {
+        let f = Facts { creator: true, editor: true, ..native() };
+        assert_eq!(
+            start_rows(&f),
+            [Row::Play, Row::Join, Row::Open(Page::Settings), Row::Creator, Row::Editor, Row::Quit]
+        );
+        assert!(!start_rows(&Facts { creator: true, ..native() }).contains(&Row::Editor));
     }
 
     #[test]

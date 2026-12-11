@@ -41,6 +41,9 @@ pub struct Native {
     at: (f32, f32),
     pair: Pair,
     pair_at: f32,
+    /// whether the stage menu offers OPEN EDITOR: a `deck-editor` beside this binary and deck.toml's editor not "locked"
+    /// (read at start; F9 itself re-reads the lock when pressed)
+    editor: bool,
     /// #813: the menu's own pad reader (made at the first frame), for while no scene's pad is there
     #[cfg(feature = "gamepad")]
     pad: Option<Option<deck_native::pad::MenuPad>>,
@@ -108,6 +111,8 @@ impl Native {
     pub fn new(args: &crate::Args) -> Native {
         use deck_native::live::config::{deck_toml, Settings};
         let settings = Settings::read(&deck_toml()).merged(crate::outlet_settings(args));
+        let editor = deck_native::handoff::sibling(deck_native::handoff::App::Editor).is_some()
+            && !deck_native::handoff::editor_locked(&deck_native::switcher::deck_toml());
         let session = settings.config().and_then(Result::ok).map(|c| c.code);
         let check = args.frames.is_some() && std::env::var_os("DECK_START").is_none();
         let begin = Begin::of(session.as_deref(), args.scene.is_some() || check);
@@ -127,6 +132,7 @@ impl Native {
             at: (0.0, 0.0),
             pair: Pair::Off,
             pair_at: -10.0,
+            editor,
             #[cfg(feature = "gamepad")]
             pad: None,
             begin,
@@ -230,6 +236,7 @@ impl App {
         Facts {
             native: true,
             creator: deck_native::handoff::in_session(),
+            editor: self.menu.editor,
             power: deck_native::handoff::in_session(),
             live_page: true,
             scenes_page: true,
@@ -518,6 +525,7 @@ impl App {
             Answer::No => return self.ballot_input(i),
             Answer::Quit => el.exit(),
             Answer::Creator => self.open_creator(el),
+            Answer::Editor => self.hand_off(el),
             Answer::Play(n) => match facts.play.get(n) {
                 Some(p) if p.show => self.play_show(p.value.trim_start_matches("show:")),
                 Some(p) => self.switch(&p.value.clone()),
