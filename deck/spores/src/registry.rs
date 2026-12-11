@@ -1,7 +1,7 @@
 //! The one add list (ONE-CANVAS.md, unit 1): the spores a canvas can add, from one provider for each family. What is
 //! offered depends on what is open (`Sources`) and on nothing else; the place the canvas is opened on only says which of
 //! it is relevant there (`Relevance`), so every canvas is given the same ids. A new family is one more provider.
-use crate::builtin::{self, dmx_event, event, far_event, ADDRESSED, HAND, LIBRARY};
+use crate::builtin::{self, camera_event, dmx_event, event, far_event, ADDRESSED, HAND, LIBRARY};
 use crate::results::{pick, story};
 use crate::wildcard::Wildcard;
 use deck_space::graph::Kind;
@@ -80,10 +80,14 @@ impl Place<'_> {
     /// Whether the candidate's own driver is one this place runs. Sound candidates become deck-driven
     /// spores (`builtin::candidate_spore`, the rig's projection); a Library source becomes server-driven
     /// there too. The other families keep the driver's present meaning on their canvas, so the minimal
-    /// unit opens the fact for the sound engine and the Library source only.
+    /// unit opens the fact for the sound engine and the Library source only. A camera spore is the deck's
+    /// sensor: it runs where the deck driver runs (#1208 U2), and stands elsewhere with the words for it.
     fn runs_candidate(&self, candidate: &Candidate) -> bool {
         if candidate.id.starts_with(LIBRARY) {
             return self.runs_driver(sp::Driver::Server);
+        }
+        if candidate.id.starts_with(builtin::CAMERA) {
+            return self.runs_driver(sp::Driver::Deck);
         }
         candidate.family != sp::Family::Sound || self.runs_driver(sp::Driver::Deck)
     }
@@ -102,7 +106,7 @@ struct Provider {
     fits: fn(&Place, &Candidate) -> bool,
 }
 
-const PROVIDERS: [Provider; 14] = [
+const PROVIDERS: [Provider; 15] = [
     Provider { offers: |_| vec![event(HAND, "By hand")], fits: |place, _| !matches!(place, Place::Rig { track: false }) },
     Provider { offers: own_events, fits: |place, candidate| place.makes_versions() || (matches!(place, Place::Row) && candidate.id.starts_with(canvas_events::KIND)) },
     Provider { offers: midi, fits: |place, _| place.plays_sound() },
@@ -113,6 +117,9 @@ const PROVIDERS: [Provider; 14] = [
     Provider { offers: |_| vec![Candidate::new(builtin::CONDITION, "Condition", sp::Family::Rule, builtin::condition_items(""))], fits: |place, _| place.makes_versions() },
     Provider { offers: |_| vec![Candidate::new(builtin::LOOP, "Loop", sp::Family::Rule, builtin::loop_items(""))], fits: |place, _| place.makes_versions() },
     Provider { offers: |_| Wildcard::ALL.map(Wildcard::candidate).into(), fits: |place, _| place.makes_versions() },
+    // the camera's two sensors: one spore each. They may stand on a canvas that can hold a source; only the deck runs
+    // them (`runs_candidate`), so a slot and a row list them with the not-running words.
+    Provider { offers: camera, fits: |place, _| matches!(place, Place::Slot { .. } | Place::Rig { track: true } | Place::Row) },
     Provider { offers: modules, fits: |place, _| place.plays_sound() || place.makes_versions() || matches!(place, Place::Row) },
     // no far transport or grant exists yet (#1151's external remainder), so the wide scopes are listed but fit no canvas yet
     Provider { offers: wide_events, fits: |_, _| false },
@@ -180,6 +187,16 @@ fn dmx(_: &Sources) -> Vec<Candidate> {
     (1..=512).map(|channel| dmx_event(&format!("event:dmx:{channel}"), &format!("DMX channel {channel}"))).collect()
 }
 
+/// The camera's two sensors as one spore each (#1215 U8): `camera.face` carries the 52 blendshapes and the head's pose,
+/// `camera.motion` the frame's movement, centroid and luma, each value a control outlet from the core's own list (A6).
+fn camera(_: &Sources) -> Vec<Candidate> {
+    use deck_core::sensors::{CAMERA_FACE_ORDER, CAMERA_MOTION_ORDER};
+    vec![
+        camera_event(builtin::CAMERA_FACE, "Camera · face", &CAMERA_FACE_ORDER),
+        camera_event(builtin::CAMERA_MOTION, "Camera · movement", &CAMERA_MOTION_ORDER),
+    ]
+}
+
 /// What the open rig's tracks say about their sound canvases.
 fn track_events(sources: &Sources) -> Vec<Candidate> {
     sources.rig.map(Bundle::sound_event_addresses).into_iter().flatten()
@@ -244,7 +261,7 @@ mod tests {
     use super::*;
     use crate::menu::{add_rows, Access, Group};
     use protocol::spore_text::Language;
-    use serde_json::json;
+    use serde_json::{json, Value};
 
     const CHAPTER: &str = "chapter:catpope:3";
     const SLOT: Place = Place::Slot { chapter: CHAPTER, scene: "story-25", representation: "render" };
@@ -281,6 +298,7 @@ mod tests {
         }
         for id in [
             "event:hand", "event:changed", "event:canvas:failed", "event:toon", "event:universe", "event:midi:16", "event:canvas:drone:canvas.started",
+            "event:camera:face", "event:camera:motion",
             "render", "pick", "prompt", "condition", "loop", "wildcard:canon", "mixer", "events",
             "event:address:story:chapter:catpope:3/story-25/render#canvas.failed",
             "event:address:story:chapter:catpope:3/story-26/render#canvas.failed",
@@ -318,8 +336,12 @@ mod tests {
         assert_eq!(here(&candidates(&sources, &Place::Master)), shipped);
         let slot = candidates(&sources, &SLOT);
         let slot = here(&slot);
-        assert_eq!(slot[..shipped.len()], shipped);
-        assert_eq!(slot.len(), shipped.len() + canvas_events::ALL.len() + story::TARGET_EVENTS.len());
+        // the camera's two spores may stand on a slot too, before the modules in the registry's order
+        let mut on_slot = shipped.clone();
+        let first_module = on_slot.len() - node_kinds().len();
+        on_slot.splice(first_module..first_module, [builtin::CAMERA_FACE, builtin::CAMERA_MOTION]);
+        assert_eq!(slot[..on_slot.len()], on_slot[..]);
+        assert_eq!(slot.len(), on_slot.len() + canvas_events::ALL.len() + story::TARGET_EVENTS.len());
         assert!(!slot.iter().any(|id| id.contains("/story-25/render#")), "its own runs are not listed by address");
 
         let track = candidates(&sources, &Place::Rig { track: true });
@@ -408,6 +430,95 @@ mod tests {
         let rows = add_rows(&empty_weave(sp::Scope::Rig), None, &rig, Language::English, &Access::default()).unwrap();
         assert!(rows.rows.iter().find(|row| row.addition.spore_kind == "mixer").unwrap().chip.is_none());
         assert!(here(&candidates(&Sources::default(), &Place::Rig { track: false })).is_empty(), "the rig keeps its compiled-only rule");
+    }
+
+    /// #1215 U8: the camera's two spores offer its values as control outlets and its blink as the one event outlet, on
+    /// every canvas that can hold a source. Only the deck runs them, so a slot and a row stand them with the not-running
+    /// words; the rig's deck driver runs them without a note.
+    #[test]
+    fn a_camera_spore_offers_its_values_as_controls_and_its_blink_as_an_event() {
+        use deck_core::sensors::{CAMERA_FACE_ORDER, CAMERA_MOTION_ORDER};
+        let list = candidates(&Sources::default(), &SLOT);
+        let find = |id: &str| list.iter().find(|candidate| candidate.id == id).unwrap_or_else(|| panic!("{id} offered"));
+        for (id, values) in [
+            (builtin::CAMERA_FACE, CAMERA_FACE_ORDER.as_slice()),
+            (builtin::CAMERA_MOTION, CAMERA_MOTION_ORDER.as_slice()),
+        ] {
+            let candidate = find(id);
+            assert_eq!(candidate.relevance, Relevance::Here, "a slot may stand the camera spore");
+            let blink = candidate.items.iter().find(|item| item.id == "events").expect("the blink outlet");
+            assert_eq!((blink.signal, blink.dir), (sp::Signal::Event, sp::Direction::Out));
+            for address in values {
+                let value = candidate.items.iter().find(|item| item.id == *address).unwrap_or_else(|| panic!("{address} outlet"));
+                assert_eq!((value.signal, value.dir), (sp::Signal::Control, sp::Direction::Out), "{address}");
+            }
+            assert_eq!(candidate.items.len(), values.len() + 1, "the blink and one outlet per value");
+        }
+        // the same two ids on every place, and the relevance each place gives them
+        let ids = |place: Place| candidates(&Sources::default(), &place).into_iter().map(|candidate| candidate.id).collect::<Vec<_>>();
+        let slot = ids(SLOT);
+        for place in [Place::Master, Place::Rig { track: true }, Place::Rig { track: false }, Place::Row] {
+            assert_eq!(ids(place), slot, "{place:?}");
+        }
+        for place in [Place::Rig { track: true }, Place::Row, SLOT] {
+            let candidate = candidates(&Sources::default(), &place).into_iter().find(|c| c.id == builtin::CAMERA_FACE).unwrap();
+            assert_eq!(candidate.relevance, Relevance::Here, "{place:?}");
+        }
+        for place in [Place::Master, Place::Rig { track: false }] {
+            let candidate = candidates(&Sources::default(), &place).into_iter().find(|c| c.id == builtin::CAMERA_FACE).unwrap();
+            assert_eq!(candidate.relevance, Relevance::Elsewhere, "{place:?}");
+        }
+        // not running here: a slot and a row stand the spore, the deck driver is not there
+        for (place, scope) in [(SLOT, sp::Scope::Story), (Place::Row, sp::Scope::Show)] {
+            let list = candidates(&Sources::default(), &place);
+            for (language, words) in [(Language::English, "not running here"), (Language::German, "läuft hier nicht")] {
+                let rows = add_rows(&empty_weave(scope), None, &list, language, &Access::default()).unwrap();
+                for id in [builtin::CAMERA_FACE, builtin::CAMERA_MOTION] {
+                    let row = rows.rows.iter().find(|row| row.addition.spore_kind == id).expect("the camera row");
+                    assert!(row.addable(), "the note does not disable the add");
+                    assert_eq!(row.chip.as_deref(), Some(words), "{place:?} {id}");
+                    assert!(row.shown_detail().contains(words), "{}", row.shown_detail());
+                }
+            }
+        }
+        // the rig's deck driver runs it: no note
+        let rig = candidates(&Sources::default(), &Place::Rig { track: true });
+        let face = rig.iter().find(|candidate| candidate.id == builtin::CAMERA_FACE).unwrap();
+        assert!(face.runs_here, "the rig's deck driver runs the camera spore");
+        let rows = add_rows(&empty_weave(sp::Scope::Rig), None, &rig, Language::English, &Access::default()).unwrap();
+        assert!(rows.rows.iter().find(|row| row.addition.spore_kind == builtin::CAMERA_FACE).unwrap().chip.is_none());
+        // the stored spore is an event source that keeps its kind, its detail and its blink outlet
+        let stored = builtin::candidate_spore(face, "face", "generator:render");
+        assert_eq!((stored.kind.as_str(), stored.family, stored.driver), (builtin::CAMERA_FACE, sp::Family::Event, sp::Driver::Deck));
+        assert_eq!(stored.detail.as_deref(), Some(builtin::CAMERA_DETAIL));
+        assert_eq!(crate::weave::event_outlet(&stored).map(|port| port.id.as_str()), Some("events"), "the blink carries its play");
+        assert!(protocol::spore_checks::interface_problems(&stored).is_empty());
+    }
+
+    /// #1215 U8, the second half: the story slot's run takes the camera's blink. The camera spore a slot's canvas stores
+    /// is an event source; `run` starts from its blink outlet as from a play by hand, and the wire it reaches runs.
+    #[test]
+    fn a_camera_spores_blink_starts_a_story_slots_run() {
+        use crate::authoring::edit::Command;
+        use crate::results::story;
+        let fixture: Value = serde_json::from_str(include_str!("../../ui/src/story_editor/fixtures/by-hand.json")).unwrap();
+        let mut doc = fixture["chapters"][CHAPTER].clone();
+        let face = candidates(&Sources::default(), &SLOT).into_iter().find(|candidate| candidate.id == builtin::CAMERA_FACE).unwrap();
+        let camera = builtin::candidate_spore(&face, "face", "generator:render");
+        assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &Command::Add {
+            spore: Box::new(camera),
+            at: sp::Point { x: 4.0, y: 3.0 },
+            join: None,
+        }).unwrap(), "the slot's canvas takes the camera spore");
+        assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &Command::Connect {
+            from: sp::End { spore: "face".into(), port: "events".into() },
+            to: sp::End { spore: "render".into(), port: "start".into() },
+        }).unwrap(), "the blink's wire lands on Render's start");
+        let blink = sp::End { spore: "face".into(), port: "events".into() };
+        assert!(story::run(&mut doc, CHAPTER, "story-25", "render", &blink, sp::Point { x: 0.0, y: 0.0 }).unwrap(),
+            "the blink starts the run the camera spore is wired to");
+        let made = story::results(&doc, CHAPTER, "story-25", "render").unwrap().unwrap();
+        assert_eq!(made.items().len(), 1, "the blink's run lands the slot's version, as a press by hand does");
     }
 
     #[test]
