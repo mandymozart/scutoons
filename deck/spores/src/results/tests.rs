@@ -1248,6 +1248,44 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
 }
 
 #[test]
+fn a_library_source_spore_stores_on_a_slot_canvas_and_validates() {
+    use crate::authoring::edit::Command;
+    use crate::registry::{candidates, LibraryItem, Place, Sources};
+
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let canvas = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    let items = [LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
+    let sources = Sources { library: &items, ..Sources::default() };
+    let place = Place::Slot { chapter, scene: "story-25", representation: "render" };
+    let list = candidates(&sources, &place);
+    let candidate = list.iter().find(|candidate| candidate.id == "library:catpope/scene:nave").unwrap();
+    let source = crate::builtin::candidate_spore(candidate, "nave-listener", &canvas);
+    let add = Command::Add { spore: Box::new(source), at: Point { x: 12.0, y: 4.0 }, join: None };
+    assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &add).unwrap());
+
+    let stored = story::canvas_doc(&doc, &canvas).unwrap().unwrap();
+    let spore = stored.spores.iter().find(|spore| spore.id == "nave-listener").expect("the add stored the source");
+    assert_eq!(spore.kind, protocol::spore_checks::LIBRARY_SOURCE);
+    assert_eq!(spore.address, "library:catpope/scene:nave");
+    assert_eq!((spore.family, spore.driver), (sp::Family::Event, sp::Driver::Server));
+    assert!(protocol::spore_checks::interface_problems(spore).is_empty());
+    let projected = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+    assert!(projected.spores.iter().any(|spore| spore.id == "nave-listener"));
+    assert!(!projected.problems.iter().any(|problem| problem.at == "nave-listener" && problem.severity == sp::Severity::Error),
+        "the stored source validates: {:?}", projected.problems);
+}
+
+#[test]
 fn an_event_spore_added_from_the_menu_plays_the_run_it_is_wired_to() {
     use crate::authoring::edit::Command;
     use protocol::spore_network::End;
