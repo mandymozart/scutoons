@@ -10,17 +10,17 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T10:53+01:00 — main b1d9fce28, not pushed
+STATE 2026-12-11T10:54+01:00 — main 6e796435a, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
-- Claude B: dispatched #1179 — #1179 #1179 u4 masters, pinned instances and bundles [list-20261211-claude-b-1179cb] → #1204 startup context, when the Claude slot is free
-- Claude C: dispatched #1205 — #1205 #1205 add menu next unit [list-20261211-claude-c-1205cc]
+- Claude B: dispatched #1209 — #1209 #1209 U1 host bones in deck-spores, then U2 [list-20261211-claude-b-1209cb2] → #1204 startup context, when the Claude slot is free
+- Claude C: dispatched #1194 — #1194 #1194 far spores unit 2 [list-20261211-claude-c-1194cc2]
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
-- Devin A: dispatched #1211 — #1211 #1211 (S) One canvas: A show cell is a slot and can hold a spore canvas [list-20261211-devin-a-1211a] → #1193 u2: one loop search
+- Devin A: running #1211 — #1211 #1211 (S) One canvas: A show cell is a slot and can hold a spore canvas [list-20261211-devin-a-1211a] → #1193 u2: one loop search
 - Devin B: returned #1208 — #1208 #1208 (S) U3: the Library source's stored spore and words [list-20261211-devin-b-1208u3]
-- Devin C: dispatched #1212 — #1212 #1212 (S) One canvas: XR targets and events on every canvas [list-20261211-devin-c-1212a] → #1206 u1: the show row as a weave, after #1203
+- Devin C: running #1212 — #1212 #1212 (S) One canvas: XR targets and events on every canvas [list-20261211-devin-c-1212a] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1215 — #1215 #1215 One canvas: the camera as a sensor, face and movement as spores [list-20261211-deepseek-a-1215a]
 - DeepSeek B: dispatched #1222 — #1222 #1222 Default scene 1: blocking figure, working floor and key light as core rules [list-20261211-deepseek-b-1222a]
 - DeepSeek C: dispatched #1214 — #1214 #1214 One canvas: Motion and position as sources, U12 and U13 [list-20261211-deepseek-c-1214a]

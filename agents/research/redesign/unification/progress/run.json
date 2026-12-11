@@ -889,16 +889,16 @@
    "role": "worker",
    "color": "#d97757",
    "state": "dispatched",
-   "current": 1179,
-   "task": "#1179 #1179 u4 masters, pinned instances and bundles",
+   "current": 1209,
+   "task": "#1209 #1209 U1 host bones in deck-spores, then U2",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-11T10:53:13+01:00",
-   "dispatch_id": "list-20261211-claude-b-1179cb",
+   "recorded_at": "2026-12-11T10:54:23+01:00",
+   "dispatch_id": "list-20261211-claude-b-1209cb2",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -910,11 +910,11 @@
    "role": "worker",
    "color": "#d97757",
    "state": "dispatched",
-   "current": 1205,
-   "task": "#1205 #1205 add menu next unit",
+   "current": 1194,
+   "task": "#1194 #1194 far spores unit 2",
    "queue": [],
-   "recorded_at": "2026-12-11T10:53:14+01:00",
-   "dispatch_id": "list-20261211-claude-c-1205cc",
+   "recorded_at": "2026-12-11T10:54:23+01:00",
+   "dispatch_id": "list-20261211-claude-c-1194cc2",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -983,7 +983,7 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
+   "state": "running",
    "current": 1211,
    "task": "#1211 #1211 (S) One canvas: A show cell is a slot and can hold a spore canvas",
    "queue": [
@@ -992,11 +992,11 @@
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-11T10:53:04+01:00",
+   "recorded_at": "2026-12-11T10:54:12+01:00",
    "dispatch_id": "list-20261211-devin-a-1211a",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "RETURN: main 23a0de410 already contains #1198 u1/u2; no lane branch or worktree needed; #1199 remains open"
+   "note": "worker started (01f8fc09); lane path was absent before start"
   },
   {
    "id": "devin-b",
@@ -1020,7 +1020,7 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "dispatched",
+   "state": "running",
    "current": 1212,
    "task": "#1212 #1212 (S) One canvas: XR targets and events on every canvas",
    "queue": [
@@ -1029,11 +1029,11 @@
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-11T10:53:04+01:00",
+   "recorded_at": "2026-12-11T10:54:12+01:00",
    "dispatch_id": "list-20261211-devin-c-1212a",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "RETURN: main 23a0de410 already contains #1197 u1; no lane branch or worktree needed"
+   "note": "worker started (3011bfdb); lane path was absent before start"
   },
   {
    "id": "deepseek-a",
@@ -1132,13 +1132,6 @@
  ],
  "running": [
   {
-   "n": 1209,
-   "state": "running",
-   "title": "DeepSeek B, READ-ONLY: prep for #1209",
-   "agent": "DeepSeek B",
-   "note": ""
-  },
-  {
    "n": 1185,
    "state": "running",
    "title": "DeepSeek C, READ-ONLY: prep for #1185",
@@ -1192,14 +1185,14 @@
    "state": "running",
    "title": "#1211 (S) One canvas: A show cell is a slot and can hold a spore canvas",
    "agent": "Devin A",
-   "note": ""
+   "note": "worker started for #1211a"
   },
   {
    "n": 1212,
    "state": "running",
    "title": "#1212 (S) One canvas: XR targets and events on every canvas",
    "agent": "Devin C",
-   "note": ""
+   "note": "worker started for #1212a"
   },
   {
    "n": 1215,
@@ -1233,6 +1226,20 @@
    "n": 1205,
    "state": "running",
    "title": "#1205 add menu next unit",
+   "agent": "Claude C",
+   "note": ""
+  },
+  {
+   "n": 1209,
+   "state": "running",
+   "title": "#1209 U1 host bones in deck-spores, then U2",
+   "agent": "Claude B",
+   "note": ""
+  },
+  {
+   "n": 1194,
+   "state": "running",
+   "title": "#1194 far spores unit 2",
    "agent": "Claude C",
    "note": ""
   }
