@@ -30,7 +30,7 @@ const BODY: &str = "characters/takeyari-drum/takeyari-drum-regular.glb";
 
 /// the sandbox's fixed head (the test writes it; the file is never by hand)
 const HEAD_TEXT: &str = "\
-# The combined rig (#1226 U4/U5/U6, research/redesign/default-scene/DEFAULT-SCENE.md §8, D9's first form): the crows
+# The combined rig (#1226 U4/U5/U6/U7, research/redesign/default-scene/DEFAULT-SCENE.md §8, D9's first form): the crows
 # rave's drum machine as the carrier – its five drum tracks (drumseq's groove into four analog drum voices, the Takeyari
 # body), its `arp` track (a clocked walk through the arp), carrying the head (`rig:item.head`: Cat Pope's cathedral voice
 # without her drone, no body – its being) at the body's `top` spot and D9's parts at their spots: the small and outer bells
@@ -38,7 +38,10 @@ const HEAD_TEXT: &str = "\
 # drone and a struck voice) and the clapper (`rig:item.clapper`: a clocked walk). The document
 # (deck/headless/documents/combined-rig.json) pins the carrier at [0, 1.6, 0], hung in the air. U5: a text line of the head
 # opens its `trigger:sing` (which opens the voice's gain) and its own sum's level opens its look's mouth. U6: the arp's
-# `cv` strikes the four bells, the clapper's `cv` strikes the great bell, and the drone sounds.
+# `cv` strikes the four bells, the clapper's `cv` strikes the great bell, and the drone sounds. U7: the rig's one ear – the
+# carrier's sum fft hears every part too (`sound:level` is all sound) and its level opens the carrier's glow, D9's lit red
+# joints, until U11 draws the ring; the document carries the picture out (the scene camera's render to `screen.in`), the
+# lens's stub until a camera module exists.
 # Written by deck-space's tests/combined_rig.rs from that document, the deck's rig files and the Takeyari's hand spots (its
 # asset's are not recorded here) – never by hand:
 #   UPDATE_FIXTURES=1 cargo test -p deck-space --test combined_rig
@@ -167,6 +170,8 @@ fn the_combined_rig_stands_one_scene_that_sounds() {
     // one sink and one being; the drums' lanes, the head's fm voice and the arp into the bells reach their own graph
     assert_eq!(r.scene.nodes.iter().filter(|n| n.id == "out").count(), 1, "one sink");
     assert_eq!(r.scene.nodes.iter().filter(|n| n.kind == "space").count(), 1, "one being");
+    // #1226 U7: the picture out (the lens's stub: the scene camera's render, wired to the window)
+    assert_eq!(r.scene.nodes.iter().filter(|n| n.kind == "screen").count(), 1, "one window");
     let linked = |from: &str, to: &str| r.scene.links.iter().any(|l| l.from == from && l.to == to);
     for (lane, voice) in [(1, "kick"), (2, "snare"), (3, "hat_closed"), (4, "hat_open")] {
         assert!(linked(&format!("carrier_seq_seq.lane{lane}"), &format!("carrier_{voice}_voice.notes")), "lane {lane} → {voice}");
@@ -189,6 +194,17 @@ fn the_combined_rig_stands_one_scene_that_sounds() {
     for spot in ["small_left", "small_right", "outer_left", "outer_right", "bottom", "clapper"] {
         assert!(linked(&format!("carrier_{spot}_mix1.out"), "out.in"), "{spot}'s strip into the carrier's out");
     }
+    // #1226 U7: one ear – the carrier's sum fft hears its own tracks and every part, and its level opens the carrier's glow
+    // (D9's lit red joints; the ring is U11, the carrier's own look stands in until then)
+    assert!(linked("carrier_mix2.out", "carrier_fft.in"), "the drums' own sum into the ear");
+    assert!(linked("carrier_top_mix1.out", "carrier_fft.in"), "the head's audio into the ear");
+    for spot in ["small_left", "small_right", "outer_left", "outer_right", "bottom", "clapper"] {
+        assert!(linked(&format!("carrier_{spot}_mix1.out"), "carrier_fft.in"), "{spot}'s audio into the ear");
+    }
+    assert!(linked("carrier_fft.level", "carrier_look.glow"), "the ear's level opens the carrier's glow");
+    assert!(linked("carrier_top_fft.level", "carrier_top_look.mouth"), "a part keeps its own ear for its mouth (U5)");
+    // the picture out (the lens's stub until a camera module exists): the scene camera's render reaches the window
+    assert!(linked("space", "screen.in"), "the scene camera's picture reaches the screen");
     // the carrier's own place for the holder, every part one spot from it; its own body, the parts their beings
     let carrier = node("carrier_look");
     assert_eq!(at(carrier), [0.0, 1.6, 0.0], "the holder's at");
@@ -295,5 +311,7 @@ fn the_drum_machine_carries_the_instruments_of_d9() {
         assert!(routes.contains(&("arp:events.cv", to)), "the arp → {to}");
     }
     assert!(routes.contains(&("spot:clapper/strike:walk.cv", "spot:bottom/struck:voice.cv")), "the clapper → the great bell");
+    // #1226 U7: the rig's one ear, the sum's level into the carrier's glow (D9's red joints)
+    assert!(routes.contains(&("sound:level", "being:glow")), "the ear → the carrier's glow");
     assert_eq!(document().holders.iter().find(|h| h.id == "carrier").and_then(|h| h.rig.as_ref().and_then(|r| r.subject())), Some("item.drum-machine"));
 }

@@ -1,4 +1,4 @@
-# The combined rig (#1226 U4/U5/U6, research/redesign/default-scene/DEFAULT-SCENE.md §8, D9's first form): the crows
+# The combined rig (#1226 U4/U5/U6/U7, research/redesign/default-scene/DEFAULT-SCENE.md §8, D9's first form): the crows
 # rave's drum machine as the carrier – its five drum tracks (drumseq's groove into four analog drum voices, the Takeyari
 # body), its `arp` track (a clocked walk through the arp), carrying the head (`rig:item.head`: Cat Pope's cathedral voice
 # without her drone, no body – its being) at the body's `top` spot and D9's parts at their spots: the small and outer bells
@@ -6,7 +6,10 @@
 # drone and a struck voice) and the clapper (`rig:item.clapper`: a clocked walk). The document
 # (deck/headless/documents/combined-rig.json) pins the carrier at [0, 1.6, 0], hung in the air. U5: a text line of the head
 # opens its `trigger:sing` (which opens the voice's gain) and its own sum's level opens its look's mouth. U6: the arp's
-# `cv` strikes the four bells, the clapper's `cv` strikes the great bell, and the drone sounds.
+# `cv` strikes the four bells, the clapper's `cv` strikes the great bell, and the drone sounds. U7: the rig's one ear – the
+# carrier's sum fft hears every part too (`sound:level` is all sound) and its level opens the carrier's glow, D9's lit red
+# joints, until U11 draws the ring; the document carries the picture out (the scene camera's render to `screen.in`), the
+# lens's stub until a camera module exists.
 # Written by deck-space's tests/combined_rig.rs from that document, the deck's rig files and the Takeyari's hand spots (its
 # asset's are not recorded here) – never by hand:
 #   UPDATE_FIXTURES=1 cargo test -p deck-space --test combined_rig
@@ -506,6 +509,10 @@ react = []
 size = 0.5
 wobble = 0.0
 
+[[node]]
+id = "screen"
+kind = "screen"
+
 [[link]]
 from = "carrier_kick_voice.out"
 to = "carrier_mix1.in1"
@@ -574,6 +581,12 @@ offset = 0.0
 
 [[link]]
 from = "carrier_top_mix1.out"
+to = "carrier_fft.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_top_mix1.out"
 to = "carrier_top_fft.in"
 scale = 1.0
 offset = 0.0
@@ -604,6 +617,12 @@ offset = 0.0
 
 [[link]]
 from = "carrier_small_left_mix1.out"
+to = "carrier_fft.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_small_left_mix1.out"
 to = "carrier_small_left_fft.in"
 scale = 1.0
 offset = 0.0
@@ -617,6 +636,12 @@ offset = 0.0
 [[link]]
 from = "carrier_small_right_mix1.out"
 to = "out.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_small_right_mix1.out"
+to = "carrier_fft.in"
 scale = 1.0
 offset = 0.0
 
@@ -640,6 +665,12 @@ offset = 0.0
 
 [[link]]
 from = "carrier_outer_left_mix1.out"
+to = "carrier_fft.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_outer_left_mix1.out"
 to = "carrier_outer_left_fft.in"
 scale = 1.0
 offset = 0.0
@@ -653,6 +684,12 @@ offset = 0.0
 [[link]]
 from = "carrier_outer_right_mix1.out"
 to = "out.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_outer_right_mix1.out"
+to = "carrier_fft.in"
 scale = 1.0
 offset = 0.0
 
@@ -694,6 +731,12 @@ offset = 0.0
 
 [[link]]
 from = "carrier_bottom_mix1.out"
+to = "carrier_fft.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_bottom_mix1.out"
 to = "carrier_bottom_fft.in"
 scale = 1.0
 offset = 0.0
@@ -707,6 +750,12 @@ offset = 0.0
 [[link]]
 from = "carrier_clapper_mix1.out"
 to = "out.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_clapper_mix1.out"
+to = "carrier_fft.in"
 scale = 1.0
 offset = 0.0
 
@@ -767,6 +816,18 @@ offset = 0.0
 [[link]]
 from = "carrier_clapper_strike_walk.cv"
 to = "carrier_bottom_struck_voice.cv"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_fft.level"
+to = "carrier_look.glow"
+scale = 2.0
+offset = 0.0
+
+[[link]]
+from = "space"
+to = "screen.in"
 scale = 1.0
 offset = 0.0
 

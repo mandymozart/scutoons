@@ -25,7 +25,18 @@
     {
       "id": "space",
       "kind": "space"
+    },
+    {
+      "id": "screen",
+      "kind": "screen"
     }
   ],
-  "link": []
+  "link": [
+    {
+      "from": "space",
+      "to": "screen.in",
+      "scale": 1.0,
+      "offset": 0.0
+    }
+  ]
 }

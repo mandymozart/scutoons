@@ -1,9 +1,10 @@
 name = "a combined rig: the drum machine carries the head, the four bells and the great bell with its clapper; the arp strikes the bells, the clapper strikes the great bell, and the drone sounds"
-about = "#1226 U4/U5/U6 (the prep's U4, U5 and U6): the combined rig's first assembled form – the crows rave's drum machine as the carrier (its rig file adds `attach` for the head, the four bells, the great bell and the clapper), the head a new part (native/rigs/head.toml: Cat Pope's cathedral voice, extends character.catpope, the drone off, no body – its being), the bells four new parts (native/rigs/small_bell_*.toml, outer_bell_*.toml: beings with a bell voice each), the great bell (native/rigs/great_bell.toml: Cat Pope's drone kept, its voice off, and a struck voice) and the clapper (native/rigs/clapper.toml: a clocked walk) – standing in deck/headless/documents/combined-rig.json, whose holder is pinned to `rig:item.drum-machine` at [0, 1.6, 0], hung in the air. Document load, one scene (the parts under their spots' prefixes, their audio into the carrier's single out), stage.cast with every look, and each sound proved by muting the others' strips: the arp into the four bells (U6), the clapper's clock into the great bell's struck voice (U6), the great bell's drone (U6), the head's line into its voice (U5). Each mute is followed by a short settling run: a `send` lands at the next block, so the measured window would otherwise keep one block of the old mix. #290: this host runs no module (caps.rs), so the carrier's five `module:drumseq`/`module:analog` drum tracks are not here at all – the arp is the carrier's one core track (`bell_arp`, the same `events` patch the rig file holds) and its strip is at gain 0, a `cv` being a note signal, not sound; the real module graph is the sandbox scene `combined-rig.toml` (written by deck-space's tests/combined_rig.rs) and `--bench combined-rig`."
+about = "#1226 U4/U5/U6/U7 (the prep's U4, U5, U6 and U7): the combined rig's first assembled form – the crows rave's drum machine as the carrier (its rig file adds `attach` for the head, the four bells, the great bell and the clapper), the head a new part (native/rigs/head.toml: Cat Pope's cathedral voice, extends character.catpope, the drone off, no body – its being), the bells four new parts (native/rigs/small_bell_*.toml, outer_bell_*.toml: beings with a bell voice each), the great bell (native/rigs/great_bell.toml: Cat Pope's drone kept, its voice off, and a struck voice) and the clapper (native/rigs/clapper.toml: a clocked walk) – standing in deck/headless/documents/combined-rig.json, whose holder is pinned to `rig:item.drum-machine` at [0, 1.6, 0], hung in the air. Document load, one scene (the parts under their spots' prefixes, their audio into the carrier's single out), stage.cast with every look, and each sound proved by muting the others' strips: the arp into the four bells (U6), the clapper's clock into the great bell's struck voice (U6), the great bell's drone (U6), the head's line into its voice (U5). #1226 U7: the rig's one ear – every part's audio also comes into the carrier's sum fft, and its level opens the carrier's look glow (D9's lit red joints; `sound:level → being:glow`), which is the one thing `heard` measures here; the document also carries the picture out – the scene camera's render to the window (`space → screen.in`), the lens's stub until a camera module exists. Each mute is followed by a short settling run: a `send` lands at the next block, so the measured window would otherwise keep one block of the old mix. #290: this host runs no module (caps.rs), so the carrier's five `module:drumseq`/`module:analog` drum tracks are not here at all – the arp is the carrier's one core track (`bell_arp`, the same `events` patch the rig file holds) and its strip is at gain 0, a `cv` being a note signal, not sound; the real module graph is the sandbox scene `combined-rig.toml` (written by deck-space's tests/combined_rig.rs) and `--bench combined-rig`."
 
 # The carrier: the crows rave's drum machine (#1226 U1) as the combined rig's first form – the seven attaches, the arp
-# track and the five routes into the parts, as native/rigs/drum_machine.toml holds them. #290: deck-headless runs no
-# module, so the drum tracks (drumseq, four analog voices) are left out here; the carrier's one core track is the arp.
+# track, the five routes into the parts and the rig's one ear (#1226 U7), as native/rigs/drum_machine.toml holds them.
+# #290: deck-headless runs no module, so the drum tracks (drumseq, four analog voices) are left out here; the carrier's
+# one core track is the arp.
 [[step]]
 do = "load"
 document = "headless/documents/combined-rig.json"
@@ -37,6 +38,8 @@ route = [
   { from = "arp:events.cv", to = "spot:outer_left/voice:voice.cv" },
   { from = "arp:events.cv", to = "spot:outer_right/voice:voice.cv" },
   { from = "spot:clapper/strike:walk.cv", to = "spot:bottom/struck:voice.cv" },
+  # #1226 U7: the rig's one ear – the sum fft's level (all sound, its parts included) opens the carrier's glow
+  { from = "sound:level", to = "being:glow", scale = 2.0 },
 ]
 
 # the combined rig's arp (#1226 U6), the same patch native/rigs/drum_machine.toml holds: a clocked walk through the arp
@@ -138,6 +141,12 @@ do = "run"
 ms = 400
 expect = { sound = true, peak = { min = 0.02, max = 0.3 } }
 
+# #1226 U7: the rig's one ear hears the part – the sum's fft level opens the carrier's look glow, which is at 0 in silence
+[[step]]
+do = "heard"
+path = "carrier_look.glow"
+expect = { value = { min = 0.002 } }
+
 # small left off, small right on
 [[step]]
 do = "send"
@@ -226,6 +235,17 @@ ms = 200
 do = "run"
 ms = 400
 expect = { sound = false, peak = { max = 0.0001 } }
+
+# #1226 U7: and the ear goes quiet with the sound – the glow falls back to 0 once the sum's fft has released (its 0.25 s
+# release is slower than the 600 ms the silence check above waits: measured 0.18 at that point, so 2 s more)
+[[step]]
+do = "run"
+ms = 2000
+
+[[step]]
+do = "heard"
+path = "carrier_look.glow"
+expect = { value = { max = 0.001 } }
 
 # #1226 U6, the clapper's event reaches the great bell: its struck strip on (the four bells and the drone's strip at 0),
 # the clapper's clocked walk strikes once a beat

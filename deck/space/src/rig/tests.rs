@@ -1034,6 +1034,8 @@ fn a_carrier_plays_the_part_it_carries_under_its_spots_prefix() {
     assert_eq!(f.scene.nodes.iter().filter(|n| n.id == "out").count(), 1, "one sink");
     // the part's audio is at the carrier's out, its own strip gain heard (the track's 0.25)
     assert!(f.scene.links.iter().any(|l| l.from == "bottom_mix1.out" && l.to == "out.in"), "the part's sum into the carrier's out");
+    // #1226 U7: the carrier's sum fft is the rig's ear – the part's audio comes into it too
+    assert!(f.scene.links.iter().any(|l| l.from == "bottom_mix1.out" && l.to == "fft.in"), "the part's audio into the carrier's ear");
     let mix = f.scene.nodes.iter().find(|n| n.id == "bottom_mix1").expect("the part's strip");
     assert_eq!(mix.params.get("gain1").and_then(|v| v.as_float()), Some(0.25));
     // its being joins the carrier's, exposed under the prefix; its track is the play's

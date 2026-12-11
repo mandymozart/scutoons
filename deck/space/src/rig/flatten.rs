@@ -271,7 +271,8 @@ impl Rig {
 
     /// Fold the rigs it carries into `scene` (#1226 U2, body.rs `Attached`): each part plays its own bundle (its own
     /// library, its own extends) and its nodes and links merge here under its spot's prefix – `out`, `space` and `tempo`
-    /// stay single, so its audio sums into the carrier's sink and its being wires into the carrier's. A part the lookup
+    /// stay single, so its audio sums into the carrier's sink and its being wires into the carrier's. Its audio also comes
+    /// into the carrier's sum `fft` (#1226 U7: the rig's one ear, `sound:level` = all sound). A part the lookup
     /// does not have, a part that does not play, and a rig already in the chain are notes, not a refused carrier. The
     /// part's links are `Home::Compiled`: the carrier's document does not hold them. Every spot that played goes into
     /// `stood`, so a route into that part (#1226 U6) is live only when it did.
@@ -305,8 +306,16 @@ impl Rig {
                         scene.nodes.push(node);
                     }
                     for l in f.scene.links {
-                        scene.links.push(LinkDef { from: part_end(&l.from, &prefix), to: part_end(&l.to, &prefix), ..l });
+                        let from = part_end(&l.from, &prefix);
+                        let to = part_end(&l.to, &prefix);
+                        scene.links.push(LinkDef { from: from.clone(), to, scale: l.scale, offset: l.offset, map: l.map.clone() });
                         homes.push(Home::Compiled);
+                        // #1226 U7: the carrier's sum `fft` is the rig's ear – a part's audio also comes into it, so
+                        // `sound:level` on the carrier is all sound (its own tracks' and its parts'), not its drums alone
+                        if l.to == "out.in" {
+                            scene.links.push(LinkDef { from, to: "fft.in".into(), scale: l.scale, offset: l.offset, map: l.map });
+                            homes.push(Home::Compiled);
+                        }
                     }
                     #[cfg(feature = "being")]
                     {

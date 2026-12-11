@@ -5,9 +5,10 @@
 # modules' wasm in DECK_MODULES.
 # server/tests/fixtures/rigs/drum-machine.json is this same drum graph (deck-space tests/crows_rave.rs holds them equal):
 # drumseq's punk groove into four analog drum voices, each lane cabled to its voice, its body the Takeyari node
-# (characters/takeyari-drum/takeyari-drum-regular.glb). The file alone also carries the combined rig (U4–U6): `attach` the
-# parts (the head at its Takeyari body's `top` spot; the four bells, the great bell and the clapper at the spots below) and
-# the combined rig's show network in the `arp` track – the server's item rig stays the drum machine alone (#1226 U1).
+# (characters/takeyari-drum/takeyari-drum-regular.glb). The file alone also carries the combined rig (U4–U7): `attach` the
+# parts (the head at its Takeyari body's `top` spot; the four bells, the great bell and the clapper at the spots below), the
+# combined rig's show network in the `arp` track and the rig's one ear (`sound:level → being:glow`, U7) – the server's item
+# rig stays the drum machine alone (#1226 U1).
 # A rig bundle (deck-space rig/bundle.rs): `[rig]` + `[[instrument]]`.
 #
 # The show network (#1226 U6, the plan's Spores canvas "the show clock into an arp, the arp into the bells"): the `arp`
@@ -39,6 +40,10 @@ route = [
   { from = "arp:events.cv", to = "spot:outer_left/voice:voice.cv" },
   { from = "arp:events.cv", to = "spot:outer_right/voice:voice.cv" },
   { from = "spot:clapper/strike:walk.cv", to = "spot:bottom/struck:voice.cv" },
+  # #1226 U7: the rig's one ear – the sum fft's level (all sound: the drum tracks, the arp and every part, whose audio
+  # also comes into the carrier's fft) opens the carrier's glow, D9's lit red joints (the ring is U11; until then the
+  # carrier's own look is the ring's stand-in). `scale` 2.0: the level 0…1 spans the glow's 0…2.
+  { from = "sound:level", to = "being:glow", scale = 2.0 },
 ]
 # the combined rig's parts (#1226 U4–U6): the head at the Takeyari body's top, 0.45 m over its feet, and D9's bells and
 # clapper around and under it (the spots are the asset's, hand spots until the model's file spots are recorded – the

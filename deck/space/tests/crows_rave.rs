@@ -179,16 +179,19 @@ fn the_drum_machine_is_a_rig_with_the_takeyari_body() {
 
 /// the rig file the deck plays is the fixture's drum graph, not a copy that drifted: `deck/native/rigs/drum_machine.toml`'s
 /// drum tracks, routes and body equal server/tests/fixtures/rigs/drum-machine.json's; the file alone also carries the
-/// combined rig (#1226 U4–U6) – the parts it attaches and its `arp` track with the routes into them – which the server's
-/// item rig does not
+/// combined rig (#1226 U4–U7) – the parts it attaches, its `arp` track with the routes into them, and its one ear – which
+/// the server's item rig does not
 #[test]
 fn the_drum_machine_rig_file_is_the_fixture_and_carries_the_head() {
     let file = drum_machine_file();
     let fixture = drum_machine();
     // #1226 U6: the combined rig's show network is the file's too – the arp track and its routes into the parts at their
-    // spots; the server's item rig stays the drum machine alone
+    // spots; #1226 U7: the rig's one ear, the sum fft's level into the carrier's glow. The server's item rig stays the
+    // drum machine alone
+    let ear = |r: &deck_space::rig::Route| r.from == "sound:level" && r.to == "being:glow";
+    assert_eq!(file.rig.routes.iter().filter(|r| ear(*r)).count(), 1, "the rig's one ear (#1226 U7)");
     let drum_tracks: Vec<_> = file.rig.tracks.iter().filter(|t| t.id != "arp").collect();
-    let drum_routes: Vec<_> = file.rig.routes.iter().filter(|r| !r.from.contains("spot:") && !r.to.contains("spot:")).collect();
+    let drum_routes: Vec<_> = file.rig.routes.iter().filter(|r| !r.from.contains("spot:") && !r.to.contains("spot:") && !ear(*r)).collect();
     assert_eq!(drum_tracks.len(), fixture.rig.tracks.len(), "the drum tracks are the fixture's");
     for (got, want) in drum_tracks.iter().zip(&fixture.rig.tracks) {
         assert_eq!(*got, want, "track {}", want.id);
