@@ -10,11 +10,11 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T04:51+01:00 — main db24b74f5, not pushed
+STATE 2026-12-11T04:52+01:00 — main b12167fd7, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: dispatched #1192 — #1192 #1192 Shots as positions the camera moves between, first unit [list-20261211-claude-b-CODE] → #1204 startup context, when the Claude slot is free
-- Claude C: dispatched #1214 — #1214 #1214 One canvas: Motion and position as sources and spores, first unit [list-20261211-claude-c-CODE]
+- Claude C: dispatched #1214 — #1214 #1214 U8: the missing-sensor report line [list-20261211-claude-c-CODE]
 - Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
@@ -34,6 +34,7 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- b12167fd7 Merge #1214 U7: place on the browser deck, coarse by default. Refs #1214
 - db24b74f5 Merge #1184: the shot picture row fits its panel with an ellipsis. Refs #1184
 - 898916910 Merge #1117: way-B phone tracking prototype, phone test passed. Refs #1117
 - b638fa59d Merge main into #1117 way-B: camera picture drawn before the forward pass, the tracked stage keeps #816's space-node rule. Refs #1117
@@ -41,8 +42,7 @@ Last merges on main:
 - 202b50219 Merge #1208 u2: spore registry and weave. Refs #1208
 - 7b6fa5eb7 Merge #1224 u5: look features. Refs #1224
 - 1b2dc7b0e Merge main into feature/1208-u2
-- 3b61906a4 Merge main into feature/1208-u2
-Heavy lock: held by claude-c-1214b since 04:50 · nobody waits
+Heavy lock: free · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
