@@ -260,6 +260,44 @@ pub fn holds(
     }
 }
 
+/// The names a condition's expression reads, each once in the text's order: the slot's, the master's own or a mistake.
+/// Empty while the expression does not parse.
+pub fn condition_reads(text: &str) -> Vec<String> {
+    fn walk(expr: &crate::expr::Expr, names: &mut Vec<String>) {
+        use crate::expr::ExprKind;
+        match &expr.kind {
+            ExprKind::Name(path) => {
+                if let [name] = path.as_slice() {
+                    if !names.contains(name) {
+                        names.push(name.clone());
+                    }
+                }
+            }
+            ExprKind::Call { args, .. } => args.iter().for_each(|arg| walk(arg, names)),
+            ExprKind::Unary { arg, .. } => walk(arg, names),
+            ExprKind::Binary { left, right, .. } => {
+                walk(left, names);
+                walk(right, names);
+            }
+            ExprKind::Num(_) | ExprKind::Str(_) | ExprKind::Bool(_) => {}
+        }
+    }
+    let mut names = Vec::new();
+    if let (Some(expr), _) = parse_expression(text) {
+        walk(&expr, &mut names);
+    }
+    names
+}
+
+/// What the engine refuses in a condition's expression whatever the values: `=` for `==`, a function, a list, a dotted
+/// name, a text that does not parse – the problems that are no name's, each with where it sits in the text.
+pub fn condition_syntax_problems(text: &str) -> Vec<Problem> {
+    match holds(text, &ContextValues::new(), &OwnValues::default(), &Declared::new(), None) {
+        Ok(_) => Vec::new(),
+        Err(problems) => problems.into_iter().filter(|p| p.name.is_none()).collect(),
+    }
+}
+
 /// every part's prompt `(part, prompt)`, or every part's problems `(part, problem)`
 pub type PartPrompts = Result<Vec<(String, String)>, Vec<(String, Problem)>>;
 
@@ -428,5 +466,17 @@ mod tests {
         .unwrap();
         assert_eq!(json, serde_json::json!({ "extra": { "25-1": "rain" }, "mood": "noir" }));
         assert_eq!(serde_json::from_value::<OwnValues>(json).unwrap().value("mood", None), Some("noir"));
+    }
+
+    #[test]
+    fn a_condition_names_what_it_reads_and_what_it_refuses_whatever_the_values() {
+        assert_eq!(condition_reads(r#"view == "wide" && mood != "calm" && view != """#), ["view", "mood"]);
+        assert!(condition_reads("view =").is_empty());
+        assert!(condition_syntax_problems(r#"view == "wide" && mood != "calm""#).is_empty());
+        let wrong = condition_syntax_problems(r#"view = "wide""#);
+        assert_eq!(wrong.len(), 1, "{wrong:?}");
+        assert!(wrong[0].text.contains("=="), "{}", wrong[0].text);
+        assert_eq!(wrong[0].name, None);
+        assert!(!condition_syntax_problems("upper(view)").is_empty());
     }
 }

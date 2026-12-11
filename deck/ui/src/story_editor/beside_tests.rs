@@ -26,7 +26,7 @@ fn stand_in(doc: &Value, _: &str, slot: &CanvasSlot, id: &str) -> Result<Option<
                 })
                 .collect::<Vec<_>>();
             let problems = lines.iter().filter(|l| l.missing).map(|l| format!("{{extra}} has no value for {}", l.part.as_deref().unwrap())).collect();
-            Ok(Some(Beside::Values(SporeValues { spore: id.into(), label: "Prompt".into(), names: vec![OwnName { name: "extra".into(), lines }], problems })))
+            Ok(Some(Beside::Values(SporeValues { spore: id.into(), label: "Prompt".into(), names: vec![OwnName { name: "extra".into(), lines, given: false }], problems, verdict: None })))
         }
         "result.1" => Ok(Some(Beside::Version(VersionView {
             key: id.into(),
@@ -52,9 +52,20 @@ fn write(doc: &mut Value, slot: &CanvasSlot, name: &str, part: Option<&str>, tex
     }
 }
 
+/// the stand-in keeps a condition's expression in the chapter draft as the core keeps it on the canvas
+fn no_text(doc: &mut Value, chapter: &str, slot: &CanvasSlot, spore: &str, text: &str) -> Result<bool, String> {
+    assert_eq!(chapter, CHAPTER);
+    let at = &mut doc["expressions"][level(slot)][spore];
+    if at.as_str() == Some(text) {
+        return Ok(false);
+    }
+    *at = json!(text);
+    Ok(true)
+}
+
 /// the shots fixture, shot `first` picked, its picture slot's canvas open
 fn beside_a_canvas() -> Story {
-    let mut story = Story::default().with_canvas_core(CanvasCore { beside: stand_in, own: write });
+    let mut story = Story::default().with_canvas_core(CanvasCore { beside: stand_in, own: write, text: no_text });
     story.load_native_fixture(FIXTURE).unwrap();
     let chapter = ChapterKey::parse(CHAPTER).unwrap();
     story.open_chapter(chapter.clone());
@@ -153,6 +164,26 @@ fn a_typed_line_is_this_shots_own_value_and_is_taken_back_again() {
     press(&mut story, &line(0));
     story.canvas_selected(&["result.1".into()]);
     assert!(story.text_field().is_none());
+}
+
+#[test]
+fn a_conditions_expression_is_typed_in_place_and_kept_as_typed() {
+    let mut story = beside_a_canvas();
+    assert!(story.expression_typing().is_none());
+    story.canvas_selected(&["when".into()]);
+    story.begin_expression("when", "view == \"belief\"");
+    assert_eq!(story.expression_typing(), Some(("when", "view == \"belief\"".len())), "the caret at the end");
+    assert!(story.text_field().is_some(), "the host's keys reach it");
+    // a wrong text is kept too: the card says what is wrong where it was typed
+    assert_eq!(story.edit_text_field(|field| field.backspace()), InspectorAnswer::Edited);
+    assert_eq!(story.edit_text_field(|field| field.insert("\"")), InspectorAnswer::Edited);
+    assert_eq!(story.edit_text_field(|field| field.insert("x")), InspectorAnswer::Edited);
+    story.finish_fixture_timeline_saves();
+    let kept: Value = serde_json::from_str(&story.saved_fixture().unwrap()).unwrap();
+    assert_eq!(kept["chapters"][CHAPTER]["expressions"]["story-fixture/shots/first/asset"]["when"], "view == \"belief\"x", "{kept}");
+    // Enter ends the typing; another selection would have too
+    story.edit_text_field(|field| field.insert("\n"));
+    assert!(story.expression_typing().is_none() && story.text_field().is_none());
 }
 
 #[test]

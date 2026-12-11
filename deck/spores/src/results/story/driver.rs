@@ -588,6 +588,7 @@ pub fn drive(doc: &mut Value, chapter: &str, scene: &str, representation: &str, 
     let near = weave.canvas.as_ref().and_then(|c| c.placed.as_ref()).and_then(|placed| placed.get(&producer)).cloned().unwrap_or(Point { x: 0.0, y: 0.0 });
     let slot = Slot::new(chapter, scene, representation);
     let gate = super::condition::gate(doc, &slot, &weave, &inputs.fire, shot)?;
+    super::record_conditions(doc, &slot, &gate.met)?;
     let trail = first_trail(&slot, &gate.ends, &gate.via);
     super::restart_loops(doc, &slot, &gate.via)?;
     let level = slot.level();

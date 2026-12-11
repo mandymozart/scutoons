@@ -659,6 +659,7 @@ pub fn run_for(
     if !gate.refusals.is_empty() {
         return Err(gate.refusals.join(" "));
     }
+    record_conditions(doc, &slot, &gate.met)?;
     for (end, sentence) in &gate.stops {
         record_stop(doc, &slot, end, sentence.clone())?;
     }
@@ -812,6 +813,20 @@ fn record_stop(doc: &mut Value, slot: &Slot, end: &End, text: String) -> Result<
         .unwrap_or_else(|| Results::new(owner(&slot.chapter, &level)));
     results.stop_event(end, text);
     store(doc, &level, &results)
+}
+
+/// What the condition spores the event met decided, kept on the use for the canvas to say.
+fn record_conditions(doc: &mut Value, slot: &Slot, met: &[(String, bool)]) -> Result<(), String> {
+    if met.is_empty() {
+        return Ok(());
+    }
+    let level = slot.level();
+    let mut results = read(doc, &slot.chapter, &level)?.unwrap_or_else(|| Results::new(owner(&slot.chapter, &level)));
+    let changed = met.iter().fold(false, |changed, (spore, holds)| results.set_condition(spore, *holds) | changed);
+    if changed {
+        store(doc, &level, &results)?;
+    }
+    Ok(())
 }
 
 fn clear_stop(doc: &mut Value, slot: &Slot, end: &End) -> Result<(), String> {
@@ -2158,9 +2173,13 @@ fn part_contexts(doc: &Value, slot: &Slot, only: Option<&str>) -> Vec<(Option<St
     }).collect()
 }
 
-/// What the Inspector beside a canvas shows on a prompt spore (MASTERS.md rules 6, 12): the declared names its text
-/// reads, the parts a run evaluates (the story scene's shots, else `None` for the whole output), the use's own values
-/// and this spore's problems.
+/// One part's value of a name: the part (a shot's id, `None` for the whole output) and the value, if there is one.
+pub type PartValue = (Option<String>, Option<String>);
+
+/// What the Inspector beside a canvas shows on a prompt spore or a condition spore (MASTERS.md rules 6, 12; #1199): the
+/// declared names its text reads, the parts a run evaluates (the story scene's shots, else `None` for the whole
+/// output), the use's own values and this spore's problems. A condition also lists the names the slot gives, each with
+/// its value per part, and says per part whether its expression holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SporeValues {
     /// the spore's label, as its card says it
@@ -2169,20 +2188,23 @@ pub struct SporeValues {
     pub parts: Vec<Option<String>>,
     pub own: variables::OwnValues,
     pub problems: Vec<PromptProblem>,
+    /// a condition's names the slot gives, each with its value for each part
+    pub given: Vec<(String, Vec<PartValue>)>,
+    /// a condition's verdict for each part: `None` where its expression does not read
+    pub holds: Vec<(Option<String>, Option<bool>)>,
 }
 
-/// The values of one prompt spore of the slot's canvas; `None` when `spore` is no prompt spore of it.
+/// The values of one prompt spore or condition spore of the slot's canvas; `None` when `spore` is neither.
 pub fn spore_values(doc: &Value, chapter: &str, scene: &str, representation: &str, spore: &str) -> Result<Option<SporeValues>, String> {
     let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) else {
         return Ok(None);
     };
     let weave = authored(doc, chapter, scene, representation, &canvas, representation)?;
-    let Some((label, text)) = weave
-        .spores
-        .iter()
-        .find(|s| s.id == spore)
-        .and_then(|s| builtin::prompt_text(s).map(|text| (s.label.clone(), text)))
-    else {
+    let Some(found) = weave.spores.iter().find(|s| s.id == spore) else { return Ok(None) };
+    if let Some(text) = builtin::condition_text(found) {
+        return condition_values(doc, &Slot::new(chapter, scene, representation), (found.id.clone(), found.label.clone(), text));
+    }
+    let Some((label, text)) = builtin::prompt_text(found).map(|text| (found.label.clone(), text)) else {
         return Ok(None);
     };
     let declared = declared(doc, scene, representation)?;
@@ -2194,7 +2216,32 @@ pub fn spore_values(doc: &Value, chapter: &str, scene: &str, representation: &st
         .into_iter()
         .filter(|p| p.spore == spore)
         .collect();
-    Ok(Some(SporeValues { label, names, parts, own: own_values(doc, scene, representation)?, problems }))
+    Ok(Some(SporeValues { label, names, parts, own: own_values(doc, scene, representation)?, problems, given: Vec::new(), holds: Vec::new() }))
+}
+
+/// A condition's values: every name it reads that the slot gives or the master declares, and its verdict per part.
+fn condition_values(doc: &Value, slot: &Slot, (id, label, text): (String, String, &str)) -> Result<Option<SporeValues>, String> {
+    let own = own_values(doc, &slot.scene, &slot.representation)?;
+    let declared = declared(doc, &slot.scene, &slot.representation)?;
+    let contexts = part_contexts(doc, slot, None);
+    let reads = variables::condition_reads(text);
+    let names = reads.iter().filter(|name| declared.contains(*name) && !variables::is_context(name)).cloned().collect();
+    let given = reads
+        .iter()
+        .filter(|name| variables::is_context(name))
+        .map(|name| (name.clone(), contexts.iter().map(|(part, context)| (part.clone(), context.get(name).cloned())).collect()))
+        .collect();
+    let (mut holds, mut problems) = (Vec::new(), Vec::new());
+    for (part, context) in &contexts {
+        match variables::holds(text, context, &own, &declared, part.as_deref()) {
+            Ok(held) => holds.push((part.clone(), Some(held))),
+            Err(found) => {
+                holds.push((part.clone(), None));
+                problems.extend(found.into_iter().map(|problem| PromptProblem { spore: id.clone(), part: part.clone(), problem }));
+            }
+        }
+    }
+    Ok(Some(SporeValues { label, names, parts: contexts.into_iter().map(|(part, _)| part).collect(), own, problems, given, holds }))
 }
 
 /// The version a result card's key (`result.<run>[.<take>]`) names, and the label of the spore that made it.

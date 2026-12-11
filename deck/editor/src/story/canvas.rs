@@ -193,6 +193,8 @@ pub(crate) struct StoryCanvas {
     master: Option<result_master::Master>,
     /// what "By hand" runs where the output is made of parts: the picked shot, or all
     pub(super) by_hand: super::by_hand::Choice,
+    /// the last press on a condition's expression, for the double press that types it
+    last_expression: Option<(std::time::Instant, String)>,
 }
 
 impl StoryCanvas {
@@ -240,13 +242,13 @@ impl StoryCanvas {
         let Some(chapter) = Self::chapter(story) else {
             return;
         };
+        // the producer the event reaches, through any condition on the way (the core's walk, no value read)
         let producer = self.host.drawn.as_ref().and_then(|drawn| {
-            drawn
-                .weave
-                .threads
-                .iter()
-                .find(|t| t.from == fire)
-                .map(|t| t.to.spore.clone())
+            protocol::event_rules::ends_reached(&drawn.weave, &fire)
+                .into_iter()
+                .next()
+                .map(|end| end.spore)
+                .or_else(|| drawn.weave.threads.iter().find(|t| t.from == fire).map(|t| t.to.spore.clone()))
         });
         let Some(producer) = producer else {
             story.status = Some("the event starts nothing on this canvas".into());
@@ -750,6 +752,7 @@ impl StoryCanvas {
         cursor: (f32, f32),
     ) {
         self.sync(story);
+        self.host.state.typing = story.expression_typing().map(|(spore, caret)| (spore.to_string(), caret));
         if self.host.drawn.is_none() {
             self.host.hits.clear();
             self.host.rem = t.size.rem(1.0);
@@ -972,6 +975,9 @@ impl StoryCanvas {
         if !self.at((x, y)) {
             return false;
         }
+        if self.press_expression(story, (x, y)) {
+            return true;
+        }
         let hit = self.host.hit_at((x, y)).unwrap_or(Hit::Canvas);
         self.host.state.handle(Event::Shift(shift));
         let Some(drawn) = &self.host.drawn else {
@@ -993,6 +999,35 @@ impl StoryCanvas {
         }
         // Selection, panning and the head's navigation the widget already did; everything else waits for
         // the canvas picker unit.
+        true
+    }
+
+    /// the middle of a condition's expression as drawn last, for the replay's presses
+    pub(crate) fn expression_at(&self, id: &str) -> Option<(f32, f32)> {
+        self.host.state.expressions.iter().find(|(_, known)| known == id).map(|(r, _)| (r.x + r.w * 0.5, r.y + r.h * 0.5))
+    }
+
+    /// A second press on a condition's expression within a blink types it in place (the first selected its card); the
+    /// expression is the core's text on the canvas, typed through the story's keys.
+    fn press_expression(&mut self, story: &mut Story, (x, y): (f32, f32)) -> bool {
+        let Some(id) = self.host.state.expressions.iter().find(|(r, _)| r.has(x, y)).map(|(_, id)| id.clone()) else {
+            self.last_expression = None;
+            return false;
+        };
+        let twice = self
+            .last_expression
+            .replace((std::time::Instant::now(), id.clone()))
+            .is_some_and(|(then, last)| last == id && then.elapsed() < std::time::Duration::from_millis(500));
+        if !twice || self.master.is_some() {
+            return false;
+        }
+        let Some(text) = self.host.drawn.as_ref().and_then(|drawn| drawn.weave.spores.iter().find(|spore| spore.id == id)).and_then(|spore| deck_spores::builtin::condition_text(spore).map(str::to_string)) else {
+            return false;
+        };
+        self.last_expression = None;
+        self.host.state.selected = vec![id.clone()];
+        story.canvas_selected(std::slice::from_ref(&id));
+        story.begin_expression(&id, &text);
         true
     }
 

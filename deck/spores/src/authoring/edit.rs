@@ -83,15 +83,16 @@ impl Command {
 
     /// Where in the canvas document an overwrite of this command lands: the paths of `scene_based::Overwrite`,
     /// field names from the top and a spore by its id. Empty for any other change.
-    pub fn overwrite_paths(&self) -> Vec<Vec<String>> {
+    pub fn overwrite_paths(&self, _doc: &CanvasDoc) -> Vec<Vec<String>> {
         let path = |parts: &[&str]| parts.iter().map(|part| part.to_string()).collect::<Vec<_>>();
         match self {
             Command::Move { at } => at.iter().map(|(id, _)| path(&["layout", "placed", id])).collect(),
             Command::SetText { spore, .. } => {
-                // one command names no item: a prompt spore's text is its prompt, Frame's and Render's its look.
-                // Both paths are returned; a spore holds only one of them and a missing one lands nowhere.
+                // one command names no item: a prompt spore's text is its prompt, a condition's its expression, Frame's and Render's its look.
+                // Every path is returned; a spore holds only one of them and a missing one lands nowhere.
                 vec![
                     path(&["spores", spore, "interface", "items", builtin::PROMPT_ITEM, "text"]),
+                    path(&["spores", spore, "interface", "items", builtin::CONDITION_ITEM, "text"]),
                     path(&["spores", spore, "interface", "items", builtin::FRAME_LOOK, "text"]),
                 ]
             }
@@ -218,7 +219,7 @@ impl CanvasDoc {
             Ok(())
         };
         if change == Change::Overwrite {
-            for at in command.overwrite_paths() {
+            for at in command.overwrite_paths(self) {
                 overwrite(&mut next, at)?;
             }
         } else {
@@ -403,6 +404,7 @@ impl CanvasDoc {
                 };
                 let (item_id, prompt, look) = match known.kind.as_str() {
                     builtin::PROMPT => (builtin::PROMPT_ITEM, true, false),
+                    builtin::CONDITION => (builtin::CONDITION_ITEM, false, false),
                     builtin::FRAME => (builtin::FRAME_LOOK, false, true),
                     builtin::RENDER_SPORE => (builtin::FRAME_LOOK, false, true),
                     _ => return Err("This spore holds no text.".into()),
@@ -417,7 +419,8 @@ impl CanvasDoc {
                     return Ok(false);
                 }
                 if prompt {
-                    // what the engine cannot read is refused here, not at the run: a broken brace, a function, a list
+                    // what the engine cannot read is refused here, not at the run: a broken brace, a function, a list;
+                    // a condition's wrong expression is kept and says what is wrong on its card, where it was typed
                     if let Some(problem) = deck_space::variables::syntax_problems(text).into_iter().next() {
                         return Err(problem.text);
                     }
