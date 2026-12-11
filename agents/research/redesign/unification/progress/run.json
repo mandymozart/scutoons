@@ -909,11 +909,11 @@
    "name": "Claude C",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
+   "state": "returned",
    "current": 1194,
-   "task": "#1194 #1194 far spores unit 2",
+   "task": "#1194 u2 waits on the owner's answer on far event addresses",
    "queue": [],
-   "recorded_at": "2026-12-11T10:54:23+01:00",
+   "recorded_at": "2026-12-11T10:58:45+01:00",
    "dispatch_id": "list-20261211-claude-c-1194cc2",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
@@ -983,20 +983,20 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "running",
+   "state": "dispatched",
    "current": 1211,
-   "task": "#1211 #1211 (S) One canvas: A show cell is a slot and can hold a spore canvas",
+   "task": "#1211 #1211 (S) prep: inventory and unit cut",
    "queue": [
     {
      "n": 1193,
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-11T10:54:12+01:00",
-   "dispatch_id": "list-20261211-devin-a-1211a",
+   "recorded_at": "2026-12-11T10:59:12+01:00",
+   "dispatch_id": "list-20261211-devin-a-1211prep",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "worker started (01f8fc09); lane path was absent before start"
+   "note": "BLOCKED: #1211 has no inventory/prep comment or unit cut; no lane worktree created"
   },
   {
    "id": "devin-b",
@@ -1004,12 +1004,12 @@
    "name": "Devin B",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "returned",
+   "state": "dispatched",
    "current": 1208,
-   "task": "#1208 #1208 (S) U3: the Library source's stored spore and words",
+   "task": "#1208 #1208 (S) U4: one landing, a deck-spores add for every place",
    "queue": [],
-   "recorded_at": "2026-12-11T10:52:31+01:00",
-   "dispatch_id": "list-20261211-devin-b-1208u3",
+   "recorded_at": "2026-12-11T10:59:12+01:00",
+   "dispatch_id": "list-20261211-devin-b-1208u4",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "RETURN: feature/1208-u3 @ 6f5f6e389 contains main b1d9fce28; checks green; shepherd review/merge remains"
@@ -1020,20 +1020,20 @@
    "name": "Devin C",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "running",
+   "state": "dispatched",
    "current": 1212,
-   "task": "#1212 #1212 (S) One canvas: XR targets and events on every canvas",
+   "task": "#1212 #1212 (S) prep: inventory and unit cut",
    "queue": [
     {
      "n": 1206,
      "note": "u1: the show row as a weave, after #1203"
     }
    ],
-   "recorded_at": "2026-12-11T10:54:12+01:00",
-   "dispatch_id": "list-20261211-devin-c-1212a",
+   "recorded_at": "2026-12-11T10:59:12+01:00",
+   "dispatch_id": "list-20261211-devin-c-1212prep",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "worker started (3011bfdb); lane path was absent before start"
+   "note": "BLOCKED: #1212 has no inventory/prep comment or unit cut; no lane worktree created"
   },
   {
    "id": "deepseek-a",
@@ -1043,10 +1043,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1215,
-   "task": "#1215 #1215 One canvas: the camera as a sensor, face and movement as spores",
+   "task": "#1215 #1215 prep: read-only inventory and unit cut",
    "queue": [],
-   "recorded_at": "2026-12-11T10:53:04+01:00",
-   "dispatch_id": "list-20261211-deepseek-a-1215a",
+   "recorded_at": "2026-12-11T10:56:40+01:00",
+   "dispatch_id": "list-20261211-deepseek-a-1215prep",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1058,11 +1058,11 @@
    "role": "worker",
    "color": "#4d6bfe",
    "state": "dispatched",
-   "current": 1222,
-   "task": "#1222 #1222 Default scene 1: blocking figure, working floor and key light as core rules",
+   "current": 1225,
+   "task": "#1225 #1225 prep: unit cut for the three rows",
    "queue": [],
-   "recorded_at": "2026-12-11T10:53:04+01:00",
-   "dispatch_id": "list-20261211-deepseek-b-1222a",
+   "recorded_at": "2026-12-11T10:59:13+01:00",
+   "dispatch_id": "list-20261211-deepseek-b-1225prep",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1174,34 +1174,6 @@
    "note": "RETURN: main already contains u1/u2; no work needed"
   },
   {
-   "n": 1208,
-   "state": "returned",
-   "title": "#1208 (S) U3: the Library source's stored spore and words",
-   "agent": "Devin B",
-   "note": "RETURN: feature/1208-u3 @ 6f5f6e389; checks green"
-  },
-  {
-   "n": 1211,
-   "state": "running",
-   "title": "#1211 (S) One canvas: A show cell is a slot and can hold a spore canvas",
-   "agent": "Devin A",
-   "note": "worker started for #1211a"
-  },
-  {
-   "n": 1212,
-   "state": "running",
-   "title": "#1212 (S) One canvas: XR targets and events on every canvas",
-   "agent": "Devin C",
-   "note": "worker started for #1212a"
-  },
-  {
-   "n": 1215,
-   "state": "running",
-   "title": "#1215 One canvas: the camera as a sensor, face and movement as spores",
-   "agent": "DeepSeek A",
-   "note": ""
-  },
-  {
    "n": 1222,
    "state": "running",
    "title": "#1222 Default scene 1: blocking figure, working floor and key light as core rules",
@@ -1241,6 +1213,41 @@
    "state": "running",
    "title": "#1194 far spores unit 2",
    "agent": "Claude C",
+   "note": ""
+  },
+  {
+   "n": 1215,
+   "state": "running",
+   "title": "#1215 prep: read-only inventory and unit cut",
+   "agent": "DeepSeek A",
+   "note": ""
+  },
+  {
+   "n": 1211,
+   "state": "running",
+   "title": "#1211 (S) prep: inventory and unit cut",
+   "agent": "Devin A",
+   "note": ""
+  },
+  {
+   "n": 1212,
+   "state": "running",
+   "title": "#1212 (S) prep: inventory and unit cut",
+   "agent": "Devin C",
+   "note": ""
+  },
+  {
+   "n": 1208,
+   "state": "running",
+   "title": "#1208 (S) U4: one landing, a deck-spores add for every place",
+   "agent": "Devin B",
+   "note": ""
+  },
+  {
+   "n": 1225,
+   "state": "running",
+   "title": "#1225 prep: unit cut for the three rows",
+   "agent": "DeepSeek B",
    "note": ""
   }
  ],
