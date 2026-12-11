@@ -3,7 +3,7 @@
 use crate::input::Gesture;
 use crate::weave::UNFOLDED;
 use crate::State;
-use protocol::spore_checks::{self, Candidate, CandidateRefusal, Relevance, Socket, SporeAddition, SporeJoin, WireRefusal};
+use protocol::spore_checks::{self, Candidate, Relevance, Socket, SporeAddition, SporeJoin, WireRefusal};
 use protocol::spore_network::{Direction, End, InterfaceItem, Signal, Weave};
 
 pub struct WireChoice<'a> {
@@ -97,21 +97,6 @@ impl AddRow {
     }
 }
 
-/// what the candidate's own missing binding says: the chip and the one sentence
-fn candidate_refusal(candidate: &Candidate, german: bool) -> Option<(String, String)> {
-    let word = |en: &str, de: &str| if german { de } else { en }.to_string();
-    Some(match candidate.refusal? {
-        CandidateRefusal::NoToonPublisher => (word("no publisher", "kein Sender"), word(
-            "No toon event publisher is bound to this canvas.",
-            "Kein Toon-Ereignissender ist mit diesem Canvas verbunden.",
-        )),
-        CandidateRefusal::TwoToonGrant => (word("needs grant", "braucht Freigabe"), word(
-            "A two-toon listener grant is required.",
-            "Freigabe beider Toons erforderlich.",
-        )),
-    })
-}
-
 /// what a missing right or clearance says: the chip and the one sentence
 fn refusal(candidate: &Candidate, access: &Access, german: bool) -> Option<(String, String)> {
     let word = |en: &str, de: &str| if german { de } else { en }.to_string();
@@ -132,8 +117,8 @@ pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], lan
     let german = matches!(language, protocol::spore_text::Language::German);
     let word = |en, de| if german { de } else { en };
     let row = |candidate: &Candidate, label: String, detail: String, group: Group, inlet: Option<&InterfaceItem>, chip: Option<String>, reason: Option<String>| {
-        // the wire's type stops a row first; who is adding stops it next, then what the row itself still lacks
-        let blocked = refusal(candidate, access, german).or_else(|| candidate_refusal(candidate, german));
+        // the wire's type stops a row first; who is adding stops the rest
+        let blocked = refusal(candidate, access, german);
         let (chip, reason) = match (reason, blocked) {
             (None, Some((chip, reason))) => (Some(chip), Some(reason)),
             (reason, _) => (chip, reason),
@@ -616,11 +601,12 @@ mod tests {
         assert_eq!(list.pick(list.rows.iter().position(|row| row.label == "DMX channel 1").unwrap()), Pick::Add(dmx));
         let hand = list.rows.iter().find(|row| row.label == "By hand").unwrap();
         assert_eq!((hand.detail.as_str(), hand.pin), ("event", Some(Signal::Event)), "the type is carried as a pin plus its word");
-        let toon = list.rows.iter().position(|row| row.label == "Toon").expect("Toon is an ordinary row");
-        let universe = list.rows.iter().position(|row| row.label == "Universe").expect("Universe is an ordinary row");
-        assert_eq!(list.pick(toon), Pick::Refuse("No toon event publisher is bound to this canvas."));
-        assert_eq!(list.pick(universe), Pick::Refuse("A two-toon listener grant is required."));
-        assert_eq!(list.rows[universe].chip.as_deref(), Some("needs grant"));
+        let toon = list.rows.iter().position(|row| row.label == "Toon event").expect("Toon is an ordinary row");
+        let universe = list.rows.iter().position(|row| row.label == "Universe event").expect("Universe is an ordinary row");
+        assert_eq!(list.pick(toon), Pick::Refuse("Toon event needs the clearance toon editor."));
+        assert_eq!(list.pick(universe), Pick::Refuse("Universe event needs the clearance two-toon listener grant."));
+        assert_eq!((list.rows[toon].detail.as_str(), list.rows[toon].pin), ("far", Some(Signal::Far)));
+        assert_eq!(list.rows[universe].chip.as_deref(), Some("needs clearance"));
     }
 
     #[test]

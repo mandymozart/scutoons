@@ -1,13 +1,13 @@
 //! The one add list (ONE-CANVAS.md, unit 1): the spores a canvas can add, from one provider for each family. What is
 //! offered depends on what is open (`Sources`) and on nothing else; the place the canvas is opened on only says which of
 //! it is relevant there (`Relevance`), so every canvas is given the same ids. A new family is one more provider.
-use crate::builtin::{self, dmx_event, event, ADDRESSED, HAND};
+use crate::builtin::{self, dmx_event, event, far_event, ADDRESSED, HAND};
 use crate::results::{pick, story};
 use crate::wildcard::Wildcard;
 use deck_space::graph::Kind;
 use deck_space::rig::{edit::node_kinds, weave::{kind_items, SporeWireChecks}, Bundle};
 use protocol::canvas_events;
-use protocol::spore_checks::{Candidate, CandidateRefusal, Relevance, WireKind};
+use protocol::spore_checks::{Candidate, Relevance, WireKind};
 use protocol::spore_network as sp;
 use serde_json::Value;
 
@@ -88,7 +88,6 @@ struct Provider {
 const PROVIDERS: [Provider; 13] = [
     Provider { offers: |_| vec![event(HAND, "By hand")], fits: |place, _| !matches!(place, Place::Rig { track: false }) },
     Provider { offers: own_events, fits: |place, candidate| place.makes_versions() || (matches!(place, Place::Row) && candidate.id.starts_with(canvas_events::KIND)) },
-    Provider { offers: wide_events, fits: |place, _| !matches!(place, Place::Rig { track: false }) },
     Provider { offers: midi, fits: |place, _| place.plays_sound() },
     Provider { offers: dmx, fits: |place, _| place.plays_sound() },
     Provider { offers: track_events, fits: |place, _| place.plays_sound() },
@@ -98,6 +97,8 @@ const PROVIDERS: [Provider; 13] = [
     Provider { offers: |_| vec![Candidate::new(builtin::LOOP, "Loop", sp::Family::Rule, builtin::loop_items(""))], fits: |place, _| place.makes_versions() },
     Provider { offers: |_| Wildcard::ALL.map(Wildcard::candidate).into(), fits: |place, _| place.makes_versions() },
     Provider { offers: modules, fits: |place, _| place.plays_sound() || place.makes_versions() || matches!(place, Place::Row) },
+    // no far transport or grant exists yet (#1151's external remainder), so the wide scopes are listed but fit no canvas yet
+    Provider { offers: wide_events, fits: |_, _| false },
     Provider { offers: chapter_events, fits: of_another_use },
     Provider { offers: target_events, fits: |place, _| matches!(place, Place::Slot { .. }) },
 ];
@@ -133,13 +134,13 @@ fn own_events(_: &Sources) -> Vec<Candidate> {
     all
 }
 
-/// The wider event scopes. They are ordinary rows of the one list even while their binding is not built: each carries
-/// the honest refusal instead of the old scope page's fixed line (#1151's outside-event remainder).
+/// The wider event scopes as ordinary rows of the one list. Their transport is not built (#1151's external remainder):
+/// each names the clearance it would need, through the same missing-clearance refusal as every other row.
 fn wide_events(_: &Sources) -> Vec<Candidate> {
-    let mut toon = event("event:toon", "Toon");
-    toon.refusal = Some(CandidateRefusal::NoToonPublisher);
-    let mut universe = event("event:universe", "Universe");
-    universe.refusal = Some(CandidateRefusal::TwoToonGrant);
+    let mut toon = far_event("event:toon", "Toon event");
+    toon.clearance = Some("toon editor".into());
+    let mut universe = far_event("event:universe", "Universe event");
+    universe.clearance = Some("two-toon listener grant".into());
     vec![toon, universe]
 }
 
@@ -277,7 +278,7 @@ mod tests {
         let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig) };
         let mut shipped = vec![
             "event:hand", "event:changed", "event:canvas:started", "event:canvas:succeeded", "event:canvas:failed",
-            "event:canvas:refused", "event:canvas:picked", "event:toon", "event:universe", "render", "driver", "instructions", "frame", "driver:still", "instructions:still", "pick",
+            "event:canvas:refused", "event:canvas:picked", "render", "driver", "instructions", "frame", "driver:still", "instructions:still", "pick",
             "prompt", "condition", "loop", "wildcard:slot", "wildcard:shot",
             "wildcard:canon", "wildcard:sketches",
         ];
@@ -291,7 +292,7 @@ mod tests {
 
         let track = candidates(&sources, &Place::Rig { track: true });
         let track = here(&track);
-        assert_eq!(track[..3], ["event:hand", "event:toon", "event:universe"]);
+        assert_eq!(track[..3], ["event:hand", "event:midi", "event:midi:1"]);
         assert!(track.contains(&"event:dmx:1") && track.contains(&"event:dmx:512"), "every DMX channel can be added");
         let dmx = candidates(&sources, &Place::Rig { track: true }).into_iter().find(|candidate| candidate.id == "event:dmx:12").unwrap();
         assert!(dmx.items.iter().any(|item| item.id == "value" && item.signal == sp::Signal::Control && item.dir == sp::Direction::Out));

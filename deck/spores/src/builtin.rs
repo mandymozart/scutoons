@@ -196,6 +196,12 @@ pub(crate) fn event(id: &str, label: &str) -> spore_checks::Candidate {
     spore_checks::Candidate::new(id, label, sp::Family::Event, vec![events])
 }
 
+/// A far event scope's entry in the add list: one outlet, what reaches it from outside this canvas.
+pub(crate) fn far_event(id: &str, label: &str) -> spore_checks::Candidate {
+    let events = item("events", "Events", sp::Signal::Far, sp::Direction::Out, None, sp::InterfaceAccepts::Many);
+    spore_checks::Candidate::new(id, label, sp::Family::Far, vec![events])
+}
+
 /// A DMX input spore's entry in the add list: its threshold crossings and its channel level as a control outlet.
 pub(crate) fn dmx_event(id: &str, label: &str) -> spore_checks::Candidate {
     let events = item("events", "Threshold", sp::Signal::Event, sp::Direction::Out, None, sp::InterfaceAccepts::Many);
