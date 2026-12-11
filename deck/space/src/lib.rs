@@ -70,6 +70,7 @@ pub mod scene_based;
 // a run for one shot of a blocked scene: that shot written, the rest from the picked version (#1182)
 pub mod shot_run;
 pub mod scene_camera;
+pub mod way_in;
 pub mod scene_dop;
 pub mod scene_document;
 pub mod scene_starter;

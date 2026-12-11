@@ -80,7 +80,7 @@ fn both_sides_follow_the_selected_shot_and_the_animatic() {
     story.pick(shot("unbound"));
     assert_eq!(story.compare_through(None), Through::Scene);
     let mut frame = AnimaticFrame {
-        scene: "story-fixture".into(), shot: Some("first".into()), reference: None, camera: Some("wide".into()), next_scene: None,
+        scene: "story-fixture".into(), shot: Some("first".into()), reference: None, camera: Some("wide".into()), way_from: None, next_scene: None,
         next_reference: None, seconds: 1.5, bpm: 120.0, per_bar: 4, playing: true, seeked: false,
     };
     assert!(story.comparing(Some(&frame)).is_some());

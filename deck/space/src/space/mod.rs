@@ -1404,6 +1404,12 @@ impl Space {
         self.dop.focus_shot = None;
     }
 
+    /// The way into shot `to` from shot `from`, begun at `at` s of the show clock, as it stands at `clock` (dop `enter`):
+    /// whether it is on its way. The next `update` moves the camera there and lights the view between the two shots.
+    pub fn enter_shot(&mut self, from: &str, to: &str, at: f64, clock: &dop::Clock) -> bool {
+        self.dop.enter(from, to, at, clock)
+    }
+
     /// where the ray through view pixel (`x`, `y`) meets the level `height` in front of the eye (a track point dragged)
     pub fn level_point(&self, x: f32, y: f32, height: f32) -> Option<Vec3> {
         let ray = self.camera.ray(x, y, self.view.0, self.view.1);

@@ -22,6 +22,7 @@ mod masters;
 mod shot;
 mod picture;
 pub(super) mod wildcards;
+mod way_in;
 
 const CHAPTER: &str = "chapter:catpope:3";
 const SCENE: &str = "story-25";
@@ -73,6 +74,9 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("wildcards", wildcards::W_MASTER_SHOT) => "native-wildcards-master.png",
         ("by-hand", 13) => "native-by-hand-shot.png",
         ("by-hand", 19) => "native-by-hand-all.png",
+        ("way-in", way_in::WAY_INSPECTOR_SHOT) => "native-way-in-inspector.png",
+        ("way-in", way_in::WAY_HALF_SHOT) => "native-way-in-half.png",
+        ("way-in", way_in::WAY_ARRIVED_SHOT) => "native-way-in-arrived.png",
         ("shot-picture", picture::L_SHOT) => "native-shot-picture-instance.png",
         ("shot-frame", picture::L_SHOT) => "native-shot-picture-frame.png",
         ("shot-unblocked", picture::L_SHOT) => "native-shot-picture-unblocked.png",

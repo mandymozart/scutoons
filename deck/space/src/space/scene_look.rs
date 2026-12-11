@@ -348,6 +348,47 @@ mod tests {
     }
 
     #[test]
+    fn a_way_into_a_shot_on_a_sought_clock_is_the_same_pose_and_light_at_every_moment() {
+        use crate::scene_camera::{Lens, MoveKind, SceneCamera, ShotDef};
+        use crate::space::dop::{Clock, Dop};
+        let shot = |id: &str, yaw: f32| ShotDef { id: id.into(), label: Default::default(), target: [0.0, 1.0, 0.0], yaw, pitch: 5.0, distance: 4.0, lens: Lens::focal(35.0), aim: None, focus_on: None, phones: None };
+        let light = |id: &str, turn: [f32; 3], shot: &str| -> ScenePart {
+            serde_json::from_value(serde_json::json!({ "id": id, "kind": "light", "turn": turn, "colour": [1, 1, 1], "intensity": 1, "shots": [shot] })).unwrap()
+        };
+        let scene = crate::scene::Scene::parse("[[node]]\nid = \"space\"\nkind = \"space\"\n").unwrap();
+        let graph = Graph::build(&scene).unwrap();
+        let mut space = Space::new(&graph, graph.first(Kind::Space).unwrap(), &scene.being, std::path::Path::new(""), Portraits::manual());
+        space.set_parts(&[light("left", [0.0, -60.0, 0.0], "wide"), light("right", [-20.0, 70.0, 0.0], "close")]);
+        let mut camera = SceneCamera { shots: vec![shot("wide", 0.0), shot("close", 40.0)], ..SceneCamera::default() };
+        camera.set_way_in("close", MoveKind::Glide).unwrap();
+        space.dop = Dop::new(None, camera.clone());
+        let key = |c: ClayLight| glam::Vec3::new(c.key[0], c.key[1], c.key[2]);
+        space.look_through_shot("wide");
+        let wide = key(space.clay_light());
+        space.look_through_shot("close");
+        let close = key(space.clay_light());
+        // the glide is two bars: 4 s at 120 bpm, begun with the shot at 10 s
+        let clock = |secs: f64| Clock { secs, beat: secs * 2.0, bpm: 120.0, per_bar: 4, running: true };
+        let mut at = |secs: f64| {
+            let on_way = space.enter_shot("wide", "close", 10.0, &clock(secs));
+            let view = space.dop.step(&clock(secs), View::of_shot(&camera.shots[1]), &|_| None);
+            (on_way, view.map(|v| v.yaw), space.dop.lit_shots().map(|(.., u)| u), key(space.clay_light()))
+        };
+        let (on_way, yaw, u, half) = at(12.0);
+        assert!(on_way && u.is_some_and(|u| (u - 0.5).abs() < 0.01), "half way at 12 s: {u:?}");
+        assert!(yaw.is_some_and(|y| y > 5f32.to_radians() && y < 35f32.to_radians()), "the camera is between the two: {yaw:?}");
+        assert!(half.dot(wide) < 0.99 && half.dot(close) < 0.99, "the light is between the two shots': {half:?}");
+        let start = at(10.0);
+        assert!(start.0 && start.3.dot(wide) > 0.99, "it begins in the light of the shot before: {start:?}");
+        assert_eq!(at(12.0).1, yaw, "sought back to 12 s, the same pose");
+        let end = at(14.5);
+        assert!(!end.0 && end.2.is_none(), "past its length the shot is looked through: {end:?}");
+        assert!(!space.enter_shot("close", "close", 10.0, &clock(12.0)), "from the same shot nothing moves");
+        space.dop.camera.set_way_in("close", MoveKind::Cut).unwrap();
+        assert!(!space.enter_shot("wide", "close", 10.0, &clock(12.0)), "a cut plays nothing: the shot is looked through");
+    }
+
+    #[test]
     fn a_stored_shot_light_carried_into_light_objects_lights_the_clay_as_before() {
         let lights = [
             serde_json::json!({}),

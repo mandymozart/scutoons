@@ -14,6 +14,8 @@ mod clip;
 mod keys;
 #[cfg(not(target_arch = "wasm32"))]
 mod review;
+#[cfg(not(target_arch = "wasm32"))]
+mod way_in;
 mod render;
 #[cfg(test)]
 mod tests;

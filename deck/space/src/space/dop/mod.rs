@@ -334,6 +334,22 @@ impl Director {
         Some((left, r.cue.shot.as_str(), u.clamp(0.0, 1.0)))
     }
 
+    /// A way into a shot on a clock that can be sought (Story's animatic): `cue` from the view `from` of the shot
+    /// `left`, begun at `at` s of the show clock, so any moment of it is the same pose. Plays when `clock` is on its way
+    /// (whether it is); else nothing plays.
+    pub fn enter(&mut self, cue: Cue, (left, from): (String, View), at: f64, clock: &Clock, track: Option<&Path>) -> bool {
+        let timed = track.filter(|p| cue.spec.kind == MoveKind::Fly && p.timed());
+        let length = timed.map_or(cue.spec.length, |p| p.length(cue.spec.length));
+        let knots = timed.and_then(|p| p.timing(cue.spec.length, clock.per_bar, clock.bpm)).map(moves::Keyed::Fly);
+        let run = Run { len: length.seconds(clock.per_bar, clock.bpm), cue, from: Some(from), base: Base::Secs, at, knots, left: Some(left) };
+        let on_way = (0.0..1.0).contains(&progress(&run, clock));
+        self.interrupt();
+        if on_way {
+            self.run = Some(run);
+        }
+        on_way
+    }
+
     /// the cue playing (or waiting to) and how far it is (0..1; a repeating move: in its round)
     pub fn playing(&self, clock: &Clock) -> Option<(&Cue, f32)> {
         self.run.as_ref().map(|r| (&r.cue, round(r, clock).2.clamp(0.0, 1.0) as f32))
@@ -593,6 +609,21 @@ impl Dop {
             }
         }
         self.director.play_on(cues, beat);
+    }
+
+    /// The way into shot `to` from shot `from`, begun at `at` s of the show clock (way_in.rs): whether it is on its way
+    /// at `clock`. A cut, a shot without a move onto it or the same shot plays nothing: the view is looked through.
+    pub fn enter(&mut self, from: &str, to: &str, at: f64, clock: &Clock) -> bool {
+        let Some(spec) = self.camera.way_in(to).map(|m| m.spec.clone()).filter(|_| from != to) else { return false };
+        let (Some(view), Ok(cue)) = (self.view(from), self.cue(spec, to)) else { return false };
+        self.clock = Some(*clock);
+        if !self.director.enter(cue, (from.to_string(), view), at, clock, self.path.as_ref()) {
+            return false;
+        }
+        self.current = Some(to.to_string());
+        self.viewing = Viewing::Shot(to.to_string());
+        self.focus_shot = None;
+        true
     }
 
     /// An address action on this camera (`scene:nave`, `shot:wide` / `move:intro`): None = not a camera word of this

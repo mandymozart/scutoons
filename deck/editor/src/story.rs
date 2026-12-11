@@ -563,6 +563,7 @@ impl App {
                 "animatic" => self.replay_story_animatic(frames),
                 "inspector" => self.replay_story_inspector(frames),
                 "shot" => self.replay_story_shot(frames),
+                "way-in" => self.replay_story_way_in(frames),
                 "canvas" => self.replay_story_canvas(frames),
                 "masters" => self.replay_story_masters(frames),
                 "bundles" => self.replay_story_bundles(frames),

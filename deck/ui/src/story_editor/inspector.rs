@@ -49,6 +49,10 @@ pub enum InspectorPress {
     ActionCursor(usize),
     /// the picked shot's view: one of `deck_story::shot::VIEWS`, or none
     View(Option<&'static str>),
+    /// the picked shot's way in: the kind at this place of `WayIn::kinds` (#1192)
+    WayIn(usize),
+    /// its length one step longer (true) or shorter
+    WayInLength(bool),
     /// the picked shot's picture slot (#1184): its row, where a file dropped on it is uploaded into the slot
     PictureRow,
     /// the slot's Library pick: a file or a canvas for the shot's picture
@@ -549,7 +553,7 @@ impl Story {
                 }
                 InspectorAnswer::Edited
             }
-            InspectorPress::ActionLocale(_) | InspectorPress::EditAction | InspectorPress::ActionCursor(_) | InspectorPress::View(_)
+            InspectorPress::ActionLocale(_) | InspectorPress::EditAction | InspectorPress::ActionCursor(_) | InspectorPress::View(_) | InspectorPress::WayIn(_) | InspectorPress::WayInLength(_)
             | InspectorPress::PictureRow | InspectorPress::PictureLibrary | InspectorPress::PictureCanvas => {
                 self.shot_press(press)
             }
