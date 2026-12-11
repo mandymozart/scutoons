@@ -51,6 +51,25 @@ pub enum Let {
     Add { from: End, at: (f32, f32) },
 }
 
+/// Authored spores carried by the pointer: where the press was and where each carried spore stood (canvas rems) – a
+/// placed place or where the layout put it.
+pub struct Carry {
+    pub from: (f32, f32),
+    pub bases: Vec<(String, Point)>,
+}
+
+impl Carry {
+    /// Where the carry would put the spores were it let go at `at` (px → rems, `scale` px per rem); none below the drag step.
+    pub fn moves(&self, at: (f32, f32), scale: f32) -> Option<Vec<(String, Point)>> {
+        let (x, y) = (at.0 - self.from.0, at.1 - self.from.1);
+        if !x.is_finite() || !y.is_finite() || x.hypot(y) < crate::pick::DRAG || scale <= 0.0 {
+            return None;
+        }
+        let (dx, dy) = (f64::from(x / scale), f64::from(y / scale));
+        Some(self.bases.iter().map(|(id, base)| (id.clone(), Point { x: base.x + dx, y: base.y + dy })).collect())
+    }
+}
+
 /// One spore canvas's state.
 #[derive(Default)]
 pub struct Host {
@@ -61,6 +80,8 @@ pub struct Host {
     /// one rem in pixels at the last frame
     pub rem: f32,
     pub hand: hand::WireDrag,
+    /// authored spores held by the pointer; their ghost is drawn and the let-go is one `Move`
+    pub carry: Option<Carry>,
     /// the pointer at the last press, drag or move
     pub last_at: (f32, f32),
 }
@@ -70,6 +91,7 @@ impl Host {
     pub fn let_go(&mut self) {
         self.hits.clear();
         self.hand.cancel();
+        self.carry = None;
     }
 
     /// The hit under a point: the one drawn last.
@@ -119,7 +141,10 @@ impl Host {
         let drawn = self.drawn.as_ref()?;
         let head = Rect { h: t.size.row.min(area.h), ..area };
         let empty = protocol::spore_network::Canvas::default();
-        let doc = preview.or(drawn.weave.canvas.as_ref()).unwrap_or(&empty);
+        let carried = self.carry.as_ref().and_then(|carry| carry.moves(cursor, self.rem * self.state.view.zoom)).map(|moves| {
+            canvas_edit::preview(&drawn.weave.canvas.clone().unwrap_or_default(), &moves)
+        });
+        let doc = carried.as_ref().or(preview).or(drawn.weave.canvas.as_ref()).unwrap_or(&empty);
         d.clip(Some(area));
         let (hits, end) = view::head_controls(d, t, &self.state, &drawn.weave.levels, head, cursor);
         self.hits = hits;
@@ -215,6 +240,19 @@ impl Host {
                 }
                 None
             }
+            // a carry lands at home as a weave change, on an instance as the use's place overwrite
+            Some(Gesture::TakeSpore { id, from }) => {
+                if canvas.authored(drawn, &id) {
+                    let ids: Vec<String> = if self.state.selected.contains(&id) {
+                        self.state.selected.iter().filter(|id| canvas.authored(drawn, id)).cloned().collect()
+                    } else {
+                        vec![id]
+                    };
+                    let bases = ids.iter().filter_map(|id| self.place_of(id).map(|point| (id.clone(), point))).collect();
+                    self.carry = Some(Carry { from, bases });
+                }
+                None
+            }
             other => other,
         }
     }
@@ -229,6 +267,14 @@ impl Host {
     pub fn release(&mut self, canvas: &mut dyn Canvas) -> Let {
         if let Some(drawn) = &self.drawn {
             let _ = self.state.handle_weave(Event::Release, Some(&drawn.weave));
+        }
+        if let Some(carry) = self.carry.take() {
+            let scale = self.scale();
+            return Let::Done(
+                carry
+                    .moves(self.last_at, scale)
+                    .is_some_and(|at| canvas.read_only() || canvas.command(canvas_edit::Command::Move { at })),
+            );
         }
         if self.hand.hand().is_none() {
             return Let::Nothing;
@@ -270,12 +316,13 @@ impl Host {
 
     /// A drag is held by the host: a wire in the hand or the widget's box.
     pub fn held(&self) -> bool {
-        self.hand.hand().is_some() || self.state.boxing.is_some()
+        self.carry.is_some() || self.hand.hand().is_some() || self.state.boxing.is_some()
     }
 
     /// A leave or cancel lets a wire in the hand go without the change.
     pub fn cancel(&mut self) -> bool {
-        self.hand.cancel()
+        let carry = self.carry.take().is_some();
+        self.hand.cancel() || carry
     }
 
     /// A wheel over the canvas: the widget zooms and pans.
@@ -324,6 +371,24 @@ mod tests {
         assert!(!host.cancel());
         assert!(!host.wheel((0.0, 0.0), (0.0, 1.0)));
         assert!(app.commands.is_empty() && app.said.is_empty());
+    }
+
+    #[test]
+    fn a_carry_moves_every_held_spore_by_the_drag_in_rems_and_not_below_the_step() {
+        let at = |x, y| Point { x, y };
+        let carry = Carry { from: (10.0, 10.0), bases: vec![("a".into(), at(1.0, 2.0)), ("b".into(), at(3.0, 4.0))] };
+        assert!(carry.moves((11.0, 10.0), 10.0).is_none());
+        assert!(carry.moves((50.0, 10.0), 0.0).is_none());
+        let moved = carry.moves((50.0, 30.0), 10.0).unwrap();
+        assert_eq!(moved, vec![("a".to_string(), at(5.0, 4.0)), ("b".to_string(), at(7.0, 6.0))]);
+    }
+
+    #[test]
+    fn a_held_carry_is_held_and_cancel_lets_it_go() {
+        let mut host = Host { carry: Some(Carry { from: (0.0, 0.0), bases: Vec::new() }), ..Host::default() };
+        assert!(host.held());
+        assert!(host.cancel());
+        assert!(!host.held());
     }
 
     #[test]

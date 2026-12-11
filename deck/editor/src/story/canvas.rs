@@ -84,38 +84,6 @@ struct CanvasMenu {
     rects: Vec<Rect>,
 }
 
-/// An authored spore carried by the pointer: where the press was and where each carried spore stood
-/// (canvas rems) – a placed place or where the layout put it.
-struct Carry {
-    from: (f32, f32),
-    bases: Vec<(String, Point)>,
-}
-
-impl Carry {
-    /// Where the carry would put the spores were it let go at `at` (px → rems); none below the drag step.
-    fn moves(&self, at: (f32, f32), scale: f32) -> Option<Vec<(String, Point)>> {
-        let (x, y) = (at.0 - self.from.0, at.1 - self.from.1);
-        if !x.is_finite() || !y.is_finite() || x.hypot(y) < deck_spores::pick::DRAG || scale <= 0.0 {
-            return None;
-        }
-        let (dx, dy) = (f64::from(x / scale), f64::from(y / scale));
-        Some(
-            self.bases
-                .iter()
-                .map(|(id, base)| {
-                    (
-                        id.clone(),
-                        Point {
-                            x: base.x + dx,
-                            y: base.y + dy,
-                        },
-                    )
-                })
-                .collect(),
-        )
-    }
-}
-
 /// The add menu a right click on the empty canvas – or a wire let go there – asks the host for: its list, the screen
 /// place, and the canvas-rem place a chosen spore lands (`near`).
 pub(crate) struct AddAsk {
@@ -219,7 +187,6 @@ pub(crate) struct StoryCanvas {
     pub(super) newer: Option<pinned::Update>,
     pub(super) bundles: Vec<(String, String)>,
     pub(super) asked: Option<Ask>,
-    carry: Option<Carry>,
     /// the mark's Keep / Run again pills in the head, laid out by `draw`
     head_buttons: Vec<(Rect, HeadButton)>,
     /// a master opened from the Library with no slot (#1176): what the core says of it
@@ -514,7 +481,6 @@ impl StoryCanvas {
         self.moving = false;
         self.menu = None;
         self.add = None;
-        self.carry = None;
     }
 
     /// A change reaching for a master open with no slot: it is shown as stored, and the status says so. A slot's
@@ -765,19 +731,12 @@ impl StoryCanvas {
             return;
         }
         let said = self.said(story);
-        let scale = t.size.rem(1.0) * self.host.state.view.zoom;
-        let carry_preview = self.host.drawn.as_ref().and_then(|drawn| {
-            self.carry
-                .as_ref()
-                .and_then(|carry| carry.moves(cursor, scale))
-                .map(|moves| canvas_edit::preview(&drawn.weave.canvas.clone().unwrap_or_default(), &moves))
-        });
         let result_preview = self
             .host
             .drawn
             .as_ref()
             .and_then(|drawn| self.pointer.preview(cursor).and_then(|edit| result_edit::preview_canvas(&drawn.weave, edit)));
-        let preview = carry_preview.as_ref().or(result_preview.as_ref());
+        let preview = result_preview.as_ref();
         let mut words = Words { said: &said, buttons: &mut self.head_buttons };
         let Some(canvas) = self.host.draw(d, t, area, cursor, preview, &mut words) else { return };
         self.by_hand.draw(story, d, t, canvas);
@@ -996,23 +955,6 @@ impl StoryCanvas {
             Some(Gesture::Text { spore, item }) => self.offer_text(story, spore, item, (x, y)),
             Some(Gesture::Fire { item, .. }) if self.by_hand.press(story, &item) => {}
             Some(Gesture::Fire { spore, item }) => self.fire(story, End { spore, port: item }),
-            // a carry lands at home as a weave change, on an instance as the use's place overwrite
-            Some(Gesture::TakeSpore { id, from }) => {
-                let Some(drawn) = &self.host.drawn else { return true };
-                if !authored(drawn, &id) {
-                    return true;
-                }
-                let ids: Vec<String> = if self.host.state.selected.contains(&id) {
-                    self.host.state.selected.iter().filter(|id| authored(drawn, id)).cloned().collect()
-                } else {
-                    vec![id]
-                };
-                let bases = ids
-                    .iter()
-                    .filter_map(|id| self.host.place_of(id).map(|point| (id.clone(), point)))
-                    .collect();
-                self.carry = Some(Carry { from, bases });
-            }
             _ => {}
         }
         // Selection, panning and the head's navigation the widget already did; everything else waits for
@@ -1112,12 +1054,6 @@ impl StoryCanvas {
         let command = self.pointer.release(self.host.last_at);
         let mut edits = Edits { story: &mut *story, master: self.master.is_some() };
         let released = self.host.release(&mut edits);
-        if let Some(carry) = self.carry.take() {
-            let scale = self.host.scale();
-            return carry
-                .moves(self.host.last_at, scale)
-                .is_some_and(|at| self.read_only(story) || self.canvas_command(story, canvas_edit::Command::Move { at }));
-        }
         match released {
             Let::Nothing => command.is_some_and(|command| self.command(story, command)),
             Let::Done(taken) => taken,
@@ -1128,15 +1064,14 @@ impl StoryCanvas {
     /// A drag is held: the pointer stream belongs to the canvas until release or cancel.
     pub(crate) fn held(&self) -> bool {
         // a press on the empty ground holds the widget's box: its let-go clears the selection
-        self.moving || self.carry.is_some() || self.host.held()
+        self.moving || self.host.held()
     }
 
     /// A leave or cancel lets a held drag or wire go without the change.
     pub(crate) fn cancel(&mut self) -> bool {
         self.moving = false;
-        let carry = self.carry.take().is_some();
         let hand = self.host.cancel();
-        self.pointer.cancel() || carry || hand
+        self.pointer.cancel() || hand
     }
 
     /// A wheel over the canvas: the widget zooms and pans.
