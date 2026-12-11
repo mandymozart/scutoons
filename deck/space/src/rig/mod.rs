@@ -245,6 +245,13 @@ pub fn no_parts(_: &str) -> Option<Bundle> {
     None
 }
 
+/// #1226 U6: a route end that enters a rig this one carries – `spot:<spot>/<track>:<node>.<port>`: the spot of the
+/// carrier's body, then the part's own compiled node and port (`spot:bottom/voice:voice.cv`). None: no `spot:` place (a
+/// track's port or one of the other leaves, checked as they were).
+pub(crate) fn part_spot(a: &Address) -> Option<&str> {
+    (!a.absolute && a.places.len() == 1 && a.places[0].kind == address::SPOT).then(|| a.places[0].id.as_str())
+}
+
 /// What a rig needs to play: the instruments and presets by id (scene-content delivers them, #195), and the descriptor
 /// of a code rig's policy module by its name (#408).
 #[derive(Debug, Clone, Default)]
@@ -482,9 +489,21 @@ impl Rig {
         }
     }
 
-    /// a route's end: a relative address of a port – a track's node's, the being's (`to` only), a code rig's policy's
+    /// a route's end: a relative address of a port – a track's node's, the being's (`to` only), a code rig's policy's –
+    /// or a port of a rig this one carries (`spot:<spot>/<track>:<node>.<port>`, #1226 U6)
     pub(crate) fn route_end(&self, end: &str, is_to: bool) -> Result<(), String> {
         let a = Address::parse(end).map_err(|e| format!("'{end}': {e}"))?;
+        // #1226 U6: a carrier's route reaches a part it carries, at one of its body's spots – the part's own compiled
+        // node and port (`spot:bottom/voice:voice.cv`). The part's nodes are its own to name, so they are checked when it
+        // plays (flatten, `Graph::build`), not here; the spot is this rig's to check.
+        if let Some(spot) = part_spot(&a) {
+            if !matches!(a.leaf, Leaf::Port { track: Some(_), .. }) {
+                return Err(format!("'{end}': a route into a part is spot:<spot>/<track>:<node>.<port>"));
+            }
+            return self.attached.iter().any(|x| x.spot == spot)
+                .then_some(())
+                .ok_or_else(|| format!("'{end}': no rig is carried at '{spot}' (a route into a part names a spot this rig carries)"));
+        }
         if !a.is_relative() {
             return Err(format!("'{end}' leaves the rig – a rig's cable stays relative, the absolute address sits on a world node"));
         }

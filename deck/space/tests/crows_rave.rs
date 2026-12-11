@@ -178,15 +178,42 @@ fn the_drum_machine_is_a_rig_with_the_takeyari_body() {
 }
 
 /// the rig file the deck plays is the fixture's drum graph, not a copy that drifted: `deck/native/rigs/drum_machine.toml`'s
-/// tracks, routes and body equal server/tests/fixtures/rigs/drum-machine.json's; the file alone also carries the combined
-/// rig's head (#1226 U4), which the server's item rig does not
+/// drum tracks, routes and body equal server/tests/fixtures/rigs/drum-machine.json's; the file alone also carries the
+/// combined rig (#1226 U4–U6) – the parts it attaches and its `arp` track with the routes into them – which the server's
+/// item rig does not
 #[test]
 fn the_drum_machine_rig_file_is_the_fixture_and_carries_the_head() {
     let file = drum_machine_file();
     let fixture = drum_machine();
-    assert_eq!((&file.rig.tracks, &file.rig.routes, &file.rig.body), (&fixture.rig.tracks, &fixture.rig.routes, &fixture.rig.body), "the drum graph is the fixture's");
-    assert_eq!(file.instruments, fixture.instruments, "the drum machine's instruments are the fixture's");
-    assert_eq!(file.rig.attached.iter().map(|a| (a.rig.as_str(), a.spot.as_str())).collect::<Vec<_>>(), [("rig:item.head", "top")], "the combined rig's first form (#1226 U4)");
+    // #1226 U6: the combined rig's show network is the file's too – the arp track and its routes into the parts at their
+    // spots; the server's item rig stays the drum machine alone
+    let drum_tracks: Vec<_> = file.rig.tracks.iter().filter(|t| t.id != "arp").collect();
+    let drum_routes: Vec<_> = file.rig.routes.iter().filter(|r| !r.from.contains("spot:") && !r.to.contains("spot:")).collect();
+    assert_eq!(drum_tracks.len(), fixture.rig.tracks.len(), "the drum tracks are the fixture's");
+    for (got, want) in drum_tracks.iter().zip(&fixture.rig.tracks) {
+        assert_eq!(*got, want, "track {}", want.id);
+    }
+    assert_eq!(drum_routes.len(), fixture.rig.routes.len(), "the drum routes are the fixture's");
+    for (got, want) in drum_routes.iter().zip(&fixture.rig.routes) {
+        assert_eq!(*got, want, "route {} → {}", want.from, want.to);
+    }
+    assert_eq!(file.rig.body, fixture.rig.body, "the body is the fixture's");
+    let drums: Vec<_> = file.instruments.iter().filter(|i| i.id != "bell_arp").collect();
+    assert_eq!(drums.len(), fixture.instruments.len(), "the drum machine's instruments are the fixture's");
+    for (got, want) in drums.iter().zip(&fixture.instruments) {
+        assert_eq!(*got, want, "instrument {}", want.id);
+    }
+    let attaches: Vec<(&str, &str)> = file.rig.attached.iter().map(|a| (a.rig.as_str(), a.spot.as_str())).collect();
+    assert_eq!(attaches, [
+        ("rig:item.head", "top"),
+        ("rig:item.small-bell-left", "small_left"),
+        ("rig:item.small-bell-right", "small_right"),
+        ("rig:item.outer-bell-left", "outer_left"),
+        ("rig:item.outer-bell-right", "outer_right"),
+        ("rig:item.great-bell", "bottom"),
+        ("rig:item.clapper", "clapper"),
+    ], "the combined rig's first form (#1226 U4–U6)");
+    assert!(file.rig.tracks.iter().any(|t| t.id == "arp" && t.instrument == "bell_arp"), "the combined rig's arp track");
     assert!(fixture.rig.attached.is_empty(), "the server's item rig stays the drum machine alone");
 }
 

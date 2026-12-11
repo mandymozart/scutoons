@@ -408,6 +408,24 @@ fn a_rig_naming_the_wrong_things_is_refused() {
     assert!(r.check(&lib).is_err());
 }
 
+/// #1226 U6: a carrier's route reaches a port of a rig it carries, at one of its body's spots; a spot it does not carry,
+/// and a place that names no part port, are refused
+#[test]
+fn a_route_into_a_carried_part_names_its_spot() {
+    let (lib, mut r) = set();
+    r.body = Some(crate::rig::body::Body { model: "characters/takeyari-drum/takeyari-drum-regular.glb".into(), height: Some(1.0), pores: Vec::new() });
+    r.attached = vec![crate::rig::body::Attached { rig: "rig:item.bell".into(), spot: "bottom".into() }];
+    r.routes.push(super::Route { from: "voice:voice.out".into(), to: "spot:bottom/voice:voice.cv".into(), scale: 1.0, offset: 0.0 });
+    r.routes.push(super::Route { from: "spot:bottom/voice:voice.out".into(), to: "being:glow".into(), scale: 0.5, offset: 0.0 });
+    r.check(&lib).unwrap();
+    r.routes.last_mut().unwrap().from = "spot:top/voice:voice.out".into();
+    let e = r.check(&lib).unwrap_err().to_string();
+    assert!(e.contains("no rig is carried at 'top'"), "{e}");
+    r.routes.last_mut().unwrap().from = "spot:bottom/being:glow".into();
+    let e = r.check(&lib).unwrap_err().to_string();
+    assert!(e.contains("a route into a part is spot:<spot>/<track>:<node>.<port>"), "{e}");
+}
+
 /// #432: every problem is listed at its route or variant, not the first alone; a rig's cable stays relative – an
 /// absolute address on it is refused and told where it belongs
 #[test]

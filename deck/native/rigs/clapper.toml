@@ -1,0 +1,18 @@
+# The clapper under the great bell's rim, the combined rig's part (#1226 U6, research/redesign/default-scene/
+# DEFAULT-SCENE.md §8, D9): a being whose one track is a clocked `walk` – one strike a beat (rate 1, spread 0 = the base
+# held, length 0.2 of a step, 60 Hz) – and whose `cv` is the great bell's struck voice (the carrier's route
+# `spot:clapper/strike:walk.cv → spot:bottom/struck:voice.cv`, native/rigs/drum_machine.toml). The strip is at gain 0: a
+# `cv` is a note signal, not sound. Strikes on the show clock, as the plan's table says (a text line could open it later,
+# like the head's `trigger:sing`).
+# A rig bundle (deck-space rig/bundle.rs): `[rig]` + `[[instrument]]`.
+
+[rig]
+subject = "item.clapper"
+track = [{ id = "strike", instrument = "strike", gain = 0.0 }]
+
+[[instrument]]
+id = "strike"
+kind = "drum"
+name = { en = "Clapper", de = "Klöppel" }
+out = "walk.cv"
+node = [{ id = "walk", kind = "walk", seed = 7, base = 60.0, octaves = 0.0, spread = 0.0, rate = 1.0, glide = 0.0, length = 0.2 }]

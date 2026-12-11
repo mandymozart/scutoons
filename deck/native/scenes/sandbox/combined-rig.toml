@@ -1,10 +1,13 @@
-# The combined rig (#1226 U4/U5, research/redesign/default-scene/DEFAULT-SCENE.md §8, D9's first form): the crows rave's
-# drum machine as the carrier – its five tracks (drumseq's groove into four analog drum voices, the Takeyari body),
-# carrying the head (`rig:item.head`: Cat Pope's cathedral voice without her drone, no body – its being) at the body's
-# `top` spot, 0.45 m over its feet. The document (deck/headless/documents/combined-rig.json) pins the carrier at
-# [0, 1.6, 0], hung in the air. U5: a text line of the head opens its `trigger:sing` (which opens the voice's gain) and
-# its own sum's level opens its look's mouth.
-# Written by deck-space's tests/combined_rig.rs from that document, the two rig files and the Takeyari's hand spots (its
+# The combined rig (#1226 U4/U5/U6, research/redesign/default-scene/DEFAULT-SCENE.md §8, D9's first form): the crows
+# rave's drum machine as the carrier – its five drum tracks (drumseq's groove into four analog drum voices, the Takeyari
+# body), its `arp` track (a clocked walk through the arp), carrying the head (`rig:item.head`: Cat Pope's cathedral voice
+# without her drone, no body – its being) at the body's `top` spot and D9's parts at their spots: the small and outer bells
+# (`rig:item.small-bell-*`, `rig:item.outer-bell-*`: a bell voice each), the great bell (`rig:item.great-bell`: Cat Pope's
+# drone and a struck voice) and the clapper (`rig:item.clapper`: a clocked walk). The document
+# (deck/headless/documents/combined-rig.json) pins the carrier at [0, 1.6, 0], hung in the air. U5: a text line of the head
+# opens its `trigger:sing` (which opens the voice's gain) and its own sum's level opens its look's mouth. U6: the arp's
+# `cv` strikes the four bells, the clapper's `cv` strikes the great bell, and the drone sounds.
+# Written by deck-space's tests/combined_rig.rs from that document, the deck's rig files and the Takeyari's hand spots (its
 # asset's are not recorded here) – never by hand:
 #   UPDATE_FIXTURES=1 cargo test -p deck-space --test combined_rig
 # Needs the `modules` build with drumseq and analog in DECK_MODULES:
@@ -117,6 +120,35 @@ o1_semi = 24.0
 o1_wave = 1.0
 
 [[node]]
+id = "carrier_arp_events"
+kind = "events"
+out = "arp.notes"
+
+[[node.edge]]
+from = "walk.notes"
+to = "arp.notes"
+
+[[node.generator]]
+base = 330.0
+glide = 0.0
+id = "walk"
+kind = "random_walk"
+length = 0.25
+octaves = 1.0
+rate = 2.0
+seed = 84
+spread = 0.0
+
+[[node.generator]]
+id = "arp"
+kind = "arp"
+length = 0.5
+mode = "updown"
+octaves = 2.0
+rate = 8.0
+ratios = [1.0, 1.25, 1.5]
+
+[[node]]
 id = "carrier_mix1"
 kind = "mixer"
 gain1 = 0.5012000203132629
@@ -125,16 +157,18 @@ gain3 = 0.5012000203132629
 gain4 = 0.5012000203132629
 
 [[node]]
+id = "carrier_mix2"
+kind = "mixer"
+gain1 = 1.0
+gain2 = 0.0
+
+[[node]]
 id = "out"
 kind = "audio_out"
 
 [[node]]
 id = "carrier_fft"
 kind = "fft"
-
-[[node]]
-id = "space"
-kind = "space"
 
 [[node]]
 id = "carrier_top_voice_voice"
@@ -169,6 +203,126 @@ id = "carrier_top_trigger_sing"
 kind = "add"
 
 [[node]]
+id = "carrier_small_left_voice_voice"
+kind = "osc"
+freq = 880.0
+gain = 0.18
+
+[[node]]
+id = "carrier_small_left_mix1"
+kind = "mixer"
+gain1 = 1.0
+
+[[node]]
+id = "carrier_small_left_fft"
+kind = "fft"
+
+[[node]]
+id = "carrier_small_right_voice_voice"
+kind = "osc"
+freq = 988.0
+gain = 0.18
+
+[[node]]
+id = "carrier_small_right_mix1"
+kind = "mixer"
+gain1 = 1.0
+
+[[node]]
+id = "carrier_small_right_fft"
+kind = "fft"
+
+[[node]]
+id = "carrier_outer_left_voice_voice"
+kind = "fm"
+freq = 660.0
+gain = 0.14
+index = 1.2
+ratio = 2.76
+
+[[node]]
+id = "carrier_outer_left_mix1"
+kind = "mixer"
+gain1 = 1.0
+
+[[node]]
+id = "carrier_outer_left_fft"
+kind = "fft"
+
+[[node]]
+id = "carrier_outer_right_voice_voice"
+kind = "fm"
+freq = 742.0
+gain = 0.14
+index = 1.2
+ratio = 2.76
+
+[[node]]
+id = "carrier_outer_right_mix1"
+kind = "mixer"
+gain1 = 1.0
+
+[[node]]
+id = "carrier_outer_right_fft"
+kind = "fft"
+
+[[node]]
+id = "carrier_bottom_drone_drone"
+kind = "osc"
+freq = 55.0
+gain = 0.1
+
+[[node]]
+id = "carrier_bottom_drone_fifth"
+kind = "osc"
+freq = 82.5
+gain = 0.03
+
+[[node]]
+id = "carrier_bottom_drone_mix"
+kind = "mixer"
+
+[[node]]
+id = "carrier_bottom_struck_voice"
+kind = "osc"
+freq = 110.0
+gain = 0.2
+
+[[node]]
+id = "carrier_bottom_mix1"
+kind = "mixer"
+gain1 = 1.0
+gain2 = 1.0
+
+[[node]]
+id = "carrier_bottom_fft"
+kind = "fft"
+
+[[node]]
+id = "carrier_clapper_strike_walk"
+kind = "walk"
+base = 60.0
+glide = 0.0
+length = 0.2
+octaves = 0.0
+rate = 1.0
+seed = 7
+spread = 0.0
+
+[[node]]
+id = "carrier_clapper_mix1"
+kind = "mixer"
+gain1 = 0.0
+
+[[node]]
+id = "carrier_clapper_fft"
+kind = "fft"
+
+[[node]]
+id = "space"
+kind = "space"
+
+[[node]]
 id = "carrier_look"
 kind = "look"
 at = [0.0, 1.600000023841858, 0.0]
@@ -183,7 +337,7 @@ breath = 0.0
 bubbles = 1.0
 character = ""
 drift = 0.0
-expose = ["carrier_seq_seq.swing", "carrier_seq_seq.rate", "carrier_kick_voice.ae2_d", "carrier_snare_voice.ae1_d", "carrier_hat_closed_voice.ae1_d", "carrier_hat_open_voice.ae1_d", "carrier_top_voice_voice.ratio", "carrier_top_voice_voice.index", "carrier_top_voice_voice.gain", "carrier_top_voice_melody.spread", "carrier_top_voice_melody.rate", "carrier_top_voice_melody.glide"]
+expose = ["carrier_top_voice_voice.ratio", "carrier_top_voice_voice.index", "carrier_top_voice_voice.gain", "carrier_top_voice_melody.spread", "carrier_top_voice_melody.rate", "carrier_top_voice_melody.glide", "carrier_small_left_voice_voice.gain", "carrier_small_right_voice_voice.gain", "carrier_outer_left_voice_voice.gain", "carrier_outer_right_voice_voice.gain", "carrier_bottom_drone_drone.freq", "carrier_bottom_drone_drone.gain", "carrier_bottom_struck_voice.gain", "carrier_seq_seq.swing", "carrier_seq_seq.rate", "carrier_kick_voice.ae2_d", "carrier_snare_voice.ae1_d", "carrier_hat_closed_voice.ae1_d", "carrier_hat_open_voice.ae1_d", "carrier_arp_events.open"]
 feel = []
 hose = 1.0
 moods = ["neutral", "thinking", "happy", "laughing", "surprised"]
@@ -200,6 +354,144 @@ carrier = "carrier_look"
 holder = "carrier"
 rig = "item.head"
 who = "item:head"
+
+[node.being]
+breath = 0.0
+bubbles = 1.0
+character = ""
+drift = 0.0
+expose = []
+feel = []
+hose = 1.0
+moods = ["neutral", "thinking", "happy", "laughing", "surprised"]
+react = []
+size = 0.5
+wobble = 0.0
+
+[[node]]
+id = "carrier_small_left_look"
+kind = "look"
+at = [-0.2800000011920929, 1.7200000286102295, 0.10000000149011612]
+attach = "small_left"
+carrier = "carrier_look"
+holder = "carrier"
+rig = "item.small-bell-left"
+who = "item:small-bell-left"
+
+[node.being]
+breath = 0.0
+bubbles = 1.0
+character = ""
+drift = 0.0
+expose = []
+feel = []
+hose = 1.0
+moods = ["neutral", "thinking", "happy", "laughing", "surprised"]
+react = []
+size = 0.5
+wobble = 0.0
+
+[[node]]
+id = "carrier_small_right_look"
+kind = "look"
+at = [0.2800000011920929, 1.7200000286102295, 0.10000000149011612]
+attach = "small_right"
+carrier = "carrier_look"
+holder = "carrier"
+rig = "item.small-bell-right"
+who = "item:small-bell-right"
+
+[node.being]
+breath = 0.0
+bubbles = 1.0
+character = ""
+drift = 0.0
+expose = []
+feel = []
+hose = 1.0
+moods = ["neutral", "thinking", "happy", "laughing", "surprised"]
+react = []
+size = 0.5
+wobble = 0.0
+
+[[node]]
+id = "carrier_outer_left_look"
+kind = "look"
+at = [-0.41999998688697815, 1.9000000953674316, 0.05000000074505806]
+attach = "outer_left"
+carrier = "carrier_look"
+holder = "carrier"
+rig = "item.outer-bell-left"
+who = "item:outer-bell-left"
+
+[node.being]
+breath = 0.0
+bubbles = 1.0
+character = ""
+drift = 0.0
+expose = []
+feel = []
+hose = 1.0
+moods = ["neutral", "thinking", "happy", "laughing", "surprised"]
+react = []
+size = 0.5
+wobble = 0.0
+
+[[node]]
+id = "carrier_outer_right_look"
+kind = "look"
+at = [0.41999998688697815, 1.9000000953674316, 0.05000000074505806]
+attach = "outer_right"
+carrier = "carrier_look"
+holder = "carrier"
+rig = "item.outer-bell-right"
+who = "item:outer-bell-right"
+
+[node.being]
+breath = 0.0
+bubbles = 1.0
+character = ""
+drift = 0.0
+expose = []
+feel = []
+hose = 1.0
+moods = ["neutral", "thinking", "happy", "laughing", "surprised"]
+react = []
+size = 0.5
+wobble = 0.0
+
+[[node]]
+id = "carrier_bottom_look"
+kind = "look"
+at = [0.0, 1.475000023841858, 0.0]
+attach = "bottom"
+carrier = "carrier_look"
+holder = "carrier"
+rig = "item.great-bell"
+who = "item:great-bell"
+
+[node.being]
+breath = 0.0
+bubbles = 1.0
+character = ""
+drift = 0.0
+expose = []
+feel = []
+hose = 1.0
+moods = ["neutral", "thinking", "happy", "laughing", "surprised"]
+react = []
+size = 0.5
+wobble = 0.0
+
+[[node]]
+id = "carrier_clapper_look"
+kind = "look"
+at = [0.0, 1.2200000286102295, 0.0]
+attach = "clapper"
+carrier = "carrier_look"
+holder = "carrier"
+rig = "item.clapper"
+who = "item:clapper"
 
 [node.being]
 breath = 0.0
@@ -240,37 +532,25 @@ offset = 0.0
 
 [[link]]
 from = "carrier_mix1.out"
+to = "carrier_mix2.in1"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_arp_events.cv"
+to = "carrier_mix2.in2"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_mix2.out"
 to = "out.in"
 scale = 1.0
 offset = 0.0
 
 [[link]]
-from = "carrier_mix1.out"
+from = "carrier_mix2.out"
 to = "carrier_fft.in"
-scale = 1.0
-offset = 0.0
-
-[[link]]
-from = "carrier_seq_seq.lane1"
-to = "carrier_kick_voice.notes"
-scale = 1.0
-offset = 0.0
-
-[[link]]
-from = "carrier_seq_seq.lane2"
-to = "carrier_snare_voice.notes"
-scale = 1.0
-offset = 0.0
-
-[[link]]
-from = "carrier_seq_seq.lane3"
-to = "carrier_hat_closed_voice.notes"
-scale = 1.0
-offset = 0.0
-
-[[link]]
-from = "carrier_seq_seq.lane4"
-to = "carrier_hat_open_voice.notes"
 scale = 1.0
 offset = 0.0
 
@@ -308,6 +588,186 @@ offset = 0.0
 from = "carrier_top_fft.level"
 to = "carrier_top_look.mouth"
 scale = 4.0
+offset = 0.0
+
+[[link]]
+from = "carrier_small_left_voice_voice.out"
+to = "carrier_small_left_mix1.in1"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_small_left_mix1.out"
+to = "out.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_small_left_mix1.out"
+to = "carrier_small_left_fft.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_small_right_voice_voice.out"
+to = "carrier_small_right_mix1.in1"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_small_right_mix1.out"
+to = "out.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_small_right_mix1.out"
+to = "carrier_small_right_fft.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_outer_left_voice_voice.out"
+to = "carrier_outer_left_mix1.in1"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_outer_left_mix1.out"
+to = "out.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_outer_left_mix1.out"
+to = "carrier_outer_left_fft.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_outer_right_voice_voice.out"
+to = "carrier_outer_right_mix1.in1"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_outer_right_mix1.out"
+to = "out.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_outer_right_mix1.out"
+to = "carrier_outer_right_fft.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_bottom_drone_drone.out"
+to = "carrier_bottom_drone_mix.in1"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_bottom_drone_fifth.out"
+to = "carrier_bottom_drone_mix.in2"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_bottom_drone_mix.out"
+to = "carrier_bottom_mix1.in1"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_bottom_struck_voice.out"
+to = "carrier_bottom_mix1.in2"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_bottom_mix1.out"
+to = "out.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_bottom_mix1.out"
+to = "carrier_bottom_fft.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_clapper_strike_walk.cv"
+to = "carrier_clapper_mix1.in1"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_clapper_mix1.out"
+to = "out.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_clapper_mix1.out"
+to = "carrier_clapper_fft.in"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_seq_seq.lane1"
+to = "carrier_kick_voice.notes"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_seq_seq.lane2"
+to = "carrier_snare_voice.notes"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_seq_seq.lane3"
+to = "carrier_hat_closed_voice.notes"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_seq_seq.lane4"
+to = "carrier_hat_open_voice.notes"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_arp_events.cv"
+to = "carrier_small_left_voice_voice.cv"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_arp_events.cv"
+to = "carrier_small_right_voice_voice.cv"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_arp_events.cv"
+to = "carrier_outer_left_voice_voice.cv"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_arp_events.cv"
+to = "carrier_outer_right_voice_voice.cv"
+scale = 1.0
+offset = 0.0
+
+[[link]]
+from = "carrier_clapper_strike_walk.cv"
+to = "carrier_bottom_struck_voice.cv"
+scale = 1.0
 offset = 0.0
 
 [being]
