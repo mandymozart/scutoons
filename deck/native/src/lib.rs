@@ -4,6 +4,8 @@
 //! scene model live in deck-space (deck/space, #198).
 pub mod audio;
 pub mod cache;
+#[cfg(feature = "camera")]
+pub mod camera_helper;
 pub mod stage_environment;
 pub mod chapter;
 pub mod clock;
