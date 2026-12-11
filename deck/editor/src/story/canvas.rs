@@ -43,8 +43,8 @@ enum Action {
     SwitchListener(String),
     Remove(Vec<String>),
     TakeBack(String),
-    /// a spore's held text set (Frame's or Render's look)
-    Text { spore: String, text: String, label: String },
+    /// a spore's held text set (Frame's or Render's look, Render's preset)
+    Text { spore: String, item: String, text: String, label: String },
     /// the master's try-on (#1176): the slot that uses it opens in its place
     TryOn(result_master::Use),
     /// the tab's menu: what the canvas is
@@ -513,10 +513,16 @@ impl StoryCanvas {
         true
     }
 
-    /// The look choices of Frame's or Render's look text: the three built-ins and Ink, plus a Library look
-    /// already set. A choice is the one text overwrite on an instance (MASTERS rule 7); the core refuses what is no look.
+    /// The text choices a spore's text item offers: Frame's or Render's look (the three built-ins and Ink, plus a
+    /// Library look already set) or Render's preset (every name `presets.toml` knows). A choice is the one text
+    /// overwrite on an instance (MASTERS rule 7); the core refuses what is no look.
     fn offer_text(&mut self, story: &mut Story, spore: String, item: String, at: (f32, f32)) {
-        if self.read_only(story) || item != deck_spores::builtin::FRAME_LOOK {
+        if self.read_only(story) {
+            return;
+        }
+        let look_item = item == deck_spores::builtin::FRAME_LOOK;
+        let preset_item = item == deck_spores::builtin::RENDER_PRESET;
+        if !look_item && !preset_item {
             return;
         }
         let Some(drawn) = &self.host.drawn else { return };
@@ -530,23 +536,51 @@ impl StoryCanvas {
         else {
             return;
         };
-        let current = deck_space::story::Look::parse(held.text.as_deref().unwrap_or(""));
-        let mut looks: Vec<deck_space::story::Look> = deck_space::story::SceneLook::ALL.into_iter().map(Into::into).collect();
-        looks.push(deck_space::story::Look::Library(deck_space::story::INK.into()));
-        if let Some(current) = current.clone().filter(|current| !looks.iter().any(|look| look.word() == current.word())) {
-            looks.push(current);
-        }
-        let rows = looks
-            .into_iter()
-            .map(|look| {
-                let enabled = current.as_ref().is_none_or(|held| held.word() != look.word());
-                let row = result_edit::Row { id: "canvas_text", label: "", enabled };
-                (
-                    row,
-                    Action::Text { spore: spore.clone(), text: look.word().to_string(), label: look.name().to_string() },
-                )
-            })
-            .collect();
+        let rows: Vec<(result_edit::Row, Action)> = if look_item {
+            let current = deck_space::story::Look::parse(held.text.as_deref().unwrap_or(""));
+            let mut looks: Vec<deck_space::story::Look> =
+                deck_space::story::SceneLook::ALL.into_iter().map(Into::into).collect();
+            looks.push(deck_space::story::Look::Library(deck_space::story::INK.into()));
+            if let Some(current) = current.clone().filter(|current| !looks.iter().any(|look| look.word() == current.word())) {
+                looks.push(current);
+            }
+            looks
+                .into_iter()
+                .map(|look| {
+                    let enabled = current.as_ref().is_none_or(|held| held.word() != look.word());
+                    let row = result_edit::Row { id: "canvas_text", label: "", enabled };
+                    (
+                        row,
+                        Action::Text {
+                            spore: spore.clone(),
+                            item: item.clone(),
+                            text: look.word().to_string(),
+                            label: look.name().to_string(),
+                        },
+                    )
+                })
+                .collect()
+        } else {
+            // the preset names come from deck-video, the one place that knows them; the current one is not offered again
+            let current = held.text.as_deref().unwrap_or("");
+            deck_video::Presets::builtin()
+                .names()
+                .into_iter()
+                .map(|name| {
+                    let enabled = name != current;
+                    let row = result_edit::Row { id: "canvas_text", label: "", enabled };
+                    (
+                        row,
+                        Action::Text {
+                            spore: spore.clone(),
+                            item: item.clone(),
+                            text: name.to_string(),
+                            label: name.to_string(),
+                        },
+                    )
+                })
+                .collect()
+        };
         self.menu = Some(CanvasMenu { at, rows, rects: Vec::new() });
     }
 
@@ -880,8 +914,8 @@ impl StoryCanvas {
                             });
                         }
                     }
-                    Action::Text { spore, text, .. } => {
-                        self.canvas_command(story, canvas_edit::Command::SetText { spore, text });
+                    Action::Text { spore, item, text, .. } => {
+                        self.canvas_command(story, canvas_edit::Command::SetItemText { spore, item, text });
                     }
                     Action::Is(_) => {}
                     Action::Copy => self.make_copy(story),

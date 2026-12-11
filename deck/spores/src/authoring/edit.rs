@@ -47,6 +47,9 @@ pub enum Command {
     /// a text a spore holds set: a prompt spore's prompt (#1177), variables in braces, or Frame's or Render's
     /// look (#1224) – on an instance either is an overwrite of the master's text, never a copy
     SetText { spore: String, text: String },
+    /// one named text item of a spore set (#1225 unit 11): Render's `preset`, or any other item the spore holds;
+    /// on an instance an overwrite of the master's text, never a copy
+    SetItemText { spore: String, item: String, text: String },
     /// one of the master's own prompt variables declared or taken back (#1177): the names each use sets a value for
     Declare { name: String, declared: bool },
     /// a control item's value set inside its range (Frame's and Render's Line and Hold)
@@ -66,9 +69,11 @@ pub enum Change {
 impl Command {
     pub fn change(&self) -> Change {
         match self {
-            Command::Move { .. } | Command::SetText { .. } | Command::Declare { .. } | Command::SetValue { .. } => {
-                Change::Overwrite
-            }
+            Command::Move { .. }
+            | Command::SetText { .. }
+            | Command::SetItemText { .. }
+            | Command::Declare { .. }
+            | Command::SetValue { .. } => Change::Overwrite,
             Command::Add { .. } => Change::Addition,
             Command::Remove { .. } | Command::Connect { .. } | Command::Cut { .. } | Command::Reconnect { .. } => {
                 Change::Weave
@@ -90,6 +95,7 @@ impl Command {
                     path(&["spores", spore, "interface", "items", builtin::FRAME_LOOK, "text"]),
                 ]
             }
+            Command::SetItemText { spore, item, .. } => vec![path(&["spores", spore, "interface", "items", item, "text"])],
             Command::Declare { .. } => vec![path(&["variables"])],
             Command::SetValue { spore, item, .. } => vec![path(&["spores", spore, "interface", "items", item, "value"])],
             _ => Vec::new(),
@@ -420,6 +426,32 @@ impl CanvasDoc {
                     return Err(format!("{}: its look {text:?} is no look.", label));
                 }
                 item.text = Some(text.clone());
+                true
+            }
+            Command::SetItemText { spore, item, text } => {
+                let Some(known) = self.spores.iter_mut().find(|known| known.id == *spore) else {
+                    return Err("This spore holds no text.".into());
+                };
+                let label = known.label.clone();
+                let held = known
+                    .interface
+                    .as_mut()
+                    .and_then(|interface| interface.items.iter_mut().find(|held| held.id == *item))
+                    .ok_or("This spore holds no text.")?;
+                if held.text.as_deref() == Some(text.as_str()) {
+                    return Ok(false);
+                }
+                // the same guards SetText applies, chosen by the item's id
+                if *item == builtin::PROMPT_ITEM {
+                    let problem = deck_space::variables::syntax_problems(text).into_iter().next();
+                    if let Some(problem) = problem {
+                        return Err(problem.text);
+                    }
+                }
+                if *item == builtin::FRAME_LOOK && deck_space::story::Look::parse(text).is_none() {
+                    return Err(format!("{label}: its look {text:?} is no look."));
+                }
+                held.text = Some(text.clone());
                 true
             }
             Command::SetValue { spore, item, value } => {

@@ -136,3 +136,51 @@ fn a_library_item_is_in_the_slots_add_rows() {
     assert_eq!(row.label, "catpope · Nave");
     assert!(row.addable(), "{}", row.shown_detail());
 }
+
+/// #1225 unit 11: Render's preset item offers every deck-video preset, and the chosen one lands on the canvas where
+/// the next run reads it.
+#[test]
+fn the_renders_preset_offers_the_presets_and_the_chosen_one_is_stored() {
+    let mut story = story();
+    assert!(story.open_canvas());
+    let mut canvas = StoryCanvas::default();
+    canvas.sync(&story);
+    canvas.offer_text(&mut story, "render".into(), "preset".into(), (0.0, 0.0));
+    let mut shown: Vec<(String, bool)> = canvas
+        .menu
+        .as_ref()
+        .expect("the preset menu opens")
+        .rows
+        .iter()
+        .map(|(row, action)| match action {
+            Action::Text { spore, item, text, .. } => {
+                assert_eq!(spore, "render");
+                assert_eq!(item, "preset");
+                (text.clone(), row.enabled)
+            }
+            _ => panic!("a preset row"),
+        })
+        .collect();
+    shown.sort();
+    assert_eq!(
+        shown,
+        [
+            ("edit-prores".to_string(), true),
+            ("master-png".to_string(), true),
+            ("share".to_string(), false),
+        ],
+        "every preset is offered, the stored one is the row already set"
+    );
+    // pick master-png on the row the menu drew
+    let menu = canvas.menu.as_mut().unwrap();
+    menu.rects = (0..menu.rows.len()).map(|i| Rect { x: 0.0, y: i as f32 * 20.0, w: 100.0, h: 20.0 }).collect();
+    assert!(canvas.press(&mut story, (50.0, 21.0), false));
+    assert!(story.status.is_none(), "{:?}", story.status);
+    // the overwrite is stored on the slot; the run reads the chosen name
+    let chapter = story.chapter_key().expect("the chapter").address();
+    let doc = story.canvas_doc().expect("the chapter draft");
+    let weave = result_story::project(doc, &chapter, "story-fixture", "render", "render").unwrap();
+    let render = weave.spores.iter().find(|spore| spore.id == "render").unwrap();
+    assert_eq!(builtin::render_preset(render), "master-png");
+}
+
