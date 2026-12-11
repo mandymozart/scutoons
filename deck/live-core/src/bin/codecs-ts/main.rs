@@ -5,6 +5,7 @@
 //!   shared/live-core/src/clock-state.ts  the clock's state block, its flags and sources, the MIDI messages that reach the clock
 //!                                        (clock.rs `Slot`, `FLAGS`, `READS`, `GROUPS`; deck-core's `Source::ALL`, `CLOCK_STATUS`)
 //!   shared/live-deck/src/motion-sensors.ts  deck-core's motion sensor source contract for the browser bridge (#1214)
+//!   shared/live-deck/src/camera-sensors.ts  deck-core's camera sensor source contract for the browser bridge (#1215)
 //!
 //! `cargo run -p live-core --features codegen --bin codecs-ts` writes them; `-- --check` only compares (exit 1 when a file is
 //! stale – `npm run generate -- --check`, part of `npm run check`). The tables sit next to the code that writes the bytes,
@@ -25,6 +26,7 @@ const WIRE: &str = include_str!("wire.ts.tpl");
 const SIGNALS: &str = include_str!("signals.ts.tpl");
 const CLOCK_STATE: &str = include_str!("clock-state.ts.tpl");
 const MOTION_SENSORS: &str = include_str!("motion-sensors.ts.tpl");
+const CAMERA_SENSORS: &str = include_str!("camera-sensors.ts.tpl");
 
 fn main() {
     let check = std::env::args().any(|a| a == "--check");
@@ -34,6 +36,7 @@ fn main() {
         ("shared/live-core/src/signals.ts", signals_ts()),
         ("shared/live-core/src/clock-state.ts", clock_state_ts()),
         ("shared/live-deck/src/motion-sensors.ts", motion_sensors_ts()),
+        ("shared/live-deck/src/camera-sensors.ts", camera_sensors_ts()),
     ];
     let mut stale = Vec::new();
     for (path, text) in &files {
@@ -92,6 +95,35 @@ fn motion_sensors_ts() -> String {
             ("MOTION_ACCEL", sensors::MOTION_ACCEL.to_owned()),
             ("MOTION_SHAKE", sensors::MOTION_SHAKE.to_owned()),
             ("VALUE_ORDER", sensors::MOTION_VALUE_ORDER.map(ident).join(", ")),
+        ],
+    )
+}
+
+/// #1215: the camera sensor's contract – the 52 blendshape names in the model's order, the addresses, and the wire order
+/// (the 55 `camera:face` channels then the four `frame:` ones, which is also the fold's answer at the wasm boundary).
+fn camera_sensors_ts() -> String {
+    let mut order = sensors::CAMERA_FACE_ORDER.to_vec();
+    order.extend(sensors::CAMERA_MOTION_ORDER);
+    fill(
+        CAMERA_SENSORS,
+        &[
+            ("FACE_NAMES", quoted(sensors::FACE_NAMES)),
+            ("FACE_ADDRESSES", quoted(sensors::FACE_ADDRESSES)),
+            ("FACE_EYE_BLINK_LEFT", sensors::FACE_EYE_BLINK_LEFT.to_string()),
+            ("FACE_EYE_BLINK_RIGHT", sensors::FACE_EYE_BLINK_RIGHT.to_string()),
+            ("FACE_JAW_OPEN", sensors::FACE_JAW_OPEN.to_string()),
+            ("HEAD_ANGLE_FULL_SCALE", sensors::HEAD_ANGLE_FULL_SCALE.to_string()),
+            ("BLINK_THRESHOLD", sensors::BLINK_THRESHOLD.to_string()),
+            ("BLINK_CAP_MS", sensors::BLINK_CAP_MS.to_string()),
+            ("FACE_YAW", sensors::FACE_YAW.to_owned()),
+            ("FACE_PITCH", sensors::FACE_PITCH.to_owned()),
+            ("FACE_ROLL", sensors::FACE_ROLL.to_owned()),
+            ("FRAME_MOTION", sensors::FRAME_MOTION.to_owned()),
+            ("FRAME_X", sensors::FRAME_X.to_owned()),
+            ("FRAME_Y", sensors::FRAME_Y.to_owned()),
+            ("FRAME_LUMA", sensors::FRAME_LUMA.to_owned()),
+            ("CAMERA_MOTION_ORDER", quoted(sensors::CAMERA_MOTION_ORDER)),
+            ("CAMERA_VALUE_ORDER", quoted(&order)),
         ],
     )
 }

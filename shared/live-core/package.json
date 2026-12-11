@@ -14,7 +14,8 @@
 		"./worklet": "./src/worklet.ts",
 		"./engine": "./src/engine.ts",
 		"./wasm-path": "./scripts/wasm.ts",
-		"./motion": "./src/motion.ts"
+		"./motion": "./src/motion.ts",
+		"./camera": "./src/camera.ts"
 	},
 	"files": [
 		"src"

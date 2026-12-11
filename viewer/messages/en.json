@@ -1014,6 +1014,8 @@
 		"motion_unavailable": "Motion: unavailable",
 		"place_denied": "Position: denied",
 		"place_unavailable": "Position: unavailable",
+		"camera_denied": "Camera: denied",
+		"camera_unavailable": "Camera: unavailable",
 		"midi_unmap": "Remove the MIDI mapping",
 		"midi_problems": "Mappings not loaded: {lines}",
 		"knob_hint": "{label}: drag up / down · Shift fine · double click resets",

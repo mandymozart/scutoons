@@ -23,7 +23,10 @@
 //! `lc_note_warm(ms)`, `lc_monitor_take() -> ptr` (`lc_monitor_words()` f64 for the page's monitor); the browser motion
 //! adapter's deck-core sensor rules (#1214) `lc_motion_orientation(...) -> ptr` (four f32), `lc_motion_fold(...) -> ptr`
 //! (tilt.x, tilt.y, turn, accel as four f32), `lc_motion_shake(accel, at_ms) -> bool`, `lc_motion_shake_reset()`, `lc_place_fold(lat, lon, accuracy,
-//! precise) -> ptr` (place lat, lon, accuracy as three f64, coarse unless `precise`). The control
+//! precise) -> ptr` (place lat, lon, accuracy as three f64, coarse unless `precise`); the camera adapter's (#1215)
+//! `lc_camera_fold(yaw, pitch, roll, energy, cx, cy, luma) -> ptr` (the 52 blendshape coefficients are the inbox's first
+//! 208 bytes, the answer is 59 f32: the 55 `camera:face` channels then the four `frame:` ones) and `lc_camera_blink(at_ms)
+//! -> bool` (the same inbox bytes through deck-core's rate-capped blink detector). The control
 //! half steps inside the render (every 128-frame quantum) – there is no step export. A grown memory detaches the views – the
 //! host re-makes them (shared/live-core).
 pub mod clock;
@@ -38,7 +41,7 @@ pub use crate::clock::Clock;
 pub use crate::core::{Core, DmxInputReport};
 use deck_core::lead::{AdaptiveLead, DeviceClass};
 use deck_core::monitor::AudioWindow;
-use deck_core::sensors::{fold_motion_parts, fold_place, orientation_quat, MotionSample, PlacePrecision, PlaceSample, ShakeDetector, MOTION_VALUE_ORDER};
+use deck_core::sensors::{fold_camera, fold_motion_parts, fold_place, orientation_quat, BlinkDetector, CameraSample, MotionSample, PlacePrecision, PlaceSample, ShakeDetector, MOTION_VALUE_ORDER};
 use deck_core::tempo::Anchor;
 use deck_engine::control::Context;
 
@@ -73,6 +76,9 @@ pub struct Host {
     motion_shake: ShakeDetector,
     /// #1214: the position fold's last answer (`place:lat`, `place:lon`, `place:accuracy`)
     place_values: [f64; 3],
+    /// #1215: the camera fold's last answer – the 55 `camera:face` values in wire order, then the four `frame:` ones
+    camera_values: [f32; 59],
+    camera_blink: BlinkDetector,
 }
 
 /// #467: the scene a crossfade leaves – it keeps rendering while it fades out, the new one fades in over the same frames.
@@ -90,11 +96,23 @@ pub fn crossfade_gains(t: f32) -> (f32, f32) {
     (t.sqrt(), (1.0 - t).sqrt())
 }
 
+/// #1215: the 52 blendshape coefficients the page wrote into the inbox's first 208 bytes, little-endian f32 in deck-core's
+/// `CAMERA_FACE_ORDER` (the browser wrapper is the writer; a short inbox reads zero, which never happens – it is 64 KiB).
+fn camera_shapes(inbox: &[u8]) -> [f32; 52] {
+    std::array::from_fn(|i| {
+        let at = i * 4;
+        if at + 4 > inbox.len() {
+            return 0.0;
+        }
+        f32::from_le_bytes([inbox[at], inbox[at + 1], inbox[at + 2], inbox[at + 3]])
+    })
+}
+
 impl Host {
     pub fn new(rate: f32, channels: usize) -> Host {
         let lead = AdaptiveLead::of(DeviceClass::Desktop);
         let audio = AudioWindow::with_lead(lead.current(), rate);
-        Host { rate, channels, inbox: vec![0; INBOX], outbox: Vec::new(), core: None, clock: Clock::new(rate), lead, audio, words: vec![0.0; AudioWindow::WORDS], rendered: 0, context: None, fading: None, mix: Vec::new(), motion_values: [0.0; 4], motion_orientation: [0.0; 4], motion_shake: ShakeDetector::new(), place_values: [0.0; 3] }
+        Host { rate, channels, inbox: vec![0; INBOX], outbox: Vec::new(), core: None, clock: Clock::new(rate), lead, audio, words: vec![0.0; AudioWindow::WORDS], rendered: 0, context: None, fading: None, mix: Vec::new(), motion_values: [0.0; 4], motion_orientation: [0.0; 4], motion_shake: ShakeDetector::new(), place_values: [0.0; 3], camera_values: [0.0; 59], camera_blink: BlinkDetector::new() }
     }
 
     /// The inbox, at least `len` bytes.
@@ -309,6 +327,31 @@ impl Host {
         self.place_values.as_ptr()
     }
 
+    /// #1215: one camera sample through deck-core's fold – the 52 blendshape coefficients are the inbox's first 208 bytes
+    /// (little-endian f32), the head angles are in radians, `frame` is `[energy, centroid x, centroid y, luma]`; the answer is
+    /// 59 f32 (`CAMERA_FACE_ORDER` then `CAMERA_MOTION_ORDER`), stable until the next camera call.
+    pub fn camera_fold(&mut self, yaw: f32, pitch: f32, roll: f32, frame: [f32; 4]) -> *const f32 {
+        let sample = CameraSample { shapes: camera_shapes(&self.inbox), yaw, pitch, roll, energy: frame[0], centroid: [frame[1], frame[2]], luma: frame[3], at_ms: 0.0 };
+        let values = fold_camera(&sample);
+        let mut at = 0;
+        for (_, value) in values.face_entries() {
+            self.camera_values[at] = value;
+            at += 1;
+        }
+        for (_, value) in values.frame_entries() {
+            self.camera_values[at] = value;
+            at += 1;
+        }
+        self.camera_values.as_ptr()
+    }
+
+    /// #1215: deck-core's blink detector over the inbox's 52 blendshape coefficients at the adapter's `at_ms` – one closed
+    /// burst is one blink, a second inside the cap is none.
+    pub fn camera_blink(&mut self, at_ms: f64) -> u32 {
+        let sample = CameraSample { shapes: camera_shapes(&self.inbox), yaw: 0.0, pitch: 0.0, roll: 0.0, energy: 0.0, centroid: [0.0; 2], luma: 0.0, at_ms };
+        u32::from(self.camera_blink.push(&sample))
+    }
+
     /// #1214: one raw motion sample into the loaded deck's device input path; the answer is how many shake events it
     /// caused (0 or 1). A stopped engine has no bus and answers 0.
     pub fn motion_input(&mut self, sample: MotionSample) -> u32 {
@@ -451,6 +494,22 @@ pub extern "C" fn lc_motion_shake_reset() {
 #[no_mangle]
 pub extern "C" fn lc_place_fold(lat: f64, lon: f64, accuracy: f32, precise: u32) -> *const f64 {
     with(|h| h.place_fold(lat, lon, accuracy, precise != 0))
+}
+
+/// #1215: one camera sample through deck-core's fold. The 52 blendshape coefficients are the inbox's first 208 bytes
+/// (little-endian f32, `CAMERA_FACE_ORDER`); yaw, pitch and roll are radians, the frame analysis carries energy, the moving
+/// content's centroid x/y and the mean luma. The 59 f32 (the 55 `camera:face` channels, then the four `frame:` ones) are at
+/// the returned address until the next camera call.
+#[no_mangle]
+pub extern "C" fn lc_camera_fold(yaw: f32, pitch: f32, roll: f32, energy: f32, cx: f32, cy: f32, luma: f32) -> *const f32 {
+    with(|h| h.camera_fold(yaw, pitch, roll, [energy, cx, cy, luma]))
+}
+
+/// #1215: one camera sample's 52 blendshape coefficients (the inbox's first 208 bytes) at the adapter's `at_ms` into
+/// deck-core's rate-capped blink detector. The answer is whether it is a blink now (0 or 1).
+#[no_mangle]
+pub extern "C" fn lc_camera_blink(at_ms: f64) -> u32 {
+    with(|h| h.camera_blink(at_ms))
 }
 
 /// #1214: one raw motion sample (accel x/y/z, rotation x/y/z, orientation x/y/z/w, adapter ms) into the loaded deck's
@@ -732,5 +791,40 @@ mod tests {
         assert!((coarse[0] - 52.512).abs() < 1e-9 && (coarse[1] - 13.399).abs() < 1e-9, "{coarse:?}");
         assert_eq!(coarse[2], 100.0);
         assert_eq!(read(h.place_fold(52.512_345, 13.398_765, 8.0, true)), vec![52.512_345, 13.398_765, 8.0]);
+    }
+
+    /// #1215: one camera sample crosses the wasm boundary as deck-core's 59 values, and a closed burst is one blink
+    #[test]
+    fn a_camera_sample_folds_and_blinks_through_the_host() {
+        let mut h = Host::new(48_000.0, 2);
+        let write_shapes = |h: &mut Host, shapes: &[f32; 52]| {
+            for (i, value) in shapes.iter().enumerate() {
+                let at = i * 4;
+                h.inbox(208)[at..at + 4].copy_from_slice(&value.to_le_bytes());
+            }
+        };
+        let mut closed = [0.0f32; 52];
+        closed[deck_core::sensors::FACE_JAW_OPEN] = 0.75;
+        closed[deck_core::sensors::FACE_EYE_BLINK_LEFT] = 0.6;
+        closed[deck_core::sensors::FACE_EYE_BLINK_RIGHT] = 0.6;
+        write_shapes(&mut h, &closed);
+        let read = |p: *const f32| unsafe { std::slice::from_raw_parts(p, 59).to_vec() };
+        let values = read(h.camera_fold(std::f32::consts::FRAC_PI_4, -std::f32::consts::FRAC_PI_8, 0.0, [0.6, 0.25, 0.75, 0.4]));
+        assert_eq!(values.len(), 59);
+        let jaw = deck_core::sensors::FACE_JAW_OPEN;
+        assert!((values[jaw] - 0.75).abs() < 1e-6, "jawOpen: {}", values[jaw]);
+        assert!((values[52] - 0.5).abs() < 1e-6, "yaw: {}", values[52]);
+        assert!((values[53] + 0.25).abs() < 1e-6, "pitch: {}", values[53]);
+        assert!(values[54].abs() < 1e-6, "roll: {}", values[54]);
+        assert!((values[55] - 0.6).abs() < 1e-6, "frame:motion: {}", values[55]);
+        assert!((values[56] - 0.25).abs() < 1e-6, "frame:x: {}", values[56]);
+        assert!((values[57] - 0.75).abs() < 1e-6, "frame:y: {}", values[57]);
+        assert!((values[58] - 0.4).abs() < 1e-6, "frame:luma: {}", values[58]);
+        assert_eq!(h.camera_blink(1_000.0), 1, "the closed burst is one blink");
+        assert_eq!(h.camera_blink(1_050.0), 0, "still shut: no second blink");
+        write_shapes(&mut h, &[0.0; 52]);
+        assert_eq!(h.camera_blink(1_100.0), 0, "open again: no blink");
+        write_shapes(&mut h, &closed);
+        assert_eq!(h.camera_blink(1_300.0), 1, "the cap boundary lets the next one through");
     }
 }

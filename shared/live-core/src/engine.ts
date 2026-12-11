@@ -64,6 +64,9 @@ export interface Exports {
 	lc_motion_input(ax: number, ay: number, az: number, rx: number, ry: number, rz: number, qx: number, qy: number, qz: number, qw: number, atMs: number): number;
 	/** #1214: deck-core's place fold, coarse unless `precise` is 1; the pointer is three f64 (lat, lon, accuracy) */
 	lc_place_fold(lat: number, lon: number, accuracy: number, precise: number): number;
+	/** #1215: deck-core's camera fold (59 f32: the 55 `camera:face` then the four `frame:` ones) and blink detector; the 52 shapes are the inbox's first 208 bytes */
+	lc_camera_fold(yaw: number, pitch: number, roll: number, energy: number, cx: number, cy: number, luma: number): number;
+	lc_camera_blink(atMs: number): number;
 }
 
 /** #321: the clock's state block, f64 (deck/live-core clock.rs `STATE`) */

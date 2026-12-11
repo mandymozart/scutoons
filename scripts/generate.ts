@@ -8,6 +8,7 @@
 //   shared/live-core/src/{wire,signals,clock-state}.ts            deck/live-core/src/bin/codecs-ts, from the layout tables
 //                                                                 in wire.rs, signals.rs, clock.rs and deck-core's tempo;
 //   shared/live-deck/src/motion-sensors.ts                           the same generator, deck-core sensors' source contract
+//   shared/live-deck/src/camera-sensors.ts                           the same generator, deck-core's camera sensor contract (#1215)
 //   deck/protocol/src/{address_book,content_text}.rs, shared/api/src/address-book.ts, shared/content/src/tables.ts,
 //   server/src/Generated/{AddressBookTypes,ContentTables}.php         server/schema/generate.ts, from server/schema/api/*.schema.json
 //                                                                 and server/schema/tables/*.json (#477)
