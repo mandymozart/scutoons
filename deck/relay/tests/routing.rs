@@ -438,7 +438,7 @@ async fn sound_event_reaches_only_the_live_subscriber() {
     let to = Some(To::client(welcome.client.clone()));
     let pulse = |pitch| Message::DeckEvents(protocol::DeckEvents { events: vec![protocol::DeckEvent {
         address: "/deck:left/character:catpope/lead:voice.notes".into(), name: "music.note".into(),
-        props: [("pitch".into(), pitch)].into_iter().collect(), dur_s: Some(0.25),
+        props: [("pitch".into(), pitch)].into_iter().collect(), dur_s: Some(0.25), origin: None, trail: None, rounds: None,
     }] });
     send(&mut reader, pulse(110.0), to.clone()).await;
     async fn sound_or_error(ws: &mut Socket) -> Envelope {

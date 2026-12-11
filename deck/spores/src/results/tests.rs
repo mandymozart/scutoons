@@ -2077,7 +2077,7 @@ fn a_canvas_event_loop_stops_at_the_trail() {
 
 /// A chapter of two canvas uses (#1151 u3): `story-25/render` publishes, `story-26/render` listens –
 /// each on a clone of its own, so both weaves may change.
-fn two_uses(chapter: &str) -> (serde_json::Value, String, String) {
+pub(super) fn two_uses(chapter: &str) -> (serde_json::Value, String, String) {
     let mut doc = serde_json::json!({
         "scenes": [
             { "id": "story-25", "representations": [
@@ -2308,7 +2308,7 @@ fn a_far_listener_is_unreachable_even_when_switched_on() {
 /// the add list on story-26's render, with the chapter open
 fn on_story_26(doc: &serde_json::Value, chapter: &str, targets: &dyn Fn(&str) -> Vec<String>) -> Vec<protocol::spore_checks::Candidate> {
     use crate::registry::{candidates, Chapter, Place, Sources};
-    let sources = Sources { chapter: Some(Chapter { doc, address: chapter, targets }), rig: None, library: &[] };
+    let sources = Sources { chapter: Some(Chapter { doc, address: chapter, targets }), rig: None, library: &[], far: &[] };
     candidates(&sources, &Place::Slot { chapter, scene: "story-26", representation: "render" })
 }
 

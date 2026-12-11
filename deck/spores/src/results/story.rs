@@ -27,6 +27,8 @@ use crate::wildcard;
 use deck_space::variables;
 
 pub mod by_hand;
+/// canvas events between decks (#1194)
+pub mod far;
 /// the driver's seam over the MCP (#1186)
 pub mod driver;
 /// a master opened from the Library with no slot (#1176)
@@ -409,12 +411,9 @@ pub fn project(
     for spore in &mut weave.spores {
         if crate::menu::is_outside_event(spore) {
             let on = listener_on(doc, chapter, scene, representation, spore)?;
-            spore.detail = Some(match (on, spore.address.starts_with(&local)) {
-                (false, false) => format!("Listener off — {}", crate::menu::UNREACHABLE),
-                (true, false) => format!("Listener on — {}", crate::menu::UNREACHABLE),
-                (false, true) => "Listener off".into(),
-                (true, true) => "Listener on".into(),
-            });
+            let near = spore.address.starts_with(&local) || far::reachable(&spore.address);
+            let word = if on { "Listener on" } else { "Listener off" };
+            spore.detail = Some(if near { word.into() } else { format!("{word} \u{2014} {}", crate::menu::UNREACHABLE) });
         }
     }
     Ok(weave)
@@ -1290,6 +1289,7 @@ fn deliver(doc: &mut Value, first: Vec<Published>) -> Result<(), String> {
     let mut queue = first;
     let mut hops = 0u32;
     while let Some(event) = queue.pop() {
+        far::left(&event.by, event.name, &event.trail);
         let targets = targets(doc, &event, false)?;
         if targets.is_empty() {
             continue;

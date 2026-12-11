@@ -7,6 +7,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 mod beside;
 mod by_hand;
+mod far;
 mod make;
 pub(crate) mod masters;
 pub(crate) mod canvas;
@@ -575,6 +576,7 @@ impl App {
                 "wildcards" => self.replay_story_wildcards(frames),
                 "by-hand" => self.replay_story_by_hand(frames),
                 "condition" => self.replay_story_condition(frames),
+                "far" => self.replay_story_far(frames),
                 "shot-picture" | "shot-frame" | "shot-unblocked" => self.replay_story_picture(frames, &representation),
                 _ => self.replay_story_gesture(frames, &representation),
             };

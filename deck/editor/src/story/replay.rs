@@ -15,6 +15,7 @@ mod proof;
 mod blocking;
 mod by_hand;
 mod condition;
+mod far;
 mod canvas;
 mod copy;
 mod keys;
@@ -79,6 +80,9 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("condition", condition::K_STOP_SHOT) => "native-condition-stops.png",
         ("condition", condition::K_PASS_SHOT) => "native-condition-passes.png",
         ("condition", condition::K_WRONG_SHOT) => "native-condition-wrong.png",
+        ("far", far::F_DOWN_SHOT) => "native-far-down.png",
+        ("far", far::F_UP_SHOT) => "native-far-up.png",
+        ("far", far::F_HEARD_SHOT) => "native-far-heard.png",
         ("way-in", way_in::WAY_INSPECTOR_SHOT) => "native-way-in-inspector.png",
         ("way-in", way_in::WAY_HALF_SHOT) => "native-way-in-half.png",
         ("way-in", way_in::WAY_ARRIVED_SHOT) => "native-way-in-arrived.png",

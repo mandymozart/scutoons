@@ -44,7 +44,7 @@ impl Input {
                 let (k, v) = p.split_once('=').ok_or_else(|| format!("{p}: KEY=VALUE"))?;
                 map.insert(k.to_string(), v.parse::<f64>().map_err(|e| format!("{p}: {e}"))?);
             }
-            return Ok(Input::Event(protocol::DeckEvent { address: address.to_string(), name: name.to_string(), props: map, dur_s: None }));
+            return Ok(Input::Event(protocol::DeckEvent { address: address.to_string(), name: name.to_string(), props: map, dur_s: None, origin: None, trail: None, rounds: None }));
         }
         let (address, value) = s.split_once('=').ok_or_else(|| format!("{s}: ADDRESS=VALUE, ADDRESS>NAME or midi:B,B,B"))?;
         Address::parse(address).map_err(|e| format!("{address}: {e}"))?;

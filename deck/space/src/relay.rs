@@ -2717,7 +2717,7 @@ mod tests {
         c.tick(crate::far::LISTEN_MS);
         assert_eq!(sent(c.take()).iter().filter(|e| e["kind"] == "deck.listen").count(), 1, "asked again");
         // this deck's events for one subscriber
-        let ev = DeckEvent { address: address.into(), name: "music.note".into(), props: [("pitch".to_string(), 440.0)].into_iter().collect(), dur_s: Some(0.25) };
+        let ev = DeckEvent { address: address.into(), name: "music.note".into(), props: [("pitch".to_string(), 440.0)].into_iter().collect(), dur_s: Some(0.25), origin: None, trail: None, rounds: None };
         assert!(c.events("c9", vec![ev.clone()]));
         let s = sent(c.take());
         assert_eq!(s.len(), 1);
