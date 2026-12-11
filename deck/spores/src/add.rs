@@ -23,13 +23,15 @@ pub struct Landing {
     pub id: String,
     pub at: sp::Point,
     pub join: Option<SporeJoin>,
+    /// the candidate's own kind key: what a compiled driver reads, also when the stored spore has a canonical kind
+    candidate_id: String,
 }
 
 impl Landing {
     /// What a compiled driver takes of the landing: the canonical spore kind and the join. A rig compiles this into
     /// its instrument; it does not store the landing's canvas spore, id or place.
     pub fn compiled_addition(&self) -> SporeAddition {
-        SporeAddition { spore_kind: self.spore.kind.clone(), wire: self.join.clone() }
+        SporeAddition { spore_kind: self.candidate_id.clone(), wire: self.join.clone() }
     }
 }
 
@@ -70,6 +72,7 @@ pub fn land(
         id,
         at,
         join,
+        candidate_id: candidate.id.clone(),
     }
 }
 
@@ -121,5 +124,19 @@ mod tests {
         let compiled = landed.compiled_addition();
         assert_eq!(compiled.spore_kind, "event:hand");
         assert_eq!(compiled.wire, landed.join);
+    }
+
+    #[test]
+    fn the_compiled_part_keeps_the_candidates_key_when_the_spores_kind_is_canonical() {
+        let candidate = Candidate::new(
+            "library:catpope/scene:nave",
+            "catpope · Nave",
+            Family::Event,
+            Vec::new(),
+        );
+        let place = Place { canvas: "show:main/row", spore_ids: &[] };
+        let landed = land(&place, &candidate, Point { x: 0.0, y: 0.0 }, None);
+        assert_eq!(landed.spore.kind, protocol::spore_checks::LIBRARY_SOURCE);
+        assert_eq!(landed.compiled_addition().spore_kind, candidate.id);
     }
 }
