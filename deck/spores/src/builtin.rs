@@ -503,9 +503,12 @@ pub fn loop_text(spore: &sp::Spore) -> Option<&str> {
 /// `event:address` spore whose `address` is the listened one (as the source spore's is its base's).
 pub const ADDRESSED: &str = "event:address:";
 
-/// The candidate id prefix of a Library source from another toon (#1208): `library:<toon>/<item>`, where
-/// `<item>` is the item's key in that toon's Library (`scene:nave`). The stored spore's shape is unit 3's.
+/// The candidate id prefix and stored address of a Library source from another toon (#1208):
+/// `library:<toon>/<item>`, where `<item>` is the item's key in that toon's Library (`scene:nave`).
 pub const LIBRARY: &str = "library:";
+
+/// what a Library source's card says it does
+pub const LIBRARY_SOURCE_DETAIL: &str = "fires when the other toon's Library item says so; the play starts the run by hand";
 
 /// An addressed event the Chapter scope offers (#1151, TRANSFORMS §7): `address` is the listened
 /// event (`results::story::listen_address`), `label` what the row and the spore show.
@@ -531,6 +534,19 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
             (&candidate.label, Some(detail)),
             address.into(),
             sp::Driver::Deck,
+            candidate.items.clone(),
+        );
+    }
+    if candidate.id.starts_with(LIBRARY) {
+        // a Library source names the source item as its address, like an addressed event names the
+        // listened one: the canvas-local `<canvas>/<id>` would hide what is heard (A14)
+        return spore(
+            id,
+            spore_checks::LIBRARY_SOURCE,
+            candidate.family,
+            (&candidate.label, Some(LIBRARY_SOURCE_DETAIL)),
+            candidate.id.clone(),
+            sp::Driver::Server,
             candidate.items.clone(),
         );
     }

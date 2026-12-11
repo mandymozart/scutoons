@@ -256,10 +256,12 @@ pub struct Drawn {
 const DEFAULT_FACE_ROWS: usize = 6;
 
 /// The outlet an event spore's play presses (#1151: every event spore carries one): a Deck-driven event
-/// spore's event-signal out port. Rig world events say `world`; a stored canvas's event spores keep their
-/// kind (`event:hand`, `event:changed`, `event:canvas:*`) so the stored type survives.
+/// spore's event-signal out port. A server-driven Library source carries it too: the server fires it where
+/// it runs and a hand may start its run on the canvas. Rig world events say `world`; a stored canvas's
+/// event spores keep their kind (`event:hand`, `event:changed`, `event:canvas:*`) so the stored type survives.
 pub fn event_outlet(spore: &sp::Spore) -> Option<&sp::Port> {
-    (spore.family == sp::Family::Event && spore.driver == sp::Driver::Deck
+    let driven = spore.driver == sp::Driver::Deck || spore.kind == spore_checks::LIBRARY_SOURCE;
+    (spore.family == sp::Family::Event && driven
         && (spore.kind == "world" || spore.kind.starts_with("event:"))).then(|| spore.ports.iter().find(|port|
         port.dir == sp::Direction::Out && port.signal == sp::Signal::Event)).flatten()
 }
@@ -443,6 +445,26 @@ mod tests {
         let mut rig = w.clone();
         rig.scope = sp::Scope::Rig;
         assert_eq!(graph_with_language(&rig, &opened, Language::English).graph.nodes[0].detail, "mixer", "the rig runs its deck-driven sound");
+    }
+
+    #[test]
+    fn a_library_source_on_a_canvas_without_the_server_driver_projects_the_not_running_words() {
+        let item = serde_json::json!({"id": "events", "label": "Events", "signal": "event", "dir": "out", "accepts": "many"});
+        let port = serde_json::json!({"id": "events", "label": "Events", "signal": "event", "dir": "out", "many": true});
+        let w: Weave = serde_json::from_value(serde_json::json!({
+            "scope": "show", "context": "test", "levels": [], "problems": [], "stubs": [], "threads": [],
+            "spores": [{"id": "nave-listener", "kind": protocol::spore_checks::LIBRARY_SOURCE, "family": "event",
+                "label": "catpope · Nave", "detail": "fires when the other toon's Library item says so",
+                "address": "library:catpope/scene:nave", "driver": "server",
+                "ports": [port], "interface": {"items": [item]}}]
+        })).unwrap();
+        let opened = HashSet::new();
+        assert_eq!(graph_with_language(&w, &opened, Language::English).graph.nodes[0].detail, "not running here");
+        assert_eq!(graph_with_language(&w, &opened, Language::German).graph.nodes[0].detail, "läuft hier nicht");
+        let mut story = w.clone();
+        story.scope = sp::Scope::Story;
+        assert_eq!(graph_with_language(&story, &opened, Language::English).graph.nodes[0].detail,
+            "fires when the other toon's Library item says so", "the story canvas has the server driver");
     }
 
     #[test]

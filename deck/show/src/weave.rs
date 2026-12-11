@@ -703,6 +703,41 @@ mod tests {
         assert!(crate::validate::validate(&done.show).is_empty(), "not running here is no refusal: {:?}", crate::validate::validate(&done.show));
     }
 
+    /// #1208 U3: a Library source from another toon may stand on a row although the row has no server driver;
+    /// the document edit validates it as a stored, not-running spore.
+    #[test]
+    fn a_library_source_added_on_a_row_validates_as_not_running_here() {
+        let s = parse(WIRED).unwrap();
+        let row = s.rows[0].id.clone();
+        let mut source = spore(
+            "nave-listener",
+            protocol::spore_checks::LIBRARY_SOURCE,
+            sp::Family::Event,
+            "catpope · Nave".into(),
+            "fires when the other toon's Library item says so".into(),
+            sp::Driver::Server,
+            &[],
+            &[Pin::new("events", Signal::Event)],
+            "show:w/one",
+            None,
+        );
+        source.address = "library:catpope/scene:nave".into();
+        let add = crate::rows::Edit::AddSpore { row, spore: Box::new(source), at: sp::Point { x: 5.0, y: 2.0 }, join: None };
+        let done = crate::rows::edit(&s, &add).unwrap();
+        assert_eq!(done.said, "catpope · Nave added");
+        let stored = &done.show.rows[0].weave.spores[0];
+        assert_eq!((stored.kind.as_str(), stored.address.as_str()), (protocol::spore_checks::LIBRARY_SOURCE, "library:catpope/scene:nave"));
+        assert_eq!((stored.family, stored.driver), (sp::Family::Event, sp::Driver::Server));
+        let json = serde_json::to_string(&done.show).unwrap();
+        let back = parse(&json).unwrap();
+        assert_eq!(back, done.show, "read back the same");
+        let w = show_weave(&back, 0);
+        let projected = w.spores.iter().find(|s| s.id == "nave-listener").expect("the stored source projected");
+        assert!(!protocol::spore_checks::spore_runs_in_scope(w.scope, projected), "a row has no server driver");
+        assert!(protocol::spore_checks::spore_runs_in_scope(sp::Scope::Story, projected), "a story canvas has it");
+        assert!(crate::validate::validate(&back).is_empty(), "not running here is no refusal: {:?}", crate::validate::validate(&back));
+    }
+
     /// the one add's `join` wire stands in the stored threads and projects onto the added spore's inlet
     #[test]
     fn an_added_spore_can_be_joined_to_the_wire_it_grew_from() {
