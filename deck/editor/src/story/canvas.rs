@@ -89,8 +89,6 @@ pub(crate) struct AddAsk {
     pub at: (f32, f32),
     pub near: Point,
     pub list: std::rc::Rc<spore_menu::AddList>,
-    /// the Library sources the rows were built with, kept for the pick
-    pub library: std::rc::Rc<[registry::LibraryItem]>,
 }
 
 /// A head button of the mark (#1154, TRANSFORMS §7a): Keep moves the review's `seen` up to the
@@ -700,7 +698,7 @@ impl StoryCanvas {
             Err(_) => return false,
         };
         let near = self.host.world(at);
-        self.add = Some(AddAsk { at, near, list: std::rc::Rc::new(list), library: std::rc::Rc::from(library) });
+        self.add = Some(AddAsk { at, near, list: std::rc::Rc::new(list) });
         true
     }
 

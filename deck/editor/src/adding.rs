@@ -18,8 +18,8 @@ use protocol::spore_checks::{Candidate, SporeAddition};
 pub enum AddAt {
     /// the rig's, at the revision it was opened on and the canvas place the menu stood
     Rig { revision: u64, near: protocol::spore_network::Point },
-    /// the slot canvas's, at the canvas place a spore lands, with the Library sources its rows were built with
-    Story { near: protocol::spore_network::Point, library: std::rc::Rc<[deck_spores::registry::LibraryItem]> },
+    /// the slot canvas's, at the canvas place a spore lands
+    Story { near: protocol::spore_network::Point },
 }
 
 /// a row of the Add typeahead
