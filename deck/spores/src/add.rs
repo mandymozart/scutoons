@@ -19,6 +19,8 @@ pub struct Place<'a> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Landing {
     pub spore: Box<sp::Spore>,
+    /// the free id `spore` carries, named separately because the one entry point answers it as part of the add
+    pub id: String,
     pub at: sp::Point,
     pub join: Option<SporeJoin>,
 }
@@ -65,6 +67,7 @@ pub fn land(
     let spore = builtin::candidate_spore(candidate, &id, place.canvas);
     Landing {
         spore: Box::new(spore),
+        id,
         at,
         join,
     }
@@ -109,7 +112,8 @@ mod tests {
             Point { x: 4.0, y: 2.0 },
             Some(join.clone()),
         );
-        assert_eq!(landed.spore.id, "by-hand-2");
+        assert_eq!(landed.id, "by-hand-2");
+        assert_eq!(landed.spore.id, landed.id);
         assert_eq!(landed.spore.kind, "event:hand");
         assert_eq!(landed.spore.address, "show:main/row/by-hand-2");
         assert_eq!(landed.at, Point { x: 4.0, y: 2.0 });
