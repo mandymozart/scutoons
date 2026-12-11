@@ -96,6 +96,9 @@ pub struct Deck {
     /// #1164: the member layers of the bundle `play` was given (a scene member's rig preset, then its numbers): the
     /// replay applies the same values the member's resolve played. Runtime only – taken from `Bundle::member`.
     member: MemberLayers,
+    /// the rigs the played rig carries (#1226 U2), as its play found them: a replay (another mood, a policy's preset)
+    /// folds them the same way. Empty when nothing is carried.
+    parts: BTreeMap<String, Bundle>,
     /// the last frame's hand on the deck (0..1, `step`)
     touch: f32,
     /// how hard the output's limiter works (0..1, the being's red flush) – the platform's, where it has one (#409)
@@ -140,7 +143,7 @@ impl Deck {
     }
 
     fn with(own: Played, room: String) -> Deck {
-        Deck { ladder: Ladder::default(), shown: String::new(), own, room, rig: None, chosen: BTreeMap::new(), member: MemberLayers::default(), touch: 0.0, strain: 0.0 }
+        Deck { ladder: Ladder::default(), shown: String::new(), own, room, rig: None, chosen: BTreeMap::new(), member: MemberLayers::default(), parts: BTreeMap::new(), touch: 0.0, strain: 0.0 }
     }
 
     /// the set the being floats in ("" = none: the rigging stage) – the browser loads its model (native stages a rig in
@@ -168,12 +171,26 @@ impl Deck {
     }
 
     /// Play a rig for `persona` and the mood now (None = no rig: the deck is silent again). An error leaves what played.
+    /// A rig played this way carries no parts at hand: `play_parts` is the editor's (and a scene's) way (#1226 U2).
     pub fn play(&mut self, bundle: Option<Bundle>, persona: &str) -> Result<Turn> {
+        self.parts.clear();
+        self.play_here(bundle, persona)
+    }
+
+    /// `play` with the rigs it carries (#1226 U2, `Parts`): the editor passes its catalog's, so a carrier sounds and a
+    /// mood replay folds them again (the same map, kept until another rig plays).
+    pub fn play_parts(&mut self, bundle: Option<Bundle>, persona: &str, parts: BTreeMap<String, Bundle>) -> Result<Turn> {
+        self.parts = parts;
+        self.play_here(bundle, persona)
+    }
+
+    fn play_here(&mut self, bundle: Option<Bundle>, persona: &str) -> Result<Turn> {
+        let parts = &self.parts;
         self.rig = match bundle {
             None => None,
             Some(b) => {
                 let persona_arg = Some(persona).filter(|p| !p.is_empty());
-                let played = b.play(persona_arg, self.mood_arg().as_deref())?;
+                let played = b.play_parts(persona_arg, self.mood_arg().as_deref(), &|s: &str| parts.get(s).cloned())?;
                 self.member = b.member.clone();
                 Some((b, persona.to_string(), played))
             }
@@ -223,8 +240,9 @@ impl Deck {
     /// owns, `Played::diff`), or a new scene to load; None without a rig.
     fn replay(&mut self, why: Why) -> Result<Option<Turn>> {
         let mood = self.mood_arg();
+        let parts = &self.parts;
         let Some((bundle, persona, played)) = self.rig.as_mut() else { return Ok(None) };
-        let next = bundle.play_member(Some(persona.as_str()).filter(|p| !p.is_empty()), mood.as_deref(), &self.chosen, &self.member)?;
+        let next = bundle.play_member_parts(Some(persona.as_str()).filter(|p| !p.is_empty()), mood.as_deref(), &self.chosen, &self.member, &|s: &str| parts.get(s).cloned())?;
         let d = played.diff(&next);
         *played = next;
         let what = match why {

@@ -964,3 +964,85 @@ fn a_source_is_only_a_source() {
     assert!(b.connected("voice:voice.out", "sound:level").is_err());
     assert!(b.connected("sound:nothing", "being:bounce").is_err());
 }
+
+/// #1226 U2: a carrier and the part it carries, the combined rig's first form – the carrier's Takeyari body, one
+/// `attach` at its `bottom` spot; the part `item.part`, one sounding track.
+const CARRIER: &str = r#"
+[[instrument]]
+id = "hum"
+kind = "texture"
+out = "hiss"
+node = [{ id = "hiss", kind = "noise", cutoff = 1200.0, gain = 0.05 }]
+expose = [{ path = "hiss.cutoff" }]
+
+[rig]
+subject = "item.carrier"
+track = [{ id = "hum", instrument = "hum", gain = 0.5 }]
+body = { model = "characters/takeyari-drum/takeyari-drum-regular.glb" }
+attach = [{ rig = "rig:item.part", spot = "bottom" }]
+"#;
+
+const PART: &str = r#"
+[[instrument]]
+id = "tone"
+kind = "texture"
+out = "osc"
+node = [{ id = "osc", kind = "osc", freq = 220.0, gain = 0.2 }]
+expose = [{ path = "osc.gain" }]
+
+[rig]
+subject = "item.part"
+track = [{ id = "tone", instrument = "tone", gain = 0.25 }]
+"#;
+
+fn carrier() -> Bundle {
+    toml::from_str(CARRIER).unwrap()
+}
+
+fn part() -> Bundle {
+    toml::from_str(PART).unwrap()
+}
+
+#[test]
+fn a_carrier_plays_the_part_it_carries_under_its_spots_prefix() {
+    let b = carrier();
+    let p = part();
+    let lib = b.library();
+    let parts = |s: &str| (s == "item.part").then(|| p.clone());
+    let f = b.rig.flattened_parts(&lib, None, None, &BTreeMap::new(), &MemberLayers::default(), &parts).unwrap();
+    // one scene: the carrier's own graph and the part's, the part prefixed by its spot (`<spot>_<track>_<node>`); one sink
+    assert!(f.scene.nodes.iter().any(|n| n.id == "bottom_tone_osc"), "{:?}", f.scene.nodes.iter().map(|n| &n.id).collect::<Vec<_>>());
+    assert!(f.scene.nodes.iter().any(|n| n.id == "hum_hiss"), "the carrier's own graph plays too");
+    assert_eq!(f.scene.nodes.iter().filter(|n| n.id == "out").count(), 1, "one sink");
+    // the part's audio is at the carrier's out, its own strip gain heard (the track's 0.25)
+    assert!(f.scene.links.iter().any(|l| l.from == "bottom_mix1.out" && l.to == "out.in"), "the part's sum into the carrier's out");
+    let mix = f.scene.nodes.iter().find(|n| n.id == "bottom_mix1").expect("the part's strip");
+    assert_eq!(mix.params.get("gain1").and_then(|v| v.as_float()), Some(0.25));
+    // its being joins the carrier's, exposed under the prefix; its track is the play's
+    assert!(f.scene.being.expose.iter().any(|e| e == "bottom_tone_osc.gain"), "{:?}", f.scene.being.expose);
+    assert!(f.tracks.iter().any(|t| t.track == "tone"), "{:?}", f.tracks.iter().map(|t| &t.track).collect::<Vec<_>>());
+    assert_eq!(f.homes.len(), f.scene.links.len(), "one home per link");
+    assert!(f.notes.is_empty(), "{:?}", f.notes);
+}
+
+#[test]
+fn a_carrier_with_no_track_of_its_own_plays_its_part() {
+    let b = carrier();
+    let mut bare = b.clone();
+    bare.rig.tracks.clear();
+    let p = part();
+    let lib = bare.library();
+    let parts = |s: &str| (s == "item.part").then(|| p.clone());
+    let f = bare.rig.flattened_parts(&lib, None, None, &BTreeMap::new(), &MemberLayers::default(), &parts).unwrap();
+    assert!(f.scene.links.iter().any(|l| l.from == "bottom_mix1.out" && l.to == "out.in"), "the part sounds from an empty carrier");
+    assert_eq!(f.scene.nodes.iter().filter(|n| n.id == "out").count(), 1, "one sink");
+}
+
+#[test]
+fn a_part_not_at_hand_is_a_note_not_a_refused_carrier() {
+    let b = carrier();
+    let lib = b.library();
+    let f = b.rig.flattened_parts(&lib, None, None, &BTreeMap::new(), &MemberLayers::default(), &no_parts).unwrap();
+    assert!(f.scene.links.iter().all(|l| !l.to.starts_with("bottom_")), "no part's graph");
+    assert!(f.notes.iter().any(|n| n.contains("no part item.part at hand")), "{:?}", f.notes);
+}

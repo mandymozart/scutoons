@@ -194,7 +194,13 @@ impl super::Bundle {
     }
 
     pub fn spores_with_language(&self, context: &str, language: protocol::spore_text::Language) -> anyhow::Result<sp::Weave> {
-        let played = self.play(None, None)?;
+        self.spores_with_language_parts(context, language, &super::no_parts)
+    }
+
+    /// `spores_with_language` with the rigs it carries (#1226 U2): the canvas projects the same play, so the parts are
+    /// its spores and routes too – not a second fold.
+    pub fn spores_with_language_parts(&self, context: &str, language: protocol::spore_text::Language, parts: super::Parts) -> anyhow::Result<sp::Weave> {
+        let played = self.play_parts(None, None, parts)?;
         let project = |level| {
             let view = played.wire_view_with_language(level, None, language)?;
             let weave = super::weave::rig_weave_with_language(&view, language);
