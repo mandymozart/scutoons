@@ -1,1276 +1,1291 @@
 {
- "merge_target": {
-  "branch": "main",
-  "checkout": "C:/Development/scutoons",
-  "lanes_root": "C:/Development/scutoons-lanes",
-  "build_root": "C:/Development/scutoons/.git/deck-target",
-  "set": "2026-12-07"
- },
- "orders": [
-  {
-   "id": "u",
-   "title": "Deck Editor Unification",
-   "epic": 1069,
-   "prefix": "Unify ",
-   "singles": [],
-   "stages": [
-    {
-     "key": "A",
-     "name": "Curves",
-     "col": 0,
-     "row": 0
-    },
-    {
-     "key": "B",
-     "name": "Timeline",
-     "col": 1,
-     "row": 0
-    },
-    {
-     "key": "C",
-     "name": "One model",
-     "col": 0,
-     "row": 1
-    },
-    {
-     "key": "C2",
-     "name": "Sequence core",
-     "col": 1,
-     "row": 2
-    },
-    {
-     "key": "D",
-     "name": "Story workspace",
-     "col": 2,
-     "row": 1
-    },
-    {
-     "key": "E",
-     "name": "Bases and picks",
-     "col": 3,
-     "row": 1
-    },
-    {
-     "key": "F",
-     "name": "Variants, camera, script",
-     "col": 4,
-     "row": 1
-    },
-    {
-     "key": "G",
-     "name": "Webtoon pages",
-     "col": 5,
-     "row": 1
-    },
-    {
-     "key": "K",
-     "name": "Kit trees",
-     "col": 0,
-     "row": 2
-    },
-    {
-     "key": "X",
-     "name": "Rewrites",
-     "col": 0,
-     "row": 3
-    },
-    {
-     "key": "M",
-     "name": "Modules",
-     "col": 1,
-     "row": 3
-    },
-    {
-     "key": "H",
-     "name": "Master canvases",
-     "col": 4,
-     "row": 2
-    }
-   ],
-   "edges": [
-    [
-     "A",
-     "B"
-    ],
-    [
-     "B",
-     "D"
-    ],
-    [
-     "C",
-     "D"
-    ],
-    [
-     "C",
-     "C2"
-    ],
-    [
-     "D",
-     "E"
-    ],
-    [
-     "E",
-     "F"
-    ],
-    [
-     "F",
-     "G"
-    ],
-    [
-     "D",
-     "H"
-    ]
-   ],
-   "lanes": 4,
-   "exclude": [
-    1114,
-    1115,
-    1121,
-    1151,
-    1152,
-    1153,
-    1154,
-    1155,
-    1193,
-    1194
-   ]
+  "merge_target": {
+    "branch": "main",
+    "checkout": "C:/Development/scutoons",
+    "lanes_root": "C:/Development/scutoons-lanes",
+    "build_root": "C:/Development/scutoons/.git/deck-target",
+    "set": "2026-12-07"
   },
-  {
-   "id": "c",
-   "title": "The Spore canvas",
-   "epic": 1156,
-   "lanes": 4,
-   "stages": [
+  "orders": [
     {
-     "key": "S1",
-     "name": "Design",
-     "col": 0,
-     "row": 0,
-     "tickets": [
-      1121
-     ]
+      "id": "u",
+      "title": "Deck Editor Unification",
+      "epic": 1069,
+      "prefix": "Unify ",
+      "singles": [],
+      "stages": [
+        {
+          "key": "A",
+          "name": "Curves",
+          "col": 0,
+          "row": 0
+        },
+        {
+          "key": "B",
+          "name": "Timeline",
+          "col": 1,
+          "row": 0
+        },
+        {
+          "key": "C",
+          "name": "One model",
+          "col": 0,
+          "row": 1
+        },
+        {
+          "key": "C2",
+          "name": "Sequence core",
+          "col": 1,
+          "row": 2
+        },
+        {
+          "key": "D",
+          "name": "Story workspace",
+          "col": 2,
+          "row": 1
+        },
+        {
+          "key": "E",
+          "name": "Bases and picks",
+          "col": 3,
+          "row": 1
+        },
+        {
+          "key": "F",
+          "name": "Variants, camera, script",
+          "col": 4,
+          "row": 1
+        },
+        {
+          "key": "G",
+          "name": "Webtoon pages",
+          "col": 5,
+          "row": 1
+        },
+        {
+          "key": "K",
+          "name": "Kit trees",
+          "col": 0,
+          "row": 2
+        },
+        {
+          "key": "X",
+          "name": "Rewrites",
+          "col": 0,
+          "row": 3
+        },
+        {
+          "key": "M",
+          "name": "Modules",
+          "col": 1,
+          "row": 3
+        },
+        {
+          "key": "H",
+          "name": "Master canvases",
+          "col": 4,
+          "row": 2
+        }
+      ],
+      "edges": [
+        [
+          "A",
+          "B"
+        ],
+        [
+          "B",
+          "D"
+        ],
+        [
+          "C",
+          "D"
+        ],
+        [
+          "C",
+          "C2"
+        ],
+        [
+          "D",
+          "E"
+        ],
+        [
+          "E",
+          "F"
+        ],
+        [
+          "F",
+          "G"
+        ],
+        [
+          "D",
+          "H"
+        ]
+      ],
+      "lanes": 4,
+      "exclude": [
+        1114,
+        1115,
+        1121,
+        1151,
+        1152,
+        1153,
+        1154,
+        1155,
+        1193,
+        1194
+      ]
     },
     {
-     "key": "S2",
-     "name": "The canvas",
-     "col": 1,
-     "row": 0,
-     "tickets": [
-      1155,
-      1151,
-      1152
-     ]
+      "id": "c",
+      "title": "The Spore canvas",
+      "epic": 1156,
+      "lanes": 4,
+      "stages": [
+        {
+          "key": "S1",
+          "name": "Design",
+          "col": 0,
+          "row": 0,
+          "tickets": [
+            1121
+          ]
+        },
+        {
+          "key": "S2",
+          "name": "The canvas",
+          "col": 1,
+          "row": 0,
+          "tickets": [
+            1155,
+            1151,
+            1152
+          ]
+        },
+        {
+          "key": "S3",
+          "name": "Based on",
+          "col": 1,
+          "row": 1,
+          "tickets": [
+            1154
+          ]
+        },
+        {
+          "key": "S4",
+          "name": "The slot",
+          "col": 2,
+          "row": 0,
+          "tickets": [
+            1114,
+            1153,
+            1115
+          ]
+        },
+        {
+          "key": "O1",
+          "name": "One canvas: base",
+          "col": 3,
+          "row": 0,
+          "tickets": [
+            1202,
+            1203
+          ]
+        },
+        {
+          "key": "O2",
+          "name": "Event rules",
+          "col": 3,
+          "row": 1,
+          "tickets": [
+            1193,
+            1196
+          ]
+        },
+        {
+          "key": "O3",
+          "name": "Show row",
+          "col": 4,
+          "row": 0,
+          "tickets": [
+            1206,
+            1207
+          ]
+        },
+        {
+          "key": "O4",
+          "name": "Context and menu",
+          "col": 4,
+          "row": 1,
+          "tickets": [
+            1204,
+            1205,
+            1210
+          ]
+        },
+        {
+          "key": "O5",
+          "name": "Inputs: DMX, motion, XR",
+          "col": 4,
+          "row": 2,
+          "tickets": [
+            1212,
+            1213,
+            1214,
+            1215
+          ]
+        },
+        {
+          "key": "O6",
+          "name": "One add, one host",
+          "col": 5,
+          "row": 0,
+          "tickets": [
+            1208,
+            1209,
+            1211,
+            1201
+          ]
+        },
+        {
+          "key": "O7",
+          "name": "Loops, conditions, far",
+          "col": 6,
+          "row": 0,
+          "tickets": [
+            1199,
+            1198,
+            1194,
+            1197
+          ]
+        },
+        {
+          "key": "O8",
+          "name": "Audit of running spores",
+          "col": 7,
+          "row": 0,
+          "tickets": [
+            1200
+          ]
+        }
+      ],
+      "edges": [
+        [
+          "S1",
+          "S2"
+        ],
+        [
+          "S1",
+          "S3"
+        ],
+        [
+          "S2",
+          "S4"
+        ],
+        [
+          "S3",
+          "S4"
+        ],
+        [
+          "O1",
+          "O3"
+        ],
+        [
+          "O1",
+          "O4"
+        ],
+        [
+          "O1",
+          "O5"
+        ],
+        [
+          "O2",
+          "O5"
+        ],
+        [
+          "O3",
+          "O6"
+        ],
+        [
+          "O4",
+          "O6"
+        ],
+        [
+          "O5",
+          "O6"
+        ],
+        [
+          "O2",
+          "O7"
+        ],
+        [
+          "O6",
+          "O7"
+        ],
+        [
+          "O7",
+          "O8"
+        ]
+      ]
     },
     {
-     "key": "S3",
-     "name": "Based on",
-     "col": 1,
-     "row": 1,
-     "tickets": [
-      1154
-     ]
+      "id": "s",
+      "title": "Scenes",
+      "epic": 1016,
+      "lanes": 3,
+      "stages": [
+        {
+          "key": "F",
+          "name": "Format and concept",
+          "col": 0,
+          "row": 0,
+          "tickets": [
+            703,
+            267,
+            241,
+            243,
+            489,
+            504,
+            512,
+            704,
+            462,
+            582,
+            1083,
+            1084,
+            952,
+            510,
+            488,
+            680
+          ]
+        },
+        {
+          "key": "P",
+          "name": "Publishing",
+          "col": 1,
+          "row": 0,
+          "tickets": [
+            490,
+            793,
+            789,
+            815,
+            487
+          ]
+        },
+        {
+          "key": "D",
+          "name": "Decks play scenes",
+          "col": 1,
+          "row": 1,
+          "tickets": [
+            246,
+            271,
+            513,
+            465,
+            463,
+            288,
+            186,
+            538,
+            798,
+            796,
+            427,
+            706,
+            711,
+            1040,
+            1041
+          ]
+        },
+        {
+          "key": "T",
+          "name": "Transitions (parked)",
+          "col": 2,
+          "row": 1,
+          "tickets": [
+            272,
+            273
+          ]
+        },
+        {
+          "key": "X",
+          "name": "XR and VR",
+          "col": 1,
+          "row": 2,
+          "tickets": [
+            247,
+            515,
+            482,
+            1124,
+            848,
+            248
+          ]
+        },
+        {
+          "key": "S",
+          "name": "Sandbox demos",
+          "col": 0,
+          "row": 2,
+          "tickets": [
+            642,
+            686,
+            643,
+            774
+          ]
+        }
+      ],
+      "edges": [
+        [
+          "F",
+          "P"
+        ],
+        [
+          "F",
+          "D"
+        ],
+        [
+          "D",
+          "T"
+        ],
+        [
+          "F",
+          "X"
+        ]
+      ]
     },
     {
-     "key": "S4",
-     "name": "The slot",
-     "col": 2,
-     "row": 0,
-     "tickets": [
-      1114,
-      1153,
-      1115
-     ]
-    },
-    {
-     "key": "O1",
-     "name": "One canvas: base",
-     "col": 3,
-     "row": 0,
-     "tickets": [
-      1202,
-      1203
-     ]
-    },
-    {
-     "key": "O2",
-     "name": "Event rules",
-     "col": 3,
-     "row": 1,
-     "tickets": [
-      1193,
-      1196
-     ]
-    },
-    {
-     "key": "O3",
-     "name": "Show row",
-     "col": 4,
-     "row": 0,
-     "tickets": [
-      1206,
-      1207
-     ]
-    },
-    {
-     "key": "O4",
-     "name": "Context and menu",
-     "col": 4,
-     "row": 1,
-     "tickets": [
-      1204,
-      1205,
-      1210
-     ]
-    },
-    {
-     "key": "O5",
-     "name": "Inputs: DMX, motion, XR",
-     "col": 4,
-     "row": 2,
-     "tickets": [
-      1212,
-      1213,
-      1214,
-      1215
-     ]
-    },
-    {
-     "key": "O6",
-     "name": "One add, one host",
-     "col": 5,
-     "row": 0,
-     "tickets": [
-      1208,
-      1209,
-      1211,
-      1201
-     ]
-    },
-    {
-     "key": "O7",
-     "name": "Loops, conditions, far",
-     "col": 6,
-     "row": 0,
-     "tickets": [
-      1199,
-      1198,
-      1194,
-      1197
-     ]
-    },
-    {
-     "key": "O8",
-     "name": "Audit of running spores",
-     "col": 7,
-     "row": 0,
-     "tickets": [
-      1200
-     ]
+      "id": "w",
+      "title": "Web backend redesign",
+      "epic": 626,
+      "lanes": 2,
+      "stages": [
+        {
+          "key": "K",
+          "name": "Kit and shell",
+          "col": 0,
+          "row": 0,
+          "tickets": [
+            654,
+            655,
+            656,
+            664,
+            456,
+            485,
+            660,
+            661
+          ]
+        },
+        {
+          "key": "R",
+          "name": "Removals",
+          "col": 1,
+          "row": 0,
+          "tickets": [
+            659,
+            672,
+            667
+          ]
+        },
+        {
+          "key": "A",
+          "name": "Audits on landed work",
+          "col": 1,
+          "row": 1,
+          "tickets": [
+            665,
+            668,
+            104,
+            1029
+          ]
+        },
+        {
+          "key": "M",
+          "name": "Map (waits on lap 3 F)",
+          "col": 2,
+          "row": 1,
+          "tickets": [
+            669
+          ]
+        },
+        {
+          "key": "I",
+          "name": "Items (waits on lap 3 H)",
+          "col": 2,
+          "row": 2,
+          "tickets": [
+            666
+          ]
+        },
+        {
+          "key": "Q",
+          "name": "Owner questions",
+          "col": 0,
+          "row": 2,
+          "tickets": [
+            625
+          ]
+        }
+      ],
+      "edges": [
+        [
+          "K",
+          "R"
+        ],
+        [
+          "K",
+          "A"
+        ],
+        [
+          "A",
+          "M"
+        ],
+        [
+          "A",
+          "I"
+        ]
+      ]
     }
-   ],
-   "edges": [
-    [
-     "S1",
-     "S2"
-    ],
-    [
-     "S1",
-     "S3"
-    ],
-    [
-     "S2",
-     "S4"
-    ],
-    [
-     "S3",
-     "S4"
-    ],
-    [
-     "O1",
-     "O3"
-    ],
-    [
-     "O1",
-     "O4"
-    ],
-    [
-     "O1",
-     "O5"
-    ],
-    [
-     "O2",
-     "O5"
-    ],
-    [
-     "O3",
-     "O6"
-    ],
-    [
-     "O4",
-     "O6"
-    ],
-    [
-     "O5",
-     "O6"
-    ],
-    [
-     "O2",
-     "O7"
-    ],
-    [
-     "O6",
-     "O7"
-    ],
-    [
-     "O7",
-     "O8"
-    ]
-   ]
-  },
-  {
-   "id": "s",
-   "title": "Scenes",
-   "epic": 1016,
-   "lanes": 3,
-   "stages": [
-    {
-     "key": "F",
-     "name": "Format and concept",
-     "col": 0,
-     "row": 0,
-     "tickets": [
-      703,
-      267,
-      241,
-      243,
-      489,
-      504,
-      512,
-      704,
-      462,
-      582,
+  ],
+  "status": {
+    "built": [
+      1073,
+      1074,
+      1075,
+      1076,
+      1077,
+      1078,
+      1079,
+      1080,
+      1081,
+      1082,
       1083,
       1084,
-      952,
-      510,
-      488,
-      680
-     ]
-    },
-    {
-     "key": "P",
-     "name": "Publishing",
-     "col": 1,
-     "row": 0,
-     "tickets": [
-      490,
-      793,
-      789,
-      815,
-      487
-     ]
-    },
-    {
-     "key": "D",
-     "name": "Decks play scenes",
-     "col": 1,
-     "row": 1,
-     "tickets": [
-      246,
-      271,
-      513,
-      465,
-      463,
-      288,
-      186,
-      538,
-      798,
-      796,
-      427,
-      706,
-      711,
+      1085,
+      1086,
+      1089,
+      1090,
+      1091,
+      1119,
+      1120,
+      1129,
+      1131,
+      1132,
+      1133,
+      1116,
+      903,
+      1141,
+      1101,
+      1102,
+      1092,
       1040,
-      1041
-     ]
-    },
-    {
-     "key": "T",
-     "name": "Transitions (parked)",
-     "col": 2,
-     "row": 1,
-     "tickets": [
-      272,
-      273
-     ]
-    },
-    {
-     "key": "X",
-     "name": "XR and VR",
-     "col": 1,
-     "row": 2,
-     "tickets": [
-      247,
-      515,
-      482,
-      1124,
-      848,
-      248
-     ]
-    },
-    {
-     "key": "S",
-     "name": "Sandbox demos",
-     "col": 0,
-     "row": 2,
-     "tickets": [
-      642,
-      686,
-      643,
-      774
-     ]
-    }
-   ],
-   "edges": [
-    [
-     "F",
-     "P"
-    ],
-    [
-     "F",
-     "D"
-    ],
-    [
-     "D",
-     "T"
-    ],
-    [
-     "F",
-     "X"
-    ]
-   ]
-  },
-  {
-   "id": "w",
-   "title": "Web backend redesign",
-   "epic": 626,
-   "lanes": 2,
-   "stages": [
-    {
-     "key": "K",
-     "name": "Kit and shell",
-     "col": 0,
-     "row": 0,
-     "tickets": [
-      654,
-      655,
-      656,
-      664,
-      456,
-      485,
-      660,
-      661
-     ]
-    },
-    {
-     "key": "R",
-     "name": "Removals",
-     "col": 1,
-     "row": 0,
-     "tickets": [
+      1121,
+      1135,
+      1142,
+      1094,
+      1134,
+      1093,
+      1149,
+      1058,
+      1155,
       659,
+      1095,
+      1060,
+      1143,
+      1145,
+      1096,
+      1070,
+      1122,
+      1148,
+      1151,
+      1150,
+      1124,
+      1098,
+      1152,
+      1099,
+      1125,
+      1061,
+      1100,
+      1137,
       672,
-      667
-     ]
-    },
-    {
-     "key": "A",
-     "name": "Audits on landed work",
-     "col": 1,
-     "row": 1,
-     "tickets": [
-      665,
-      668,
-      104,
-      1029
-     ]
-    },
-    {
-     "key": "M",
-     "name": "Map (waits on lap 3 F)",
-     "col": 2,
-     "row": 1,
-     "tickets": [
-      669
-     ]
-    },
-    {
-     "key": "I",
-     "name": "Items (waits on lap 3 H)",
-     "col": 2,
-     "row": 2,
-     "tickets": [
-      666
-     ]
-    },
-    {
-     "key": "Q",
-     "name": "Owner questions",
-     "col": 0,
-     "row": 2,
-     "tickets": [
-      625
-     ]
-    }
-   ],
-   "edges": [
-    [
-     "K",
-     "R"
+      1079,
+      1080,
+      1154
     ],
-    [
-     "K",
-     "A"
+    "running": [
+      1097,
+      1144
     ],
-    [
-     "A",
-     "M"
+    "todo": [
+      1087,
+      1153,
+      1114,
+      1115,
+      1147
     ],
-    [
-     "A",
-     "I"
-    ]
-   ]
-  }
- ],
- "status": {
+    "waiting": [
+      1146,
+      1130,
+      1136,
+      1123,
+      1107
+    ],
+    "held": [
+      1126
+    ],
+    "owner": []
+  },
+  "titles": {
+    "1134": "Unify K4: egui's cost per frame",
+    "1141": "Unify M0: Modules in the deck editor as OSCT handles them",
+    "1135": "XR step 8: remove the creator's XR workspace",
+    "1133": "Unify A4: Stage A review fixes",
+    "1129": "Unify K3: Kit: the slice editor's text boxes",
+    "1131": "Unify G4: Slice editor: textarea off the drawn text",
+    "1132": "Unify G5: Slice editor: narration invisible on night",
+    "1125": "Unify X3: Chapter check rerun with media",
+    "1126": "Unify X4: Twins from lap 3",
+    "1142": "Unify M1: One factory bundle for the platform",
+    "1143": "Unify M2: Placements pin their version",
+    "1144": "Unify M3: Modules in Rigging, one preset line",
+    "1145": "Unify M4: The deck editor publishes too",
+    "1146": "Unify M5: The creator's rig and module editing goes",
+    "1151": "H4 Event spores, play on each",
+    "1152": "H5 Versions on the canvas, the pick spore",
+    "1153": "H6 The slot: Weave, instance and clone",
+    "1154": "H7 Based on: made from, reviewed up to",
+    "1155": "H8 One typed interface",
+    "1114": "H1 One slot, one canvas",
+    "1115": "H2 No generate panel",
+    "1121": "H3 Transformations: paper and prototype",
+    "1130": "Unify D8 follow-up for blocking, previs and detail looks"
+  },
   "built": [
-   1073,
-   1074,
-   1075,
-   1076,
-   1077,
-   1078,
-   1079,
-   1080,
-   1081,
-   1082,
-   1083,
-   1084,
-   1085,
-   1086,
-   1089,
-   1090,
-   1091,
-   1119,
-   1120,
-   1129,
-   1131,
-   1132,
-   1133,
-   1116,
-   903,
-   1141,
-   1101,
-   1102,
-   1092,
-   1040,
-   1121,
-   1135,
-   1142,
-   1094,
-   1134,
-   1093,
-   1149,
-   1058,
-   1155,
-   659,
-   1095,
-   1060,
-   1143,
-   1145,
-   1096,
-   1070,
-   1122,
-   1148,
-   1151,
-   1150,
-   1124,
-   1098,
-   1152,
-   1099,
-   1125,
-   1061,
-   1100,
-   1137,
-   672,
-   1079,
-   1080,
-   1154
+    {
+      "n": 1149,
+      "title": "Split the kit timeline out of production Wasm",
+      "text": "81ff93a7. The production bundle saves 349,749 Brotli bytes. Rust, both Wasm builds, Creator and real Chromium passed. Review on staging.",
+      "agent": "Codex",
+      "time": "12:32"
+    },
+    {
+      "n": 1093,
+      "title": "Read chapter boundaries through the Rust core",
+      "text": "799729a22. Actual Chromium walked all 109 slices, honored draft gates and opened chapter 4 with one Wasm fetch. Viewer check and production build passed. Review on staging.",
+      "agent": "Codex",
+      "time": "12:02"
+    },
+    {
+      "n": 1134,
+      "title": "Measure the egui interface cost",
+      "text": "Devin reported 56d10b6ad. Ordinary native editor scenes took 5.9–6.5 ms for pass and tessellation; the 2,000-row tree took 120.6 ms. Corrected browser drag, Clippy and root checks passed. Awaiting independent review.",
+      "agent": "Devin",
+      "time": "11:59"
+    },
+    {
+      "n": 1094,
+      "title": "Story workspace with native and wasm selection",
+      "text": "8837311bd. Cat Pope scene 25 selected in both renderers, canon star verified and seven shots opened. Review on staging.",
+      "agent": "Codex",
+      "time": "11:38"
+    },
+    {
+      "n": 1040,
+      "title": "Camera cuts on the beat and live column changes",
+      "agent": "Codex",
+      "time": "11:26",
+      "text": "b69c31c33. All three real relay tests, 866 library tests and both Clippy runs passed. Review on staging."
+    },
+    {
+      "n": 1142,
+      "title": "Install and replay the platform factory bundle",
+      "agent": "Codex",
+      "time": "11:13",
+      "text": "eaf9d04a1. All 35 items kept on repeat, 19 unchanged module hashes. 830 Rust tests and 695 PHP tests passed. Review on staging."
+    },
+    {
+      "n": 1154,
+      "title": "H7 core records the origin and review version",
+      "agent": "Codex",
+      "text": "0bcbbec96. 739 Rust checks passed, native and wasm Clippy passed, six generated files verified. Inspector waits for #1097.",
+      "time": "08:46"
+    },
+    {
+      "n": 1124,
+      "title": "XR scene format paper",
+      "agent": "Codex",
+      "text": "b2f65f1ef. Both examples verified. Ready for owner reading before #1136 and #1139.",
+      "time": "07:12"
+    },
+    {
+      "n": 1135,
+      "title": "Creator XR editor and OSCT import removed",
+      "agent": "Codex, Worker B",
+      "text": "Committed as 400f5b161 after the Creator build, root npm checks, catalog tests, Clippy and Library wasm check. Desktop PHP passed. Published and draft Viewer checks reached Start camera on distinct local fixtures.",
+      "time": "23:25"
+    },
+    {
+      "n": 1080,
+      "title": "Media timeline follows the deck clock",
+      "agent": "Codex, Worker A",
+      "text": "63560135b passes 505 scoped Rust tests and the native 60 and 120 BPM checks.",
+      "time": "23:25"
+    },
+    {
+      "n": 672,
+      "title": "Creator PWA removed, audit clean",
+      "agent": "Devin + Mistral audit",
+      "text": "2678b4123 on feature/672-remove-creator-pwa. Mistral's preservation audit: Creator-only removal, native launch and reader/embassy push preserved. Ready for merge review.",
+      "time": "10:45"
+    },
+    {
+      "n": 1125,
+      "title": "Chapter check rerun with media",
+      "agent": "Devin, X3",
+      "text": "2a349d0e. Full check green: 125 passed, chapter PUT typed/read-back verified, piece placement and pixel checks good. Found: prod seed predates story-scenes migration; fresh worktrees lack space_web artifacts.",
+      "time": "11:08"
+    },
+    {
+      "n": 1122,
+      "title": "Kit tree footer filter",
+      "agent": "Devin, K1",
+      "text": "e594cf3e on feature/1122-kit-tree-filter. Filter drop-up beside the plus footer, Scene tree wiring, /kit sample; scoped tests, clippy and native day/night shots green.",
+      "time": "04:00"
+    },
+    {
+      "n": 1107,
+      "title": "F1 variants started on line 2",
+      "agent": "Codex",
+      "text": "Started 18:51 on feature/1069-line2 at 0aacce22, GPT-6.2-sol high. No progress reports since; liveness unverified.",
+      "time": "18:51"
+    },
+    {
+      "n": 1081,
+      "title": "Stage C deck:ci green",
+      "agent": "Orchestrator",
+      "text": "All steps ok on main in 62 minutes, with C2-1 to C2-4, C5, C6 and lap 3 in.",
+      "time": "22:51"
+    },
+    {
+      "n": 1092,
+      "title": "The core in the reader",
+      "agent": "Claude, line 1",
+      "text": "Merged: the reader loads the sequence core as wasm after the first page; its wasm tree went from 95 crates to 21.",
+      "time": "21:50"
+    },
+    {
+      "n": 1076,
+      "title": "Stage B reviewed",
+      "agent": "Claude, lane 3",
+      "text": "FIX: one tempo bug before the merge (Codex), B7 to B9 filed; spore build tickets H4 to H8 filed.",
+      "time": "21:30"
+    },
+    {
+      "n": 1079,
+      "title": "Stage B deck:ci passed",
+      "agent": "Codex, line 2",
+      "text": "All 22 steps green on 22a0acf83 in 77 minutes. The stage B review is running; then line 2 goes into main.",
+      "time": "21:10"
+    },
+    {
+      "n": 1121,
+      "title": "Transform prototype, clickable",
+      "agent": "Claude, lane 3",
+      "text": "transforms-prototype.html, the screens redrawn (Weave in the Library, the clone); 22 open questions surfaced.",
+      "time": "20:50"
+    },
+    {
+      "n": 1121,
+      "title": "Transformations drawn",
+      "agent": "Claude, lane 3",
+      "text": "TRANSFORMS.md and U10 to U15: every transformation a spore canvas, the renderer a spore.",
+      "time": "20:20"
+    },
+    {
+      "n": 1141,
+      "title": "Modules answered, M1 to M5 cut",
+      "agent": "Claude, lane 3",
+      "text": "#1142 to #1146 in stage M; M1 and M4 Ready; M3 for Devin after K1.",
+      "time": "20:12"
+    },
+    {
+      "n": 1086,
+      "title": "The one model in main",
+      "agent": "Claude, line 1",
+      "text": "C5 and C6 merged together with lap 3 in. Full PHPUnit 689 green. Ready for your C7 push.",
+      "time": "19:45"
+    },
+    {
+      "n": 1141,
+      "title": "Modules as OSCT does them",
+      "agent": "Claude, lane 3",
+      "text": "MODULES.md: the factory bundle, pinned versions, five build sketches, five questions.",
+      "time": "19:38"
+    },
+    {
+      "n": 1079,
+      "title": "Curve editor",
+      "agent": "Codex, line 2",
+      "text": "Four modes, Bezier handles, four tools, Reduce. Stage B is built; its deck:ci is queued.",
+      "time": "19:31"
+    },
+    {
+      "n": 1116,
+      "title": "Tickets the unification overtook",
+      "agent": "Claude, lane 3",
+      "text": "16 rewritten, 9 closed with pointers; #626's plan shows what remains.",
+      "time": "19:15"
+    },
+    {
+      "n": 903,
+      "title": "Lap 3 into main",
+      "agent": "Orchestrator",
+      "text": "059efa4e1; two conflicts resolved; your four files committed first.",
+      "time": "19:02"
+    },
+    {
+      "n": 1091,
+      "title": "Conductor on the core",
+      "agent": "Claude, line 1",
+      "text": "GO and a deck's fetch ask the sequence core; a two-deck test added.",
+      "time": "19:03"
+    },
+    {
+      "n": 1090,
+      "title": "Sequence containers",
+      "agent": "Claude, line 1",
+      "text": "The chapter, a show and an experience read as sequences.",
+      "time": "17:58"
+    },
+    {
+      "n": 1133,
+      "title": "Review fixes for Curves",
+      "agent": "Devin",
+      "text": "Reduced takes keep the tolerance; two twins removed.",
+      "time": "17:50"
+    }
+  ],
+  "lanes": [
+    {
+      "id": "claude-a",
+      "vendor": "Claude",
+      "name": "Claude A",
+      "role": "worker",
+      "color": "#d97757",
+      "state": "dispatched",
+      "current": 1199,
+      "task": "#1199 u5: the day-theme stage and the pick on shot 25-1",
+      "queue": [
+        {
+          "n": 1183,
+          "note": "with #1179 u4 and u5: the proof on scene 25"
+        }
+      ],
+      "recorded_at": "2026-12-11T22:46:24+01:00",
+      "dispatch_id": "list-20261211-claude-a-1199u5",
+      "mailbox": "from-claude.md",
+      "worker": "shepherd subagent",
+      "note": ""
+    },
+    {
+      "id": "claude-b",
+      "vendor": "Claude",
+      "name": "Claude B",
+      "role": "worker",
+      "color": "#d97757",
+      "state": "dispatched",
+      "current": 1179,
+      "task": "#1179 u6: a creator's way to read and set the bundle uses",
+      "queue": [
+        {
+          "n": 1204,
+          "note": "startup context, when the Claude slot is free"
+        }
+      ],
+      "recorded_at": "2026-12-11T22:46:24+01:00",
+      "dispatch_id": "list-20261211-claude-b-1179u6",
+      "mailbox": "from-claude.md",
+      "worker": "shepherd subagent",
+      "note": ""
+    },
+    {
+      "id": "claude-c",
+      "vendor": "Claude",
+      "name": "Claude C",
+      "role": "worker",
+      "color": "#d97757",
+      "state": "dispatched",
+      "current": 1194,
+      "task": "#1194 u2: far canvas events exposed by default at deck:<deck>/story:<chapter>/<scene>/<rep>#<event>",
+      "queue": [],
+      "recorded_at": "2026-12-11T22:48:55+01:00",
+      "dispatch_id": "list-20261211-claude-c-1194u2b",
+      "mailbox": "from-claude.md",
+      "worker": "shepherd subagent",
+      "note": ""
+    },
+    {
+      "id": "mistral-a",
+      "vendor": "Mistral",
+      "name": "Mistral A",
+      "role": "worker",
+      "color": "#fa520f",
+      "state": "parked",
+      "current": null,
+      "task": "out of allowance; its work is in main, nothing left in this lane",
+      "queue": [],
+      "recorded_at": "2026-12-10T10:48:41+01:00",
+      "dispatch_id": "list-20261209-mistral-a-u3",
+      "mailbox": "from-mistral.md",
+      "worker": "watcher",
+      "note": ""
+    },
+    {
+      "id": "mistral-b",
+      "vendor": "Mistral",
+      "name": "Mistral B",
+      "role": "worker",
+      "color": "#fa520f",
+      "state": "parked",
+      "current": null,
+      "task": "out of allowance; its work is in main, nothing left in this lane",
+      "queue": [
+        {
+          "n": 1178,
+          "note": "optional sketch input, after #1202"
+        }
+      ],
+      "recorded_at": "2026-12-10T10:48:41+01:00",
+      "dispatch_id": "list-20261209-mistral-b-u3",
+      "mailbox": "from-mistral.md",
+      "worker": "watcher",
+      "note": ""
+    },
+    {
+      "id": "mistral-c",
+      "vendor": "Mistral",
+      "name": "Mistral C",
+      "role": "worker",
+      "color": "#fa520f",
+      "state": "parked",
+      "current": null,
+      "task": "out of allowance; its work is in main, nothing left in this lane",
+      "queue": [
+        {
+          "n": 1210,
+          "note": "generated canvas types"
+        }
+      ],
+      "recorded_at": "2026-12-10T10:48:42+01:00",
+      "dispatch_id": "list-20261209-mistral-c-prep2",
+      "mailbox": "from-mistral.md",
+      "worker": "watcher",
+      "note": ""
+    },
+    {
+      "id": "devin-a",
+      "vendor": "Devin",
+      "name": "Devin A",
+      "role": "worker",
+      "color": "#2f6feb",
+      "state": "returned",
+      "current": 1211,
+      "task": "#1211 #1211 (S) U2 of the prep",
+      "queue": [
+        {
+          "n": 1193,
+          "note": "u2: one loop search"
+        }
+      ],
+      "recorded_at": "2026-12-11T22:50:24+01:00",
+      "dispatch_id": "list-20261211-devin-a-1211u2",
+      "mailbox": "from-devin.md",
+      "worker": "SWE 2.1",
+      "note": "RETURN: feature/1211-u2 @ 11e930a34 contains dispatch main 7f345c486; core checks green; shepherd review/merge remains"
+    },
+    {
+      "id": "devin-b",
+      "vendor": "Devin",
+      "name": "Devin B",
+      "role": "worker",
+      "color": "#2f6feb",
+      "state": "running",
+      "current": 1208,
+      "task": "#1208 #1208 (S) U4: one landing, a deck-spores add for every place",
+      "queue": [],
+      "recorded_at": "2026-12-11T22:51:05+01:00",
+      "dispatch_id": "list-20261211-devin-b-1208u4",
+      "mailbox": "from-devin.md",
+      "worker": "SWE 2.1",
+      "note": "owner authorized replacement worker ce7a1242 after original 3fb98654 wedged; existing branch was unchanged/clean"
+    },
+    {
+      "id": "devin-c",
+      "vendor": "Devin",
+      "name": "Devin C",
+      "role": "worker",
+      "color": "#2f6feb",
+      "state": "returned",
+      "current": 1212,
+      "task": "BLOCKED on devin-a's files, retry after #1211 U2",
+      "queue": [
+        {
+          "n": 1206,
+          "note": "u1: the show row as a weave, after #1203"
+        }
+      ],
+      "recorded_at": "2026-12-11T21:26:40+01:00",
+      "dispatch_id": "list-20261211-devin-c-1212u1",
+      "mailbox": "from-devin.md",
+      "worker": "SWE 2.1",
+      "note": "BLOCKED: #1212 U1 touches deck/editor/src/show/ask.rs and nodes.rs owned by devin-a/#1211; no worktree created"
+    },
+    {
+      "id": "deepseek-a",
+      "vendor": "DeepSeek",
+      "name": "DeepSeek A",
+      "role": "worker",
+      "color": "#4d6bfe",
+      "state": "dispatched",
+      "current": 1215,
+      "task": "#1215 U11 native tracker: MediaPipe Face Landmarker in the camera helper",
+      "queue": [],
+      "recorded_at": "2026-12-11T22:45:12+01:00",
+      "dispatch_id": "list-20261211-deepseek-a-1215u11b",
+      "mailbox": "from-deepseek.md",
+      "worker": "V4.1 Flash high",
+      "note": "free model only"
+    },
+    {
+      "id": "deepseek-b",
+      "vendor": "DeepSeek",
+      "name": "DeepSeek B",
+      "role": "worker",
+      "color": "#4d6bfe",
+      "state": "dispatched",
+      "current": 1198,
+      "task": "#1198 u3: the Stop button and the round on the card in the editor",
+      "queue": [],
+      "recorded_at": "2026-12-11T22:46:19+01:00",
+      "dispatch_id": "list-20261211-deepseek-b-1198u3",
+      "mailbox": "from-deepseek.md",
+      "worker": "V4.1 Flash high",
+      "note": "free model only"
+    },
+    {
+      "id": "deepseek-c",
+      "vendor": "DeepSeek",
+      "name": "DeepSeek C",
+      "role": "worker",
+      "color": "#4d6bfe",
+      "state": "dispatched",
+      "current": 1226,
+      "task": "#1226 u12: fix main's four deck-space clippy lints",
+      "queue": [],
+      "recorded_at": "2026-12-11T22:46:19+01:00",
+      "dispatch_id": "list-20261211-deepseek-c-1226lint",
+      "mailbox": "from-deepseek.md",
+      "worker": "V4.1 Flash high",
+      "note": "free model only"
+    },
+    {
+      "id": "codex-a",
+      "vendor": "Codex",
+      "name": "Codex A",
+      "role": "Heavy lane",
+      "color": "#697685",
+      "state": "idle",
+      "current": null,
+      "task": "Back (owner 2026-12-11)",
+      "queue": [],
+      "recorded_at": "2026-12-08T06:45:26+01:00",
+      "note": "Allowance is back; three lanes like the others.",
+      "dispatch_id": "",
+      "worker": ""
+    },
+    {
+      "id": "codex-b",
+      "vendor": "Codex",
+      "name": "Codex B",
+      "role": "Heavy lane",
+      "color": "#8b96a2",
+      "state": "idle",
+      "current": null,
+      "task": "Back (owner 2026-12-11)",
+      "queue": [],
+      "recorded_at": "2026-12-08T06:45:26+01:00",
+      "note": "Allowance is back; three lanes like the others.",
+      "dispatch_id": "",
+      "worker": ""
+    },
+    {
+      "id": "codex-c",
+      "vendor": "Codex",
+      "name": "Codex C",
+      "role": "Heavy lane",
+      "color": "#a0aab5",
+      "state": "idle",
+      "current": null,
+      "task": "Back (owner 2026-12-11)",
+      "queue": [],
+      "recorded_at": "2026-12-08T06:45:26+01:00",
+      "note": "Allowance is back; three lanes like the others.",
+      "dispatch_id": "",
+      "worker": ""
+    },
+    {
+      "id": "qwen-a",
+      "vendor": "Qwen",
+      "name": "Qwen A",
+      "role": "Local model: tiny read-only tasks",
+      "color": "#7a5cd6",
+      "state": "parked",
+      "current": null,
+      "task": "Parked by the owner: slow and wrong on a one-file test",
+      "queue": [],
+      "recorded_at": "2026-12-08T11:27:05+01:00",
+      "dispatch_id": "",
+      "mailbox": "from-qwen.md",
+      "worker": "",
+      "note": "qwen3.5:9b on Ollama, this PC. Started by .git/lines/qwen-lane.py; no watcher."
+    }
   ],
   "running": [
-   1097,
-   1144
-  ],
-  "todo": [
-   1087,
-   1153,
-   1114,
-   1115,
-   1147
+    {
+      "n": 1185,
+      "state": "running",
+      "title": "DeepSeek C, READ-ONLY: prep for #1185",
+      "agent": "DeepSeek C",
+      "note": ""
+    },
+    {
+      "n": 1193,
+      "state": "running",
+      "title": "Devin A, READ-ONLY: check the done-when of #1193",
+      "agent": "Devin A",
+      "note": ""
+    },
+    {
+      "n": 1224,
+      "state": "returned",
+      "title": "(S) #1224 next unit: the look Ink on the stage and as a still",
+      "agent": "Devin C",
+      "note": "RETURN: no missing cheap-lane unit; main already contains u5/u6"
+    },
+    {
+      "n": 1197,
+      "state": "returned",
+      "title": "(S) #1197 loop warning while wiring and picking, by simulating the runs: first unit",
+      "agent": "Devin C",
+      "note": "RETURN: main already contains u1; no work needed"
+    },
+    {
+      "n": 1222,
+      "state": "running",
+      "title": "#1222 Default scene 1: blocking figure, working floor and key light as core rules",
+      "agent": "DeepSeek B",
+      "note": ""
+    },
+    {
+      "n": 1205,
+      "state": "running",
+      "title": "#1205 add menu next unit",
+      "agent": "Claude C",
+      "note": ""
+    },
+    {
+      "n": 1208,
+      "state": "running",
+      "title": "#1208 (S) U4: one landing, a deck-spores add for every place",
+      "agent": "Devin B",
+      "note": "replacement worker started after wedged original"
+    },
+    {
+      "n": 1225,
+      "state": "running",
+      "title": "#1225 next unit after U11",
+      "agent": "DeepSeek B",
+      "note": ""
+    },
+    {
+      "n": 1223,
+      "state": "running",
+      "title": "#1223 Default scene 2: first unfinished unit or prep",
+      "agent": "DeepSeek B",
+      "note": ""
+    },
+    {
+      "n": 1212,
+      "state": "blocked",
+      "title": "#1212 (S) U1 of the prep",
+      "agent": "Devin C",
+      "note": "BLOCKED: U1 collides with devin-a/#1211 show editor area"
+    },
+    {
+      "n": 1211,
+      "state": "returned",
+      "title": "#1211 (S) U2 of the prep",
+      "agent": "Devin A",
+      "note": "RETURN: feature/1211-u2 @ 11e930a34; checks green"
+    },
+    {
+      "n": 1215,
+      "state": "running",
+      "title": "U11 native tracker: MediaPipe Face Landmarker in the camera helper",
+      "agent": "DeepSeek A",
+      "note": ""
+    },
+    {
+      "n": 1198,
+      "state": "running",
+      "title": "u3: the Stop button and the round on the card in the editor",
+      "agent": "DeepSeek B",
+      "note": ""
+    },
+    {
+      "n": 1226,
+      "state": "running",
+      "title": "u12: fix main's four deck-space clippy lints",
+      "agent": "DeepSeek C",
+      "note": ""
+    },
+    {
+      "n": 1199,
+      "state": "running",
+      "title": "u5: the day-theme stage and the pick on shot 25-1",
+      "agent": "Claude A",
+      "note": ""
+    },
+    {
+      "n": 1179,
+      "state": "running",
+      "title": "u6: a creator's way to read and set the bundle uses",
+      "agent": "Claude B",
+      "note": ""
+    },
+    {
+      "n": 1194,
+      "state": "running",
+      "title": "u2: far canvas events exposed by default at deck:<deck>/story:<chapter>/<scene>/<rep>#<event>",
+      "agent": "Claude C",
+      "note": ""
+    }
   ],
   "waiting": [
-   1146,
-   1130,
-   1136,
-   1123,
-   1107
-  ],
-  "held": [
-   1126
-  ],
-  "owner": []
- },
- "titles": {
-  "1134": "Unify K4: egui's cost per frame",
-  "1141": "Unify M0: Modules in the deck editor as OSCT handles them",
-  "1135": "XR step 8: remove the creator's XR workspace",
-  "1133": "Unify A4: Stage A review fixes",
-  "1129": "Unify K3: Kit: the slice editor's text boxes",
-  "1131": "Unify G4: Slice editor: textarea off the drawn text",
-  "1132": "Unify G5: Slice editor: narration invisible on night",
-  "1125": "Unify X3: Chapter check rerun with media",
-  "1126": "Unify X4: Twins from lap 3",
-  "1142": "Unify M1: One factory bundle for the platform",
-  "1143": "Unify M2: Placements pin their version",
-  "1144": "Unify M3: Modules in Rigging, one preset line",
-  "1145": "Unify M4: The deck editor publishes too",
-  "1146": "Unify M5: The creator's rig and module editing goes",
-  "1151": "H4 Event spores, play on each",
-  "1152": "H5 Versions on the canvas, the pick spore",
-  "1153": "H6 The slot: Weave, instance and clone",
-  "1154": "H7 Based on: made from, reviewed up to",
-  "1155": "H8 One typed interface",
-  "1114": "H1 One slot, one canvas",
-  "1115": "H2 No generate panel",
-  "1121": "H3 Transformations: paper and prototype",
-  "1130": "Unify D8 follow-up for blocking, previs and detail looks"
- },
- "built": [
-  {
-   "n": 1149,
-   "title": "Split the kit timeline out of production Wasm",
-   "text": "81ff93a7. The production bundle saves 349,749 Brotli bytes. Rust, both Wasm builds, Creator and real Chromium passed. Review on staging.",
-   "agent": "Codex",
-   "time": "12:32"
-  },
-  {
-   "n": 1093,
-   "title": "Read chapter boundaries through the Rust core",
-   "text": "799729a22. Actual Chromium walked all 109 slices, honored draft gates and opened chapter 4 with one Wasm fetch. Viewer check and production build passed. Review on staging.",
-   "agent": "Codex",
-   "time": "12:02"
-  },
-  {
-   "n": 1134,
-   "title": "Measure the egui interface cost",
-   "text": "Devin reported 56d10b6ad. Ordinary native editor scenes took 5.9–6.5 ms for pass and tessellation; the 2,000-row tree took 120.6 ms. Corrected browser drag, Clippy and root checks passed. Awaiting independent review.",
-   "agent": "Devin",
-   "time": "11:59"
-  },
-  {
-   "n": 1094,
-   "title": "Story workspace with native and wasm selection",
-   "text": "8837311bd. Cat Pope scene 25 selected in both renderers, canon star verified and seven shots opened. Review on staging.",
-   "agent": "Codex",
-   "time": "11:38"
-  },
-  {
-   "n": 1040,
-   "title": "Camera cuts on the beat and live column changes",
-   "agent": "Codex",
-   "time": "11:26",
-   "text": "b69c31c33. All three real relay tests, 866 library tests and both Clippy runs passed. Review on staging."
-  },
-  {
-   "n": 1142,
-   "title": "Install and replay the platform factory bundle",
-   "agent": "Codex",
-   "time": "11:13",
-   "text": "eaf9d04a1. All 35 items kept on repeat, 19 unchanged module hashes. 830 Rust tests and 695 PHP tests passed. Review on staging."
-  },
-  {
-   "n": 1154,
-   "title": "H7 core records the origin and review version",
-   "agent": "Codex",
-   "text": "0bcbbec96. 739 Rust checks passed, native and wasm Clippy passed, six generated files verified. Inspector waits for #1097.",
-   "time": "08:46"
-  },
-  {
-   "n": 1124,
-   "title": "XR scene format paper",
-   "agent": "Codex",
-   "text": "b2f65f1ef. Both examples verified. Ready for owner reading before #1136 and #1139.",
-   "time": "07:12"
-  },
-  {
-   "n": 1135,
-   "title": "Creator XR editor and OSCT import removed",
-   "agent": "Codex, Worker B",
-   "text": "Committed as 400f5b161 after the Creator build, root npm checks, catalog tests, Clippy and Library wasm check. Desktop PHP passed. Published and draft Viewer checks reached Start camera on distinct local fixtures.",
-   "time": "23:25"
-  },
-  {
-   "n": 1080,
-   "title": "Media timeline follows the deck clock",
-   "agent": "Codex, Worker A",
-   "text": "63560135b passes 505 scoped Rust tests and the native 60 and 120 BPM checks.",
-   "time": "23:25"
-  },
-  {
-   "n": 672,
-   "title": "Creator PWA removed, audit clean",
-   "agent": "Devin + Mistral audit",
-   "text": "2678b4123 on feature/672-remove-creator-pwa. Mistral's preservation audit: Creator-only removal, native launch and reader/embassy push preserved. Ready for merge review.",
-   "time": "10:45"
-  },
-  {
-   "n": 1125,
-   "title": "Chapter check rerun with media",
-   "agent": "Devin, X3",
-   "text": "2a349d0e. Full check green: 125 passed, chapter PUT typed/read-back verified, piece placement and pixel checks good. Found: prod seed predates story-scenes migration; fresh worktrees lack space_web artifacts.",
-   "time": "11:08"
-  },
-  {
-   "n": 1122,
-   "title": "Kit tree footer filter",
-   "agent": "Devin, K1",
-   "text": "e594cf3e on feature/1122-kit-tree-filter. Filter drop-up beside the plus footer, Scene tree wiring, /kit sample; scoped tests, clippy and native day/night shots green.",
-   "time": "04:00"
-  },
-  {
-   "n": 1107,
-   "title": "F1 variants started on line 2",
-   "agent": "Codex",
-   "text": "Started 18:51 on feature/1069-line2 at 0aacce22, GPT-6.2-sol high. No progress reports since; liveness unverified.",
-   "time": "18:51"
-  },
-  {
-   "n": 1081,
-   "title": "Stage C deck:ci green",
-   "agent": "Orchestrator",
-   "text": "All steps ok on main in 62 minutes, with C2-1 to C2-4, C5, C6 and lap 3 in.",
-   "time": "22:51"
-  },
-  {
-   "n": 1092,
-   "title": "The core in the reader",
-   "agent": "Claude, line 1",
-   "text": "Merged: the reader loads the sequence core as wasm after the first page; its wasm tree went from 95 crates to 21.",
-   "time": "21:50"
-  },
-  {
-   "n": 1076,
-   "title": "Stage B reviewed",
-   "agent": "Claude, lane 3",
-   "text": "FIX: one tempo bug before the merge (Codex), B7 to B9 filed; spore build tickets H4 to H8 filed.",
-   "time": "21:30"
-  },
-  {
-   "n": 1079,
-   "title": "Stage B deck:ci passed",
-   "agent": "Codex, line 2",
-   "text": "All 22 steps green on 22a0acf83 in 77 minutes. The stage B review is running; then line 2 goes into main.",
-   "time": "21:10"
-  },
-  {
-   "n": 1121,
-   "title": "Transform prototype, clickable",
-   "agent": "Claude, lane 3",
-   "text": "transforms-prototype.html, the screens redrawn (Weave in the Library, the clone); 22 open questions surfaced.",
-   "time": "20:50"
-  },
-  {
-   "n": 1121,
-   "title": "Transformations drawn",
-   "agent": "Claude, lane 3",
-   "text": "TRANSFORMS.md and U10 to U15: every transformation a spore canvas, the renderer a spore.",
-   "time": "20:20"
-  },
-  {
-   "n": 1141,
-   "title": "Modules answered, M1 to M5 cut",
-   "agent": "Claude, lane 3",
-   "text": "#1142 to #1146 in stage M; M1 and M4 Ready; M3 for Devin after K1.",
-   "time": "20:12"
-  },
-  {
-   "n": 1086,
-   "title": "The one model in main",
-   "agent": "Claude, line 1",
-   "text": "C5 and C6 merged together with lap 3 in. Full PHPUnit 689 green. Ready for your C7 push.",
-   "time": "19:45"
-  },
-  {
-   "n": 1141,
-   "title": "Modules as OSCT does them",
-   "agent": "Claude, lane 3",
-   "text": "MODULES.md: the factory bundle, pinned versions, five build sketches, five questions.",
-   "time": "19:38"
-  },
-  {
-   "n": 1079,
-   "title": "Curve editor",
-   "agent": "Codex, line 2",
-   "text": "Four modes, Bezier handles, four tools, Reduce. Stage B is built; its deck:ci is queued.",
-   "time": "19:31"
-  },
-  {
-   "n": 1116,
-   "title": "Tickets the unification overtook",
-   "agent": "Claude, lane 3",
-   "text": "16 rewritten, 9 closed with pointers; #626's plan shows what remains.",
-   "time": "19:15"
-  },
-  {
-   "n": 903,
-   "title": "Lap 3 into main",
-   "agent": "Orchestrator",
-   "text": "059efa4e1; two conflicts resolved; your four files committed first.",
-   "time": "19:02"
-  },
-  {
-   "n": 1091,
-   "title": "Conductor on the core",
-   "agent": "Claude, line 1",
-   "text": "GO and a deck's fetch ask the sequence core; a two-deck test added.",
-   "time": "19:03"
-  },
-  {
-   "n": 1090,
-   "title": "Sequence containers",
-   "agent": "Claude, line 1",
-   "text": "The chapter, a show and an experience read as sequences.",
-   "time": "17:58"
-  },
-  {
-   "n": 1133,
-   "title": "Review fixes for Curves",
-   "agent": "Devin",
-   "text": "Reduced takes keep the tolerance; two twins removed.",
-   "time": "17:50"
-  }
- ],
- "lanes": [
-  {
-   "id": "claude-a",
-   "vendor": "Claude",
-   "name": "Claude A",
-   "role": "worker",
-   "color": "#d97757",
-   "state": "dispatched",
-   "current": 1199,
-   "task": "#1199 u5: the day-theme stage and the pick on shot 25-1",
-   "queue": [
     {
-     "n": 1183,
-     "note": "with #1179 u4 and u5: the proof on scene 25"
-    }
-   ],
-   "recorded_at": "2026-12-11T22:46:24+01:00",
-   "dispatch_id": "list-20261211-claude-a-1199u5",
-   "mailbox": "from-claude.md",
-   "worker": "shepherd subagent",
-   "note": ""
-  },
-  {
-   "id": "claude-b",
-   "vendor": "Claude",
-   "name": "Claude B",
-   "role": "worker",
-   "color": "#d97757",
-   "state": "dispatched",
-   "current": 1179,
-   "task": "#1179 u6: a creator's way to read and set the bundle uses",
-   "queue": [
+      "title": "With the next push: remove the host's push cron job",
+      "holds": "#672 removed /api/push/cron with the creator's PWA; the host's cron entry that calls it does nothing after the push"
+    },
     {
-     "n": 1204,
-     "note": "startup context, when the Claude slot is free"
-    }
-   ],
-   "recorded_at": "2026-12-11T22:46:24+01:00",
-   "dispatch_id": "list-20261211-claude-b-1179u6",
-   "mailbox": "from-claude.md",
-   "worker": "shepherd subagent",
-   "note": ""
-  },
-  {
-   "id": "claude-c",
-   "vendor": "Claude",
-   "name": "Claude C",
-   "role": "worker",
-   "color": "#d97757",
-   "state": "returned",
-   "current": 1194,
-   "task": "#1194 u2 waits on the owner's answer on far event addresses",
-   "queue": [],
-   "recorded_at": "2026-12-11T10:58:45+01:00",
-   "dispatch_id": "list-20261211-claude-c-1194cc2",
-   "mailbox": "from-claude.md",
-   "worker": "shepherd subagent",
-   "note": ""
-  },
-  {
-   "id": "mistral-a",
-   "vendor": "Mistral",
-   "name": "Mistral A",
-   "role": "worker",
-   "color": "#fa520f",
-   "state": "parked",
-   "current": null,
-   "task": "out of allowance; its work is in main, nothing left in this lane",
-   "queue": [],
-   "recorded_at": "2026-12-10T10:48:41+01:00",
-   "dispatch_id": "list-20261209-mistral-a-u3",
-   "mailbox": "from-mistral.md",
-   "worker": "watcher",
-   "note": ""
-  },
-  {
-   "id": "mistral-b",
-   "vendor": "Mistral",
-   "name": "Mistral B",
-   "role": "worker",
-   "color": "#fa520f",
-   "state": "parked",
-   "current": null,
-   "task": "out of allowance; its work is in main, nothing left in this lane",
-   "queue": [
+      "title": "#272 crossfade: parked by the owner (12-02)",
+      "holds": "dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop"
+    },
     {
-     "n": 1178,
-     "note": "optional sketch input, after #1202"
-    }
-   ],
-   "recorded_at": "2026-12-10T10:48:41+01:00",
-   "dispatch_id": "list-20261209-mistral-b-u3",
-   "mailbox": "from-mistral.md",
-   "worker": "watcher",
-   "note": ""
-  },
-  {
-   "id": "mistral-c",
-   "vendor": "Mistral",
-   "name": "Mistral C",
-   "role": "worker",
-   "color": "#fa520f",
-   "state": "parked",
-   "current": null,
-   "task": "out of allowance; its work is in main, nothing left in this lane",
-   "queue": [
+      "title": "#1087 production migration: READY",
+      "holds": "Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step"
+    },
     {
-     "n": 1210,
-     "note": "generated canvas types"
-    }
-   ],
-   "recorded_at": "2026-12-10T10:48:42+01:00",
-   "dispatch_id": "list-20261209-mistral-c-prep2",
-   "mailbox": "from-mistral.md",
-   "worker": "watcher",
-   "note": ""
-  },
-  {
-   "id": "devin-a",
-   "vendor": "Devin",
-   "name": "Devin A",
-   "role": "worker",
-   "color": "#2f6feb",
-   "state": "running",
-   "current": 1211,
-   "task": "#1211 #1211 (S) U2 of the prep",
-   "queue": [
+      "title": "#669: waits on lap 3 Stage F",
+      "holds": "scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)"
+    },
     {
-     "n": 1193,
-     "note": "u2: one loop search"
+      "title": "Backlog audit: tickets that need the owner's call",
+      "holds": "#762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it"
     }
-   ],
-   "recorded_at": "2026-12-11T21:27:53+01:00",
-   "dispatch_id": "list-20261211-devin-a-1211u2",
-   "mailbox": "from-devin.md",
-   "worker": "SWE 2.1",
-   "note": "worker started for U2 (5d06fcba); U1 integrated and old lane path absent; watcher PROGRESS posted"
-  },
-  {
-   "id": "devin-b",
-   "vendor": "Devin",
-   "name": "Devin B",
-   "role": "worker",
-   "color": "#2f6feb",
-   "state": "running",
-   "current": 1208,
-   "task": "#1208 #1208 (S) U4: one landing, a deck-spores add for every place",
-   "queue": [],
-   "recorded_at": "2026-12-11T11:00:51+01:00",
-   "dispatch_id": "list-20261211-devin-b-1208u4",
-   "mailbox": "from-devin.md",
-   "worker": "SWE 2.1",
-   "note": "worker started (3fb98654); lane path was absent before start"
-  },
-  {
-   "id": "devin-c",
-   "vendor": "Devin",
-   "name": "Devin C",
-   "role": "worker",
-   "color": "#2f6feb",
-   "state": "returned",
-   "current": 1212,
-   "task": "BLOCKED on devin-a's files, retry after #1211 U2",
-   "queue": [
-    {
-     "n": 1206,
-     "note": "u1: the show row as a weave, after #1203"
-    }
-   ],
-   "recorded_at": "2026-12-11T21:26:40+01:00",
-   "dispatch_id": "list-20261211-devin-c-1212u1",
-   "mailbox": "from-devin.md",
-   "worker": "SWE 2.1",
-   "note": "BLOCKED: #1212 U1 touches deck/editor/src/show/ask.rs and nodes.rs owned by devin-a/#1211; no worktree created"
-  },
-  {
-   "id": "deepseek-a",
-   "vendor": "DeepSeek",
-   "name": "DeepSeek A",
-   "role": "worker",
-   "color": "#4d6bfe",
-   "state": "dispatched",
-   "current": 1215,
-   "task": "#1215 U11 native tracker: MediaPipe Face Landmarker in the camera helper",
-   "queue": [],
-   "recorded_at": "2026-12-11T22:45:12+01:00",
-   "dispatch_id": "list-20261211-deepseek-a-1215u11b",
-   "mailbox": "from-deepseek.md",
-   "worker": "V4.1 Flash high",
-   "note": "free model only"
-  },
-  {
-   "id": "deepseek-b",
-   "vendor": "DeepSeek",
-   "name": "DeepSeek B",
-   "role": "worker",
-   "color": "#4d6bfe",
-   "state": "dispatched",
-   "current": 1198,
-   "task": "#1198 u3: the Stop button and the round on the card in the editor",
-   "queue": [],
-   "recorded_at": "2026-12-11T22:46:19+01:00",
-   "dispatch_id": "list-20261211-deepseek-b-1198u3",
-   "mailbox": "from-deepseek.md",
-   "worker": "V4.1 Flash high",
-   "note": "free model only"
-  },
-  {
-   "id": "deepseek-c",
-   "vendor": "DeepSeek",
-   "name": "DeepSeek C",
-   "role": "worker",
-   "color": "#4d6bfe",
-   "state": "dispatched",
-   "current": 1226,
-   "task": "#1226 u12: fix main's four deck-space clippy lints",
-   "queue": [],
-   "recorded_at": "2026-12-11T22:46:19+01:00",
-   "dispatch_id": "list-20261211-deepseek-c-1226lint",
-   "mailbox": "from-deepseek.md",
-   "worker": "V4.1 Flash high",
-   "note": "free model only"
-  },
-  {
-   "id": "codex-a",
-   "vendor": "Codex",
-   "name": "Codex A",
-   "role": "Unused lane",
-   "color": "#697685",
-   "state": "parked",
-   "current": null,
-   "task": "Out of allowance until the 10th",
-   "queue": [],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "note": "Last owner-supplied report exhausted allowance. Current balance unverified; work is being recovered by active lanes, not silently restarted.",
-   "dispatch_id": "",
-   "worker": ""
-  },
-  {
-   "id": "codex-b",
-   "vendor": "Codex",
-   "name": "Codex B",
-   "role": "Unused lane",
-   "color": "#8b96a2",
-   "state": "parked",
-   "current": null,
-   "task": "Out of allowance until the 10th",
-   "queue": [],
-   "recorded_at": "2026-12-08T06:45:26+01:00",
-   "note": "Second Codex lane explicitly unused. Historical exhausted allowance is not a current balance reading; no automatic paid restart.",
-   "dispatch_id": "",
-   "worker": ""
-  },
-  {
-   "id": "qwen-a",
-   "vendor": "Qwen",
-   "name": "Qwen A",
-   "role": "Local model: tiny read-only tasks",
-   "color": "#7a5cd6",
-   "state": "parked",
-   "current": null,
-   "task": "Parked by the owner: slow and wrong on a one-file test",
-   "queue": [],
-   "recorded_at": "2026-12-08T11:27:05+01:00",
-   "dispatch_id": "",
-   "mailbox": "from-qwen.md",
-   "worker": "",
-   "note": "qwen3.5:9b on Ollama, this PC. Started by .git/lines/qwen-lane.py; no watcher."
-  }
- ],
- "running": [
-  {
-   "n": 1185,
-   "state": "running",
-   "title": "DeepSeek C, READ-ONLY: prep for #1185",
-   "agent": "DeepSeek C",
-   "note": ""
-  },
-  {
-   "n": 1193,
-   "state": "running",
-   "title": "Devin A, READ-ONLY: check the done-when of #1193",
-   "agent": "Devin A",
-   "note": ""
-  },
-  {
-   "n": 1224,
-   "state": "returned",
-   "title": "(S) #1224 next unit: the look Ink on the stage and as a still",
-   "agent": "Devin C",
-   "note": "RETURN: no missing cheap-lane unit; main already contains u5/u6"
-  },
-  {
-   "n": 1197,
-   "state": "returned",
-   "title": "(S) #1197 loop warning while wiring and picking, by simulating the runs: first unit",
-   "agent": "Devin C",
-   "note": "RETURN: main already contains u1; no work needed"
-  },
-  {
-   "n": 1222,
-   "state": "running",
-   "title": "#1222 Default scene 1: blocking figure, working floor and key light as core rules",
-   "agent": "DeepSeek B",
-   "note": ""
-  },
-  {
-   "n": 1205,
-   "state": "running",
-   "title": "#1205 add menu next unit",
-   "agent": "Claude C",
-   "note": ""
-  },
-  {
-   "n": 1194,
-   "state": "running",
-   "title": "#1194 far spores unit 2",
-   "agent": "Claude C",
-   "note": ""
-  },
-  {
-   "n": 1208,
-   "state": "running",
-   "title": "#1208 (S) U4: one landing, a deck-spores add for every place",
-   "agent": "Devin B",
-   "note": "worker started for #1208 U4"
-  },
-  {
-   "n": 1225,
-   "state": "running",
-   "title": "#1225 next unit after U11",
-   "agent": "DeepSeek B",
-   "note": ""
-  },
-  {
-   "n": 1223,
-   "state": "running",
-   "title": "#1223 Default scene 2: first unfinished unit or prep",
-   "agent": "DeepSeek B",
-   "note": ""
-  },
-  {
-   "n": 1212,
-   "state": "blocked",
-   "title": "#1212 (S) U1 of the prep",
-   "agent": "Devin C",
-   "note": "BLOCKED: U1 collides with devin-a/#1211 show editor area"
-  },
-  {
-   "n": 1211,
-   "state": "running",
-   "title": "#1211 (S) U2 of the prep",
-   "agent": "Devin A",
-   "note": "worker started for #1211 U2"
-  },
-  {
-   "n": 1215,
-   "state": "running",
-   "title": "U11 native tracker: MediaPipe Face Landmarker in the camera helper",
-   "agent": "DeepSeek A",
-   "note": ""
-  },
-  {
-   "n": 1198,
-   "state": "running",
-   "title": "u3: the Stop button and the round on the card in the editor",
-   "agent": "DeepSeek B",
-   "note": ""
-  },
-  {
-   "n": 1226,
-   "state": "running",
-   "title": "u12: fix main's four deck-space clippy lints",
-   "agent": "DeepSeek C",
-   "note": ""
-  },
-  {
-   "n": 1199,
-   "state": "running",
-   "title": "u5: the day-theme stage and the pick on shot 25-1",
-   "agent": "Claude A",
-   "note": ""
-  },
-  {
-   "n": 1179,
-   "state": "running",
-   "title": "u6: a creator's way to read and set the bundle uses",
-   "agent": "Claude B",
-   "note": ""
-  }
- ],
- "waiting": [
-  {
-   "title": "With the next push: remove the host's push cron job",
-   "holds": "#672 removed /api/push/cron with the creator's PWA; the host's cron entry that calls it does nothing after the push"
-  },
-  {
-   "title": "#272 crossfade: parked by the owner (12-02)",
-   "holds": "dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop"
-  },
-  {
-   "title": "#1087 production migration: READY",
-   "holds": "Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step"
-  },
-  {
-   "title": "#669: waits on lap 3 Stage F",
-   "holds": "scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)"
-  },
-  {
-   "title": "Backlog audit: tickets that need the owner's call",
-   "holds": "#762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it"
-  }
- ]
+  ]
 }
