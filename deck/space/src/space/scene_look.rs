@@ -1,5 +1,5 @@
 use super::{post, Space};
-use crate::{quality::Rung, story::SceneLook};
+use crate::{quality::Rung, scene_camera::ShotDef, story::SceneLook};
 
 /// The decisions shared by the GPU and the headless deck. The chain is already
 /// restricted to the passes carried by this build and requested by the scene.
@@ -20,7 +20,7 @@ pub struct Plan {
 
 impl Space {
     /// the camera shot the view is lit for: the one looked through, else the director's, else the opening shot
-    fn lit_shot(&self) -> Option<&crate::scene_camera::ShotDef> {
+    fn lit_shot(&self) -> Option<&ShotDef> {
         self.light_camera
             .as_deref()
             .or(self.dop.current.as_deref())
@@ -28,9 +28,25 @@ impl Space {
             .or_else(|| self.dop.camera.opening())
     }
 
-    /// #1187: the light parts lighting the view (`part_lights_for` of the lit shot)
+    /// a move between two shots on its way, unless the view is lit for another shot: the shot it left, the one it
+    /// goes to and the share of the way
+    fn lit_between(&self) -> Option<(&ShotDef, &ShotDef, f32)> {
+        let (from, to, u) = self.dop.lit_shots()?;
+        if self.light_camera.as_deref().is_some_and(|c| c != to) {
+            return None;
+        }
+        Some((self.dop.camera.shot(from)?, self.dop.camera.shot(to)?, u))
+    }
+
+    /// the light parts lighting the view: the lit shot's, or both shots' on a move between them, each by its share
     pub(super) fn shot_lights(&self) -> impl Iterator<Item = (glam::Vec3, [f32; 3], Option<f32>)> + '_ {
-        self.part_lights_for(self.lit_shot().map(|s| s.id.as_str()))
+        match self.lit_between() {
+            Some((from, to, u)) => self.part_lights_between(Some(&from.id), Some(&to.id), u),
+            None => {
+                let shot = self.lit_shot().map(|s| s.id.as_str());
+                self.part_lights_between(shot, shot, 1.0)
+            }
+        }
     }
 
     /// A scene without a light is lit by the core's own key, in every look and on every host; the first light object
@@ -39,13 +55,21 @@ impl Space {
         self.shot_lights().next().is_none()
     }
 
-    /// The blocking clay's key and rim, from the scene's light objects (#1187): the first light lighting the shot is
-    /// the key, the second the rim; the key's softness the fill. A shot no light lights takes the core's own key.
+    /// The blocking clay's key and rim, from the scene's light objects: the first light lighting the shot is the key,
+    /// the second the rim; the key's softness the fill. A shot no light lights takes the core's own key. On a move
+    /// between two shots the light goes over from the one to the other with the camera; a cut switches it.
     pub(crate) fn clay_light(&self) -> ClayLight {
-        let mut lights = self.shot_lights();
+        match self.lit_between() {
+            Some((from, to, u)) => self.clay_for(Some(from)).toward(self.clay_for(Some(to)), u),
+            None => self.clay_for(self.lit_shot()),
+        }
+    }
+
+    fn clay_for(&self, shot: Option<&ShotDef>) -> ClayLight {
+        let mut lights = self.part_lights_for(shot.map(|s| s.id.as_str()));
         match lights.next() {
             Some(key) => ClayLight::from_parts(key, lights.next()),
-            None => ClayLight::plain(self.lit_shot().map_or(0.0, |s| s.yaw.to_radians())),
+            None => ClayLight::plain(shot.map_or(0.0, |s| s.yaw.to_radians())),
         }
     }
 
@@ -117,6 +141,15 @@ impl ClayLight {
         let r = rim.map_or(glam::Vec3::ZERO, |(dir, rgb, _)| dir * strength(rgb));
         Self { key: [k.x, k.y, k.z, strength(rgb)], rim: [r.x, r.y, r.z, soft.unwrap_or(0.5).clamp(0.0, 1.0)] }
     }
+
+    /// the light `u` (0..1) of the way from this one to `to`: the key turns over, strengths and the fill go over
+    pub fn toward(self, to: ClayLight, u: f32) -> Self {
+        let u = u.clamp(0.0, 1.0);
+        let mix = |a: [f32; 4], b: [f32; 4]| std::array::from_fn(|i| a[i] + (b[i] - a[i]) * u);
+        let [x, y, z, w] = mix(self.key, to.key);
+        let dir = glam::Vec3::new(x, y, z).try_normalize().unwrap_or_else(|| glam::Vec3::new(to.key[0], to.key[1], to.key[2]));
+        Self { key: [dir.x, dir.y, dir.z, w], rim: mix(self.rim, to.rim) }
+    }
 }
 
 #[cfg(test)]
@@ -129,6 +162,7 @@ mod tests {
         scene_document::SceneDocument,
         scene_resolve::{core_rigs, no_sets, resolve},
         space::{portrait::Portraits, values::Table},
+        space::dop::View,
         tempo::Now,
     };
 
@@ -258,6 +292,59 @@ mod tests {
             parts.push(part("rim", turn(f64::from(yaw) + 180.0, 0.3f64.atan().to_degrees()), 1.044, None));
         }
         parts
+    }
+
+    #[test]
+    fn a_glide_between_two_shots_takes_the_light_along_and_a_cut_switches_it() {
+        use crate::scene_camera::{Lens, MoveKind, MoveSpec, SceneCamera, ShotDef};
+        use crate::space::dop::{Clock, Dop};
+        let shot = |id: &str, yaw: f32| ShotDef { id: id.into(), label: Default::default(), target: [0.0, 1.0, 0.0], yaw, pitch: 5.0, distance: 4.0, lens: Lens::focal(35.0), aim: None, focus_on: None, phones: None };
+        let light = |id: &str, turn: [f32; 3], shot: &str| -> ScenePart {
+            serde_json::from_value(serde_json::json!({ "id": id, "kind": "light", "turn": turn, "colour": [1, 1, 1], "intensity": 1, "shots": [shot] })).unwrap()
+        };
+        let scene = crate::scene::Scene::parse("[[node]]\nid = \"space\"\nkind = \"space\"\n").unwrap();
+        let graph = Graph::build(&scene).unwrap();
+        let mut space = Space::new(&graph, graph.first(Kind::Space).unwrap(), &scene.being, std::path::Path::new(""), Portraits::manual());
+        space.set_parts(&[light("left", [0.0, -60.0, 0.0], "wide"), light("right", [-20.0, 70.0, 0.0], "close")]);
+        let camera = SceneCamera { shots: vec![shot("wide", 0.0), shot("close", 40.0)], ..SceneCamera::default() };
+        let clock = |secs: f64| Clock { secs, beat: 0.0, bpm: 120.0, per_bar: 4, running: false };
+        let (wide, close) = {
+            space.dop = Dop::new(None, camera.clone());
+            space.look_through_shot("wide");
+            let wide = space.clay_light();
+            space.look_through_shot("close");
+            (wide, space.clay_light())
+        };
+        let key = |c: ClayLight| glam::Vec3::new(c.key[0], c.key[1], c.key[2]);
+        assert!(key(wide).dot(key(close)) < 0.5, "two shots, two lights: {wide:?} {close:?}");
+        let mut play = |kind: MoveKind| {
+            space.look_through_shot("wide");
+            let cue = space.dop.cue(MoveSpec::of(kind), "close").unwrap();
+            space.dop.play(vec![cue]);
+            let mut now = View::of_shot(&camera.shots[0]);
+            let mut lights = Vec::new();
+            for f in 0..2000 {
+                let Some(v) = space.dop.step(&clock(f64::from(f) / 60.0), now, &|_| None) else { break };
+                now = v;
+                lights.push((space.dop.lit_shots().map(|(_, _, u)| u), space.clay_light(), space.shot_lights().count()));
+                if !space.dop.director.active() {
+                    break;
+                }
+            }
+            lights
+        };
+        let glide = play(MoveKind::Glide);
+        assert!(glide.len() > 10, "a glide takes its time: {} frames", glide.len());
+        let (_, first, _) = glide[0];
+        assert!(key(first).dot(key(wide)) > 0.99, "it leaves with the light of the shot it left: {first:?}");
+        let half = glide.iter().find(|(u, ..)| u.is_some_and(|u| u >= 0.5)).expect("half way");
+        let (k, w, c) = (key(half.1), key(wide), key(close));
+        assert!(k.dot(w) < 0.99 && k.dot(c) < 0.99 && k.dot(w + c) > 0.0, "half way the key is between the two: {half:?}");
+        assert_eq!(half.2, 2, "both shots' lights light the view on the way");
+        let (u, last, _) = glide[glide.len() - 1];
+        assert!(u.is_none() && key(last).dot(key(close)) > 0.999, "it arrives with the light of its shot: {last:?}");
+        let cut = play(MoveKind::Cut);
+        assert!(cut.iter().all(|(u, l, ..)| u.is_none() && key(*l).dot(key(close)) > 0.999), "a cut switches the light: {cut:?}");
     }
 
     #[test]
