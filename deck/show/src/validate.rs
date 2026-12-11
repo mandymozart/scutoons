@@ -89,10 +89,69 @@ fn place(at: &Spot, text: &str, out: &mut Vec<Problem>) -> Option<Place> {
     Place::parse(text).map_err(|why| out.push(refused(at, why))).ok()
 }
 
+/// a Library file address (`image:<path>` / `video:<path>`), the same shape a story slot's upload accepts
+fn file_reference(text: &str) -> bool {
+    ["image:", "video:"].iter().any(|kind| {
+        text.strip_prefix(kind).is_some_and(|path| !path.is_empty() && !path.contains(char::is_whitespace))
+    })
+}
+
+/// a cell slot's output reference: a place as before (`scene:<id>` and the other places older shows may name), a
+/// Library file, or a canvas (`generator:<id>`). A file is no `Place`, so it returns `None` after passing here.
+fn output_reference(at: &Spot, text: &str, out: &mut Vec<Problem>) -> Option<Place> {
+    if file_reference(text) {
+        return None;
+    }
+    if (text.starts_with("image:") || text.starts_with("video:")) && !file_reference(text) {
+        out.push(refused(at, "a Library file is image:<path> or video:<path>, without space"));
+        return None;
+    }
+    place(at, text, out)
+}
+
+/// the canvas use of a play cell: a generator piece needs the use's stable slot id; the use belongs to no other piece.
+/// A master instance pin names the same master at an exact content version whose copy the show holds.
+fn cell_canvas(show: &Show, at: &Spot, piece: Option<&str>, canvas: Option<&crate::document::CellCanvas>, out: &mut Vec<Problem>) {
+    let generator = piece.and_then(|p| p.strip_prefix("generator:"));
+    match (generator, canvas) {
+        (Some(_), None) => out.push(refused(at, "a generator piece is a cell canvas: it needs its slot")),
+        (None, Some(_)) => out.push(refused(at, "a cell canvas belongs to a generator:<id> piece")),
+        (Some(id), Some(canvas)) => {
+            if !deck_space::masters::valid_id(&canvas.slot) {
+                out.push(refused(at, format!("'{}' is no cell-slot id (a-z, 0-9, _ . -, at most 64)", canvas.slot)));
+            }
+            if !deck_space::masters::valid_id(id) {
+                out.push(refused(at, format!("'generator:{id}' is no master canvas id")));
+            }
+            if let Some(pin) = &canvas.pin {
+                if pin.id != id {
+                    out.push(refused(at, format!("the pin names '{}' but the piece is generator:{id}", pin.id)));
+                }
+                if !pin.exact() {
+                    out.push(refused(at, "a cell canvas pins an exact master version (16 hex)"));
+                } else if !show.canvases.contains_key(&pin.selector("generator")) {
+                    out.push(refused(at, format!("{} is missing: the show does not hold the version this cell is pinned to", pin.selector("generator"))));
+                }
+            }
+            if let Some(source) = &canvas.source {
+                if source.trim().is_empty() {
+                    out.push(refused(at, "an empty cell-canvas source"));
+                } else if source.starts_with("generator:") {
+                    out.push(refused(at, "a cell-canvas source is the direct piece or file it replaces, not another canvas"));
+                } else {
+                    drop(output_reference(at, source, out));
+                }
+            }
+        }
+        (None, None) => {}
+    }
+}
+
 /// a cell on a stage outlet
 fn stage_cell(show: &Show, at: &Spot, cell: &Cell, out: &mut Vec<Problem>) {
     match cell {
-        Cell::Play { piece, send, shot, pick, .. } => {
+        Cell::Play { piece, send, shot, pick, canvas, .. } => {
+            cell_canvas(show, at, piece.as_deref(), canvas.as_ref(), out);
             match piece {
                 Some(p) if pick.is_some() => {
                     // #1106: a picked cell names a story scene or one of its representations, `chapter:<n>.<id>` – the
@@ -108,9 +167,9 @@ fn stage_cell(show: &Show, at: &Spot, cell: &Cell, out: &mut Vec<Problem>) {
                     }
                 }
                 Some(p) => {
-                    let p = place(at, p, out);
+                    let p = output_reference(at, p, out);
                     if let Some(s) = shot {
-                        if p.is_some_and(|p| p.kind != "scene") {
+                        if !p.is_some_and(|p| p.kind == "scene") {
                             out.push(refused(at, "a shot belongs to a scene's camera – the piece is no scene"));
                         }
                         if let Some(Err(why)) = deck_space::rig::address::CameraWord::parse(&format!("{}:{s}", deck_space::rig::address::SHOT)) {
@@ -360,7 +419,50 @@ fn reader_of(show: &Show, deck: u32, out: &mut Vec<Problem>) {
     if says > deck {
         out.push(refused(&Spot::Show, format!("it needs a newer deck: show reader {says}, this deck reads {deck} – update the deck")));
     } else if says < needs {
-        out.push(refused(&Spot::Show, format!("a row fires on several events or on a row: it needs \"reads\": {needs}, so an older deck refuses it")));
+        out.push(refused(&Spot::Show, format!("it uses show reader {needs} storage: it needs \"reads\": {needs}, so an older deck refuses it")));
+    }
+}
+
+/// a key in a home document's `canvases` map: the canvas address, or an exact pinned copy as
+/// `generator:<id>@<16 hex>` (the story slot pinning rule, reused for show cells)
+fn canvas_key(key: &str) -> Option<&str> {
+    let (base, version) = key.split_once('@').map_or((key, None), |(base, version)| (base, Some(version)));
+    deck_space::masters::master_id(base)?;
+    if let Some(version) = version {
+        if !(version.len() == 16 && version.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))) {
+            return None;
+        }
+    }
+    Some(base)
+}
+
+/// The reader-4 canvas storage: canvases are keyed by their own `generator:<id>` or an exact pinned copy's selector
+/// and hold a readable canvas document naming the canvas address; results and own values are keyed by a well-formed
+/// slot id. Orphaned keys are allowed here on purpose (the archive-or-delete-on-demand rule), but broken JSON is not.
+fn canvas_storage(show: &Show, out: &mut Vec<Problem>) {
+    for (key, text) in &show.canvases {
+        let Some(base) = canvas_key(key) else {
+            out.push(refused(&Spot::Show, format!("canvases key '{key}' is no generator:<id> or generator:<id>@<version>")));
+            continue;
+        };
+        match serde_json::from_str::<serde_json::Value>(text) {
+            Ok(doc) if doc.is_object() => {
+                if doc.get("id").and_then(serde_json::Value::as_str) != Some(base) {
+                    out.push(refused(&Spot::Show, format!("canvas '{key}' names another id inside")));
+                }
+            }
+            _ => out.push(refused(&Spot::Show, format!("canvas '{key}' is no readable JSON object"))),
+        }
+    }
+    for key in show.spore_results.keys().chain(show.own_values.keys()) {
+        if !deck_space::masters::valid_id(key) {
+            out.push(refused(&Spot::Show, format!("canvas-use key '{key}' is no cell-slot id")));
+        }
+    }
+    for (key, text) in &show.spore_results {
+        if !serde_json::from_str::<serde_json::Value>(text).is_ok_and(|doc| doc.is_object()) {
+            out.push(refused(&Spot::Show, format!("spore results '{key}' are no readable JSON object")));
+        }
     }
 }
 
@@ -417,6 +519,19 @@ pub fn validate(show: &Show) -> Vec<Problem> {
     }
 
     reader(show, &mut out);
+    canvas_storage(show, &mut out);
+    let mut cell_slots: BTreeMap<&str, Spot> = BTreeMap::new();
+    for row in &show.rows {
+        for (column, cell) in &row.cells {
+            let Cell::Play { canvas: Some(canvas), .. } = cell else { continue };
+            let at = Spot::Cell { row: row.id.clone(), column: column.clone() };
+            if let Some(first) = cell_slots.get(canvas.slot.as_str()) {
+                out.push(refused(&at, format!("cell slot '{}' is already used at {}", canvas.slot, first)));
+            } else {
+                cell_slots.insert(canvas.slot.as_str(), at);
+            }
+        }
+    }
     for (i, row) in show.rows.iter().enumerate() {
         // several rows may listen to one event, a row to several; a row's fire names a row of this show, not its own
         let at = Spot::Row(row.id.clone());
@@ -605,5 +720,98 @@ mod tests {
         let mut mine = vec![];
         reader(&show, &mut mine);
         assert!(mine.is_empty(), "this deck (reader {READER}) reads the weave it stores");
+    }
+
+    fn canvas_doc(slot: &str) -> String {
+        let canvas_json = serde_json::to_string(&serde_json::json!({ "id": "generator:shot-picture" }).to_string()).unwrap();
+        let results_json = serde_json::to_string(&"{}".to_string()).unwrap();
+        format!(
+            r#"{{ "id": "s", "version": 1, "toons": ["catpope"], "outlets": [{{ "id": "left" }}], "reads": 4,
+            "canvases": {{ "generator:shot-picture@0123456789abcdef": {canvas_json} }},
+            "spore_results": {{ "{slot}": {results_json} }}, "own_values": {{ "{slot}": {{}} }},
+            "rows": [{{ "id": "opening", "cells": {{ "left": {{ "mode": "play", "piece": "generator:shot-picture",
+                "canvas": {{ "slot": "{slot}", "pin": {{ "id": "shot-picture", "version": "0123456789abcdef" }}, "source": "scene:nave" }} }} }} }}] }}"#
+        )
+    }
+
+    /// a hand-written cell-canvas document is valid, asks reader 4, and round-trips with its use data.
+    #[test]
+    fn a_cell_canvas_show_validates_and_stamps_reader_four() {
+        let doc = canvas_doc("cell-opening-left");
+        let mut show: Show = serde_json::from_str(&doc).unwrap();
+        assert!(validate(&show).is_empty(), "{}", validate(&show).iter().map(Problem::to_string).collect::<Vec<_>>().join("; "));
+        assert_eq!(show.reader_needed(), 4);
+        show.stamp();
+        assert_eq!(show.reads, Some(4));
+        let written = serde_json::to_string(&show).unwrap();
+        assert!(written.contains(r#""reads":4"#) && written.contains(r#""canvas""#));
+        assert_eq!(serde_json::from_str::<Show>(&written).unwrap(), show, "round trip");
+    }
+
+    /// reader 3 storage alone stays reader 3; a show without it keeps its old bytes (no empty new maps).
+    #[test]
+    fn reader_three_storage_stays_three_and_old_shows_write_no_canvas_fields() {
+        let doc = r#"{ "id": "s", "version": 1, "toons": ["catpope"], "outlets": [{ "id": "left" }],
+            "rows": [{ "id": "a", "weave": { "canvas": { "groups": [{ "id": "g", "label": "G", "spores": [] }] } } }] }"#;
+        let show: Show = serde_json::from_str(doc).unwrap();
+        assert_eq!(show.reader_needed(), 3);
+        let written = serde_json::to_string(&show).unwrap();
+        for field in ["canvases", "spore_results", "own_values"] {
+            assert!(!written.contains(&format!(r#""{field}""#)), "{field} is skipped while empty");
+        }
+        let old = r#"{ "id": "s", "version": 1, "toons": ["catpope"], "outlets": [{ "id": "left" }], "rows": [] }"#;
+        let show: Show = serde_json::from_str(old).unwrap();
+        assert_eq!(serde_json::from_str::<Show>(&serde_json::to_string(&show).unwrap()).unwrap(), show, "old shows round-trip as data");
+    }
+
+    /// the document spine refuses ambiguous or broken canvas uses before they can be published.
+    #[test]
+    fn broken_cell_canvas_storage_is_refused_in_clear_words() {
+        let mut show: Show = serde_json::from_str(&canvas_doc("cell-opening-left")).unwrap();
+        let cell = &mut show.rows[0].cells.get_mut("left").unwrap();
+        if let Cell::Play { canvas, .. } = cell { canvas.as_mut().unwrap().pin.as_mut().unwrap().version = "1".into() }
+        assert!(validate(&show).iter().any(|p| p.to_string().contains("exact master version")));
+        let cell = &mut show.rows[0].cells.get_mut("left").unwrap();
+        if let Cell::Play { canvas, piece, .. } = cell {
+            canvas.as_mut().unwrap().pin.as_mut().unwrap().version = "0123456789abcdef".into();
+            piece.replace("scene:nave".into());
+        }
+        assert!(validate(&show).iter().any(|p| p.to_string().contains("belongs to a generator:<id> piece")));
+        let cell = &mut show.rows[0].cells.get_mut("left").unwrap();
+        if let Cell::Play { piece, .. } = cell { piece.replace("generator:shot-picture".into()); }
+        show.canvases.insert("bad-key".into(), "{}".into());
+        assert!(validate(&show).iter().any(|p| p.to_string().contains("no generator:<id>")));
+    }
+
+    /// a cell slot id is stable identity, so two cells may not share it.
+    #[test]
+    fn two_cells_cannot_share_one_cell_slot_id() {
+        let mut show: Show = serde_json::from_str(&canvas_doc("cell-opening-left")).unwrap();
+        show.outlets.push(crate::document::Outlet { id: "right".into(), kind: OutletKind::Stage, label: None, admits: None, group: None });
+        let cell = show.rows[0].cells.get("left").unwrap().clone();
+        show.rows[0].cells.insert("right".into(), cell);
+        assert!(
+            validate(&show).iter().any(|p| p.to_string().contains("already used")),
+            "{}",
+            validate(&show).iter().map(Problem::to_string).collect::<Vec<_>>().join("; ")
+        );
+    }
+
+    /// direct Library picture and video output references are valid piece references; whitespace is not.
+    #[test]
+    fn a_direct_library_file_piece_validates() {
+        for (piece, problems) in [("image:catpope/still.webp", 0), ("video:catpope/clip.mp4", 0), ("image:bad path.webp", 1)] {
+            let doc = format!(
+                r#"{{ "id": "s", "version": 1, "toons": ["catpope"], "outlets": [{{ "id": "left" }}],
+                "rows": [{{ "id": "a", "cells": {{ "left": {{ "mode": "play", "piece": "{piece}" }} }} }}] }}"#
+            );
+            let show: Show = serde_json::from_str(&doc).unwrap();
+            assert_eq!(
+                validate(&show).len(),
+                problems,
+                "{piece}: {}",
+                validate(&show).iter().map(Problem::to_string).collect::<Vec<_>>().join("; ")
+            );
+        }
     }
 }

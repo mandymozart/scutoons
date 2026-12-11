@@ -210,6 +210,14 @@ fn pick_of(cell: Option<&Cell>) -> Option<&str> {
     }
 }
 
+/// the canvas use a `play` cell holds
+fn canvas_of(cell: Option<&Cell>) -> Option<crate::document::CellCanvas> {
+    match cell? {
+        Cell::Play { canvas, .. } => canvas.clone(),
+        _ => None,
+    }
+}
+
 /// the piece a cell names, if it names one
 fn piece_of(cell: Option<&Cell>) -> Option<&str> {
     match cell? {
@@ -258,7 +266,7 @@ fn cell_for(show: &Show, at: usize, column: &str, mode: Mode, was: Option<&Cell>
         Mode::Black => Cell::Black,
         Mode::Free => Cell::Free,
         Mode::Play => match piece_of(was) {
-            Some(p) => Cell::Play { piece: Some(p.to_string()), values, send: vec![], shot: shot_of(was).map(str::to_string), pick: pick_of(was).map(str::to_string) },
+            Some(p) => Cell::Play { piece: Some(p.to_string()), values, send: vec![], shot: shot_of(was).map(str::to_string), pick: pick_of(was).map(str::to_string), canvas: canvas_of(was) },
             None => return Err(format!("{column}: pick a piece – `play` names one")),
         },
         Mode::Values => match piece_of(was).map(str::to_string).or_else(|| playing_before(show, at, column)) {
@@ -419,9 +427,9 @@ pub fn edit_with(show: &Show, e: &Edit, knobs: Option<&[Knob]>) -> Result<Edited
             let (cell, dropped) = match next.rows[i].cells.get(column) {
                 Some(Cell::Values { piece: p, values }) if *p == piece => (Cell::Values { piece: piece.clone(), values: values.clone() }, false),
                 Some(Cell::Values { values, .. }) => (Cell::Values { piece: piece.clone(), values: Values::new() }, !values.is_empty()),
-                Some(Cell::Play { piece: Some(p), values, shot, pick, .. }) if *p == piece => (Cell::Play { piece: Some(piece.clone()), values: values.clone(), send: vec![], shot: shot.clone(), pick: pick.clone() }, false),
-                Some(Cell::Play { values, pick, .. }) => (Cell::Play { piece: Some(piece.clone()), values: Values::new(), send: vec![], shot: None, pick: pick.clone() }, !values.is_empty()),
-                _ => (Cell::Play { piece: Some(piece.clone()), values: Values::new(), send: vec![], shot: None, pick: None }, false),
+                Some(Cell::Play { piece: Some(p), values, shot, pick, canvas, .. }) if *p == piece => (Cell::Play { piece: Some(piece.clone()), values: values.clone(), send: vec![], shot: shot.clone(), pick: pick.clone(), canvas: canvas.clone() }, false),
+                Some(Cell::Play { values, pick, .. }) => (Cell::Play { piece: Some(piece.clone()), values: Values::new(), send: vec![], shot: None, pick: pick.clone(), canvas: None }, !values.is_empty()),
+                _ => (Cell::Play { piece: Some(piece.clone()), values: Values::new(), send: vec![], shot: None, pick: None, canvas: None }, false),
             };
             let text = cell_text(&cell);
             put(&mut next.rows[i], column, cell);
@@ -933,6 +941,24 @@ mod tests {
         let empty = parse(NEW).unwrap();
         let one = ed(&empty, Edit::Add { after: None });
         assert_eq!(ed(&one.show, Edit::Remove { id: "row".into() }).row, None);
+    }
+
+    /// changing a cell away from its canvas drops the use from the cell, while the show keeps the canvas
+    /// data as an orphan (archive or delete is a deliberate later act, never a silent row edit).
+    #[test]
+    fn changing_a_canvas_cells_piece_drops_the_use_and_keeps_the_orphan_data() {
+        let doc = r#"{ "id": "s", "version": 1, "toons": ["catpope"], "outlets": [{ "id": "left" }], "reads": 4,
+            "canvases": { "generator:cell-opening-left": "{\"id\":\"generator:cell-opening-left\"}" },
+            "spore_results": { "cell-opening-left": "{}" },
+            "rows": [{ "id": "opening", "cells": { "left": { "mode": "play", "piece": "generator:cell-opening-left",
+                "canvas": { "slot": "cell-opening-left", "source": "scene:nave" } } } }] }"#;
+        let show = parse(doc).unwrap();
+        assert_eq!(show.reader_needed(), 4);
+        let changed = ed(&show, Edit::Piece { row: "opening".into(), column: "left".into(), piece: "scene:other".into() });
+        let cell = changed.show.rows[0].cells.get("left").unwrap();
+        assert!(matches!(cell, Cell::Play { piece: Some(p), canvas: None, .. } if p == "scene:other"), "{cell:?}");
+        assert!(changed.show.canvases.contains_key("generator:cell-opening-left") && changed.show.spore_results.contains_key("cell-opening-left"), "the use data stays as an orphan");
+        assert_eq!(changed.show.reads, Some(4), "the kept orphan data still needs reader 4");
     }
 
     #[test]

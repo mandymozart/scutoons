@@ -5,6 +5,8 @@ namespace Scutoons\Tests\Http;
 
 use Psr\Http\Message\ResponseInterface;
 use Scutoons\Domain\Auth\Sessions;
+use Scutoons\Domain\Catalog\CatalogStore;
+use Scutoons\Domain\Library\PlacementVersions;
 use Scutoons\Domain\Live\LiveSessions;
 use Scutoons\Domain\Roles\Roles;
 use Scutoons\Infrastructure\AssetStorage\HttpClient;
@@ -155,6 +157,46 @@ final class ShowsApiTest extends TestCase
 
         $this->core->answer = fn(array $request): array => [];
         self::assertSame(200, $this->request('POST', '/api/shows/top/publish', $live, [])->getStatusCode());
+    }
+
+    /** a show cell's exact master pin is retained with the draft and checked again on publish. */
+    public function testAShowCellCanvasPinIsKeptAndCheckedOnPublish(): void
+    {
+        $live = $this->session([Roles::LIVE], 'canvas@example.test');
+        $master = fn(int $version): array => ['canvas' => 1, 'id' => 'generator:shot-picture', 'name' => 'Shot picture', 'home' => 'library', 'version' => $version, 'spores' => [], 'threads' => []];
+        $store = $this->get(CatalogStore::class);
+        $placements = $this->get(PlacementVersions::class);
+        $store->save('canvases', 'shot-picture', (object) $master(1), 'seed');
+        $first = (string) ($placements->get('generator:shot-picture')['version'] ?? '');
+        self::assertMatchesRegularExpression('/^[a-f0-9]{16}$/', $first);
+
+        $show = fn(string $version): array => [
+            'id' => 'top', 'outlets' => [['id' => 'left']], 'reads' => 4,
+            'canvases' => ["generator:shot-picture@$version" => (string) json_encode(['id' => 'generator:shot-picture'])],
+            'rows' => [[
+                'id' => 'opening',
+                'cells' => ['left' => ['mode' => 'play', 'piece' => 'generator:shot-picture', 'canvas' => [
+                    'slot' => 'cell-opening-left', 'pin' => ['id' => 'shot-picture', 'version' => $version], 'source' => 'scene:nave',
+                ]]],
+            ]],
+        ];
+        $saved = $this->request('PUT', '/api/shows/top', $live, ['content' => $show($first)]);
+        self::assertSame(200, $saved->getStatusCode(), (string) $saved->getBody());
+        self::assertSame([$first], array_column($this->db->all("SELECT version FROM placement_versions WHERE entity_key = 'generator:shot-picture'"), 'version'), 'the draft keeps its exact master copy');
+
+        $store->save('canvases', 'shot-picture', (object) $master(2), 'seed');
+        $this->db->run("DELETE FROM catalog_history WHERE kind = 'canvases'");
+        self::assertNotSame($first, (string) ($placements->get('generator:shot-picture')['version'] ?? ''), 'the catalog moved on');
+        self::assertSame(1, $placements->get('generator:shot-picture', $first)['data']->version ?? null, 'the show stays on the exact copy it pinned');
+        $published = $this->request('POST', '/api/shows/top/publish', $live, []);
+        self::assertSame(200, $published->getStatusCode(), (string) $published->getBody());
+
+        $gone = '00000000000000aa';
+        $bad = $this->request('PUT', '/api/shows/top', $live, ['content' => $show($gone)]);
+        self::assertSame(200, $bad->getStatusCode(), 'a draft may hold a pin its publish refuses');
+        $refused = $this->request('POST', '/api/shows/top/publish', $live, []);
+        self::assertSame([422, 'invalid_placement_pin'], [$refused->getStatusCode(), self::json($refused)['error'] ?? null]);
+        self::assertSame(["/rows/0/cells/left/canvas/pin: generator:shot-picture@$gone (version is missing)"], self::json($refused)['problems'] ?? null);
     }
 
     public function testADeckReadsThePublishedShowsOnlyByToonWithoutTheLiveRole(): void

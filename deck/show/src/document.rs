@@ -42,16 +42,40 @@ pub struct Show {
     /// [`Show::stamp`] only when the show uses what an older reader would misread – an older deck refuses the unknown field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reads: Option<u32>,
+    /// the canvas documents the show holds, keyed by their `generator:<id>` address (deck-spores' `canvases` map):
+    /// slot-owned copies and exact pinned master copies a use keeps with it. Empty in every show written before reader 4.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub canvases: BTreeMap<String, String>,
+    /// a cell slot's canvas results, keyed by the slot's stable id – the same results document a story slot keeps in
+    /// a chapter's `spore_results`; empty until a canvas ran or was picked there
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spore_results: BTreeMap<String, String>,
+    /// a cell slot's own values for its canvas's prompt variables, keyed by the same stable slot id as `spore_results`
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub own_values: BTreeMap<String, deck_space::variables::OwnValues>,
 }
 
-/// The show reader of this build: 3 reads a row's stored weave (its threads, its canvas and the spores #1208 adds);
-/// beneath it 2 reads several events on a row and another row's fire as an event (`row:<id>`), 1 the first form.
-pub const READER: u32 = 3;
+/// The show reader of this build: 4 reads a cell slot's canvas use and its stored canvases, results and own values;
+/// 3 reads a row's stored weave (its threads, its canvas and the spores #1208 adds); beneath it 2 reads several events
+/// on a row and another row's fire as an event (`row:<id>`), 1 the first form.
+pub const READER: u32 = 4;
 
 impl Show {
-    /// the reader this show needs: 3 when a row stores a weave; 2 when a row fires on several events or on another
-    /// row's fire, else 1
+    /// whether the document uses reader-4 storage: a cell's canvas use, or any canvas use data kept with the show
+    /// (orphaned data included – it is preserved on purpose and an older deck must not drop it silently)
+    pub fn uses_cell_canvases(&self) -> bool {
+        !self.canvases.is_empty()
+            || !self.spore_results.is_empty()
+            || !self.own_values.is_empty()
+            || self.rows.iter().any(|r| r.cells.values().any(|c| matches!(c, Cell::Play { canvas: Some(_), .. })))
+    }
+
+    /// the reader this show needs: 4 when a cell slot or its stored canvas data is present; 3 when a row stores a weave;
+    /// 2 when a row fires on several events or on another row's fire, else 1
     pub fn reader_needed(&self) -> u32 {
+        if self.uses_cell_canvases() {
+            return 4;
+        }
         if self.rows.iter().any(|r| !r.weave.is_empty()) {
             return 3;
         }
@@ -486,6 +510,20 @@ pub enum Moment {
 /// The deck editor's piece picker (#537, rows.rs `pieces`) asks the book's `find` for these kinds.
 pub const PIECE_KINDS: [protocol::address_book::AddressKind; 1] = [protocol::address_book::AddressKind::Scene];
 
+/// How a play cell holds a canvas: `piece` stays the slot's output reference and names the canvas (`generator:<id>`),
+/// while this is the use's identity and pinning data. `slot` is stable across row and column renames; results and own
+/// values key themselves by it. `source` keeps the direct piece or file the cell had when the canvas was woven. `pin` is
+/// the exact Library-master version an instance took; a slot-owned copy has none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CellCanvas {
+    pub slot: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<deck_space::rig::content::Pin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
 /// One cell (SHOW.md §5). On a seat's column: `go`, `free` or `keep`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "mode", rename_all = "lowercase", deny_unknown_fields)]
@@ -507,6 +545,9 @@ pub enum Cell {
         /// look, the script as text. A piece of another kind ignores it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pick: Option<String>,
+        /// the canvas use this cell holds (`piece` is its `generator:<id>` output reference); none in every old show
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        canvas: Option<CellCanvas>,
     },
     /// keep the piece, change these. Names the piece it expects
     Values { piece: String, values: Values },
