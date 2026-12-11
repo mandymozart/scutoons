@@ -47,6 +47,28 @@ pub(crate) struct Flattened {
     pub notes: Vec<String>,
 }
 
+/// The play every flatten step shares (#1226 U12): the library, the subject's persona and mood, the presets chosen per
+/// track and the scene member's layers (#1164). Bundled so the steps keep short argument lists.
+struct PlayContext<'a> {
+    lib: &'a Library,
+    persona: Option<&'a str>,
+    mood: Option<&'a str>,
+    chosen: &'a BTreeMap<String, String>,
+    member: &'a super::MemberLayers,
+}
+
+/// The scene a carrier builds as its carried parts fold into it (#1226 U2): each part's nodes, links, report, tracks and
+/// notes join these; `stood` is every spot that played, so a route into a part is live only when it did (#1226 U6).
+struct Folding<'a> {
+    scene: &'a mut Scene,
+    homes: &'a mut Vec<Home>,
+    report: &'a mut Vec<ApplyEntry>,
+    tracks: &'a mut Vec<FlattenedTrack>,
+    part_tracks: &'a mut std::collections::BTreeSet<String>,
+    notes: &'a mut Vec<String>,
+    stood: &'a mut std::collections::BTreeSet<String>,
+}
+
 fn node(id: &str, kind: &str, params: &[(&str, f32)]) -> NodeDef {
     let mut t = toml::Table::new();
     for (k, v) in params {
@@ -121,18 +143,23 @@ impl Rig {
     /// play folds each part's play into one scene (below); `no_parts` leaves a carrier playing alone.
     pub(crate) fn flattened_parts(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers, parts: Parts) -> Result<Flattened> {
         let mut visiting = std::collections::BTreeSet::from([self.subject.clone()]);
-        self.flattened_visiting(lib, persona, mood, chosen, member, parts, &mut visiting)
+        let ctx = PlayContext { lib, persona, mood, chosen, member };
+        self.flattened_visiting(&ctx, parts, &mut visiting)
     }
 
-    fn flattened_visiting(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers, parts: Parts, visiting: &mut std::collections::BTreeSet<String>) -> Result<Flattened> {
-        match self.extended(lib)? {
-            Some((rig, lib)) => rig.flatten_plain(&lib, persona, mood, chosen, member, true, parts, visiting),
-            None => self.flatten_plain(lib, persona, mood, chosen, member, false, parts, visiting),
+    fn flattened_visiting(&self, ctx: &PlayContext<'_>, parts: Parts, visiting: &mut std::collections::BTreeSet<String>) -> Result<Flattened> {
+        match self.extended(ctx.lib)? {
+            Some((rig, lib)) => {
+                let ctx = PlayContext { lib: &lib, persona: ctx.persona, mood: ctx.mood, chosen: ctx.chosen, member: ctx.member };
+                rig.flatten_plain(&ctx, true, parts, visiting)
+            }
+            None => self.flatten_plain(ctx, false, parts, visiting),
         }
     }
 
     /// `flattened` of a rig that extends none (`extended`: the rig it extended was folded in)
-    fn flatten_plain(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers, extended: bool, parts: Parts, visiting: &mut std::collections::BTreeSet<String>) -> Result<Flattened> {
+    fn flatten_plain(&self, ctx: &PlayContext<'_>, extended: bool, parts: Parts, visiting: &mut std::collections::BTreeSet<String>) -> Result<Flattened> {
+        let (lib, persona, mood, chosen, member) = (ctx.lib, ctx.persona, ctx.mood, ctx.chosen, ctx.member);
         self.check(lib)?;
         let (played, member_entries, member_problems) = self.play_member(lib, persona, mood, chosen, member)?;
         // an extended rig whose every track is off or taken over leaves the being alone; a carrier with no track of its
@@ -174,7 +201,16 @@ impl Rig {
         let mut notes = Vec::new();
         let mut stood = std::collections::BTreeSet::new();
         if !self.attached.is_empty() {
-            self.fold_parts(&mut scene, &mut homes, &mut part_report, &mut part_tracks, &mut carried_tracks, &mut notes, &mut stood, parts, visiting);
+            let mut fold = Folding {
+                scene: &mut scene,
+                homes: &mut homes,
+                report: &mut part_report,
+                tracks: &mut part_tracks,
+                part_tracks: &mut carried_tracks,
+                notes: &mut notes,
+                stood: &mut stood,
+            };
+            self.fold_parts(&mut fold, parts, visiting);
         }
         let playing = |t: &str| played.iter().any(|p| p.track == t) || (t == policy::NODE && self.policy.is_some());
         let mut clock = false;
@@ -280,24 +316,27 @@ impl Rig {
     /// does not have, a part that does not play, and a rig already in the chain are notes, not a refused carrier. The
     /// part's links are `Home::Compiled`: the carrier's document does not hold them. Every spot that played goes into
     /// `stood`, so a route into that part (#1226 U6) is live only when it did.
-    fn fold_parts(&self, scene: &mut Scene, homes: &mut Vec<Home>, report: &mut Vec<ApplyEntry>, tracks: &mut Vec<FlattenedTrack>, part_tracks: &mut std::collections::BTreeSet<String>, notes: &mut Vec<String>, stood: &mut std::collections::BTreeSet<String>, parts: Parts, visiting: &mut std::collections::BTreeSet<String>) {
+    fn fold_parts(&self, fold: &mut Folding<'_>, parts: Parts, visiting: &mut std::collections::BTreeSet<String>) {
         for a in &self.attached {
             let Some(subject) = a.subject() else { continue };
             let prefix = format!("{}_", a.spot);
             if !visiting.insert(subject.to_string()) {
-                notes.push(format!("attach {}: itself in a loop at '{}' – left out", a.rig, a.spot));
+                fold.notes.push(format!("attach {}: itself in a loop at '{}' – left out", a.rig, a.spot));
                 continue;
             }
             let folded = parts(subject).map(|bundle| {
                 let lib = bundle.library();
-                let flat = bundle.rig.flattened_visiting(&lib, None, None, &BTreeMap::new(), &super::MemberLayers::default(), parts, visiting);
+                let chosen = BTreeMap::new();
+                let member = super::MemberLayers::default();
+                let ctx = PlayContext { lib: &lib, persona: None, mood: None, chosen: &chosen, member: &member };
+                let flat = bundle.rig.flattened_visiting(&ctx, parts, visiting);
                 (flat, prefix)
             });
             match folded {
-                None => notes.push(format!("rig {}: no part {subject} at hand ('{}' at '{}'): it stays silent", self.subject, a.rig, a.spot)),
-                Some((Err(e), _)) => notes.push(format!("rig {}: the part {} at '{}' does not play: {e:#}", self.subject, a.rig, a.spot)),
+                None => fold.notes.push(format!("rig {}: no part {subject} at hand ('{}' at '{}'): it stays silent", self.subject, a.rig, a.spot)),
+                Some((Err(e), _)) => fold.notes.push(format!("rig {}: the part {} at '{}' does not play: {e:#}", self.subject, a.rig, a.spot)),
                 Some((Ok(f), prefix)) => {
-                    stood.insert(a.spot.clone());
+                    fold.stood.insert(a.spot.clone());
                     for node in f.scene.nodes {
                         if SHARED.contains(&node.id.as_str()) {
                             continue;
@@ -307,37 +346,37 @@ impl Rig {
                         if node.id == format!("{prefix}{}", policy::NODE) {
                             policy::reprefix(&mut node, &prefix);
                         }
-                        scene.nodes.push(node);
+                        fold.scene.nodes.push(node);
                     }
                     for l in f.scene.links {
                         let from = part_end(&l.from, &prefix);
                         let to = part_end(&l.to, &prefix);
-                        scene.links.push(LinkDef { from: from.clone(), to, scale: l.scale, offset: l.offset, map: l.map.clone() });
-                        homes.push(Home::Compiled);
+                        fold.scene.links.push(LinkDef { from: from.clone(), to, scale: l.scale, offset: l.offset, map: l.map.clone() });
+                        fold.homes.push(Home::Compiled);
                         // #1226 U7: the carrier's sum `fft` is the rig's ear – a part's audio also comes into it, so
                         // `sound:level` on the carrier is all sound (its own tracks' and its parts'), not its drums alone
                         if l.to == "out.in" {
-                            scene.links.push(LinkDef { from, to: "fft.in".into(), scale: l.scale, offset: l.offset, map: l.map });
-                            homes.push(Home::Compiled);
+                            fold.scene.links.push(LinkDef { from, to: "fft.in".into(), scale: l.scale, offset: l.offset, map: l.map });
+                            fold.homes.push(Home::Compiled);
                         }
                     }
                     #[cfg(feature = "being")]
                     {
                         // a part's being joins the carrier's: the carrier's own character wins, a part names one only
                         // when the carrier names none
-                        if scene.being.character.is_empty() {
-                            scene.being.character.clone_from(&f.scene.being.character);
+                        if fold.scene.being.character.is_empty() {
+                            fold.scene.being.character.clone_from(&f.scene.being.character);
                         }
-                        scene.being.expose.extend(f.scene.being.expose.iter().map(|e| part_being(&prefix, e)));
-                        scene.being.labels.extend(f.scene.being.labels.into_iter().map(|(k, v)| (part_being(&prefix, &k), v)));
+                        fold.scene.being.expose.extend(f.scene.being.expose.iter().map(|e| part_being(&prefix, e)));
+                        fold.scene.being.labels.extend(f.scene.being.labels.into_iter().map(|(k, v)| (part_being(&prefix, &k), v)));
                     }
-                    report.extend(f.report);
+                    fold.report.extend(f.report);
                     // #1226 U9: the tracks the part played are the part's, not boxes of the carrier's canvas; a name
                     // the carrier itself uses stays the carrier's
-                    part_tracks.extend(f.tracks.iter().map(|t| t.track.clone())
+                    fold.part_tracks.extend(f.tracks.iter().map(|t| t.track.clone())
                         .filter(|t| !self.tracks.iter().any(|own| &own.id == t)));
-                    tracks.extend(f.tracks);
-                    notes.extend(f.notes);
+                    fold.tracks.extend(f.tracks);
+                    fold.notes.extend(f.notes);
                 }
             }
             visiting.remove(subject);

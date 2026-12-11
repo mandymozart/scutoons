@@ -552,13 +552,7 @@ impl Bundle {
         self.play_member_parts(persona, mood, chosen, &self.member, parts)
     }
 
-    /// `play_with` under a member's layers (#1164): the same `flattened` the resolve builds a member's scene with, so a
-    /// replay of a member's rig applies the same values. The bundle's own `member` is what `play`/`play_with` use.
-    pub(crate) fn play_member(&self, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers) -> Result<Played> {
-        self.play_member_parts(persona, mood, chosen, member, &super::no_parts)
-    }
-
-    /// `play_member` with the carried parts (#1226 U2)
+    /// `play_with` with a member's layers (the bundle's own or a scene member's) and the carried parts (#1164, #1226 U2)
     pub(crate) fn play_member_parts(&self, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers, parts: super::Parts) -> Result<Played> {
         if self.rig.extends.is_some() {
             let expanded = self.extended()?;
