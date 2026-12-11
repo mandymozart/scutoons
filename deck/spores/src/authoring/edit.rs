@@ -83,7 +83,7 @@ impl Command {
 
     /// Where in the canvas document an overwrite of this command lands: the paths of `scene_based::Overwrite`,
     /// field names from the top and a spore by its id. Empty for any other change.
-    pub fn overwrite_paths(&self, doc: &CanvasDoc) -> Vec<Vec<String>> {
+    pub fn overwrite_paths(&self, _doc: &CanvasDoc) -> Vec<Vec<String>> {
         let path = |parts: &[&str]| parts.iter().map(|part| part.to_string()).collect::<Vec<_>>();
         match self {
             Command::Move { at } => at.iter().map(|(id, _)| path(&["layout", "placed", id])).collect(),

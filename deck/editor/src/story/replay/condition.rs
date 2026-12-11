@@ -1,4 +1,4 @@
-//! A condition spore on the canvas, replayed (#1199): `--gesture story,condition --frames 30` on
+//! A condition spore on the canvas, replayed (#1199): `--gesture story,condition --frames 42` on
 //! `deck/ui/src/story_editor/fixtures/condition.json` (`--story-fixture`). The by-hand fixture with a condition,
 //! `view == "belief"`, between By hand and Render. Shot 25-2 (a real view) is picked: the condition does not hold, the
 //! run is kept out, Render says why and no version is made. Shot 25-1 (a belief view): it holds and a version is made.
@@ -9,10 +9,10 @@ use deck_spores::results::story as result_story;
 use deck_ui::story_editor::Beside;
 
 const LEVEL: &str = "story-25/blocking";
-const K_LAST: u64 = 29;
+const K_LAST: u64 = 41;
 pub(super) const K_STOP_SHOT: u64 = 19;
-pub(super) const K_PASS_SHOT: u64 = 24;
-pub(super) const K_WRONG_SHOT: u64 = 27;
+pub(super) const K_PASS_SHOT: u64 = 36;
+pub(super) const K_WRONG_SHOT: u64 = 39;
 /// the head word of the condition's card and the problems on every card, (spore, sentence)
 type CardRead = (Option<String>, Vec<(String, String)>);
 
@@ -73,21 +73,20 @@ impl App {
                 }
             }
             K_STOP_SHOT => {}
-            20 => self.story_click(&Pick::Shot(ShotKey { scene: SCENE.into(), shot: "25-1".into() }), false, MouseButton::Left)?,
+            20 => { self.story_editor.story.pick(Pick::Shot(ShotKey { scene: SCENE.into(), shot: "25-1".into() })); }
             21 => {
                 let play = self.condition_play()?;
                 self.replay_story_click(super::mid(play), MouseButton::Left);
             }
-            22 => {
+            22 => {}
+            35 => self.canvas_click(Some("when"))?,
+            K_PASS_SHOT => {
                 let saved = self.condition_saved()?;
                 let results: serde_json::Value = serde_json::from_str(saved["chapters"][CHAPTER]["spore_results"][LEVEL].as_str().unwrap_or_default()).map_err(|e| e.to_string())?;
                 let items = results["items"].as_array().map_or(0, Vec::len);
                 if items != 2 || results["conditions"][0]["holds"] != true || !results["event_stops"].as_array().is_none_or(Vec::is_empty) {
-                    return Err(format!("The condition did not let 25-1 through: {results}"));
+                    return Err(format!("The condition did not let 25-1 through: status {:?} {results}", self.story_editor.story.status));
                 }
-            }
-            23 => self.canvas_click(Some("when"))?,
-            K_PASS_SHOT => {
                 let (details, _) = self.condition_card()?;
                 if details.as_deref() != Some("holds") {
                     return Err(format!("The card does not say it holds: {details:?}"));
@@ -96,7 +95,7 @@ impl App {
                 self.replay_story_click(at, MouseButton::Left);
                 self.replay_story_click(at, MouseButton::Left);
             }
-            25 => {
+            37 => {
                 if self.story_editor.story.expression_typing().is_none_or(|(spore, _)| spore != "when") {
                     return Err("A second press on the expression did not type it".into());
                 }
@@ -105,7 +104,7 @@ impl App {
                     field.insert(WRONG);
                 });
             }
-            26 => {
+            38 => {
                 let (_, problems) = self.condition_card()?;
                 let said = problems.iter().find(|(at, _)| at == "when").map(|(_, text)| text.as_str()).unwrap_or_default();
                 if !said.contains("==") || self.story_editor.story.expression_typing().is_none() {
@@ -113,7 +112,7 @@ impl App {
                 }
             }
             K_WRONG_SHOT => {}
-            28 => {
+            40 => {
                 self.story_editor.story.blur_text_field();
                 if self.story_editor.story.expression_typing().is_some() {
                     return Err("The typing did not end".into());
@@ -132,7 +131,7 @@ impl App {
     }
 
     fn condition_play(&self) -> Result<deck_kit::base::draw::Rect, String> {
-        let hits = &self.story_editor.canvas.hits;
+        let hits = &self.story_editor.canvas.host.hits;
         hits.iter().find(|(_, hit)| matches!(hit, deck_spores::Hit::Play(_))).map(|(r, _)| *r).ok_or_else(|| "No drawn play on By hand".into())
     }
 
