@@ -23,6 +23,8 @@
 use crate::dialog::{self, Act, Key, Row, Shown};
 use crate::ready::{self, Deck, SUGGESTION_SECS};
 use crate::{Pinned, Show};
+use deck_module::ctx::Status;
+use deck_module::layout::Sensor;
 use deck_space::fetched::Fetched;
 use deck_space::piece::{available, Found};
 use deck_space::published::SceneRef;
@@ -121,6 +123,14 @@ impl Flashed {
     /// the language of what the deck says to them (`de…` = German, else English)
     pub fn set_locale(&mut self, locale: &str) {
         self.locale = locale.to_owned();
+    }
+
+    /// #1214: a sensor's state as the platform knows it; a change is said to the conductor at once and lands on the HUD
+    pub fn set_sensor(&mut self, sensor: Sensor, status: Status) {
+        if self.deck.set_sensor(sensor, status) {
+            let report = self.deck.about();
+            self.out.push(report);
+        }
     }
 
     /// the relay's welcome: this deck's client id (a flash's lists name it so); the deck says what it is
@@ -669,5 +679,19 @@ mod tests {
         assert_eq!(g.ask(), None);
         g.turn(0.0, &mut fetched, carried);
         assert_eq!(g.reports()[0].lacks.as_deref(), Some(&["top@3: the show is not here (the deck is not paired yet)".to_string()][..]));
+    }
+
+    #[test]
+    fn a_sensor_state_that_changes_is_said_at_once() {
+        let mut f = Flashed::new("left", "browser");
+        f.joined("d1");
+        f.reports();
+        f.set_sensor(Sensor::Motion, Status::Denied);
+        f.set_sensor(Sensor::Motion, Status::Denied);
+        let r = f.reports();
+        assert_eq!(r.len(), 1, "the same state twice is one report");
+        assert_eq!(r[0].lacks.as_deref(), Some(&["motion: denied".to_string()][..]));
+        f.set_sensor(Sensor::Motion, Status::Live);
+        assert_eq!(f.reports()[0].lacks, None, "a live sensor is no line");
     }
 }
