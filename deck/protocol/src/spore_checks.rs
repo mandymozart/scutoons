@@ -6,11 +6,20 @@ use crate::spore_network::{
     Signal, Spore, Thread, Transport, Weave,
 };
 
+/// The kind string of a Library source from another toon (#1208): an event spore whose stored
+/// address names the source item (`library:<toon>/<item>`). The run-scope fact matches the string
+/// here, this crate's one copy; deck-spores `builtin` stores it.
+pub const LIBRARY_SOURCE: &str = "event:library";
+
 /// Whether `spore` runs on the canvas scope it is drawn in. The minimal fact is the sound engine's:
 /// sound spores are deck-driven and a rig is the scope whose deck compiles and plays them; stored on
-/// another canvas they only stand there until the ticket that makes them run. Other families keep the
+/// another canvas they only stand there until the ticket that makes them run. A Library source is the
+/// server's source and a story canvas is the scope that has that driver. Other families keep the
 /// driver's present meaning on their canvas.
 pub fn spore_runs_in_scope(scope: Scope, spore: &Spore) -> bool {
+    if spore.kind == LIBRARY_SOURCE {
+        return spore.driver == Driver::Server && scope == Scope::Story;
+    }
     spore.family != Family::Sound || (spore.driver == Driver::Deck && scope == Scope::Rig)
 }
 

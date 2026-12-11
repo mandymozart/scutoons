@@ -78,9 +78,13 @@ impl Place<'_> {
     }
 
     /// Whether the candidate's own driver is one this place runs. Sound candidates become deck-driven
-    /// spores (`builtin::candidate_spore`, the rig's projection); the other families keep the driver's
-    /// present meaning on their canvas, so the minimal unit opens the fact for the sound engine only.
+    /// spores (`builtin::candidate_spore`, the rig's projection); a Library source becomes server-driven
+    /// there too. The other families keep the driver's present meaning on their canvas, so the minimal
+    /// unit opens the fact for the sound engine and the Library source only.
     fn runs_candidate(&self, candidate: &Candidate) -> bool {
+        if candidate.id.starts_with(LIBRARY) {
+            return self.runs_driver(sp::Driver::Server);
+        }
         candidate.family != sp::Family::Sound || self.runs_driver(sp::Driver::Deck)
     }
 }
@@ -431,6 +435,38 @@ mod tests {
         }
         // nothing offered without a host passing the items
         assert!(!candidates(&Sources::default(), &SLOT).iter().any(|c| c.id.starts_with(LIBRARY)));
+    }
+
+    #[test]
+    fn a_library_source_builds_its_server_driven_spore_with_the_source_address() {
+        let items = [LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
+        let sources = Sources { library: &items, ..Sources::default() };
+        let slot = candidates(&sources, &SLOT);
+        let candidate = slot.iter().find(|candidate| candidate.id == "library:catpope/scene:nave").unwrap();
+        assert!(candidate.runs_here, "a story canvas has the server driver");
+        let spore = builtin::candidate_spore(candidate, "nave-listener", "generator:render");
+        assert_eq!(spore.kind, protocol::spore_checks::LIBRARY_SOURCE);
+        assert_eq!(spore.address, "library:catpope/scene:nave");
+        assert_eq!((spore.family, spore.driver), (sp::Family::Event, sp::Driver::Server));
+        assert_eq!(spore.detail.as_deref(), Some(builtin::LIBRARY_SOURCE_DETAIL));
+        assert!(spore.interface.as_ref().unwrap().items.iter().any(|item| item.id == "events" && item.dir == sp::Direction::Out));
+        assert_eq!(crate::weave::event_outlet(&spore).map(|port| port.id.as_str()), Some("events"), "the source carries its play");
+        assert!(protocol::spore_checks::interface_problems(&spore).is_empty());
+        assert!(protocol::spore_checks::spore_runs_in_scope(sp::Scope::Story, &spore));
+
+        for (place, scope) in [(Place::Row, sp::Scope::Show), (Place::Rig { track: true }, sp::Scope::Rig)] {
+            let list = candidates(&sources, &place);
+            let candidate = list.iter().find(|candidate| candidate.id == "library:catpope/scene:nave").unwrap();
+            assert_eq!(candidate.relevance, Relevance::Here, "the source may stand there");
+            assert!(!candidate.runs_here, "the place has no server driver");
+            assert!(!protocol::spore_checks::spore_runs_in_scope(scope, &spore));
+            for (language, words) in [(Language::English, "not running here"), (Language::German, "läuft hier nicht")] {
+                let rows = add_rows(&empty_weave(scope), None, &list, language, &Access::default()).unwrap();
+                let row = rows.rows.iter().find(|row| row.addition.spore_kind == candidate.id).expect("the Library source row");
+                assert!(row.addable(), "the note does not disable the add");
+                assert_eq!(row.chip.as_deref(), Some(words));
+            }
+        }
     }
 
     #[test]
