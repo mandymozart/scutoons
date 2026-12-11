@@ -670,6 +670,43 @@ fn a_camera_word_on_a_beat_waits_for_it() {
     assert_eq!(dop.step(&at_beat(12.0), start(), &no_one), Some(wide));
 }
 
+/// a show row's `shot:<id>` plays the shot's way in (way_in.rs) on the row's beat, from the shot the camera stood on, with
+/// the light between; a shot without one, the same shot and a word that comes with its scene cut as before
+#[test]
+fn a_rows_shot_word_comes_onto_the_shot_its_way_in_and_a_cut_row_cuts() {
+    let mut cam = camera();
+    // two bars: eight beats, 4 s at 120 bpm
+    cam.set_way_in("close", MoveKind::Glide).unwrap();
+    let mut dop = Dop::new(Some("scene:nave".into()), cam);
+    let (wide, close) = (dop.view("wide").unwrap(), dop.view("close").unwrap());
+    dop.word_on("scene:nave", "shot:wide", Some(4.0)).unwrap().unwrap();
+    assert_eq!(dop.step(&at_beat(4.0), start(), &no_one), Some(wide), "wide has no way in: the cut on its bar");
+    dop.word_on("scene:nave", "shot:close", Some(8.0)).unwrap().unwrap();
+    assert_eq!(dop.step(&at_beat(7.5), wide, &no_one), None, "nothing before its bar");
+    let first = dop.step(&at_beat(8.0), wide, &no_one).unwrap();
+    assert!(first.gap(&wide) < 1e-3, "it leaves from wide: {first:?}");
+    let half = dop.step(&at_beat(12.0), wide, &no_one).unwrap();
+    assert!(half.gap(&wide) > 0.1 && half.gap(&close) > 0.1, "half way it is between the two: {half:?}");
+    let lit = dop.lit_shots().map(|(from, to, u)| (from.to_string(), to.to_string(), u));
+    assert!(lit.as_ref().is_some_and(|(f, t, u)| f == "wide" && t == "close" && (u - 0.5).abs() < 0.05), "the light goes over with it: {lit:?}");
+    let end = dop.step(&at_beat(16.0), half, &no_one).unwrap();
+    assert!(end.gap(&close) < 1e-3, "on close at its end: {end:?}");
+    // the same shot again, a shot without a way in, a word that came with its scene: cuts
+    for (i, (word, enter, shot)) in [("shot:close", true, "close"), ("shot:iso", true, "iso"), ("shot:close", false, "close")].into_iter().enumerate() {
+        let beat = 32.0 + 4.0 * i as f64;
+        dop.word_as("scene:nave", word, Some(beat), enter).unwrap().unwrap();
+        let v = dop.step(&at_beat(beat), start(), &no_one).unwrap();
+        assert!(v.gap(&dop.view(shot).unwrap()) < 1e-3 && dop.lit_shots().is_none(), "{word} (enter {enter}) cuts: {v:?}");
+        let _ = dop.step(&at_beat(beat + 1.0), v, &no_one);
+    }
+    // no shot played yet: the camera stands on the opening (wide) and comes from there
+    let mut dop = Dop::new(Some("scene:nave".into()), dop.camera.clone());
+    dop.viewing = Viewing::Primary;
+    assert_eq!(dop.into_shot("close", true).unwrap().spec.kind, MoveKind::Glide);
+    dop.viewing = Viewing::Free;
+    assert_eq!(dop.into_shot("close", true).unwrap().spec.kind, MoveKind::Cut, "standing on no shot: a cut");
+}
+
 #[test]
 fn a_rack_focus_keeps_the_frame_and_shifts_the_focus() {
     let mut cam = camera();

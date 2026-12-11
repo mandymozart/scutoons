@@ -551,6 +551,17 @@ impl Dop {
         Ok(Cue { spec: MoveSpec::of(MoveKind::Cut), to, shot: id.to_string(), aim: self.aim_of(id), focus_on: self.focus_on(id) })
     }
 
+    /// The shot `id` as a camera word goes to it (a show row's): its way in (way_in.rs) from the shot the camera stands
+    /// on, the opening when it stands on none yet; a cut when it has none, from the same shot or with `enter` off.
+    pub fn into_shot(&self, id: &str, enter: bool) -> Result<Cue, String> {
+        let opening = || (self.viewing == Viewing::Primary).then(|| self.camera.opening().map(|s| s.id.as_str())).flatten();
+        let standing = self.current.as_deref().or_else(opening);
+        match self.camera.way_in(id) {
+            Some(m) if enter && standing.is_some_and(|s| s != id) => self.cue(m.spec.clone(), id),
+            _ => self.cut(id),
+        }
+    }
+
     /// `spec` to the shot `to`
     pub fn cue(&self, spec: MoveSpec, to: &str) -> Result<Cue, String> {
         let view = self.view(to).ok_or_else(|| format!("no shot '{to}'"))?;
@@ -634,6 +645,11 @@ impl Dop {
 
     /// `word`, played from `beat` of the show clock (a show cell's camera word on its row's bar or phrase)
     pub fn word_on(&mut self, address: &str, action: &str, beat: Option<f64>) -> Option<Result<String, String>> {
+        self.word_as(address, action, beat, true)
+    }
+
+    /// `word_on`; `enter` off: a shot is cut to (the word came with its scene, which opens on it)
+    pub(crate) fn word_as(&mut self, address: &str, action: &str, beat: Option<f64>, enter: bool) -> Option<Result<String, String>> {
         let word = CameraWord::parse(action)?;
         let mine = match &self.scene {
             Some(place) => Target::parse(address).is_ok_and(|t| t.picks_up(place)),
@@ -647,7 +663,7 @@ impl Dop {
             Err(e) => return Some(Err(e)),
         };
         let cues = match &word {
-            CameraWord::Shot(id) => self.cut(id).map(|c| vec![c]),
+            CameraWord::Shot(id) => self.into_shot(id, enter).map(|c| vec![c]),
             CameraWord::Move(id) => self.chain(id),
         };
         Some(cues.map(|c| {

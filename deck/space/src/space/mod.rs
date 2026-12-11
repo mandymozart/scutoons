@@ -1379,9 +1379,10 @@ impl Space {
         if !self.camera.free {
             self.open_on_scene_camera();
         }
-        // a camera word that came before its scene (a show row's cell picks the shot of a scene that starts with it)
+        // a camera word that came before its scene (a show row's cell picks the shot of a scene that starts with it): the
+        // scene opens on that shot, no way in
         if let Some((address, action, beat)) = self.camera_pending.take() {
-            if let Some(Ok(said)) = self.dop.word_on(&address, &action, beat) {
+            if let Some(Ok(said)) = self.dop.word_as(&address, &action, beat, false) {
                 tracing::info!("{address} > {said} (as the scene arrived)");
             }
         }
