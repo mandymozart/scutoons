@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1199,
-   "task": "#1199 #1199 u4 take main in and pictures",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-11T16:04:39+01:00",
-   "dispatch_id": "list-20261211-claude-a-1199u4d",
+   "recorded_at": "2026-12-11T17:59:07+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -983,7 +983,7 @@
    "name": "Devin A",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "running",
+   "state": "returned",
    "current": 1211,
    "task": "#1211 #1211 (S) U1 of the prep",
    "queue": [
@@ -992,11 +992,11 @@
      "note": "u2: one loop search"
     }
    ],
-   "recorded_at": "2026-12-11T16:08:18+01:00",
+   "recorded_at": "2026-12-11T17:34:27+01:00",
    "dispatch_id": "list-20261211-devin-a-1211u1",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "worker started (ab7106c2); watcher PROGRESS posted before wait re-arm"
+   "note": "RETURN: feature/1211-u1 @ 1146714a4 contains main 235a44a9b; Rust/static/server PHPStan green; PHPUnit runtime unproven (no pdo_mysql/MariaDB)"
   },
   {
    "id": "devin-b",
@@ -1041,12 +1041,12 @@
    "name": "DeepSeek A",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "dispatched",
+   "state": "returned",
    "current": 1215,
-   "task": "#1215 #1215 U7 face.blink as an event and a world source",
+   "task": "1215 U11 needs a native tracker runtime decision",
    "queue": [],
-   "recorded_at": "2026-12-11T17:21:11+01:00",
-   "dispatch_id": "list-20261211-deepseek-a-1215u7",
+   "recorded_at": "2026-12-11T20:04:23+01:00",
+   "dispatch_id": "list-20261211-deepseek-a-1215u11",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1057,12 +1057,12 @@
    "name": "DeepSeek B",
    "role": "worker",
    "color": "#4d6bfe",
-   "state": "dispatched",
-   "current": 1108,
-   "task": "#1108 #1108 U2 of the prep",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-11T17:01:13+01:00",
-   "dispatch_id": "list-20261211-deepseek-b-1108u2",
+   "recorded_at": "2026-12-11T18:03:51+01:00",
+   "dispatch_id": "",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1075,10 +1075,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1226,
-   "task": "#1226 #1226 U5 of the prep",
+   "task": "#1226 #1226 U11 or close-out",
    "queue": [],
-   "recorded_at": "2026-12-11T17:01:13+01:00",
-   "dispatch_id": "list-20261211-deepseek-c-1226u5",
+   "recorded_at": "2026-12-11T21:00:07+01:00",
+   "dispatch_id": "list-20261211-deepseek-c-1226u11",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1217,10 +1217,10 @@
   },
   {
    "n": 1211,
-   "state": "running",
+   "state": "returned",
    "title": "#1211 (S) U1 of the prep",
    "agent": "Devin A",
-   "note": "worker started for #1211 U1"
+   "note": "RETURN: feature/1211-u1 @ 1146714a4; green except PHPUnit runtime environment"
   },
   {
    "n": 1212,
@@ -1230,31 +1230,17 @@
    "note": "BLOCKED: U1 collides with devin-a/#1211 show editor area"
   },
   {
-   "n": 1199,
+   "n": 1215,
    "state": "running",
-   "title": "#1199 u4 take main in and pictures",
-   "agent": "Claude A",
-   "note": ""
-  },
-  {
-   "n": 1108,
-   "state": "running",
-   "title": "#1108 U2 of the prep",
-   "agent": "DeepSeek B",
+   "title": "#1215 U11 of the prep, or close-out",
+   "agent": "DeepSeek A",
    "note": ""
   },
   {
    "n": 1226,
    "state": "running",
-   "title": "#1226 U5 of the prep",
+   "title": "#1226 U11 or close-out",
    "agent": "DeepSeek C",
-   "note": ""
-  },
-  {
-   "n": 1215,
-   "state": "running",
-   "title": "#1215 U7 face.blink as an event and a world source",
-   "agent": "DeepSeek A",
    "note": ""
   }
  ],
