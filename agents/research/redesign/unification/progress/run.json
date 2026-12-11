@@ -1004,12 +1004,12 @@
    "name": "Devin B",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "returned",
+   "state": "dispatched",
    "current": 1208,
-   "task": "#1208 (S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library",
+   "task": "#1208 #1208 (S) U3: the Library source's stored spore and words",
    "queue": [],
-   "recorded_at": "2026-12-11T09:57:16+01:00",
-   "dispatch_id": "list-20261211-devin-b-1208u1main",
+   "recorded_at": "2026-12-11T10:02:57+01:00",
+   "dispatch_id": "list-20261211-devin-b-1208u3",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "RETURN: feature/1208-u1 @ ad2b2c8df contains main 2e75f62da; U1 current + U2 green; shepherd review/merge remains; note possible overlap in deck/space/src/shot_run.rs"
@@ -1174,13 +1174,6 @@
    "note": "RETURN: no missing cheap-lane unit; main already contains u5/u6"
   },
   {
-   "n": 1208,
-   "state": "returned",
-   "title": "(S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library",
-   "agent": "Devin B",
-   "note": "RETURN: feature/1208-u1 @ ad2b2c8df; U1 current + U2 green; possible shot_run.rs overlap"
-  },
-  {
    "n": 1197,
    "state": "returned",
    "title": "(S) #1197 loop warning while wiring and picking, by simulating the runs: first unit",
@@ -1193,6 +1186,13 @@
    "title": "(S) #1198 a loop spore, looping on purpose, finite or infinite: first unit",
    "agent": "Devin A",
    "note": "RETURN: main already contains u1/u2; no work needed"
+  },
+  {
+   "n": 1208,
+   "state": "running",
+   "title": "#1208 (S) U3: the Library source's stored spore and words",
+   "agent": "Devin B",
+   "note": ""
   }
  ],
  "waiting": [

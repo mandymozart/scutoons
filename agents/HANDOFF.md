@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T10:02+01:00 — main a813a79f9, not pushed
+STATE 2026-12-11T10:03+01:00 — main 47e2bf3c7, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 #1199 u4: main into the branch, checks again [list-20261210-claude-a-CODE] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -19,7 +19,7 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
 - Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
 - Devin A: returned #1198 — #1198 (S) #1198 a loop spore, looping on purpose, finite or infinite: first unit [list-20261211-devin-a-1198u1] → #1193 u2: one loop search
-- Devin B: returned #1208 — #1208 (S) #1208 U1: take main into the branch (it conflicts), checks again, then U2 hosts pass the Library [list-20261211-devin-b-1208u1main]
+- Devin B: dispatched #1208 — #1208 #1208 (S) U3: the Library source's stored spore and words [list-20261211-devin-b-1208u3]
 - Devin C: returned #1197 — #1197 (S) #1197 loop warning while wiring and picking, by simulating the runs: first unit [list-20261211-devin-c-1197u1] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: idle #None —  [-]
 - DeepSeek B: idle #None —  [-]
@@ -34,14 +34,14 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 47e2bf3c7 Merge #1208 U1 and U2: one registry offers Library items, hosts pass the Library. Refs #1208
 - a813a79f9 Merge #1234: the by-hand fixture's producer is a driver, the replay passes frame 16. Refs #1234
+- 93ee204d1 Merge branch 'main' into feature/1208-u1
 - f370372ee Merge #1216 u1: a one-shot run also takes that shot's figure keys by shot_span. Refs #1216
 - b4d899f37 Merge #1233: box the stage frames, deck-editor stack overflow gone. Refs #1233
+- fc5c58760 Merge main into feature/1208-u1
 - ff83868be Merge #1214 U11: hand.motion on the relay, lossy and newest wins. Refs #1214
 - 73dd787a5 Merge #1192 U3: a show row plays the shot's way in on its bar. Refs #1192
-- 34336b509 Merge #1192 U2: Story plays a move into a shot, set in the Inspector's way in. Refs #1192
-- 2bff607e0 Merge #1214 U10: modules take sensor readings through the engine. Refs #1214
-- a0b666053 Merge #1214 U9: the engine seam for sensors, tested through a real module instance. Refs #1214
 Heavy lock: free · nobody waits
 <!-- STATE END -->
 
