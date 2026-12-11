@@ -3,7 +3,8 @@
 	// The phone asks first (naming a take-over), then holds the camera and steers it with its motion – the one handheld's
 	// screen (@scutoons/ui HandheldStage); Record / Stop has the editor record a take (kept there as a camera move); Leave
 	// lets it go, a newer claim shows the warning and Take it back. A drop or a reload takes the camera again by itself
-	// while nobody else claimed it (the core's rule).
+	// while nobody else claimed it (the core's rule). #1214: the same tap starts the motion stream too; it sends only while
+	// this phone holds a camera, and its answer is a word (@scutoons/live-deck phone-motion).
 	import { onDestroy } from 'svelte';
 	import { page } from '$app/state';
 	import { HandheldStage } from '@scutoons/ui';
@@ -12,6 +13,8 @@
 	import { getSessionContext } from '$lib/contexts/session.svelte.ts';
 	import { CameraSession } from '$lib/live-camera.svelte.ts';
 	import { cameraHref, cameraName, listHref } from '$lib/live-cameras.ts';
+	import { WASM_BASE } from '$lib/live-deck.ts';
+	import { PhoneMotion, sendPhoneMotion } from '@scutoons/live-deck/phone-motion';
 	import { m } from '$lib/paraglide/messages.js';
 	import { sessionOf } from '$lib/reader-session.ts';
 
@@ -19,7 +22,37 @@
 	const relay = sessionOf(page.url.searchParams, LIVE_URL, LIVE_QUIC);
 	const session = getSessionContext();
 	const s = relay ? new CameraSession(relay, id, session.isLoggedIn) : null;
-	onDestroy(() => s?.close());
+	/** #1214: the motion sensor's word for the status line ('' · 'live' · 'denied' · 'unavailable') */
+	let motionState = $state('');
+	const motion = s
+		? new PhoneMotion({
+				motion: (t, status, v) => {
+					if (s.holding.hold === 'held') sendPhoneMotion(s.relay, t, status, v);
+				}
+			})
+		: null;
+	/** the page's tap: the pose sensor and the motion stream start together */
+	const start = () => {
+		if (!motion) return;
+		void motion.start(`${WASM_BASE}live_core.wasm`).then((state) => (motionState = state));
+	};
+	onDestroy(() => {
+		motion?.close();
+		s?.close();
+	});
+	// the one handheld's screen, with the tap that starts both sensors
+	const hand = {
+		down: (e: PointerEvent) => s?.hand.down(e),
+		move: (e: PointerEvent) => s?.hand.move(e),
+		up: (e: PointerEvent) => s?.hand.up(e),
+		startXR: (root: HTMLElement) => {
+			void (s && s.hand.startXR(root).finally(start));
+		},
+		startOrientation: () => {
+			void s?.hand.startOrientation();
+			start();
+		}
+	};
 
 	const w = {
 		title: m['live_cameras.camera'](),
@@ -39,7 +72,7 @@
 	const shown = $derived(s?.holding.hold === 'held' && s.holding.camera ? s.holding.camera : id);
 	const cam = $derived(s?.cameras.find((c) => c.id === shown));
 	const held = $derived(s?.holding.hold === 'held');
-	const status = $derived(!s ? m['live_cameras.no_session']() : s.status === 'joining' ? m['live_cameras.connecting']() : s.status === 'offline' ? m['live_cameras.offline']() : held && s.denied ? m['live_cameras.no_sensor']() : '');
+	const status = $derived(!s ? m['live_cameras.no_session']() : s.status === 'joining' ? m['live_cameras.connecting']() : s.status === 'offline' ? m['live_cameras.offline']() : held && motionState === 'denied' ? m['live_deck.motion_denied']() : held && motionState === 'unavailable' ? m['live_deck.motion_unavailable']() : held && s.denied ? m['live_cameras.no_sensor']() : '');
 	const flashed = $derived(typeof s?.flash?.['label'] === 'string' ? (s.flash['label'] as string) : null);
 	$effect(() => {
 		if (shown !== id) history.replaceState(history.state, '', cameraHref(shown, page.url.searchParams));
@@ -49,7 +82,7 @@
 <svelte:head><title>{m['live_cameras.camera']()} · {cam ? cameraName(cam) : id}</title><meta name="theme-color" content="#000000" /></svelte:head>
 
 {#if s}
-	<HandheldStage words={w} hand={s.hand} mode={held ? s.mode : 'none'} tracking={s.tracking} xr={s.xr} live={held && s.status === 'connected'} big={flashed ?? (cam ? cameraName(cam) : shown)} {status} onrecenter={s.recenter}>
+	<HandheldStage words={w} hand={hand} mode={held ? s.mode : 'none'} tracking={s.tracking} xr={s.xr} live={held && s.status === 'connected'} big={flashed ?? (cam ? cameraName(cam) : shown)} {status} onrecenter={s.recenter}>
 		{#snippet top()}
 			<a class="all" href={listHref(page.url.searchParams)} data-testid="camera-all">{m['live_cameras.all']()}</a>
 		{/snippet}

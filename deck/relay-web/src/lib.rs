@@ -165,6 +165,13 @@ impl RelayClient {
         Ok(())
     }
 
+    /// #1214: the phone's motion at `t` (its clock, ms): `status` is `live` (with its 10 channels in `v`), `denied` or
+    /// `unavailable` (none); false: not joined, or the frame says nothing (`status` unknown)
+    pub fn hand_motion(&mut self, t: f64, status: &str, v: &[f64]) -> Result<bool, JsValue> {
+        let status: protocol::MotionStatus = serde_json::from_value(serde_json::Value::String(status.to_owned())).map_err(err)?;
+        Ok(self.c.hand_motion(t, status, v))
+    }
+
     pub fn hand_record(&mut self, on: bool) -> bool {
         self.c.hand_record(on)
     }

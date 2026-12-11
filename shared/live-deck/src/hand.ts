@@ -4,7 +4,7 @@
 // a datagram on QUIC), which pose is late or malformed, what is sent again after a rejoin or to a phone that joins late,
 // that a phone left, the rung's word. This only hands the page's moves in and the core's words out. A reader's phone
 // holding a live camera is camera.ts on this link.
-import type { HandPose, HandState, HandView } from '@scutoons/live';
+import type { HandPose, HandState, HandView, MotionStatus } from '@scutoons/live';
 import { RelaySocket, type Platform, type RelayCoreView, type RelayModule, type RelayStatus } from './client.ts';
 
 export { loadRelay, type RelayModule } from './client.ts';
@@ -13,6 +13,7 @@ export { loadRelay, type RelayModule } from './client.ts';
 export interface HandCore extends RelayCoreView {
 	rung(): string;
 	hand_pose(t: number, p: Float64Array, q: Float64Array): boolean;
+	hand_motion(t: number, status: MotionStatus, v: Float64Array): boolean;
 	hand_state(json: string): void;
 	hand_record(on: boolean): boolean;
 	hand_recenter(): boolean;

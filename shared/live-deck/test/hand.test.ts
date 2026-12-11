@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import type { Envelope, HandView } from '@scutoons/live';
 import { HandLink, handRelay } from '../src/hand.ts';
 import { CameraLink, type Holding } from '../src/camera.ts';
+import { PhoneMotion, sendPhoneMotion } from '../src/phone-motion.ts';
+import type { MotionCore, MotionEnv } from '../src/motion.ts';
 import type { WebSocketLike } from '../src/client.ts';
 import { NO_CORE, relayCore } from './relay-core.ts';
 
@@ -153,6 +155,44 @@ test('a reader phone: its proof fetched with the sign-in before the first hello,
 	}
 });
 
+
+test('U12: the phone page sends the first motion sample after the tap and none before it', { skip: NO_CORE || false }, async () => {
+	const phone = new HandLink({ ...platform, relay: 'ws://relay.test:7070/live/HQ7K2M', role: 'reader', key: 'k-phone', core: await relayCore() });
+	await Promise.resolve();
+	const ws = FakeSocket.last;
+	ws.open();
+	ws.say(welcome('c4'));
+	const listeners: Partial<Record<'devicemotion' | 'deviceorientation', (e: object) => void>> = {};
+	let clock = 0;
+	const env: MotionEnv = {
+		addEventListener: (type, fn) => (listeners[type] = fn as (e: object) => void),
+		removeEventListener: (type, fn) => {
+			if (listeners[type] === fn) delete listeners[type];
+		},
+		now: () => clock,
+		screenAngle: () => 0
+	};
+	const still: MotionCore = { motionOrientation: () => [0, 0, 0, 1], motionFold: () => [0, 0, 0, 0], motionShake: () => false, motionShakeReset: () => {} };
+	const motion = new PhoneMotion({ motion: (t, status, v) => void sendPhoneMotion(phone, t, status, v) });
+	const feed = (x: number) => listeners.devicemotion?.({ accelerationIncludingGravity: { x, y: 0, z: 9.81 } });
+	feed(9);
+	assert.deepEqual(kinds(ws).filter((k) => k === 'hand.motion'), [], 'nothing before the tap');
+	clock = 500;
+	assert.equal(await motion.start(still, { env, supported: true }), 'live');
+	clock = 560;
+	feed(1);
+	const sent = kinds(ws).filter((k) => k === 'hand.motion');
+	assert.equal(sent.length, 1, 'the first sample after the tap');
+	const sample = JSON.parse(ws.sent.at(-1)!) as { kind: string; p: { status: string; v: number[]; t: number } };
+	assert.equal(sample.kind, 'hand.motion');
+	assert.equal(sample.p.status, 'live');
+	assert.equal(sample.p.v.length, 10, 'the 10 channels of Sensor::Motion');
+	assert.deepEqual([sample.p.v[0], sample.p.t], [1, 560]);
+	motion.close();
+	feed(2);
+	assert.equal(kinds(ws).filter((k) => k === 'hand.motion').length, 1, 'closed: no more samples');
+	phone.close();
+});
 
 test('the storyboard\'s follow: the core follows the phone from the shot camera, keeps a take on Record and thins it to keys', { skip: NO_CORE || false }, async () => {
 	const { TakeFollow } = await relayCore();
