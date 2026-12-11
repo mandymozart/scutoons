@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1192,
-   "task": "#1192 #1192 U3: the way into a shot from a show's row",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-11T05:56:23+01:00",
-   "dispatch_id": "list-20261211-claude-b-1192u3",
+   "recorded_at": "2026-12-11T06:11:29+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1213,13 +1213,6 @@
    "state": "running",
    "title": "#1214 U11: phone over the relay",
    "agent": "Claude C",
-   "note": ""
-  },
-  {
-   "n": 1192,
-   "state": "running",
-   "title": "#1192 U3: the way into a shot from a show's row",
-   "agent": "Claude B",
    "note": ""
   }
  ],
