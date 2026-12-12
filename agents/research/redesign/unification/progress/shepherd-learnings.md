@@ -391,3 +391,8 @@ lines only. A trap seen twice goes into the common brief the same cycle, for eve
 
 - 2026-12-08, cost: an empty session is about 76k tokens, a shepherd after a compaction 133k, and it compacts by itself only at 970k; every wake rereads all of it. Watches that expire every 30 minutes, interim subagent notices and outbox tails were wakes without a decision. Answer: `shepherd.py wait` sleeps without a model and returns a digest, a lane's return stays open in the files and not in a session's memory, one start page, a fresh session above 200k.
 - 2026-12-08, builds: one at a time is the bottleneck; a lane keeps its build between tickets while C: has over 80 GB free (owner's yes).
+- A codegen template that holds logic is a hand twin: check new .tpl files for math before merging (#1214 u2).
+- 2026-12-09: a Devin worker uploaded its pictures to the GitHub ticket (#1227); rule is chat only, no uploads. Say it in the brief.
+- 2026-12-09: Mistral is out of allowance (owner). Mistral lanes get no new dispatch; their work moves to Devin or DeepSeek lanes; Codex fills from the 10th.
+- 2026-12-09 shepherd 4: Mistral's work checked, all saved in main: #1222 u3 (8ed2136fc, merged as 160055aa8), #659 (626fdb00b is patch-equal to 292426942, merged in ede78af74, mistral-c worktree clean), #1199 u3 never started. mistral-a folder is non-git residue, no work in it.
+- 2026-12-10: #1222 u6 left the open-holder row (rule 1, format-2 holder with fill and no ref stands as the two-legs mannequin) unbuilt: needs a cast member without an address, changes the story casting contract. Owner decides: a U7, or editor-only. #1222 stays open; D10 night pictures not taken.
