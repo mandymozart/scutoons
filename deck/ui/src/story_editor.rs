@@ -64,7 +64,7 @@ pub use deck_story::script;
 pub use make::{MadeScene, MakeScene};
 #[cfg(not(target_arch = "wasm32"))]
 pub use media::{StoryFrame, StoryMedia, STORY_FRAME, STORY_FRAMES_PER_ASSET};
-pub use stage::{stage_hit, CameraMark, FloorLine, StageHits, StageLayout, StagePicture};
+pub use stage::{stage_hit, CameraMark, FloorLine, HolderMark, StageHits, StageLayout, StagePicture};
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct ChapterKey {

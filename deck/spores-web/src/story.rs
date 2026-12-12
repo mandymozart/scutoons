@@ -165,7 +165,7 @@ impl StoryWorkspace {
         if let Some(layout) = layout {
             let status = self.stage.status().map(str::to_string);
             let cameras = self.stage.cameras().to_vec();
-            let (mut marks, mut floor) = (Vec::new(), Vec::new());
+            let (mut marks, mut floor, mut open) = (Vec::new(), Vec::new(), Vec::new());
             if let Some(frame) = self.stage.frame() {
                 let (device, queue, scale) = self.surface.graphics();
                 let mut encoder = device.create_command_encoder(&Default::default());
@@ -184,8 +184,9 @@ impl StoryWorkspace {
                 }
                 marks = picture.marks;
                 floor = picture.floor;
+                open = picture.open;
             }
-            let picture = StagePicture { cameras: &cameras, marks: &marks, floor: &floor, error: status.as_deref() };
+            let picture = StagePicture { cameras: &cameras, marks: &marks, floor: &floor, open: &open, error: status.as_deref() };
             self.view.draw_scene(&self.story, &mut d, &self.tokens, layout, picture, self.pointer);
         } else {
             self.story.draw_stage(&mut d, &self.tokens, stage_area);

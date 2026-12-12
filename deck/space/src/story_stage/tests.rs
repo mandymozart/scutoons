@@ -50,6 +50,49 @@ fn newest_draft_responses_are_scoped_to_the_requested_scene() {
     assert_eq!(stage.cameras(), ["wide", "close", "side"]);
 }
 
+/// #1222, owner 2026-12-10: an open holder is the editor's hint, not a member of the cast. Which holders are open is read
+/// off the resolved cast: a placeholder no member fills. A placeholder that previews a filler stands as that filler (the
+/// story stage resolves previews), an authored filler stands as its rig, and a location placeholder is no holder at all.
+#[test]
+fn open_holders_are_the_placeholders_no_member_fills() {
+    use crate::scene_document::SceneDocument;
+    use crate::scene_resolve::{no_rigs, no_sets, resolve};
+    use std::collections::BTreeMap;
+
+    let parse = |text: &str| SceneDocument::parse_json(text).expect("a scene document");
+    let open = |doc: &SceneDocument| {
+        let resolved = resolve(doc, &BTreeMap::new(), true, &no_rigs, &no_sets).expect("the scene plays");
+        super::render::open_holders(doc, &resolved.cast)
+    };
+
+    // the Starter: two open holders, left and right, and nothing standing
+    let starter = parse(include_str!("../../tests/fixtures/starter.scene.json"));
+    let holders = open(&starter);
+    assert_eq!(
+        holders.iter().map(|h| (h.id.as_str(), h.spot.as_deref())).collect::<Vec<_>>(),
+        [("a", Some("spot_left")), ("b", Some("spot_right"))]
+    );
+    assert!(holders.iter().all(|h| h.tall > 1.0 && h.at == [0.0; 3]), "a character's card height where the spot puts it");
+
+    // its preview fills it: it plays the preview, so nothing is open
+    let previewed = parse(r#"{"format":2,"id":"x","holder":[{"id":"a","fill":{"kind":["character"]},"preview":"character:catpope"}],"node":[{"id":"space","kind":"space"}]}"#);
+    assert!(open(&previewed).is_empty(), "its preview stands");
+
+    // an authored filler and a placed rig stand themselves; an item holder is a card's height; a spawn zone with no member is open
+    let mixed = parse(
+        r#"{"format":2,"id":"x","holder":[
+            {"id":"a","ref":"character:catpope"},
+            {"id":"b","rig":{"ref":"rig:character.bells"}},
+            {"id":"c","fill":{"kind":["item"]}},
+            {"id":"d","fill":{"kind":["character"]},"take":"many","max":3,"arrange":{"kind":"row","spacing":0.5}}
+        ],"node":[{"id":"space","kind":"space"}]}"#,
+    );
+    let holders = open(&mixed);
+    assert_eq!(holders.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(), ["c", "d"], "the authored and placed ones stand");
+    assert!((holders[0].tall - 0.6).abs() < 1e-5, "an item's card height");
+    assert!(holders[1].tall > 1.0, "a spawn zone of characters is a character's height");
+}
+
 #[test]
 #[ignore = "requires Cat Pope chapter 3 and the migrated blocking from a local fixture"]
 fn cat_pope_scene_25_replays_its_stored_camera_ids() {

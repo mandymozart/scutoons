@@ -56,11 +56,13 @@ fn scene_frame(
     id: String,
     scene: crate::scene::Scene,
     content: Content,
-    _doc: SceneDocument,
+    doc: SceneDocument,
+    cast: &[scene_resolve::Member],
 ) -> Result<Box<Frame>, Waiting> {
-    let frame = Frame::new(id, scene, content).map_err(Waiting::Error)?;
+    let open = render::open_holders(&doc, cast);
+    let frame = Frame::new(id, scene, content, open).map_err(Waiting::Error)?;
     #[cfg(not(target_arch = "wasm32"))]
-    let frame = frame.with_curves(_doc.curves);
+    let frame = frame.with_curves(doc.curves);
     Ok(Box::new(frame))
 }
 
@@ -195,7 +197,7 @@ impl Stage {
         )
         .map_err(|why| Waiting::Error(why.join("\n")))?;
         let Some(path) = published::content_path(&doc, first.location.as_deref(), &first.cast) else {
-            return scene_frame(root.id, first.scene, Content::default(), doc);
+            return scene_frame(root.id, first.scene, Content::default(), doc, &first.cast);
         };
         let scene_content = if let Some(fixture) = &self.fixture {
             fixture.content.get(&path).cloned().unwrap_or_default()
@@ -216,7 +218,7 @@ impl Stage {
             &|id| content.set_of(id),
         )
         .map_err(|why| Waiting::Error(why.join("\n")))?;
-        scene_frame(root.id, resolved.scene, content, doc)
+        scene_frame(root.id, resolved.scene, content, doc, &resolved.cast)
     }
 
     /// The scene over its bases; `draft` gives a row's newer draft than the one read here.
