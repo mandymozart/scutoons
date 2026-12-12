@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{canvas, pick::Policy, Results};
+#[cfg(feature = "widget")]
 use crate::{Hit, State};
 use protocol::spore_network::Weave;
 
@@ -25,11 +26,13 @@ pub struct Row {
     pub enabled: bool,
 }
 
+#[cfg(feature = "widget")]
 #[derive(Default)]
 pub struct Pointer {
     drag: Option<Drag>,
 }
 
+#[cfg(feature = "widget")]
 struct Drag {
     ids: Vec<String>,
     from: (f32, f32),
@@ -67,6 +70,7 @@ fn group(weave: &Weave, id: &str) -> bool {
                 }))
 }
 
+#[cfg(feature = "widget")]
 pub fn target(state: &State, weave: &Weave, hit: Hit) -> Option<String> {
     let id = match hit {
         Hit::Node(i) | Hit::NodeAlso(i) | Hit::More(i) | Hit::Fold(i) => {
@@ -175,6 +179,7 @@ pub fn menu(weave: &Weave, id: &str, selected: &[String]) -> Vec<(Row, Command)>
         .collect()
 }
 
+#[cfg(feature = "widget")]
 impl Pointer {
     pub fn press(
         &mut self,
