@@ -1069,9 +1069,9 @@ impl Host {
                     self.script_node_wire(spec, frame == 104);
                 }
             }
-            100 | 106 => {
+            102 | 108 => {
                 if let Some(spec) = s.gesture.as_deref().filter(|g| g.starts_with("row-add")) {
-                    self.script_row_add(spec, frame == 106);
+                    self.script_row_add(spec, frame == 108);
                 }
             }
             97 => {
