@@ -72,7 +72,7 @@ impl Stage {
         let mut space = Space::new(&graph, node, &scene.being, nowhere, Portraits::local(nowhere));
         space.set_view(1280.0, 720.0);
         space.column = Some(column.into());
-        space.connect(Some(relay), Some("dev".into()), Some("camera-deck".into()), None, None, None, None);
+        space.connect(Some(relay), Some("dev".into()), Some("camera-deck".into()), None, None, None, None, None);
         let ctl = Controls::new(&graph, None);
         Stage { ctl, space, t: 0.0 }
     }

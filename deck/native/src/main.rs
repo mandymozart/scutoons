@@ -591,7 +591,7 @@ impl Show {
                 let hook = sync.clone().map(|y| Box::new(y) as Box<dyn deck_native::space::link::Syncs>);
                 #[cfg(not(feature = "sync"))]
                 let hook = None;
-                s.connect(relay.as_deref(), args.token.clone(), Some(scene.stage.name.clone()), hook, Some(show_link.clone()), handles.as_mut().and_then(|h| deck_native::space::far_table(h, &graph, &scene.stage.name)), camera_tick::sensors(handles.as_ref()));
+                s.connect(relay.as_deref(), args.token.clone(), Some(scene.stage.name.clone()), hook, Some(show_link.clone()), handles.as_mut().and_then(|h| deck_native::space::far_table(h, &graph, &scene.stage.name)), camera_tick::sensors(handles.as_ref()), deck_native::space::story::Story::wanted(&args.api, args.cache.as_deref()));
                 // the conductor pushes the scene's sync once joined (decks that come later find it in their snapshot)
                 if s.join == deck_native::space::Join::Conductor {
                     match s.push_for(args.scene.as_deref(), &scene.stage.name, args.sync.as_deref()) {
