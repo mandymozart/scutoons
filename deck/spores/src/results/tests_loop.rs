@@ -143,10 +143,44 @@ fn a_loop_shows_its_round_and_ends_done_at_its_rounds() {
     let mut doc = looped(Some("3"), None);
     run(&mut doc);
     assert_eq!(phase(&doc), Some((3, super::LoopPhase::Done)));
-    let mut weave = sp::Weave { scope: sp::Scope::Creator, context: MASTER.into(), levels: Vec::new(), spores: Vec::new(), threads: Vec::new(), stubs: Vec::new(), problems: Vec::new(), canvas: None, home: None };
-    weave.spores.push(builtin::loop_spore("around", MASTER, "3"));
-    story::results(&doc, CHAPTER, "story-26", "film").unwrap().unwrap().project(&mut weave).unwrap();
+    let weave = projected(&doc, "3");
     assert_eq!(weave.spores[0].detail.as_deref(), Some("ran 3 rounds"));
+    assert!(!builtin::stop_offered(&weave.spores[0]), "a loop that ran its rounds offers no Stop");
+}
+
+/// The loop spore "around" projected with `rounds`, over the doc's results (the unit 3 tests).
+fn projected(doc: &serde_json::Value, rounds: &str) -> sp::Weave {
+    let mut weave = sp::Weave {
+        scope: sp::Scope::Creator,
+        context: MASTER.into(),
+        levels: Vec::new(),
+        spores: vec![builtin::loop_spore("around", MASTER, rounds)],
+        threads: Vec::new(),
+        stubs: Vec::new(),
+        problems: Vec::new(),
+        canvas: None,
+        home: None,
+    };
+    story::results(doc, CHAPTER, "story-26", "film").unwrap().unwrap().project(&mut weave).unwrap();
+    weave
+}
+
+/// #1198 unit 3: a running loop's card carries its round and, with it, the Stop the host draws; stopped by hand, the
+/// row is gone from the next projection and the card says how far it got.
+#[test]
+fn a_running_loop_offers_its_stop_on_the_card_until_it_is_stopped() {
+    let mut doc = looped(Some(""), None);
+    run(&mut doc);
+    let (round, phase) = phase(&doc).unwrap();
+    assert_eq!(phase, super::LoopPhase::Running);
+    let weave = projected(&doc, "");
+    assert_eq!(weave.spores[0].detail.as_deref(), Some(format!("round {round}, running").as_str()));
+    assert!(builtin::stop_offered(&weave.spores[0]), "a running loop offers its Stop");
+    // the core stops it: the next projection has no Stop and says where it stopped
+    assert_eq!(story::stop_loop(&mut doc, CHAPTER, "story-26", "film", "around"), Ok(true));
+    let weave = projected(&doc, "");
+    assert_eq!(weave.spores[0].detail.as_deref(), Some(format!("stopped by hand after {round} rounds").as_str()));
+    assert!(!builtin::stop_offered(&weave.spores[0]), "a stopped loop offers no Stop");
 }
 
 #[test]

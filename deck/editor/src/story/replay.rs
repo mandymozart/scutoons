@@ -19,6 +19,7 @@ mod canvas;
 mod copy;
 mod keys;
 mod looks;
+mod loops;
 mod masters;
 mod shot;
 mod picture;
@@ -79,6 +80,10 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("condition", condition::K_STOP_SHOT) => "native-condition-stops.png",
         ("condition", condition::K_PASS_SHOT) => "native-condition-passes.png",
         ("condition", condition::K_WRONG_SHOT) => "native-condition-wrong.png",
+        ("loop", loops::K_SHOT) => match args.theme {
+            Some(deck_kit::base::tokens::Theme::Night) => "1198-u3-loop-night.png",
+            _ => "1198-u3-loop-day.png",
+        },
         ("way-in", way_in::WAY_INSPECTOR_SHOT) => "native-way-in-inspector.png",
         ("way-in", way_in::WAY_HALF_SHOT) => "native-way-in-half.png",
         ("way-in", way_in::WAY_ARRIVED_SHOT) => "native-way-in-arrived.png",

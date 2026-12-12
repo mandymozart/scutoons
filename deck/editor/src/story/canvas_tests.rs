@@ -191,3 +191,53 @@ fn the_renders_preset_offers_the_presets_and_the_chosen_one_is_stored() {
     assert_eq!(deck_spores::builtin::render_preset(render), "master-png");
 }
 
+/// #1198 unit 3: a running loop's card reads its round and offers the Stop; a press on it stops the loop in the
+/// core, and the next projection reads how far it got with no Stop left.
+#[test]
+fn a_running_loops_card_reads_its_round_and_its_stop_stops_it() {
+    let mut story = loop_story();
+    let mut canvas = StoryCanvas::default();
+    let t = Tokens::new(deck_kit::base::tokens::Theme::Night, 16.0);
+    let mut d = DrawList::new(0.6);
+    let area = Rect { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 };
+    canvas.draw(&story, &mut d, &t, area, (-1.0, -1.0));
+    assert_eq!(canvas.node_detail("around"), Some("round 2 of 3"), "the projection's round line is the card's word");
+    let row = stop_row(&canvas).expect("the Stop row on the loop's card");
+    assert!(canvas.press(&mut story, (row.x + row.w * 0.5, row.y + row.h * 0.5), false));
+    canvas.release_with_library(&mut story, &[]);
+    canvas.sync(&story);
+    assert_eq!(canvas.node_detail("around"), Some("stopped by hand after 2 rounds"), "the card says how far it got");
+    // the hits are the drawn card's: draw the stopped card again and it offers no Stop
+    canvas.draw(&story, &mut d, &t, area, (-1.0, -1.0));
+    assert!(stop_row(&canvas).is_none(), "a stopped loop offers no Stop: {:?}", story.status);
+    // the core's state, read back from the draft
+    let chapter = story.chapter_key().expect("the chapter").address();
+    let results = result_story::results(story.canvas_doc().unwrap(), &chapter, "story-25", "blocking").unwrap().unwrap();
+    assert_eq!(results.loop_run("around").map(|run| (run.round, run.phase)), Some((2, deck_spores::results::LoopPhase::Stopped)));
+}
+
+/// The Stop row as the canvas drew the loop spore's card ("around"), not the By hand card's own choice rows.
+fn stop_row(canvas: &StoryCanvas) -> Option<Rect> {
+    let node = canvas.host.drawn.as_ref()?.graph.nodes.iter().position(|node| node.id == "around")?;
+    canvas
+        .host
+        .hits
+        .iter()
+        .find(|(_, hit)| matches!(hit, Hit::Control(index, _, protocol::spore_network::Control::Button) if *index == node))
+        .map(|(row, _)| *row)
+}
+
+/// The loop fixture: story-25's blocking is an instance of "Script to scene" with a loop spore of three rounds
+/// between By hand and Render, seeded running at round 2 (as a run of a loop without an end would leave it).
+fn loop_story() -> Story {
+    let mut story = Story::default();
+    story
+        .load_native_fixture(include_str!("../../../ui/src/story_editor/fixtures/loops.json"))
+        .unwrap();
+    story.open_chapter(ChapterKey::parse("chapter:catpope:3").unwrap());
+    story.pick(Pick::Scene("story-25".into()));
+    story.pick(Pick::Representation("blocking".into()));
+    assert!(story.open_canvas());
+    story
+}
+
