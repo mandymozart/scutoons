@@ -214,6 +214,34 @@ test('U4: the page loop posts one frame per tick, skips a tick while a grab runs
 	assert.equal(grabs, 2, 'a closed loop grabs nothing more');
 });
 
+test('U14: the page loop’s default clock is a call to performance.now (a detached method is an Illegal invocation)', async () => {
+	// U14 found this in a real page: `options.now ?? performance.now` handed the tick a method detached from `performance`,
+	// so `now()` threw Illegal invocation, the tick’s catch swallowed it and the worker never got a frame. Node throws on the
+	// same call ("Value of \"this\" must be of type Performance"), so the regression is a test with no `now` handed in.
+	const posted: TrackerIn[] = [];
+	const worker: CameraWorkerLike = {
+		onmessage: null,
+		postMessage(message) {
+			posted.push(message);
+		},
+		terminate() {}
+	};
+	const capture: CameraCapture = {
+		async grab() {
+			return new FakeFrame() as unknown as ImageBitmap;
+		},
+		close() {}
+	};
+	let tick: (() => void) | null = null;
+	const env = cameraWorkerEnv({ stop() {} }, { worker, capture: () => capture, every: (fn) => ((tick = fn), () => {}) });
+	tick!();
+	await flush();
+	assert.equal(posted.length, 1, 'the frame goes to the worker with the default clock');
+	const at = (posted[0] as FrameMessage).atMs;
+	assert.ok(Number.isFinite(at) && at >= 0, `the clock is a number: ${at}`);
+	env.close?.();
+});
+
 test('U4: the tracker factory makes one worker per start; the bridge’s close stops it', async () => {
 	let made = 0;
 	let terminated = 0;
