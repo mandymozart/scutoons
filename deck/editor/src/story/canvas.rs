@@ -84,14 +84,6 @@ struct CanvasMenu {
     rects: Vec<Rect>,
 }
 
-/// The add menu a right click on the empty canvas – or a wire let go there – asks the host for: its list, the screen
-/// place, and the canvas-rem place a chosen spore lands (`near`).
-pub(crate) struct AddAsk {
-    pub at: (f32, f32),
-    pub near: Point,
-    pub list: std::rc::Rc<spore_menu::AddList>,
-}
-
 /// A head button of the mark (#1154, TRANSFORMS §7a): Keep moves the review's `seen` up to the
 /// base's current version (carried, as the mark computed it); Run again presses the play of the
 /// canvas's "by hand" event spore.
@@ -178,7 +170,7 @@ pub(crate) struct StoryCanvas {
     moving: bool,
     menu: Option<CanvasMenu>,
     /// the add menu asked of the host, which draws it as the kit's typeahead (`take_add`)
-    add: Option<AddAsk>,
+    add: Option<deck_spores::add::Offer>,
     /// the slot's canvas tab: what the canvas is (§6a.3), "Instance of <name>", "copy of <name> v<version>"
     tab: Option<tab::Tab>,
     /// the version of its master the slot may take, and the bundles a new master may go into (the host's, masters.rs)
@@ -713,20 +705,15 @@ impl StoryCanvas {
     /// wire asked for them (§7: "a wire let go on the empty canvas offers what can be made and wired to it").
     fn offer_add(&mut self, story: &Story, from: Option<End>, at: (f32, f32), library: &[registry::LibraryItem]) -> bool {
         let candidates = Self::candidates(story, library);
-        let Some(drawn) = &self.host.drawn else {
+        let Some(Ok(offer)) = self.host.offer_add(from.as_ref(), at, &candidates, Language::English) else {
             return false;
         };
-        let list = match spore_menu::add_rows(&drawn.weave, from.as_ref(), &candidates, Language::English, &spore_menu::Access::default()) {
-            Ok(list) => list,
-            Err(_) => return false,
-        };
-        let near = self.host.world(at);
-        self.add = Some(AddAsk { at, near, list: std::rc::Rc::new(list) });
+        self.add = Some(offer);
         true
     }
 
     /// The add menu this canvas asked for since the host last took it.
-    pub(crate) fn take_add(&mut self) -> Option<AddAsk> {
+    pub(crate) fn take_add(&mut self) -> Option<deck_spores::add::Offer> {
         self.add.take()
     }
 
