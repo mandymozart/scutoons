@@ -23,7 +23,7 @@ Old section names in code comments (until 2026-11-03): "Backlog" = C · "Git, se
   The server too: a deck rule lives inside the deck, not in PHP; the server keeps only configuration stored in the database, unless a major shared schema or library carries
   the rule to both. A rule that crosses Rust / PHP / TS takes one of the four [contract] mechanisms (#474): generated types · generated
   tables and defaults · the server resolves, the client reads · shared test vectors; a deck rule's validity is decided once, on save, by
-  the core through the build service's `/validate` (`CoreValidator`, #313) – no new bridge, no PHP copy. (2026-11-03 [no-duplicate]: "no duplicate code base in the end."; 2026-11-12 [deck-rules-in-deck]; 2026-11-10 [contract])
+  the core through the build service's `/validate` (`CoreValidator`, #313) – no new bridge, no PHP copy. A condition's expression is read by `deck/story/src/expr` alone; the canvas shows its text and its problem sentence and parses nothing (#1199). (2026-11-03 [no-duplicate]: "no duplicate code base in the end."; 2026-11-12 [deck-rules-in-deck]; 2026-11-10 [contract])
 - **A7** Enforced, not trusted (2026-11-03 [core-only]: "enforce it even for dumb agents"; #363): `check:core-only` (every file that touches the engine; a new bridge
   file needs an `adapter:` / `ui:` line in scripts/bridge-files.json), `check:deck-deps` (no platform library in a core crate; main.rs only shrinks), the headless
   deck host (deck/headless: a move ticket is done when its `expected_fail` scenario is green). Baselines, budgets, allow rules and escapes only shrink – growth
