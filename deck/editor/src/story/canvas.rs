@@ -16,6 +16,7 @@ use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls;
 use deck_spores::authoring::edit as canvas_edit;
+use deck_spores::builtin;
 use deck_spores::results::story::loops::LoopWarning;
 use deck_spores::host::{Canvas, Head, Host, Let};
 use deck_spores::input::{Event, Gesture};
