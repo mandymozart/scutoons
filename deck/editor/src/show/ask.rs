@@ -43,9 +43,9 @@ pub(super) enum Offered {
     Fronts(Vec<String>),
     Columns(Vec<ColumnAct>),
     Rows(Vec<RowAct>),
-    /// a spore add on the inspected row's node canvas: the row, the canvas place, the menu's screen place, its rows
-    /// and the Library sources the offer was built with
-    Spores { at: protocol::spore_network::Point, screen: (f32, f32), list: std::rc::Rc<AddList>, library: std::rc::Rc<[deck_spores::registry::LibraryItem]> },
+    /// a spore add on the inspected row's node canvas: the canvas place, the menu's screen place, its rows, the
+    /// Library sources the offer was built with and the outlet of the wire let go there (none: a right click)
+    Spores { at: protocol::spore_network::Point, screen: (f32, f32), list: std::rc::Rc<AddList>, library: std::rc::Rc<[deck_spores::registry::LibraryItem]>, from: Option<protocol::spore_network::End> },
 }
 
 /// a line of a row head's typeahead
@@ -188,7 +188,7 @@ impl Host {
         let hit = self.hit(x, y);
         // the node canvas's blank ground has the host's add menu (deck-spores input.rs: the canvas itself has none)
         if matches!(hit, Some(Hit::Nodes(super::nodes::NodeHit::Canvas))) && self.nodes_free() && self.nodes.shown {
-            return self.open_row_spore_add((x, y), false, "", library);
+            return self.open_row_spore_add((x, y), None, false, "", library);
         }
         let Some(Hit::Cell(r, c)) = hit else {
             let header = match hit {
@@ -224,9 +224,9 @@ impl Host {
     }
 
     /// The row canvas's Add typeahead at `screen`: deck-spores' one `add_rows` offer on the row's projected weave,
-    /// the registry's row candidates. A picked row becomes one `rows::Edit::AddSpore` in `context_pick` – the same
-    /// `SporeAddition` in, one `Command::Add`-shaped op out that #1209 can share.
-    fn open_row_spore_add(&mut self, screen: (f32, f32), show_all: bool, query: &str, library: &[deck_spores::registry::LibraryItem]) -> bool {
+    /// the registry's row candidates, wired to `from`'s outlet when a wire was let go there. A picked row becomes one
+    /// `rows::Edit::AddSpore` (its join included) in `context_pick`; an outlet the offer refuses says why.
+    pub(super) fn open_row_spore_add(&mut self, screen: (f32, f32), from: Option<&protocol::spore_network::End>, show_all: bool, query: &str, library: &[deck_spores::registry::LibraryItem]) -> bool {
         let show = self.shown();
         if show.rows.get(self.row).is_none() {
             return false;
@@ -235,10 +235,16 @@ impl Host {
         let sources = deck_spores::registry::Sources { library, ..deck_spores::registry::Sources::default() };
         let candidates = deck_spores::registry::candidates(&sources, &deck_spores::registry::Place::Row);
         let at = self.row_canvas_point(screen.0, screen.1);
-        let Ok(offer) = deck_spores::add::offer(&weave, None, &candidates, protocol::spore_text::Language::English, screen, at.clone()) else { return false };
-        let library = std::rc::Rc::from(library);
+        let offer = match deck_spores::add::offer(&weave, from, &candidates, protocol::spore_text::Language::English, screen, at.clone()) {
+            Ok(offer) => offer,
+            Err(why) => {
+                self.refuse(why.sentence(protocol::spore_text::Language::English));
+                return false;
+            }
+        };
+        let (library, from) = (std::rc::Rc::from(library), from.cloned());
         self.typing = None;
-        self.context = Some(Context { ta: offer.typeahead(show_all, query), offered: Offered::Spores { at, screen, list: offer.list, library } });
+        self.context = Some(Context { ta: offer.typeahead(show_all, query), offered: Offered::Spores { at, screen, list: offer.list, library, from } });
         true
     }
 
@@ -504,7 +510,7 @@ impl Host {
                 }
                 return;
             }
-            Offered::Spores { at, screen, list, library } => {
+            Offered::Spores { at, screen, list, library, from } => {
                 match list.pick(id) {
                     Pick::Add(row) => match self.row_spore_add(&row.candidate, &row.addition, at) {
                         Ok(edit) => {
@@ -514,11 +520,11 @@ impl Host {
                     },
                     Pick::Refuse(why) => {
                         self.refuse(why.into());
-                        self.context = Some(Context { ta: c.ta, offered: Offered::Spores { at, screen, list, library } });
+                        self.context = Some(Context { ta: c.ta, offered: Offered::Spores { at, screen, list, library, from } });
                     }
                     Pick::ShowAll => {
                         let query = c.ta.query().to_string();
-                        self.open_row_spore_add(screen, true, &query, &library);
+                        self.open_row_spore_add(screen, from.as_ref(), true, &query, &library);
                     }
                     Pick::Header => {}
                 }
@@ -756,7 +762,7 @@ mod tests {
     fn a_library_item_is_in_the_rows_add_rows() {
         let mut host = host_with(VOTE);
         let library = [deck_spores::registry::LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
-        assert!(host.open_row_spore_add((12.0, 10.0), false, "", &library));
+        assert!(host.open_row_spore_add((12.0, 10.0), None, false, "", &library));
         let Some(context) = host.context.as_ref() else { panic!("the add menu opens") };
         let Offered::Spores { list, .. } = &context.offered else { panic!("the spore add menu opens") };
         let row = list.rows.iter().find(|row| row.addition.spore_kind == "library:catpope/scene:nave")

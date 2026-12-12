@@ -521,8 +521,12 @@ fn args() -> Result<Args> {
             "--gesture" => {
                 let v = val()?;
                 let (from, to) = v.split_once(',').with_context(|| format!("--gesture takes FROM,TO, not {v}"))?;
-                a.gesture = Some((from.to_string(), to.to_string()));
-                a.wire = true;
+                if from == "show" {
+                    a.script.gesture = Some(to.to_string());
+                } else {
+                    a.gesture = Some((from.to_string(), to.to_string()));
+                    a.wire = true;
+                }
             }
             "--pointer" => {
                 let v = val()?;
@@ -1634,7 +1638,7 @@ impl App {
     /// library.rs); a check run's pointer stays where it was put
     fn follow_nodes(&mut self) {
         let m = self.settings.motion;
-        if self.args.script.node_wire.is_none() || self.show.nodes.hand.is_none() {
+        if (self.args.script.node_wire.is_none() && self.args.script.gesture.is_none()) || self.show.nodes.hand.is_none() {
             self.show.cursor = self.args.pointer.unwrap_or(self.cursor);
         }
         let n = &mut self.show.nodes;
@@ -5108,7 +5112,8 @@ impl ApplicationHandler for App {
                         return;
                     }
                 }
-                self.show.release();
+                let spore_library = self.library.spore_sources();
+                self.show.release_with_library(&spore_library);
                 self.module.release();
                 if button == MouseButton::Left {
                     self.story_timeline_input(deck_kit::editor::timeline::Event::Release);

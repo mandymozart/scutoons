@@ -1,7 +1,8 @@
 //! Wiring in the node view, by the same edits as the rows band (deck-show wire_ops.rs decides, this file draws and
-//! forwards): a drag from an outlet to an inlet wires them, a wired inlet dragged lifts its wire (onto another inlet: it
-//! moves, into nothing: it goes), ctrl + a right drag cuts the wires it crosses, a node dragged onto a wire stands
-//! between its ends in one step. While a wire is in the hand the inlets it may go into light; over one it may not, and
+//! forwards): a drag from an outlet to an inlet wires them, a new wire let go on the blank canvas opens the one add list
+//! for its outlet (the pick lands wired), a wired inlet dragged lifts its wire (onto another inlet: it moves, into
+//! nothing: it goes), ctrl + a right drag cuts the wires it crosses, a node dragged onto a wire stands between its ends
+//! in one step. While a wire is in the hand the inlets it may go into light; over one it may not, and
 //! where a drop was refused, the core's sentence stands at the pointer.
 use super::node_paint::{faded, Cam};
 use super::node_pick::DRAG;
@@ -125,10 +126,26 @@ impl Host {
         }
     }
 
+    /// a new wire let go on the blank canvas: the outlet it hangs from, which the add list wires its pick to
+    fn let_go_on_blank(&self, hand: &Hand) -> Option<protocol::spore_network::End> {
+        let Hand::Wire(held) = hand else { return None };
+        let blank = matches!(self.hit(self.cursor.0, self.cursor.1), Some(Hit::Nodes(NodeHit::Canvas)));
+        (held.lifted.is_none() && blank && self.nodes.pin_at(self.cursor).is_none()).then(|| protocol::spore_network::End { spore: held.from.clone(), port: held.out.clone() })
+    }
+
     /// The button let go with something in the hand: the core's edits are made as one step; refused, its sentence
-    /// stays where the pointer is.
-    pub(super) fn hand_release(&mut self) {
+    /// stays where the pointer is. A new wire let go on the blank canvas opens the add list there, wired to its outlet.
+    pub(super) fn hand_release(&mut self, library: &[deck_spores::registry::LibraryItem]) {
         let Some(hand) = self.nodes.hand.take() else { return };
+        if let Some(from) = self.let_go_on_blank(&hand) {
+            if self.locked {
+                self.refuse(super::live::LOCKED.to_string());
+                self.refused = Some(self.cursor);
+            } else if !self.open_row_spore_add(self.cursor, Some(&from), false, "", library) {
+                self.refused = Some(self.cursor);
+            }
+            return;
+        }
         let done = match self.hand_edits(&hand) {
             Ok(edits) if edits.is_empty() => return,
             Ok(_) if self.locked => Err(super::live::LOCKED.to_string()),
@@ -212,6 +229,48 @@ impl Host {
         let k = stay.unwrap_or(1.0);
         self.pointer(from.0 + (to.0 - from.0) * 0.5 * k, from.1 + (to.1 - from.1) * 0.5 * k);
         self.pointer(from.0 + (to.0 - from.0) * k, from.1 + (to.1 - from.1) * k);
+    }
+}
+
+impl Host {
+    /// A check run's row add (`--gesture show,row-add`): `row-add` right-clicks the blank row canvas, `row-add:pick`
+    /// then picks the first line, `row-add:wire:NODE.OUT` drags that outlet onto the blank canvas and lets it go. The
+    /// menu (or the added spore) stays for the shot; `release` is the gesture's second step.
+    pub(super) fn script_row_add(&mut self, spec: &str, release: bool) {
+        let rest = spec.strip_prefix("row-add").unwrap_or(spec);
+        let blank = if release { None } else { self.nodes_blank() };
+        if !release && blank.is_none() {
+            return tracing::error!("--gesture show,{spec}: no blank place on the row canvas");
+        }
+        let blank = blank.unwrap_or(self.cursor);
+        match (rest.strip_prefix(":wire:"), release) {
+            (Some(out), false) => {
+                let g = &self.nodes.graph;
+                let at = out.split_once('.').and_then(|(node, label)| {
+                    let i = g.node(node)?;
+                    Some((i, true, g.nodes[i].outs.iter().position(|p| p.label == label)?))
+                });
+                let Some((at, from)) = at.and_then(|at| Some((at, self.nodes.pin_place(at)?))) else {
+                    let outs: Vec<String> = g.nodes.iter().flat_map(|n| n.outs.iter().map(move |p| format!("{}.{}", n.id, p.label))).collect();
+                    return tracing::error!("--gesture show,{spec}: no outlet {out} on the row canvas, it has {}", outs.join(", "));
+                };
+                self.cursor = from;
+                self.press(Hit::Nodes(NodeHit::Pin(at.0, at.1, at.2)));
+                self.pointer((from.0 + blank.0) * 0.5, (from.1 + blank.1) * 0.5);
+                self.pointer(blank.0, blank.1);
+            }
+            (Some(_), true) => self.release(),
+            (None, false) => {
+                self.cursor = blank;
+                self.context(blank.0, blank.1);
+            }
+            (None, true) if rest == ":pick" => {
+                self.context_key(&winit::keyboard::Key::Named(winit::keyboard::NamedKey::Enter));
+            }
+            (None, true) => {}
+        }
+        let spores: Vec<String> = self.shown().rows.get(self.row).map(|r| r.weave.spores.iter().map(|s| s.id.clone()).collect()).unwrap_or_default();
+        tracing::info!("row-add {spec}: menu {}; spores [{}]; {}", self.context.is_some(), spores.join(", "), self.status);
     }
 }
 
@@ -443,6 +502,61 @@ mod tests {
         host.release();
         assert_eq!(wires(&host).len(), 2);
         assert!(!host.bad, "{}", host.status);
+    }
+
+    /// #1208 U5: a new wire let go on the blank canvas opens the one add list for its outlet; the listener picked lands
+    /// wired to it, its thread stored on the row and projected
+    #[test]
+    fn a_wire_let_go_on_the_blank_canvas_adds_a_listener_wired_to_it() {
+        let mut host = host(&[]);
+        let blank = host.nodes_blank().expect("a blank place on the row canvas");
+        press_pin(&mut host, "wall", true, "ends");
+        host.pointer(blank.0, blank.1);
+        host.release();
+        assert!(host.nodes.hand.is_none());
+        let lines = host.context_lines();
+        assert!(!lines.is_empty(), "the add list opens where the wire was let go: {}", host.status);
+        host.context_key(&winit::keyboard::Key::Named(winit::keyboard::NamedKey::Enter));
+        assert!(!host.bad, "{}", host.status);
+        let row = &host.shown().rows[0];
+        let added = row.weave.spores.last().unwrap_or_else(|| panic!("a listener stored: {lines:?} {}", host.status));
+        let wire = row.weave.threads.iter().find(|t| t.to.spore == added.id).expect("the let-go wire ends in it");
+        assert_eq!((wire.from.spore.as_str(), wire.from.port.as_str()), ("wall", "ends"));
+        let projected = deck_show::weave::show_weave(host.shown(), 0);
+        assert!(projected.threads.iter().any(|t| t.id == wire.id), "the wire is drawn with the row's weave");
+        assert!(projected.spores.iter().any(|s| s.id == added.id && s.home.is_some()));
+    }
+
+    /// a lifted wire let go on the blank canvas still goes, and a locked show opens no add list for a new one
+    #[test]
+    fn a_lifted_wire_goes_and_a_locked_show_offers_no_add() {
+        let w = wiring::thread("wall", "ends", "floor", "fire", Signal::Event);
+        let mut host = host(std::slice::from_ref(&w));
+        let blank = host.nodes_blank().unwrap();
+        press_pin(&mut host, "floor", false, "fire");
+        host.pointer(blank.0, blank.1);
+        host.release();
+        assert!(wires(&host).is_empty() && host.context.is_none(), "{}", host.status);
+        frame(&mut host);
+        host.locked = true;
+        press_pin(&mut host, "wall", true, "ends");
+        host.pointer(blank.0, blank.1);
+        host.release();
+        assert!(host.context.is_none());
+        assert_eq!(host.status, super::super::live::LOCKED);
+    }
+
+    /// #1208 U6: the scripted row add opens the menu on the blank canvas, by a right click or by a wire let go
+    #[test]
+    fn the_scripted_row_add_leaves_the_menu_open() {
+        let mut host = host(&[]);
+        host.script_row_add("row-add", false);
+        assert!(host.context_lines().iter().any(|l| l == "By hand"), "{:?}", host.context_lines());
+        let mut host = self::host(&[]);
+        host.script_row_add("row-add:wire:wall.ends", false);
+        assert!(matches!(host.nodes.hand, Some(Hand::Wire(_))));
+        host.script_row_add("row-add:wire:wall.ends", true);
+        assert!(host.context.is_some(), "{}", host.status);
     }
 
     #[test]

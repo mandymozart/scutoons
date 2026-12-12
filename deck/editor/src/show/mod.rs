@@ -1010,6 +1010,8 @@ pub struct Script {
     pub node_pin: Option<usize>,
     /// a wiring gesture in the node view (node_wire.rs `script_node_wire`)
     pub node_wire: Option<String>,
+    /// `--gesture show,<what>`: the row add on the node canvas (node_wire.rs `script_row_add`)
+    pub gesture: Option<String>,
     /// an edge of the rows band (`column:ID`, `row:ID`, `heads`) taken and moved by this many pixels, held for the
     /// screenshot (sizing.rs)
     pub band_drag: Option<(String, f32)>,
@@ -1065,6 +1067,11 @@ impl Host {
             98 | 104 => {
                 if let Some(spec) = &s.node_wire {
                     self.script_node_wire(spec, frame == 104);
+                }
+            }
+            102 | 108 => {
+                if let Some(spec) = s.gesture.as_deref().filter(|g| g.starts_with("row-add")) {
+                    self.script_row_add(spec, frame == 108);
                 }
             }
             97 => {
