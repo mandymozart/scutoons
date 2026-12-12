@@ -81,9 +81,9 @@ impl Host {
         self.nodes.handle(Event::Space(take)).0
     }
 
-    pub(super) fn nodes_release(&mut self) {
+    pub(super) fn nodes_release(&mut self, library: &[deck_spores::registry::LibraryItem]) {
         self.nodes.handle(Event::Release);
-        self.hand_release();
+        self.hand_release(library);
     }
 
     /// F over the canvas frames the selected nodes, or everything when none is
@@ -181,6 +181,13 @@ impl Host {
         let place = deck_spores::add::Place { canvas: &canvas, spore_ids: &taken };
         let landing = deck_spores::add::land(&place, candidate, at, addition.wire.clone());
         Ok(deck_show::rows::Edit::AddSpore { row, spore: landing.spore, at: landing.at, join: landing.join })
+    }
+
+    /// a blank place on the row canvas as drawn last, scanned on a grid across it (a check run's and a test's)
+    pub(super) fn nodes_blank(&self) -> Option<(f32, f32)> {
+        let c = self.nodes.canvas;
+        (1..12).flat_map(|ix| (1..12).map(move |iy| (c.x + c.w * ix as f32 / 12.0, c.y + c.h * iy as f32 / 12.0)))
+            .find(|at| matches!(self.hit(at.0, at.1), Some(Hit::Nodes(NodeHit::Canvas))))
     }
 
     /// a check run: `ids` selected as shift + clicks would, then F over the canvas frames them
@@ -449,18 +456,7 @@ mod tests {
     fn the_blank_row_canvas_adds_a_by_hand_spore() {
         let mut host = toy();
         frame(&mut host);
-        let c = host.nodes.canvas;
-        let mut blank = None;
-        'found: for ix in 1..12 {
-            for iy in 1..12 {
-                let at = (c.x + c.w * ix as f32 / 12.0, c.y + c.h * iy as f32 / 12.0);
-                if matches!(host.hit(at.0, at.1), Some(Hit::Nodes(NodeHit::Canvas))) {
-                    blank = Some(at);
-                    break 'found;
-                }
-            }
-        }
-        let (x, y) = blank.expect("a blank place on the row canvas");
+        let (x, y) = host.nodes_blank().expect("a blank place on the row canvas");
         assert!(host.context(x, y), "the right click opens the row's add offer");
         let lines = host.context_lines();
         assert!(lines.iter().any(|line| line == "By hand"), "{lines:?}");

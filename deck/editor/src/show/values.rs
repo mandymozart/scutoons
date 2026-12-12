@@ -185,7 +185,12 @@ impl Host {
 
     /// The button let go: a knob dragged to a new value is written into the cell (deck-show checks it).
     pub fn release(&mut self) {
-        self.nodes_release();
+        self.release_with_library(&[]);
+    }
+
+    /// `release` with the Library items the host holds: a wire let go on the blank node canvas offers them too.
+    pub fn release_with_library(&mut self, library: &[deck_spores::registry::LibraryItem]) {
+        self.nodes_release(library);
         self.wire_release();
         self.mix_release();
         self.edge_release();
