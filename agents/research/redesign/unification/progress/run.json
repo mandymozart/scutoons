@@ -911,10 +911,10 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1194,
-   "task": "#1194 u2: far canvas events exposed by default at deck:<deck>/story:<chapter>/<scene>/<rep>#<event>",
+   "task": "#1194 u3: a deck host that sends and receives far canvas events",
    "queue": [],
-   "recorded_at": "2026-12-11T22:48:55+01:00",
-   "dispatch_id": "list-20261211-claude-c-1194u2b",
+   "recorded_at": "2026-12-12T03:05:27+01:00",
+   "dispatch_id": "list-20261212-claude-c-1194u3",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1028,10 +1028,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1215,
-   "task": "#1215 U13: the browser's worker line and the fake-face browser check",
+   "task": "#1215 U14: run the fake-face browser check for real",
    "queue": [],
-   "recorded_at": "2026-12-12T02:23:43+01:00",
-   "dispatch_id": "list-20261212-deepseek-a-1215u13",
+   "recorded_at": "2026-12-12T03:20:28+01:00",
+   "dispatch_id": "list-20261212-deepseek-a-1215u14",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1198,13 +1198,6 @@
    "note": ""
   },
   {
-   "n": 1194,
-   "state": "running",
-   "title": "u2: far canvas events exposed by default at deck:<deck>/story:<chapter>/<scene>/<rep>#<event>",
-   "agent": "Claude C",
-   "note": ""
-  },
-  {
    "n": 1212,
    "state": "running",
    "title": "U1 of the prep, retry",
@@ -1254,9 +1247,16 @@
    "note": ""
   },
   {
+   "n": 1194,
+   "state": "running",
+   "title": "u3: a deck host that sends and receives far canvas events",
+   "agent": "Claude C",
+   "note": ""
+  },
+  {
    "n": 1215,
    "state": "running",
-   "title": "U13: the browser's worker line and the fake-face browser check",
+   "title": "U14: run the fake-face browser check for real",
    "agent": "DeepSeek A",
    "note": ""
   }
