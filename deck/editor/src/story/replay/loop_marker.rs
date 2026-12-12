@@ -1,5 +1,5 @@
 //! The loop warning's marker on the canvas (#1197 unit 3): `--gesture story,loop-marker --frames 14` on
-//! `deck/ui/src/story_editor/fixtures/loop.json` (`--story-fixture`), night or day (`--theme`). Story scene 25's video
+//! `deck/ui/src/story_editor/fixtures/loop-marker.json` (`--story-fixture`), night or day (`--theme`). Story scene 25's video
 //! slot holds its own canvas – a copy of "Scene to video" – with a listener of the slot's own failed runs, still
 //! unwired. A wire drawn from the listener's Events outlet to Render's Start inlet closes a loop of one: the status line
 //! says it and the canvas marks that wire where the event would come back (the warning's colour and a ring at the
