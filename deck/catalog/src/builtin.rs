@@ -571,9 +571,9 @@ fn build() -> Vec<Descriptor> {
         Audio,
         "events",
         "stage",
-        "A source from outside as a node (#430): `source` says which, `listen` is its name filter – the one place in a document that names a world event; its `events` output is cabled like a module's. `midi`: the events of the MIDI adapter. `dmx`: a DMX channel value on `value`, its threshold crossings on `events`. `generator`: the deck-events patch in its `patch` table runs here and its notes go down its cables only. `far`: another place named by its `address` – its `value` output carries the addressed control's newest value (#1159). An event input with no cable hears nothing.",
+        "A source from outside as a node (#430): `source` says which, `listen` is its name filter – the one place in a document that names a world event; its `events` output is cabled like a module's. `midi`: the events of the MIDI adapter. `dmx`: a DMX channel value on `value`, its threshold crossings on `events`. `generator`: the deck-events patch in its `patch` table runs here and its notes go down its cables only. `camera`: the face tracker's blink (`face.blink`, the one event a camera world node sends). `far`: another place named by its `address` – its `value` output carries the addressed control's newest value (#1159). An event input with no cable hears nothing.",
         &[eo("events", "what the source sends, the names in `listen`"), co("value", "a far or DMX source's continuous value (the newest that came); 0 until it comes")],
-        &[choice("source", &[Cow::Borrowed("midi"), Cow::Borrowed("dmx"), Cow::Borrowed("generator"), Cow::Borrowed("hand"), Cow::Borrowed("far")], "where the events come from")],
+        &[choice("source", &[Cow::Borrowed("midi"), Cow::Borrowed("dmx"), Cow::Borrowed("generator"), Cow::Borrowed("hand"), Cow::Borrowed("camera"), Cow::Borrowed("far")], "where the events come from")],
     ),
     // helpers only the batch evaluator runs (control strips of the browser's lowering)
     kind(F_BATCH | F_INTERNAL, "smooth", Control, "core", "control", "Smooths its input over `time` (a control helper).", &[ci("in", "the value"), ci("time", "glide time"), co("out", "the smoothed value")], &[lin("in", -1000.0, 1000.0, 0.0, "", "the value"), log("time", 0.001, 10.0, 0.1, "s", "glide time")]),

@@ -89,6 +89,26 @@ test('Hands: MIDI learn saves the deck\'s mappings at once, a bad stored line is
 	assert.equal(mappingKey(''), 'scutoons.live-deck.midi.guest');
 });
 
+test('Hands: a deck read before its rig played reads its stored mappings again when the knobs come (#1215 U13)', () => {
+	const c = controlsOf();
+	const seen: string[] = [];
+	c.load_text = (text) => {
+		seen.push(text);
+		return [];
+	};
+	const saved = new Map<string, string>([[mappingKey('plf'), 'camera jaw.open voice.ratio\n']]);
+	const store: Store = { get: (k) => saved.get(k) ?? null, set: (k, v) => saved.set(k, v) };
+	const h = new Hands(c, fakeDeck(), {}, store); // the silent deck: no knobs yet, so a stored line is refused
+	h.load('plf');
+	assert.deepEqual(seen, ['camera jaw.open voice.ratio\n'], 'read at load, with no knobs to name');
+	h.useParams(OWN_PARAMS, null);
+	assert.deepEqual(seen, ['camera jaw.open voice.ratio\n', 'camera jaw.open voice.ratio\n'], 'read again once the rig\'s knobs are set');
+	const blocked = new Hands(c, fakeDeck(), OWN_PARAMS, { get: () => null, set: () => {} }); // private mode: nothing stored
+	blocked.load('plf');
+	blocked.useParams(OWN_PARAMS, null);
+	assert.deepEqual(seen, ['camera jaw.open voice.ratio\n', 'camera jaw.open voice.ratio\n', ''], 'no stored text: the bindings stay in memory');
+});
+
 test('Hands: every motion sample reaches the controls and sets its mapped paths', () => {
 	const c = controlsOf();
 	const deck = fakeDeck();
