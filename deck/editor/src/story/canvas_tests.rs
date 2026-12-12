@@ -70,7 +70,7 @@ fn a_master_opened_with_no_slot_reads_unresolved_refuses_run_and_offers_the_slot
 #[test]
 fn a_master_without_wildcards_offers_no_try_on_and_its_right_click_says_it_is_shown_as_stored() {
     let mut story = story();
-    assert!(story.open_master(builtin::RENDER));
+    assert!(story.open_master(deck_spores::builtin::RENDER));
     let mut canvas = StoryCanvas::default();
     canvas.sync(&story);
     let master = canvas.master.as_ref().expect("the shipped Render opens as a master");
@@ -131,10 +131,17 @@ fn a_library_item_is_in_the_slots_add_rows() {
     let library = [registry::LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
     assert!(canvas.offer_add(&story, None, (12.0, 10.0), &library));
     let ask = canvas.take_add().expect("the add menu opens");
-    let row = ask.list.rows.iter().find(|row| row.addition.spore_kind == "library:catpope/scene:nave")
-        .expect("the Library item is one of menu::add_rows' rows");
-    assert_eq!(row.label, "catpope · Nave");
-    assert!(row.addable(), "{}", row.shown_detail());
+    let (candidate, addition) = {
+        let row = ask.list.rows.iter().find(|row| row.addition.spore_kind == "library:catpope/scene:nave")
+            .expect("the Library item is one of menu::add_rows' rows");
+        assert_eq!(row.label, "catpope · Nave");
+        assert!(row.addable(), "{}", row.shown_detail());
+        (row.candidate.clone(), row.addition.clone())
+    };
+    assert!(canvas.add_row(&mut story, ask.near.clone(), &candidate, addition.wire), "the slot host lands the picked candidate");
+    canvas.sync(&story);
+    let drawn = canvas.host.drawn.as_ref().expect("the canvas projects after the add");
+    assert!(drawn.weave.spores.iter().any(|spore| spore.kind == protocol::spore_checks::LIBRARY_SOURCE), "the Library source is projected");
 }
 
 /// #1225 unit 11: Render's preset item offers every deck-video preset, and the chosen one lands on the canvas where
@@ -181,7 +188,7 @@ fn the_renders_preset_offers_the_presets_and_the_chosen_one_is_stored() {
     let doc = story.canvas_doc().expect("the chapter draft");
     let weave = result_story::project(doc, &chapter, "story-fixture", "render", "render").unwrap();
     let render = weave.spores.iter().find(|spore| spore.id == "render").unwrap();
-    assert_eq!(builtin::render_preset(render), "master-png");
+    assert_eq!(deck_spores::builtin::render_preset(render), "master-png");
 }
 
 /// #1198 unit 3: a running loop's card reads its round and offers the Stop; a press on it stops the loop in the

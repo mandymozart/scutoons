@@ -13,7 +13,7 @@ use deck_spores::{
     view,
     weave,
 };
-use protocol::spore_checks::{SporeAddition, WireRefusal};
+use protocol::spore_checks::{Candidate, SporeAddition, WireRefusal};
 use protocol::spore_network::{Control, Direction, End, FaceEntry, Point, Signal, Weave};
 use protocol::spore_text::Language;
 use deck_space::rig::spore_face::AuthoredFaces;
@@ -84,6 +84,7 @@ pub(crate) struct CardMenu {
 }
 
 type ResultMenu = ((f32, f32), Vec<(result_edit::Row, result_edit::Command)>);
+type AddMenu = ((f32, f32), Point, std::rc::Rc<AddList>);
 
 #[derive(Default)]
 pub struct RigSpores {
@@ -105,7 +106,7 @@ pub struct RigSpores {
     result_rem: f32,
     result_edit: Option<result_edit::Command>,
     result_menu: Option<ResultMenu>,
-    add: Option<((f32, f32), std::rc::Rc<AddList>)>,
+    add: Option<AddMenu>,
     left_pressed: bool,
     last_press: Option<(Hit, std::time::Instant)>,
     pending: Option<Gesture>,
@@ -627,7 +628,8 @@ impl RigSpores {
         let Some(drawn) = &self.host.drawn else { return Ok(()) };
         let candidates = deck_spores::registry::on_rig_with_library(&bundle.spore_wire_checks(&self.context)?, from, library);
         let list = menu::add_rows(&drawn.weave, from, &candidates, self.language, &Access::default()).map_err(|why| why.sentence(self.language))?;
-        self.add = Some((at, std::rc::Rc::new(list)));
+        let near = self.host.world(at);
+        self.add = Some((at, near, std::rc::Rc::new(list)));
         Ok(())
     }
 
@@ -717,14 +719,26 @@ impl RigSpores {
         result_rig::edit(bundle, &self.context, command)
     }
 
-    pub fn take_add_menu(&mut self) -> Option<(u64, (f32, f32), std::rc::Rc<AddList>)> {
-        let (at, rows) = self.add.take()?;
-        Some((self.revision, at, rows))
+    pub fn take_add_menu(&mut self) -> Option<(u64, AddMenu)> {
+        let (at, near, rows) = self.add.take()?;
+        Some((self.revision, (at, near, rows)))
     }
 
-    pub fn apply_add(&self, bundle: &Bundle, revision: u64, addition: &SporeAddition) -> Result<Bundle, String> {
+    /// A picked add row: first deck-spores' one landing (the same candidate, free id, place and join every canvas
+    /// uses), then the rig driver's compiled part. The compiled rig keeps its own node ids and placement rules, so the
+    /// landing's stored spore is not written into the rig document.
+    pub fn apply_add(&self, bundle: &Bundle, revision: u64, candidate: &Candidate, near: Point, addition: &SporeAddition) -> Result<Bundle, String> {
         self.check_menu(bundle, revision)?;
-        bundle.add_spore(&self.context, addition)
+        let Some(drawn) = &self.host.drawn else { return Err("The rig canvas is no longer drawn.".into()) };
+        let taken: Vec<String> = drawn.weave.spores.iter().map(|spore| spore.id.clone()).collect();
+        let canvas = if self.context.is_empty() {
+            format!("rig:{}", bundle.rig.subject)
+        } else {
+            format!("rig:{}/{}", bundle.rig.subject, self.context)
+        };
+        let place = deck_spores::add::Place { canvas: &canvas, spore_ids: &taken };
+        let landing = deck_spores::add::land(&place, candidate, near, addition.wire.clone());
+        bundle.add_spore(&self.context, &landing.compiled_addition())
     }
 
     pub fn release(&mut self, cursor: (f32, f32), bundle: &Bundle, edit: bool) -> (bool, Option<Result<Bundle, String>>) {
@@ -1011,6 +1025,27 @@ mod tests {
         assert!(!panel.take_release(true));
     }
 
+    /// The rig host takes the same landing as the stored canvases, then hands the kind and join to the
+    /// rig driver's compiled part.
+    #[test]
+    fn a_rig_add_lands_through_the_shared_entry_before_compiling() {
+        let bundle = Bundle::core("character.catpope").unwrap().unwrap();
+        let mut panel = RigSpores { context: "voice".into(), ..RigSpores::default() };
+        panel.draw(
+            &mut DrawList::new(0.6), &Tokens::default(), &bundle, &std::collections::BTreeMap::new(),
+            Frame { area: Rect { x: 0., y: 0., w: 960., h: 720. }, cursor: (-1., -1.), secs: 0. },
+        );
+        panel.offer_add((12., 10.), None, &bundle, &[]).unwrap();
+        let (_, near, list) = panel.add.as_ref().expect("the add menu opens");
+        let row = list.rows.iter().find(|row| row.addition.spore_kind == "event:hand").expect("By hand is a row");
+        let hands = |bundle: &Bundle| bundle.instruments.iter().flat_map(|instrument| &instrument.nodes)
+            .filter(|node| node.kind == "world" && node.params.get("source").and_then(toml::Value::as_str) == Some("hand"))
+            .count();
+        let before = hands(&bundle);
+        let next = panel.apply_add(&bundle, panel.revision, &row.candidate, near.clone(), &row.addition).unwrap();
+        assert_eq!(hands(&next), before + 1, "the compiled rig gained one hand world node");
+    }
+
     /// #1208 U2: the rig host feeds the Library items it holds into the one add list; the fixture item is a row.
     #[test]
     fn a_library_item_is_in_the_rig_add_rows() {
@@ -1022,7 +1057,7 @@ mod tests {
         );
         let library = [deck_spores::registry::LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
         panel.offer_add((12., 10.), None, &bundle, &library).unwrap();
-        let (_, list) = panel.add.as_ref().expect("the add menu opens");
+        let (_, _, list) = panel.add.as_ref().expect("the add menu opens");
         let row = list.rows.iter().find(|row| row.addition.spore_kind == "library:catpope/scene:nave")
             .expect("the Library item is one of menu::add_rows' rows");
         assert_eq!(row.label, "catpope · Nave");

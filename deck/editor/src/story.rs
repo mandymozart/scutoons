@@ -447,16 +447,16 @@ impl App {
     /// The add menu the slot canvas asked for, opened as the kit's typeahead where it was asked.
     pub(crate) fn open_story_add_menu(&mut self) {
         let Some(ask) = self.story_editor.canvas.take_add() else { return };
-        let at = crate::adding::AddAt::Story { near: ask.near, library: ask.library };
+        let at = crate::adding::AddAt::Story { near: ask.near };
         self.menu = Some(crate::Menu {
             ta: ask.list.typeahead(ask.at.0, ask.at.1, false, ""), from: None, far: None, rigs: false,
             add: crate::adding::spore_choices(&at, &ask.list), far_new: None, scene: None, preset: None,
         });
     }
 
-    pub(crate) fn story_add(&mut self, near: protocol::spore_network::Point, addition: protocol::spore_checks::SporeAddition, library: &[deck_spores::registry::LibraryItem]) -> bool {
+    pub(crate) fn story_add(&mut self, near: protocol::spore_network::Point, candidate: &protocol::spore_checks::Candidate, join: Option<protocol::spore_checks::SporeJoin>) -> bool {
         let story = &mut self.story_editor;
-        story.canvas.add_row(&mut story.story, near, addition, library)
+        story.canvas.add_row(&mut story.story, near, candidate, join)
     }
 
     pub(crate) fn story_context(&mut self, x: f32, y: f32) -> bool {

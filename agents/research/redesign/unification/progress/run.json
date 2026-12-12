@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "dispatched",
+   "current": 1209,
+   "task": "#1209 U6 and U7: the next hosts onto the one canvas host",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-11T23:12:52+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-12T04:19:50+01:00",
+   "dispatch_id": "list-20261212-claude-b-1209u6",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -989,12 +989,12 @@
    "name": "Devin B",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "returned",
-   "current": 1208,
-   "task": "#1208 #1208 (S) U4: one landing, a deck-spores add for every place",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-12T02:00:05+01:00",
-   "dispatch_id": "list-20261211-devin-b-1208u4",
+   "recorded_at": "2026-12-12T04:19:42+01:00",
+   "dispatch_id": "",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "RETURN: feature/1208-u4 @ a409b134b contains main 94b7a8f27; exact-HEAD checks green; newer main cf0aa4c2d not contained; shepherd review/merge remains"
@@ -1027,11 +1027,11 @@
    "role": "worker",
    "color": "#4d6bfe",
    "state": "dispatched",
-   "current": 1215,
-   "task": "#1215 U14: run the fake-face browser check for real",
+   "current": 1222,
+   "task": "#1222 the editor draws an open holder as a hint (wireframe box or 3D pill like a spawn point)",
    "queue": [],
-   "recorded_at": "2026-12-12T03:20:28+01:00",
-   "dispatch_id": "list-20261212-deepseek-a-1215u14",
+   "recorded_at": "2026-12-12T04:20:07+01:00",
+   "dispatch_id": "list-20261212-deepseek-a-1222hold",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1163,25 +1163,11 @@
    "note": "RETURN: no missing cheap-lane unit; main already contains u5/u6"
   },
   {
-   "n": 1222,
-   "state": "running",
-   "title": "#1222 Default scene 1: blocking figure, working floor and key light as core rules",
-   "agent": "DeepSeek B",
-   "note": ""
-  },
-  {
    "n": 1205,
    "state": "running",
    "title": "#1205 add menu next unit",
    "agent": "Claude C",
    "note": ""
-  },
-  {
-   "n": 1208,
-   "state": "returned",
-   "title": "#1208 (S) U4: one landing, a deck-spores add for every place",
-   "agent": "Devin B",
-   "note": "RETURN: feature/1208-u4 @ a409b134b; checks green; newer main not contained"
   },
   {
    "n": 1225,
@@ -1233,13 +1219,6 @@
    "note": ""
   },
   {
-   "n": 1215,
-   "state": "running",
-   "title": "U14: run the fake-face browser check for real",
-   "agent": "DeepSeek A",
-   "note": ""
-  },
-  {
    "n": 1198,
    "state": "running",
    "title": "check: the merged tree of #1198 u4, #1197 u3 and #1194 u2",
@@ -1251,6 +1230,20 @@
    "state": "running",
    "title": "u3: merge main into feature/1197-u3 and repeat the checks",
    "agent": "DeepSeek C",
+   "note": ""
+  },
+  {
+   "n": 1209,
+   "state": "running",
+   "title": "U6 and U7: the next hosts onto the one canvas host",
+   "agent": "Claude B",
+   "note": ""
+  },
+  {
+   "n": 1222,
+   "state": "running",
+   "title": "the editor draws an open holder as a hint (wireframe box or 3D pill like a spawn point)",
+   "agent": "DeepSeek A",
    "note": ""
   }
  ],

@@ -63,7 +63,9 @@ export function videoCapture(stream: CameraStream): CameraCapture {
  *  close for the timer, the capture and the worker. */
 export function cameraWorkerEnv(stream: CameraStream, options: CameraWorkerOptions): CameraEnv {
 	const capture = (options.capture ?? videoCapture)(stream);
-	const now = options.now ?? performance.now;
+	// U14: `performance.now` detached from `performance` throws `Illegal invocation` in the browser, and this is the tick's
+	// default clock – so the default is a call, not the method (the tests' `now` hid it; a real page did not)
+	const now = options.now ?? (() => performance.now());
 	const handlers: ((sample: CameraSample) => void)[] = [];
 	let closed = false;
 	let busy = false;

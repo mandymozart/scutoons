@@ -11,15 +11,15 @@ use deck_space::rig::edit::node_kinds;
 use deck_catalog::Descriptor;
 use deck_space::rig::{Bundle, Instrument};
 use deck_space::scene_edit::Part;
-use protocol::spore_checks::SporeAddition;
+use protocol::spore_checks::{Candidate, SporeAddition};
 
 /// whose canvas an add menu belongs to
 #[derive(Debug, Clone, PartialEq)]
 pub enum AddAt {
-    /// the rig's, at the revision it was opened on
-    Rig(u64),
-    /// the slot canvas's, at the canvas place a spore lands, with the Library sources its rows were built with
-    Story { near: protocol::spore_network::Point, library: std::rc::Rc<[deck_spores::registry::LibraryItem]> },
+    /// the rig's, at the revision it was opened on and the canvas place the menu stood
+    Rig { revision: u64, near: protocol::spore_network::Point },
+    /// the slot canvas's, at the canvas place a spore lands
+    Story { near: protocol::spore_network::Point },
 }
 
 /// a row of the Add typeahead
@@ -31,11 +31,11 @@ pub enum Choice {
     Track(Box<Instrument>),
     /// a module of the catalog as a track: the instrument that wraps it, its descriptor
     Module(Box<(Instrument, Descriptor)>),
-    Spore { revision: u64, addition: SporeAddition },
+    Spore { revision: u64, near: protocol::spore_network::Point, addition: SporeAddition, candidate: Candidate },
     /// a row of the add menu that adds nothing: the one sentence says why (the menu stays open)
     Refused(String),
-    /// a spore added on the open chapter's slot canvas, where its menu stood, from the Library sources the menu held
-    StorySpore { near: protocol::spore_network::Point, addition: SporeAddition, library: std::rc::Rc<[deck_spores::registry::LibraryItem]> },
+    /// a spore added on the open chapter's slot canvas, where its menu stood
+    StorySpore { near: protocol::spore_network::Point, addition: SporeAddition, candidate: Candidate },
     /// the let-go wire's folded rows opened, the filter kept
     ShowAll { at: AddAt, list: std::rc::Rc<deck_spores::menu::AddList> },
     Header,
@@ -60,8 +60,8 @@ pub fn choices(track: Option<&str>, at_rig: bool, instruments: &[Instrument], mo
 pub(crate) fn spore_choices(at: &AddAt, list: &std::rc::Rc<deck_spores::menu::AddList>) -> Vec<Choice> {
     use deck_spores::menu::Pick;
     (0..list.slots()).map(|id| match (list.pick(id), at) {
-        (Pick::Add(row), AddAt::Rig(revision)) => Choice::Spore { revision: *revision, addition: row.addition.clone() },
-        (Pick::Add(row), AddAt::Story { near, library }) => Choice::StorySpore { near: near.clone(), addition: row.addition.clone(), library: library.clone() },
+        (Pick::Add(row), AddAt::Rig { revision, near }) => Choice::Spore { revision: *revision, near: near.clone(), addition: row.addition.clone(), candidate: row.candidate.clone() },
+        (Pick::Add(row), AddAt::Story { near }) => Choice::StorySpore { near: near.clone(), addition: row.addition.clone(), candidate: row.candidate.clone() },
         (Pick::Refuse(why), _) => Choice::Refused(why.into()),
         (Pick::ShowAll, _) => Choice::ShowAll { at: at.clone(), list: list.clone() },
         _ => Choice::Header,
@@ -137,8 +137,9 @@ impl crate::App {
             self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y), from: None, far: None, rigs: false, add, far_new: None, scene: None, preset: None });
             return;
         }
-        let Some((revision, (x, y), list)) = self.rig_spores.take_add_menu() else { return };
-        self.menu = Some(crate::Menu { ta: list.typeahead(x, y, false, ""), from: None, far: None, rigs: false, add: spore_choices(&AddAt::Rig(revision), &list), far_new: None, scene: None, preset: None });
+        let Some((revision, ((x, y), near, list))) = self.rig_spores.take_add_menu() else { return };
+        let at = AddAt::Rig { revision, near };
+        self.menu = Some(crate::Menu { ta: list.typeahead(x, y, false, ""), from: None, far: None, rigs: false, add: spore_choices(&at, &list), far_new: None, scene: None, preset: None });
     }
 
     /// whether the tree's plus can add at the level picked now: the scene's own levels but a member (members are
@@ -197,15 +198,15 @@ impl crate::App {
             }
             return;
         }
-        if let Choice::StorySpore { near, addition, library } = &c {
-            if !self.story_add(near.clone(), addition.clone(), library) {
+        if let Choice::StorySpore { near, addition, candidate } = &c {
+            if !self.story_add(near.clone(), candidate, addition.wire.clone()) {
                 self.refuse("Nothing was added.".into(), x, y);
             }
             return;
         }
-        if let Choice::Spore { revision, addition } = &c {
+        if let Choice::Spore { revision, near, addition, candidate } = &c {
             if !self.play.playing() && self.scene.is_none() {
-                let done = self.rig_spores.apply_add(&self.stage.bundle, *revision, addition);
+                let done = self.rig_spores.apply_add(&self.stage.bundle, *revision, candidate, near.clone(), addition);
                 self.change_spores(done, "Added spore".into(), x, y);
             }
             return;
