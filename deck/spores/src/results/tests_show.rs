@@ -2,11 +2,13 @@
 // its stable id owns results and prompt values independently of row/column renames, and a picked artifact is what the
 // cell shows.
 use deck_space::story::MadeBy;
+use protocol::spore_network as sp;
 use serde_json::{json, Value};
 
 use super::show::{self, pinned};
 use super::{Artifact, Item, ItemId, Results, Take};
 use crate::authoring::{self, CanvasDoc};
+use crate::{builtin, startup};
 
 const ROW: &str = "opening";
 const COLUMN: &str = "left";
@@ -167,6 +169,68 @@ fn clone_for_slot_folds_the_use_into_a_show_owned_copy_and_keeps_results() {
         show::shown(&doc, ROW, COLUMN).unwrap().as_deref(),
         Some("image:library/ink.webp")
     );
+}
+
+#[test]
+fn weaving_an_empty_cell_starts_with_a_by_hand_event_pick_and_locked_still_output() {
+    let mut doc = show_doc();
+    doc["rows"][0]["cells"][COLUMN] = json!({ "mode": "play" });
+    let id = show::weave_for_slot(&mut doc, ROW, COLUMN).unwrap();
+    assert_eq!(show::canvas(&doc, ROW, COLUMN), Some(id.as_str()));
+    assert_eq!(show::canvas_use(&doc, ROW, COLUMN).unwrap(), Some(authoring::Use::Home));
+
+    let stored = show::canvas_doc(&doc, &id).unwrap().unwrap();
+    assert_eq!(stored.home, show::owner("s", SLOT));
+    let ids: Vec<_> = stored.spores.iter().map(|spore| spore.id.as_str()).collect();
+    assert_eq!(ids, ["by-hand", "pick", builtin::OUTPUT]);
+    let [thread] = stored.threads.as_slice() else { panic!("expected one pick wire") };
+    assert_eq!((thread.from.spore.as_str(), thread.to.spore.as_str()), ("pick", builtin::OUTPUT));
+    assert_eq!(show::output_of(&stored).as_deref(), Some("still"));
+
+    let base = show::base(&doc, ROW, COLUMN);
+    assert!(base.is_none());
+    let requires = startup::slot(base.as_ref(), "opening left", "still");
+    let [output] = requires.as_slice() else { panic!("expected only the output") };
+    assert_eq!(output.locked, Some(true));
+    assert_eq!(output.item.kinds, Some(vec![sp::CarriedKind::Still]));
+}
+
+#[test]
+fn weaving_a_scene_cell_injects_its_source_and_a_reweave_keeps_the_old_canvas() {
+    let mut doc = show_doc();
+    let first = show::weave_for_slot(&mut doc, ROW, COLUMN).unwrap();
+    let original = doc["canvases"][&first].clone();
+    let second = show::weave_for_slot(&mut doc, ROW, COLUMN).unwrap();
+    assert_ne!(first, second);
+    assert_eq!(doc["canvases"][&first], original);
+    assert_eq!(show::slot(&doc, ROW, COLUMN).unwrap().unwrap().level, SLOT);
+    assert_eq!(show::canvas(&doc, ROW, COLUMN), Some(second.as_str()));
+    assert_eq!(cell(&doc)["canvas"]["source"].as_str(), Some("scene:nave"));
+
+    let stored = show::canvas_doc(&doc, &second).unwrap().unwrap();
+    assert!(stored.spores.iter().all(|spore| spore.id != builtin::SOURCE));
+    let base = show::base(&doc, ROW, COLUMN);
+    let requires = startup::slot(base.as_ref(), "opening left", "still");
+    let mut weave: sp::Weave = serde_json::from_value(json!({
+        "scope": "rig", "context": SLOT, "levels": [], "spores": [], "threads": [], "stubs": [], "problems": [],
+    })).unwrap();
+    authoring::author(&mut weave, &stored, &requires);
+    let source = weave.spores.iter().find(|spore| spore.id == builtin::SOURCE).unwrap();
+    assert_eq!(source.address, "scene:nave");
+    assert!(weave.problems.is_empty(), "{:?}", weave.problems);
+}
+
+#[test]
+fn long_cell_names_still_produce_valid_unique_generator_addresses() {
+    let row = "opening".repeat(8);
+    let column = "left".repeat(8);
+    let mut doc = show_doc();
+    doc["rows"][0] = json!({ "id": row, "cells": { (&column): { "mode": "play" } } });
+    let first = show::weave_for_slot(&mut doc, &row, &column).unwrap();
+    let second = show::weave_for_slot(&mut doc, &row, &column).unwrap();
+    assert_ne!(first, second);
+    assert!(deck_space::masters::master_id(&first).is_some());
+    assert!(deck_space::masters::master_id(&second).is_some());
 }
 
 #[test]
