@@ -72,6 +72,11 @@ fn wiring_the_second_listener_closes_the_loop_and_names_both_canvases() {
     assert!(scenes.contains(&"story-25") && scenes.contains(&"story-26"), "{scenes:?}");
     assert!(warnings[0].text.starts_with("this would close a loop: "), "{}", warnings[0].text);
     assert!(warnings[0].text.contains("story-25/render") && warnings[0].text.contains("story-26/render"));
+    // the core names the wire each step lands on (#1197 u3): the one wire of each canvas the loop closes through
+    assert!(warnings[0].steps.iter().all(|step| !step.wire.is_empty()), "{warnings:?}");
+    assert_eq!(loops::wires(&warnings, "story-25", "render").len(), 1);
+    assert_eq!(loops::wires(&warnings, "story-26", "render").len(), 1);
+    assert!(loops::wires(&warnings, "story-25", "blocking").is_empty(), "a slot not in the loop is not marked");
     // once drawn, the walk finds the same loop, and a wire that adds none warns of none
     apply(&mut doc, "story-26", &to_start("on-other"));
     assert_eq!(loops::loop_warnings(&doc, CHAPTER).unwrap(), warnings);
@@ -86,6 +91,8 @@ fn a_canvas_that_hears_its_own_failed_run_is_a_loop_of_one() {
     assert_eq!(warnings.len(), 1);
     assert_eq!(warnings[0].steps.len(), 1);
     assert_eq!(warnings[0].steps[0].spore, "render");
+    assert_eq!(loops::wires(&warnings, "story-25", "render").len(), 1);
+    assert_eq!(loops::wires(&warnings, "story-25", "render"), vec![warnings[0].steps[0].wire.clone()]);
 }
 
 /// a Library master whose listener hears its own use's failed run and starts Render again; `slot` is the film that may
@@ -139,6 +146,33 @@ fn picking_a_canvas_into_a_slot_and_switching_its_listener_on_each_warn_with_the
     assert_eq!(loops::loop_warnings(&doc, CHAPTER).unwrap().len(), 1);
     // switching it off again brings nothing new
     assert!(loops::listening(&doc, CHAPTER, "story-26", "film", "again").unwrap().is_empty());
+}
+
+#[test]
+#[ignore = "writes the editor's loop fixture (#1197 u3)"]
+fn build_the_editor_loop_fixture() {
+    let text = include_str!("../../../ui/src/story_editor/fixtures/canvas.json");
+    let mut fixture: Value = serde_json::from_str(text).unwrap();
+    // the story functions read a chapter, as the editor's draft holds it
+    let mut doc = fixture["chapters"][CHAPTER].clone();
+    let copy = story::clone_for_slot(&mut doc, CHAPTER, "story-25", "render").unwrap().unwrap();
+    let listener = builtin::address_candidate(&story::listen_address(CHAPTER, "story-25", "render", "canvas.failed"), "Failed");
+    let spore = builtin::candidate_spore(&listener, "again", &copy);
+    let at = Point { x: 11.0, y: 0.0 };
+    assert!(story::canvas_edit(&mut doc, CHAPTER, "story-25", "render", &Command::Add { spore: Box::new(spore), at, join: None }).unwrap());
+    // the fixture brings no loop yet: the listener has no wire
+    assert!(loops::loop_warnings(&doc, CHAPTER).unwrap().is_empty());
+    // and the wire the replay draws closes one, whose marker names the wire
+    let mut check = doc.clone();
+    let wire = Command::Connect { from: end("again", "events"), to: end("render", "start") };
+    assert!(story::canvas_edit(&mut check, CHAPTER, "story-25", "render", &wire).unwrap());
+    let warnings = loops::loop_warnings(&check, CHAPTER).unwrap();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].steps.iter().all(|step| !step.wire.is_empty()), "{warnings:?}");
+    assert_eq!(loops::wires(&warnings, "story-25", "render").len(), 1);
+    fixture["chapters"][CHAPTER] = doc;
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../ui/src/story_editor/fixtures/loop.json");
+    std::fs::write(path, serde_json::to_string_pretty(&fixture).unwrap()).unwrap();
 }
 
 #[test]

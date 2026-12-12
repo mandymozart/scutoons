@@ -18,7 +18,8 @@ use serde_json::Value;
 use super::{level, slots, targets, Published, Slot, StoryTrail};
 use crate::authoring::edit::Command;
 
-/// One wire end on a loop: the canvas in its slot and the spore whose inlet the wire ends at.
+/// One wire end on a loop: the canvas in its slot, the spore whose inlet the wire ends at, and the wire itself (the
+/// canvas thread's id, #1197) – what the editor marks where the loop would close.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LoopStep {
     pub scene: String,
@@ -26,6 +27,7 @@ pub struct LoopStep {
     /// the canvas's name as the Library shows it
     pub canvas: String,
     pub spore: String,
+    pub wire: String,
 }
 
 /// A loop that would close: its steps in the order the event goes round, and the sentence naming the canvases.
@@ -37,6 +39,9 @@ pub struct LoopWarning {
 
 type Node = (String, String, End);
 
+/// A walk step: the wire end and the thread of the canvas that lands on it.
+type Step = (Node, String);
+
 fn key(node: &Node) -> String {
     format!("{}/{}#{}.{}", node.0, node.1, node.2.spore, node.2.port)
 }
@@ -44,28 +49,30 @@ fn key(node: &Node) -> String {
 struct Walk<'a> {
     doc: &'a Value,
     chapter: &'a str,
-    after: HashMap<(String, String), Vec<Node>>,
+    after: HashMap<(String, String), Vec<Step>>,
     done: HashSet<String>,
-    path: Vec<Node>,
+    path: Vec<Step>,
     seen: HashSet<Vec<String>>,
-    found: Vec<Vec<Node>>,
+    found: Vec<Vec<Step>>,
 }
 
 impl Walk<'_> {
-    /// The wire ends the events of one slot's canvas reach: every listener of every event it may publish.
-    fn after(&mut self, scene: &str, representation: &str) -> Result<Vec<Node>, String> {
+    /// The wire ends the events of one slot's canvas reach: every listener of every event it may publish, each with the
+    /// thread that lands on it.
+    fn after(&mut self, scene: &str, representation: &str) -> Result<Vec<Step>, String> {
         let at = (scene.to_string(), representation.to_string());
         if let Some(known) = self.after.get(&at) {
             return Ok(known.clone());
         }
         let by = Slot::new(self.chapter, scene, representation);
-        let mut nodes: Vec<Node> = Vec::new();
+        let mut nodes: Vec<Step> = Vec::new();
         for name in canvas_events::ALL {
             let event = Published { by: by.clone(), name, trail: StoryTrail::new() };
             for target in targets(self.doc, &event, true)? {
                 let node = (target.slot.scene.clone(), target.slot.representation.clone(), target.to.clone());
-                if !nodes.contains(&node) {
-                    nodes.push(node);
+                let wire = target.wire.clone().unwrap_or_default();
+                if !nodes.iter().any(|(known, _)| *known == node) {
+                    nodes.push((node, wire));
                 }
             }
         }
@@ -73,13 +80,13 @@ impl Walk<'_> {
         Ok(nodes)
     }
 
-    fn visit(&mut self, node: Node) -> Result<(), String> {
-        if let Some(at) = self.path.iter().position(|known| *known == node) {
-            let mut cycle: Vec<Node> = self.path[at..].to_vec();
+    fn visit(&mut self, node: Node, wire: String) -> Result<(), String> {
+        if let Some(at) = self.path.iter().position(|(known, _)| *known == node) {
+            let mut cycle: Vec<Step> = self.path[at..].to_vec();
             // the loop starts at its smallest end, so the same loop found from another side reads the same
-            let first = (0..cycle.len()).min_by_key(|index| key(&cycle[*index])).unwrap_or(0);
+            let first = (0..cycle.len()).min_by_key(|index| key(&cycle[*index].0)).unwrap_or(0);
             cycle.rotate_left(first);
-            let mut id: Vec<String> = cycle.iter().map(key).collect();
+            let mut id: Vec<String> = cycle.iter().map(|(node, _)| key(node)).collect();
             if self.seen.insert(std::mem::take(&mut id)) {
                 self.found.push(cycle);
             }
@@ -88,9 +95,9 @@ impl Walk<'_> {
         if self.done.contains(&key(&node)) {
             return Ok(());
         }
-        self.path.push(node.clone());
-        for next in self.after(&node.0, &node.1)? {
-            self.visit(next)?;
+        self.path.push((node.clone(), wire));
+        for (next, wire) in self.after(&node.0, &node.1)? {
+            self.visit(next, wire)?;
         }
         self.path.pop();
         self.done.insert(key(&node));
@@ -120,8 +127,8 @@ pub fn loop_warnings(doc: &Value, chapter: &str) -> Result<Vec<LoopWarning>, Str
         found: Vec::new(),
     };
     for (scene, representation) in slots(doc) {
-        for node in walk.after(&scene, &representation)? {
-            walk.visit(node)?;
+        for (node, wire) in walk.after(&scene, &representation)? {
+            walk.visit(node, wire)?;
         }
     }
     Ok(walk
@@ -130,11 +137,12 @@ pub fn loop_warnings(doc: &Value, chapter: &str) -> Result<Vec<LoopWarning>, Str
         .map(|cycle| {
             let steps: Vec<LoopStep> = cycle
                 .iter()
-                .map(|(scene, representation, end)| LoopStep {
+                .map(|((scene, representation, end), wire)| LoopStep {
                     scene: scene.clone(),
                     representation: representation.clone(),
                     canvas: named(doc, scene, representation),
                     spore: end.spore.clone(),
+                    wire: wire.clone(),
                 })
                 .collect();
             let mut names: Vec<String> = steps.iter().map(|step| format!("{} at {}/{}", step.canvas, step.scene, step.representation)).collect();
@@ -142,6 +150,18 @@ pub fn loop_warnings(doc: &Value, chapter: &str) -> Result<Vec<LoopWarning>, Str
             LoopWarning { text: format!("this would close a loop: {}", names.join(" > ")), steps }
         })
         .collect())
+}
+
+/// The wires of the loops `found` that lie in the slot `scene`/`representation`'s canvas, in the loops' order, each
+/// once: what the editor marks where a loop would close. A wire of another slot's canvas shows there, not here.
+pub fn wires(found: &[LoopWarning], scene: &str, representation: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for step in found.iter().flat_map(|warning| &warning.steps) {
+        if step.scene == scene && step.representation == representation && !step.wire.is_empty() && !out.contains(&step.wire) {
+            out.push(step.wire.clone());
+        }
+    }
+    out
 }
 
 /// The loops `change` would close that the chapter does not already have: the document is copied, changed there, and

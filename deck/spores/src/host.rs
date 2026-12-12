@@ -129,6 +129,9 @@ pub struct Host {
     pub german: bool,
     /// the show clock the wires flow by, where the canvas shows a live rig
     pub flow: Option<f32>,
+    /// The wires the app marks (the loops that would close, #1197), by the canvas thread's id: their wire is drawn as
+    /// the warning it is. An id of a wire the weave no longer has is left out.
+    pub marked: Vec<String>,
 }
 
 impl Host {
@@ -205,12 +208,16 @@ impl Host {
         let top = head.h + if below { row.h } else { 0.0 };
         let canvas = Rect { y: area.y + top, h: (area.h - top).max(0.0), ..area };
         let laid = view::lay(t, &mut self.state, (&drawn.graph, &drawn.frames, doc, Some(&drawn.weave)), cursor, canvas);
+        let marked: Vec<usize> = drawn.thread_ids.iter().enumerate()
+            .filter(|(_, id)| self.marked.iter().any(|known| known == *id))
+            .map(|(index, _)| index)
+            .collect();
         let lent = view::Lent {
             weave: Some(&drawn.weave),
             german: self.german,
             flow: self.flow,
             lifted: self.hand.hand().and_then(|hand| hand.lifted),
-            marked: &[],
+            marked: &marked,
             editing: &|_| None,
         };
         self.hits.extend(view::paint(d, t, &mut self.state, (&drawn.graph, &laid, doc), lent, cursor));

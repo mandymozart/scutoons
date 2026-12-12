@@ -21,10 +21,12 @@ pub const CONDITION: &str = "condition";
 /// stopped by the trail; the loop counts its own passes and stops at its rounds.
 pub const LOOP: &str = "loop";
 
-/// An end a fired outlet reaches, and the loop spore it was reached through (the last one on the way), if any.
+/// An end a fired outlet reaches, the thread that lands on it (the wire a canvas shows, #1197), and the loop spore it
+/// was reached through (the last one on the way), if any.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Reached {
     pub end: End,
+    pub thread: String,
     pub via: Option<String>,
 }
 
@@ -63,7 +65,7 @@ pub fn reached_with(
                 continue;
             }
             let Some(spore) = gate_inlet(weave, &thread.to) else {
-                ends.push(Reached { end: thread.to.clone(), via: via.clone() });
+                ends.push(Reached { end: thread.to.clone(), thread: thread.id.clone(), via: via.clone() });
                 continue;
             };
             if spore.kind == CONDITION && !passes(spore) {

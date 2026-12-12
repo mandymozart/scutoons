@@ -87,6 +87,12 @@ impl Native {
         self.linked_scene = None;
     }
 
+    /// The loops a change beside the canvas – a canvas picked into its slot – would close (#1197): the canvas float
+    /// marks the wires of the slot it shows, a hint beside a change the pick already went through.
+    pub(crate) fn mark_canvas_loops(&mut self, found: &[deck_spores::results::story::loops::LoopWarning], scene: &str, representation: &str) {
+        self.canvas.mark_loops(found, scene, representation);
+    }
+
     fn read_chapter(&mut self, key: ChapterKey, api: &show::api::Api) {
         self.read(Read::Toons, api);
         self.read(Read::Toon(key.toon.clone()), api);
@@ -575,6 +581,7 @@ impl App {
                 "wildcards" => self.replay_story_wildcards(frames),
                 "by-hand" => self.replay_story_by_hand(frames),
                 "condition" => self.replay_story_condition(frames),
+                "loop" => self.replay_story_loop(frames),
                 "shot-picture" | "shot-frame" | "shot-unblocked" => self.replay_story_picture(frames, &representation),
                 _ => self.replay_story_gesture(frames, &representation),
             };

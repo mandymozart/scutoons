@@ -299,6 +299,22 @@ pub(crate) fn broken_wire(d: &mut DrawList, t: &Tokens, cam: &Cam, link: &Link, 
     }
 }
 
+/// A wire a loop would close through (#1197): the warning's colour with a halo round it, and a ring where it enters its
+/// inlet – the place the event would come back to. A marker, not a refusal, and no second colour of its own.
+pub fn looped(d: &mut DrawList, t: &Tokens, cam: &Cam, l: &Link, w: &Wire) {
+    let z = cam.z();
+    let thick = 1.4 * z * l.signal.weight();
+    let warn = t.color.warn;
+    for p in w.points().windows(2) {
+        d.segment(p[0], p[1], thick * 5.0, faded(warn, 0.16));
+    }
+    d.wire(w, thick * 1.3, warn, &[]);
+    let (x, y) = w.at(1.0);
+    let r = (t.size.rem(0.5) * z).max(3.0);
+    d.disc(x, y, r * 2.0, faded(warn, 0.22));
+    d.ring(x, y, r, warn);
+}
+
 /// note lines: `text` broken into lines of at most `per` characters, at spaces where it can
 fn wrap(text: &str, per: usize) -> Vec<String> {
     let per = per.max(4);
