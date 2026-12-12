@@ -137,3 +137,20 @@ fn every_event_of_a_far_use_is_offered_as_a_listener() {
     let spore = builtin::candidate_spore(far_ones[0], "x", "canvas");
     assert!(crate::menu::is_outside_event(&spore) && spore.address.starts_with("deck:left/story:"));
 }
+
+#[test]
+fn the_editors_far_fixture_runs_its_render_when_the_far_event_comes() {
+    // deck/ui/src/story_editor/fixtures/far.json: the by-hand fixture's blocking canvas with a listener of
+    // `deck:right/story:chapter:catpope:3/story-25/blocking#canvas.finished` wired to Render's start (the far replay)
+    let story: serde_json::Value = serde_json::from_str(include_str!("../../../ui/src/story_editor/fixtures/far.json")).unwrap();
+    let mut doc = story["chapters"][CHAPTER].clone();
+    let address = "deck:right/story:chapter:catpope:3/story-25/blocking#canvas.finished";
+    assert_eq!(far::listens(&doc, CHAPTER).unwrap(), Vec::<String>::new(), "an instance's listener is off until it is switched on");
+    assert!(story::switch_listener(&mut doc, CHAPTER, "story-25", "blocking", "far").unwrap());
+    assert_eq!(far::listens(&doc, CHAPTER).unwrap(), [address]);
+    let event = DeckEvent { address: address.into(), name: "canvas.finished".into(), props: Default::default(), dur_s: None, origin: Some("right".into()), trail: Some(vec!["00000000000000aa".into()]), rounds: None };
+    let (heard, sent) = far::hear(&mut doc, CHAPTER, "left", &event).unwrap_or_else(|why| panic!("the far event is refused: {why}"));
+    assert!(heard, "the listener fired");
+    let items = story::results(&doc, CHAPTER, "story-25", "blocking").unwrap().map_or(0, |results| results.items().len());
+    assert!(items >= 1, "Render ran and made a version: {items} items, sent {sent:?}");
+}

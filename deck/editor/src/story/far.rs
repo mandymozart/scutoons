@@ -12,17 +12,14 @@ impl App {
         let story = &mut self.story_editor.story;
         let Some(chapter) = story.chapter_key().map(|key| key.address()) else { return Vec::new() };
         let mut sent = Vec::new();
-        let played = story.edit_chapter("Hear a far event", |doc| match far::hear(doc, &chapter, deck, event) {
+        // what left is sent whether or not the draft changed: a refused run changes nothing and still says `canvas.refused`
+        story.edit_chapter("Hear a far event", |doc| match far::hear(doc, &chapter, deck, event) {
             Ok((true, out)) => {
                 sent = out;
                 Some(())
             }
             _ => None,
         });
-        if played {
-            sent
-        } else {
-            Vec::new()
-        }
+        sent
     }
 }
