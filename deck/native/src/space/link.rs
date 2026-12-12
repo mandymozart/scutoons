@@ -13,7 +13,7 @@
 use crate::live::socket::{self, Side};
 use crate::tempo::relay::ShowLink;
 use deck_engine::sensors::Sensors;
-use deck_space::far::{self, FarTable};
+use deck_space::far::{self, Chapter, FarTable};
 use deck_space::relay::{Client, Options, Out, DECKS};
 use protocol::{DeckGraph, DeckMidi, DeckQuality, DeckSynced, DeckValues, Pong, Role, SceneSync};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -42,6 +42,7 @@ enum Give {
     Quality(DeckQuality),
     Midi(DeckMidi),
     Far(FarTable),
+    Chapter(Box<dyn Chapter>),
     Story(bool),
     Column(Option<String>),
 }
@@ -77,10 +78,18 @@ impl Link {
         let (tx, outbox) = mpsc::channel();
         let status = Arc::new(Mutex::new(client.line()));
         let stop = Arc::new(AtomicBool::new(false));
-        let mut side = Deck { outbox, events, status: status.clone(), sync, seen: 0, show, far: far::Side::default(), sensors };
+        let mut side = Deck { outbox, events, status: status.clone(), sync, seen: 0, show, far: far::Side::default(), chapter: None, sensors };
         let halt = stop.clone();
         std::thread::Builder::new().name("cathedral".into()).spawn(move || socket::run(client, &mut side, &halt, None, POLL)).map_err(|e| e.to_string())?;
         Ok(Link { rx, tx, status, stop })
+    }
+}
+
+impl Link {
+    /// #1194 unit 3: this deck hosts `chapter` (deck-spores `story::far::Host`): the link asks the relay for what it listens
+    /// to, sends the canvas events its edits publish to whoever asked, and plays the far events that arrive on it
+    pub fn chapter(&self, chapter: Box<dyn Chapter>) {
+        let _ = self.tx.send(Give::Chapter(chapter));
     }
 }
 
@@ -108,6 +117,8 @@ struct Deck {
     seen: u64,
     show: Option<Arc<ShowLink>>,
     far: far::Side,
+    /// #1194 unit 3: the chapter this deck hosts, if one (`Link::chapter`): its canvas events go over the relay as `deck:<name>/…`
+    chapter: Option<Box<dyn Chapter>>,
     /// #1215 U12: the deck's sensor readings – a heard `hand.motion` lands here through U9's one writer (A6), on this
     /// thread, because the engine's sensors never wait (a seqlock) and its modules read the newest sample before a call
     sensors: Option<Arc<Sensors>>,
@@ -122,9 +133,13 @@ impl Side for Deck {
                 Give::Quality(q) => c.quality(q),
                 Give::Midi(m) => c.midi(m),
                 Give::Far(t) => self.far.attach(t, c, now),
+                Give::Chapter(chapter) => self.chapter = Some(chapter),
                 Give::Story(on) => c.set_story(now, on),
                 Give::Column(column) => c.set_column(column),
             }
+        }
+        if let Some(chapter) = self.chapter.as_mut() {
+            self.far.host(chapter.as_mut(), c, now);
         }
         self.far.poll(c, now);
         if let Some((n, r)) = self.sync.as_ref().and_then(|y| y.synced(self.seen)) {
