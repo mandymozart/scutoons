@@ -17,7 +17,7 @@ use deck_kit::editor::typeahead::{Item, Typeahead};
 use deck_show::question::{self, Offers, QuestionView, Set};
 use deck_show::rows::{self, Edit, PieceView};
 use deck_show::view;
-use deck_spores::menu::{self, Access, AddList, Pick};
+use deck_spores::menu::{AddList, Pick};
 use deck_ui::vote::{self as words, RULES};
 use std::sync::Arc;
 use winit::keyboard::{Key, NamedKey};
@@ -234,12 +234,11 @@ impl Host {
         let weave = deck_show::weave::show_weave(show, self.row);
         let sources = deck_spores::registry::Sources { library, ..deck_spores::registry::Sources::default() };
         let candidates = deck_spores::registry::candidates(&sources, &deck_spores::registry::Place::Row);
-        let Ok(list) = menu::add_rows(&weave, None, &candidates, protocol::spore_text::Language::English, &Access::default()) else { return false };
-        let list = std::rc::Rc::new(list);
-        let library = std::rc::Rc::from(library);
         let at = self.row_canvas_point(screen.0, screen.1);
+        let Ok(offer) = deck_spores::add::offer(&weave, None, &candidates, protocol::spore_text::Language::English, screen, at.clone()) else { return false };
+        let library = std::rc::Rc::from(library);
         self.typing = None;
-        self.context = Some(Context { ta: list.typeahead(screen.0, screen.1, show_all, query), offered: Offered::Spores { at, screen, list, library } });
+        self.context = Some(Context { ta: offer.typeahead(show_all, query), offered: Offered::Spores { at, screen, list: offer.list, library } });
         true
     }
 

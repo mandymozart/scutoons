@@ -8,7 +8,7 @@ use deck_spores::{
     host::{Canvas, Head, Host},
     hand::{DropTarget, LetGo, WireIntent, WirePreview},
     input::{Event, Gesture},
-    menu::{self, Access, Action, AddList, Line},
+    menu::{self, Action, Line},
     results::{edit as result_edit, rig as result_rig},
     view,
     weave,
@@ -84,7 +84,6 @@ pub(crate) struct CardMenu {
 }
 
 type ResultMenu = ((f32, f32), Vec<(result_edit::Row, result_edit::Command)>);
-type AddMenu = ((f32, f32), Point, std::rc::Rc<AddList>);
 
 #[derive(Default)]
 pub struct RigSpores {
@@ -106,7 +105,7 @@ pub struct RigSpores {
     result_rem: f32,
     result_edit: Option<result_edit::Command>,
     result_menu: Option<ResultMenu>,
-    add: Option<AddMenu>,
+    add: Option<deck_spores::add::Offer>,
     left_pressed: bool,
     last_press: Option<(Hit, std::time::Instant)>,
     pending: Option<Gesture>,
@@ -625,11 +624,9 @@ impl RigSpores {
 
     fn offer_add(&mut self, at: (f32, f32), from: Option<&End>, bundle: &Bundle, library: &[deck_spores::registry::LibraryItem]) -> Result<(), String> {
         if self.basis.as_ref() != Some(bundle) { return Err("The rig changed.".into()); }
-        let Some(drawn) = &self.host.drawn else { return Ok(()) };
         let candidates = deck_spores::registry::on_rig_with_library(&bundle.spore_wire_checks(&self.context)?, from, library);
-        let list = menu::add_rows(&drawn.weave, from, &candidates, self.language, &Access::default()).map_err(|why| why.sentence(self.language))?;
-        let near = self.host.world(at);
-        self.add = Some((at, near, std::rc::Rc::new(list)));
+        let Some(offer) = self.host.offer_add(from, at, &candidates, self.language) else { return Ok(()) };
+        self.add = Some(offer.map_err(|why| why.sentence(self.language))?);
         Ok(())
     }
 
@@ -719,9 +716,8 @@ impl RigSpores {
         result_rig::edit(bundle, &self.context, command)
     }
 
-    pub fn take_add_menu(&mut self) -> Option<(u64, AddMenu)> {
-        let (at, near, rows) = self.add.take()?;
-        Some((self.revision, (at, near, rows)))
+    pub fn take_add_menu(&mut self) -> Option<(u64, deck_spores::add::Offer)> {
+        Some((self.revision, self.add.take()?))
     }
 
     /// A picked add row: first deck-spores' one landing (the same candidate, free id, place and join every canvas
