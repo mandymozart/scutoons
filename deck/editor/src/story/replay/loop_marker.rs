@@ -1,4 +1,4 @@
-//! The loop warning's marker on the canvas (#1197 unit 3): `--gesture story,loop --frames 14` on
+//! The loop warning's marker on the canvas (#1197 unit 3): `--gesture story,loop-marker --frames 14` on
 //! `deck/ui/src/story_editor/fixtures/loop.json` (`--story-fixture`), night or day (`--theme`). Story scene 25's video
 //! slot holds its own canvas – a copy of "Scene to video" – with a listener of the slot's own failed runs, still
 //! unwired. A wire drawn from the listener's Events outlet to Render's Start inlet closes a loop of one: the status line
@@ -17,9 +17,9 @@ const L_LAST: u64 = 13;
 pub(super) const L_BEFORE_SHOT: u64 = 9;
 
 impl App {
-    pub(in crate::story) fn replay_story_loop(&mut self, frames: u64) -> Result<(), String> {
+    pub(in crate::story) fn replay_story_loop_marker(&mut self, frames: u64) -> Result<(), String> {
         if frames != L_LAST + 1 {
-            return Err(format!("--gesture story,loop requires --frames {}", L_LAST + 1));
+            return Err(format!("--gesture story,loop-marker requires --frames {}", L_LAST + 1));
         }
         if self.frames < 2 {
             return Ok(());

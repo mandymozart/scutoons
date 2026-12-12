@@ -64,7 +64,8 @@ pub enum Source {
     Midi,
     /// the motion adapter's rate-capped device events
     Motion,
-    /// the camera adapter's rate-capped blink; U7 fixes the node's vocabulary, the device feed is a later unit
+    /// the camera adapter's rate-capped blink; U7 fixed the node's vocabulary, U12 feeds it (the native deck's helper
+    /// through engine's one writer, a headless deck's `camera_input`, the browser's worker through the page)
     Camera,
     Generator,
     /// a DMX input channel: `channel` 1…512, `universe` the device-layer routing this spore suggests (never address

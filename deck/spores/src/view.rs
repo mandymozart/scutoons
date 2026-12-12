@@ -449,7 +449,7 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         let openable = spore.is_some_and(|spore| spore.can_open_editor == Some(true));
         let has_footer = hidden_counts[i] > 0 && !node.collapsed;
         let playable = spore.and_then(weave::event_outlet).is_some();
-        let worded = spore.is_some_and(|spore| crate::wildcard::Wildcard::of(spore).is_some() || (spore.kind == crate::builtin::CONDITION && spore.detail.is_some()));
+        let worded = spore.is_some_and(|spore| crate::wildcard::Wildcard::of(spore).is_some() || ((spore.kind == crate::builtin::CONDITION || spore.kind == crate::builtin::LOOP) && spore.detail.is_some()));
         let not_running = spore.filter(|spore| lent.weave.is_some_and(|weave| !crate::registry::spore_runs_in_scope(weave.scope, spore))).map(|_| {
             if lent.german { protocol::spore_text::Language::German } else { protocol::spore_text::Language::English }.text().not_running_here
         });

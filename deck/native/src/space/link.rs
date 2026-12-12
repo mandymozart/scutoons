@@ -12,6 +12,7 @@
 //! - **Far events (#442):** the engine's far side (`Wire::far`) goes to deck-space's `far::Side`, which asks, serves and moves them.
 use crate::live::socket::{self, Side};
 use crate::tempo::relay::ShowLink;
+use deck_engine::sensors::Sensors;
 use deck_space::far::{self, FarTable};
 use deck_space::relay::{Client, Options, Out, DECKS};
 use protocol::{DeckGraph, DeckMidi, DeckQuality, DeckSynced, DeckValues, Pong, Role, SceneSync};
@@ -62,7 +63,7 @@ impl Drop for Link {
 impl Link {
     /// Join `relay` (`ws://` or `wss://…/live/<code>`) as `join`; a deck announces `graph`, hands pushes to `sync`, plays beside `column`.
     #[allow(clippy::too_many_arguments)]
-    pub fn start(relay: &str, join: Join, token: Option<String>, nick: Option<String>, graph: Option<DeckGraph>, sync: Option<Box<dyn Syncs>>, show: Option<Arc<ShowLink>>, column: Option<String>) -> Result<Link, String> {
+    pub fn start(relay: &str, join: Join, token: Option<String>, nick: Option<String>, graph: Option<DeckGraph>, sync: Option<Box<dyn Syncs>>, show: Option<Arc<ShowLink>>, column: Option<String>, sensors: Option<Arc<Sensors>>) -> Result<Link, String> {
         let conductor = join == Join::Conductor;
         let mut o = Options::new(relay, if conductor { Role::Conductor } else { Role::Musician }, Some(GROUP));
         o.nick = nick;
@@ -76,7 +77,7 @@ impl Link {
         let (tx, outbox) = mpsc::channel();
         let status = Arc::new(Mutex::new(client.line()));
         let stop = Arc::new(AtomicBool::new(false));
-        let mut side = Deck { outbox, events, status: status.clone(), sync, seen: 0, show, far: far::Side::default() };
+        let mut side = Deck { outbox, events, status: status.clone(), sync, seen: 0, show, far: far::Side::default(), sensors };
         let halt = stop.clone();
         std::thread::Builder::new().name("cathedral".into()).spawn(move || socket::run(client, &mut side, &halt, None, POLL)).map_err(|e| e.to_string())?;
         Ok(Link { rx, tx, status, stop })
@@ -107,6 +108,9 @@ struct Deck {
     seen: u64,
     show: Option<Arc<ShowLink>>,
     far: far::Side,
+    /// #1215 U12: the deck's sensor readings – a heard `hand.motion` lands here through U9's one writer (A6), on this
+    /// thread, because the engine's sensors never wait (a seqlock) and its modules read the newest sample before a call
+    sensors: Option<Arc<Sensors>>,
 }
 
 impl Side for Deck {
@@ -171,6 +175,13 @@ impl Side for Deck {
             }
             Out::Deck(i) => {
                 let _ = self.events.send(i);
+            }
+            // #1215 U12: a deck hears a phone's motion (#1214) – the one writer for every sensor family (A6) takes it,
+            // where the module nodes that declare `motion` will read it before their next call
+            Out::HandMotion { motion, .. } => {
+                if let Some(sensors) = &self.sensors {
+                    crate::sensors::adopt_motion(sensors, &mut (), &motion);
+                }
             }
             other => { self.far.hear(&other, socket::now_ms()); }
         }

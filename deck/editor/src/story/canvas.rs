@@ -435,6 +435,28 @@ impl StoryCanvas {
         self.fire(story, end);
     }
 
+    /// The Stop control on a running loop's card (#1198, unit 3): the core stops it by hand through the same chapter
+    /// draft save as every canvas edit; the next projection reads "stopped by hand after N rounds" with no Stop row.
+    fn stop(&mut self, story: &mut Story, spore: String) {
+        let (Some(slot), Some(chapter)) = (story.canvas_slot().cloned(), Self::chapter(story)) else { return };
+        let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+        let why_too = why.clone();
+        let stopped = story.edit_chapter("Stop the loop", move |doc| {
+            match result_story::stop_loop(doc, &chapter, &slot.scene, &slot.representation, &spore) {
+                Ok(true) => Some(()),
+                Ok(false) => None,
+                Err(e) => {
+                    *why_too.borrow_mut() = Some(e);
+                    None
+                }
+            }
+        });
+        if !stopped {
+            let why = why.borrow_mut().take();
+            story.status = Some(why.unwrap_or_else(|| "The loop is not running.".into()));
+        }
+    }
+
     /// Let go of what belonged to a slot no longer shown (a chapter or slot change, a new results document).
     fn sync(&mut self, story: &Story) {
         if let Some(canvas) = story.canvas_master() {
@@ -1074,6 +1096,7 @@ impl StoryCanvas {
         let mut edits = Edits { story: &mut *story, marker: &mut self.marker, master: self.master.is_some() };
         match self.host.press(&mut edits, hit, (x, y), shift) {
             Some(Gesture::Text { spore, item }) => self.offer_text(story, spore, item, (x, y)),
+            Some(Gesture::Fire { spore, item }) if item == builtin::LOOP_STOP => self.stop(story, spore),
             Some(Gesture::Fire { item, .. }) if self.by_hand.press(story, &item) => {}
             Some(Gesture::Fire { spore, item }) => self.fire(story, End { spore, port: item }),
             _ => {}

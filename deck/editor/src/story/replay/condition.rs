@@ -73,8 +73,12 @@ impl App {
                 }
             }
             K_STOP_SHOT => {}
-            20 => { self.story_editor.story.pick(Pick::Shot(ShotKey { scene: SCENE.into(), shot: "25-1".into() })); }
+            // a press on the timeline, where the shot shows beside the canvas panel (it lies partly under it)
+            20 => self.story_click(&Pick::Shot(ShotKey { scene: SCENE.into(), shot: "25-1".into() }), false, MouseButton::Left)?,
             21 => {
+                if self.story_editor.story.selected_shot().map(|shot| shot.id.as_str()) != Some("25-1") {
+                    return Err("A press on shot 25-1 on the timeline did not pick it".into());
+                }
                 let play = self.condition_play()?;
                 self.replay_story_click(super::mid(play), MouseButton::Left);
             }
@@ -147,5 +151,39 @@ impl App {
         let drawn = deck_spores::weave::graph(&weave).weave;
         let detail = drawn.spores.iter().find(|spore| spore.id == "when").and_then(|spore| spore.detail.clone());
         Ok((detail, drawn.problems.into_iter().map(|problem| (problem.at, problem.text)).collect()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// every Story fixture's scene leaves the stage ground to the theme: an invert node with an amount turns it over (night white, day black), RULES H11
+    #[test]
+    fn every_story_fixture_stage_keeps_the_themes_ground() {
+        fn inverts<'a>(value: &'a serde_json::Value, found: &mut Vec<&'a serde_json::Value>) {
+            match value {
+                serde_json::Value::Object(map) => {
+                    if map.get("effect").is_some_and(|effect| effect == "invert") {
+                        found.push(value);
+                    }
+                    map.values().for_each(|inner| inverts(inner, found));
+                }
+                serde_json::Value::Array(items) => items.iter().for_each(|inner| inverts(inner, found)),
+                _ => {}
+            }
+        }
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/src/story_editor/fixtures");
+        let mut seen = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|ext| ext != "json") {
+                continue;
+            }
+            let fixture: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            let mut found = Vec::new();
+            inverts(&fixture, &mut found);
+            assert!(found.iter().all(|node| node["a"] == 0.0), "{}: an invert node with an amount turns the stage ground over: {found:?}", path.display());
+            seen += found.len();
+        }
+        assert!(seen >= 8, "the guard found only {seen} invert nodes: it is not reading the fixtures");
     }
 }

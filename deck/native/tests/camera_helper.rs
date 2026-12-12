@@ -154,6 +154,34 @@ fn a_crashed_helper_is_one_line_and_the_deck_plays_on() {
 }
 
 #[test]
+fn a_camera_sample_moves_the_mapped_parameter() {
+    let starts_at = marker("controls");
+    let (mut input, _env) = input_with(&["--fake", "--count", "3", "--interval", "200"], &starts_at);
+    let sensors = Sensors::default();
+    let mut controls = Controls::new(&["voice.cutoff"]);
+    assert_eq!(controls.load_text("camera jaw.open voice.cutoff\n"), Vec::<String>::new(), "the deck's controls text maps the mouth");
+    assert!(wanted(&controls), "and the mapping is what asks for the helper");
+    let mut applied: Vec<(String, f32)> = Vec::new();
+    // the deck's tick (U12): one step, and what the helper read is applied to the paths it maps
+    until(
+        || {
+            input.step_with(
+                wanted(&controls),
+                &sensors,
+                &mut |_sensor: Sensor, _status: Status| {},
+                |sample| applied.extend(controls.camera(sample).map(|(path, value)| (path.to_string(), value))),
+            );
+            !applied.is_empty()
+        },
+        "the fake helper's first sample on its mapped path",
+    );
+    // the fake's first line is jaw 0.8 (`deck/camera-helper/src/main.rs` `fixed`), and an expression is already 0..1
+    assert_eq!(applied[0].0, "voice.cutoff");
+    assert!((applied[0].1 - 0.8).abs() < 1e-6, "the mouth's 0.8 reached the mapped path as {}", applied[0].1);
+    let _ = input.step(false, &sensors, &mut |_sensor: Sensor, _status: Status| {});
+}
+
+#[test]
 fn a_deck_with_no_camera_source_starts_no_process() {
     let starts_at = marker("unmapped");
     let (mut input, _env) = input_with(&["--fake"], &starts_at);

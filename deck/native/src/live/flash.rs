@@ -43,6 +43,10 @@ pub enum In {
     Key(String),
     /// #481: a tap or a click at (x, y) of the screen, in its pixels
     Tap(f32, f32),
+    /// #1215 U12: a sensor's state as an adapter at this deck knows it (the camera helper's unavailable, denied or live,
+    /// the phone's motion) – the flash side is where the deck's report is, so the state is said from here
+    /// (`Flashed::set_sensor`, once per change), not written to a copy on the frame thread
+    Sensor(deck_engine::sensors::Sensor, deck_engine::sensors::Status),
 }
 
 /// #481: the deck's UI for the person at it, between this thread (it paints) and the frame thread (it shows).
@@ -90,6 +94,7 @@ impl Flasher {
                 Ok(In::Tap(x, y)) => {
                     self.face.tap(x, y, &mut self.flash, &mut self.fetched);
                 }
+                Ok(In::Sensor(sensor, status)) => self.flash.set_sensor(sensor, status),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
             }

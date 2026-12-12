@@ -72,6 +72,10 @@ impl Results {
                 (super::LoopPhase::Done, _) => format!("ran {} rounds", run.round),
                 (super::LoopPhase::Stopped, _) => format!("stopped by hand after {} rounds", run.round),
             });
+            // a running loop offers its Stop on the card (#1198, unit 3): the host draws the button, the app stops it
+            if run.phase == super::LoopPhase::Running {
+                crate::builtin::show_stop(spore);
+            }
         }
         for run in self.conditions() {
             let Some(spore) = weave.spores.iter_mut().find(|spore| spore.id == run.spore && spore.kind == crate::builtin::CONDITION) else { continue };

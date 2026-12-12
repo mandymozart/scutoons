@@ -49,7 +49,7 @@ pub mod deck;
 pub mod stage;
 
 use deck::{round, Deck, T0};
-use deck_core::sensors::MotionSample;
+use deck_core::sensors::{CameraSample, MotionSample};
 use deck_show::conductor::{Conductor, Now, Out};
 use deck_space::piece::{Found, What};
 use deck_space::rig::address::Place;
@@ -273,6 +273,22 @@ pub fn motion_input(deck: &mut Deck, conductor: Option<&mut Conductor>, sample: 
     let outs = if events > 0 {
         conductor
             .map(|c| c.on_event(deck_events::adapters::motion::SHAKE, Now::at((deck.now - T0).max(0.0) as u64)))
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    Ok((events, outs))
+}
+
+/// #1215 U12: one camera sample from a device adapter into this deck, as `motion_input` is. live-core's core takes the
+/// sample through the one writer (both camera sensors, A6) and decides the rate-capped blink (U7); when a blink happened
+/// the host hands the one event name to the show conductor, which alone decides whether a row fires. The conductor's outs
+/// are returned for the host to deliver like a hand-fired row's.
+pub fn camera_input(deck: &mut Deck, conductor: Option<&mut Conductor>, sample: &CameraSample) -> Result<(usize, Vec<Out>), String> {
+    let events = deck.camera(sample)?;
+    let outs = if events > 0 {
+        conductor
+            .map(|c| c.on_event(deck_events::adapters::camera::BLINK, Now::at((deck.now - T0).max(0.0) as u64)))
             .unwrap_or_default()
     } else {
         Vec::new()

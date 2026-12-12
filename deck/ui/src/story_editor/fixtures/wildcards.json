@@ -178,7 +178,7 @@
           "id": "negative",
           "kind": "shader",
           "effect": "invert",
-          "a": 1.0
+          "a": 0.0
         },
         {
           "id": "screen",
