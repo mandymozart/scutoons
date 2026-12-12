@@ -16,7 +16,7 @@ fn disconnected_event_is_lost_on_rejoin() {
         _ => None,
     }).filter(|m| m["kind"] == "deck.events").collect::<Vec<_>>();
     let event = DeckEvent { address: "/deck:left/character:catpope/lead:voice.notes".into(),
-        name: "music.note".into(), props: Default::default(), dur_s: Some(0.25) };
+        name: "music.note".into(), props: Default::default(), dur_s: Some(0.25), origin: None, trail: None, rounds: None };
     deck.start(0.0);
     join(&mut deck, 1.0);
     assert!(deck.events("c2", vec![event.clone()]));

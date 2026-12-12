@@ -954,7 +954,10 @@
         "address": { "type": "string", "description": "the absolute address the subscriber asked for" },
         "name": { "type": "string", "description": "the event's name (`music.note`, `story.cue`)" },
         "props": { "type": "object", "additionalProperties": { "type": "number" }, "description": "its numeric props by key (`pitch`, `vel`, `key`, `glide` …)" },
-        "dur_s": { "type": "number", "description": "a note's length in seconds (beats become seconds on the sender's tempo map); missing = a moment" }
+        "dur_s": { "type": "number", "description": "a note's length in seconds (beats become seconds on the sender's tempo map); missing = a moment" },
+        "origin": { "type": "string", "description": "#1194: a canvas event (`deck:<deck>/story:<chapter>/<scene>/<rep>#<event>`): the name of the deck it left (its `deck.toml` name); missing on a rig's event" },
+        "trail": { "type": "array", "items": { "type": "string" }, "description": "#1194: a canvas event: the opaque ids (FNV-1a 64, hex, made with the deck's name) of the wire ends its chain already fired, so a loop through several decks stops where it closes. No canvas, scene or spore name leaves a deck; only that deck can tell an id from a stranger's" },
+        "rounds": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 1000000 }, "description": "#1194: a canvas event: how often each loop spore (opaque id) let the chain through, so a loop's rounds count across decks" }
       },
       "required": ["address", "name", "props"],
       "additionalProperties": false
