@@ -18,14 +18,25 @@ pub(super) struct Gate {
     pub ends: Vec<End>,
     /// the thread that lands on each reached end (#1197: the wire on the canvas)
     pub wires: Vec<(End, String)>,
-    /// the loop spore (#1198) each end was reached through, for the ends that were
-    pub via: Vec<(End, String)>,
-    /// the ends a condition kept the event from, each with the sentence its canvas keeps
-    pub stops: Vec<(End, String)>,
+    /// the loop spores (#1198) each end was reached through, outermost first
+    pub via: Vec<(End, Vec<String>)>,
+    /// the ends a condition kept the event from, each with the sentence its canvas keeps and the loops on
+    /// the event's exact path to that condition (#1198 unit 4)
+    pub stops: Vec<Stop>,
     /// a broken expression's problems as the canvas says them: the run is refused
     pub refusals: Vec<String>,
     /// each condition the event met on its way, with whether it holds
     pub met: Vec<(String, bool)>,
+}
+
+/// One end a condition kept the event from: its wire end, the sentence the canvas keeps, and the loop
+/// spores the event passed on its way to the condition that refused it — the exact path whose running
+/// loops end (#1198 unit 4), not every loop the canvas holds.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Stop {
+    pub end: End,
+    pub sentence: String,
+    pub through: Vec<String>,
 }
 
 enum Verdict {
@@ -38,22 +49,37 @@ enum Verdict {
 /// that shot alone; `None` reads it for every shot, and it holds only when it holds for each of them.
 pub(super) fn gate(doc: &Value, slot: &Slot, weave: &Weave, fire: &End, only: Option<&str>) -> Result<Gate, String> {
     let mut gate = decide(doc, slot, weave, fire, only)?;
-    // a loop of no rounds lets nothing through, not even the first pass by hand
-    for (end, id) in std::mem::take(&mut gate.via) {
-        if super::loop_limit(weave, &id) == Some(0) {
+    // a loop of no rounds lets nothing through, not even the first pass by hand; a loop that holds a paid
+    // spore is refused, never cleared per round (#1198 unit 4)
+    for (end, through) in std::mem::take(&mut gate.via) {
+        let zero = through.iter().find(|id| super::loop_limit(weave, id) == Some(0)).map(|id| id.as_str().to_string());
+        let paid = paid_on(weave, &through);
+        if let Some(id) = zero {
             gate.ends.retain(|reached| *reached != end);
-            gate.stops.push((end, event_rules::loop_sentence(&id, 0)));
+            gate.stops.push(Stop { end, sentence: event_rules::loop_sentence(&id, 0), through });
+        } else if let Some((id, paid)) = paid {
+            gate.ends.retain(|reached| *reached != end);
+            gate.stops.push(Stop { end, sentence: event_rules::paid_loop_sentence(&id, &paid), through });
         } else {
-            gate.via.push((end, id));
+            gate.via.push((end, through));
         }
     }
     Ok(gate)
 }
 
+/// The first loop on `through` that holds a paid spore, with the loop's id and the spore's label.
+fn paid_on(weave: &Weave, through: &[String]) -> Option<(String, String)> {
+    through.iter().find_map(|id| {
+        let paid = crate::builtin::paid_in_loop(weave, id)?;
+        let label = if paid.label.trim().is_empty() { paid.id.clone() } else { paid.label.clone() };
+        Some((id.clone(), label))
+    })
+}
+
 /// The gate `fire` passes when no value is read (#1197): every condition passes whatever its expression says, and the
 /// ends reached through a loop spore are left out, a loop on purpose counts its own rounds and is no loop to warn of.
 pub(super) fn unread(weave: &Weave, fire: &End) -> Gate {
-    let mut gate = split(event_rules::reached_with(weave, fire, |_| true));
+    let mut gate = split(event_rules::walk_with(weave, fire, |_| true).reached);
     let through: Vec<End> = gate.via.iter().map(|(end, _)| end.clone()).collect();
     gate.ends.retain(|end| !through.contains(end));
     gate.via.clear();
@@ -63,24 +89,22 @@ pub(super) fn unread(weave: &Weave, fire: &End) -> Gate {
 fn decide(doc: &Value, slot: &Slot, weave: &Weave, fire: &End, only: Option<&str>) -> Result<Gate, String> {
     let verdicts = verdicts(doc, slot, weave, only)?;
     if verdicts.is_empty() {
-        return Ok(split(event_rules::reached_with(weave, fire, |_| true)));
+        return Ok(split(event_rules::walk_with(weave, fire, |_| true).reached));
     }
     let holds = |spore: &sp::Spore| matches!(verdicts.get(&spore.id), Some(Verdict::Holds) | None);
-    let mut kept: Vec<String> = Vec::new();
     let mut met: Vec<(String, bool)> = Vec::new();
-    let reached = event_rules::reached_with(weave, fire, |spore| {
+    let walk = event_rules::walk_with(weave, fire, |spore| {
         let passes = holds(spore);
         if !met.iter().any(|(id, _)| *id == spore.id) && matches!(verdicts.get(&spore.id), Some(Verdict::Holds | Verdict::Stops(_))) {
             met.push((spore.id.clone(), passes));
         }
-        if !passes && !kept.contains(&spore.id) {
-            kept.push(spore.id.clone());
-        }
         passes
     });
+    let event_rules::Walk { reached, refused: refused_gates } = walk;
     let mut gate = split(reached);
     gate.met = met;
-    for spore in kept.iter().filter_map(|id| weave.spores.iter().find(|spore| spore.id == *id)) {
+    for refused in &refused_gates {
+        let Some(spore) = weave.spores.iter().find(|spore| spore.id == refused.spore) else { continue };
         let sentence = match verdicts.get(&spore.id) {
             Some(Verdict::Stops(sentence)) => sentence.clone(),
             Some(Verdict::Broken(problem)) => {
@@ -91,8 +115,8 @@ fn decide(doc: &Value, slot: &Slot, weave: &Weave, fire: &End, only: Option<&str
         };
         for outlet in event_outlets(spore) {
             for end in event_rules::ends_reached_with(weave, &outlet, holds) {
-                if !gate.ends.contains(&end) && !gate.stops.iter().any(|(stopped, _)| *stopped == end) {
-                    gate.stops.push((end, sentence.clone()));
+                if !gate.ends.contains(&end) && !gate.stops.iter().any(|stop| stop.end == end) {
+                    gate.stops.push(Stop { end, sentence: sentence.clone(), through: refused.through.clone() });
                 }
             }
         }
@@ -108,8 +132,9 @@ fn label_of(weave: &Weave, id: &str) -> String {
 fn split(reached: Vec<event_rules::Reached>) -> Gate {
     let mut gate = Gate::default();
     for found in reached {
-        if let Some(via) = found.via {
-            gate.via.push((found.end.clone(), via));
+        let through = found.through;
+        if !through.is_empty() {
+            gate.via.push((found.end.clone(), through));
         }
         gate.wires.push((found.end.clone(), found.thread));
         gate.ends.push(found.end);

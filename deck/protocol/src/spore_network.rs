@@ -392,6 +392,10 @@ pub struct Spore {
 	pub label: String,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub detail: Option<String>,
+	/// The clearance a member must hold for this spore to run (a paid spore's, #1147); none: any member may.
+	/// A spore made from an add row keeps the row's clearance here, so a canvas can say what one costs to run.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub clearance: Option<String>,
 	/// What the spore is, in the one grammar.
 	pub address: String,
 	pub driver: Driver,

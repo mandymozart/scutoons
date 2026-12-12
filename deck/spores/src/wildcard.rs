@@ -120,6 +120,7 @@ impl Wildcard {
             family: sp::Family::Entity,
             label: self.label().into(),
             detail: Some("stands for what the canvas is used for; resolved from its slot".into()),
+            clearance: None,
             address: self.address(),
             driver: sp::Driver::Deck,
             ports: vec![sp::Port {

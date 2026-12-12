@@ -1589,6 +1589,7 @@ dependencies = [
  "deck-outputs",
  "deck-show",
  "deck-space",
+ "deck-spores",
  "deck-ui",
  "gilrs",
  "image",

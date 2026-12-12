@@ -90,6 +90,7 @@ fn spore(
         family,
         label: label.into(),
         detail: detail.map(str::to_string),
+        clearance: None,
         address,
         driver,
         interface: Some(sp::Interface { items }),
@@ -541,6 +542,43 @@ pub fn loop_text(spore: &sp::Spore) -> Option<&str> {
     spore.interface.as_ref()?.items.iter().find(|item| item.id == LOOP_ITEM)?.text.as_deref()
 }
 
+/// The spores one round of the loop `id` runs: what its event outlet reaches along the canvas's event wires,
+/// each spore's outlets followed, conditions and nested loops passing. `None`: `id` is no loop on `weave`.
+fn loop_body<'a>(weave: &'a sp::Weave, id: &str) -> Option<Vec<&'a str>> {
+    let spore = weave.spores.iter().find(|spore| spore.id == id && spore.kind == LOOP)?;
+    let mut body: Vec<&str> = Vec::new();
+    let mut todo: Vec<sp::End> = event_outlets(spore).collect();
+    while let Some(end) = todo.pop() {
+        for thread in &weave.threads {
+            if thread.from != end || thread.signal != sp::Signal::Event {
+                continue;
+            }
+            if body.contains(&thread.to.spore.as_str()) {
+                continue;
+            }
+            let Some(next) = weave.spores.iter().find(|spore| spore.id == thread.to.spore) else { continue };
+            body.push(&next.id);
+            todo.extend(event_outlets(next));
+        }
+    }
+    Some(body)
+}
+
+fn event_outlets(spore: &sp::Spore) -> impl Iterator<Item = sp::End> + '_ {
+    spore
+        .ports
+        .iter()
+        .filter(|port| port.signal == sp::Signal::Event && port.dir == sp::Direction::Out)
+        .map(|port| sp::End { spore: spore.id.clone(), port: port.id.clone() })
+}
+
+/// The paid spore (#1147) one round of the loop `id` runs, if one is on its chain: the spores its outlet reaches
+/// are the loop's body, so a paid spore there would cost again every round. `None`: the loop holds none.
+pub fn paid_in_loop<'a>(weave: &'a sp::Weave, id: &str) -> Option<&'a sp::Spore> {
+    let body = loop_body(weave, id)?;
+    weave.spores.iter().find(|spore| spore.clearance.is_some() && body.contains(&spore.id.as_str()))
+}
+
 /// The Stop control a running loop spore's card offers (#1198, unit 3): the interface item a press names. It is the
 /// projection's own, as "By hand"'s choice rows are: a stored canvas has no such item.
 pub const LOOP_STOP: &str = "loop:stop";
@@ -649,7 +687,7 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
         id if id.starts_with(CAMERA) => Some(CAMERA_DETAIL),
         _ => None,
     };
-    spore(
+    let mut made = spore(
         id,
         &candidate.id,
         candidate.family,
@@ -657,7 +695,10 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
         format!("{canvas}/{id}"),
         sp::Driver::Deck,
         candidate.items.clone(),
-    )
+    );
+    // a paid spore's clearance (#1147) stays on it, so a run can say what one costs
+    made.clearance = candidate.clearance.clone();
+    made
 }
 
 /// What a representation's slot takes its canvas's required output to be, by the stored `kind`

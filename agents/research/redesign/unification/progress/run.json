@@ -909,12 +909,12 @@
    "name": "Claude C",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1194,
-   "task": "#1194 u3: a deck host that sends and receives far canvas events",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [],
-   "recorded_at": "2026-12-12T03:05:27+01:00",
-   "dispatch_id": "list-20261212-claude-c-1194u3",
+   "recorded_at": "2026-12-12T03:57:22+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -1044,10 +1044,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1198,
-   "task": "#1198 u4: the exact-path condition ending and the paid-spore clearance in a loop",
+   "task": "#1198 check: the merged tree of #1198 u4, #1197 u3 and #1194 u2",
    "queue": [],
-   "recorded_at": "2026-12-12T01:15:03+01:00",
-   "dispatch_id": "list-20261212-deepseek-b-1198u4",
+   "recorded_at": "2026-12-12T03:59:37+01:00",
+   "dispatch_id": "list-20261212-deepseek-b-1198chk",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1060,10 +1060,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1197,
-   "task": "#1197 u3: a marker on the canvas for the loop hint",
+   "task": "#1197 u3: merge main into feature/1197-u3 and repeat the checks",
    "queue": [],
-   "recorded_at": "2026-12-12T00:34:27+01:00",
-   "dispatch_id": "list-20261212-deepseek-c-1197u3",
+   "recorded_at": "2026-12-12T03:59:43+01:00",
+   "dispatch_id": "list-20261212-deepseek-c-1197u3m",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1233,31 +1233,24 @@
    "note": ""
   },
   {
-   "n": 1197,
+   "n": 1215,
    "state": "running",
-   "title": "u3: a marker on the canvas for the loop hint",
-   "agent": "DeepSeek C",
+   "title": "U14: run the fake-face browser check for real",
+   "agent": "DeepSeek A",
    "note": ""
   },
   {
    "n": 1198,
    "state": "running",
-   "title": "u4: the exact-path condition ending and the paid-spore clearance in a loop",
+   "title": "check: the merged tree of #1198 u4, #1197 u3 and #1194 u2",
    "agent": "DeepSeek B",
    "note": ""
   },
   {
-   "n": 1194,
+   "n": 1197,
    "state": "running",
-   "title": "u3: a deck host that sends and receives far canvas events",
-   "agent": "Claude C",
-   "note": ""
-  },
-  {
-   "n": 1215,
-   "state": "running",
-   "title": "U14: run the fake-face browser check for real",
-   "agent": "DeepSeek A",
+   "title": "u3: merge main into feature/1197-u3 and repeat the checks",
+   "agent": "DeepSeek C",
    "note": ""
   }
  ],

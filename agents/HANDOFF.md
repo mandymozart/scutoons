@@ -10,11 +10,11 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-12T03:20+01:00 — main 5112282e9, not pushed
+STATE 2026-12-12T03:59+01:00 — main 437fc8f2a, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
-- Claude C: dispatched #1194 — #1194 u3: a deck host that sends and receives far canvas events [list-20261212-claude-c-1194u3]
+- Claude C: idle #None —  [-]
 - Mistral A: parked #None — Out of credits (owner 2026-12-11): no tasks until the owner says so [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — Out of credits (owner 2026-12-11): no tasks until the owner says so [list-20261209-mistral-b-u3]
 - Mistral C: parked #None — Out of credits (owner 2026-12-11): no tasks until the owner says so [list-20261209-mistral-c-prep2]
@@ -22,8 +22,8 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Devin B: returned #1208 — #1208 #1208 (S) U4: one landing, a deck-spores add for every place [list-20261211-devin-b-1208u4]
 - Devin C: dispatched #1212 — #1212 U1 of the prep, retry [list-20261211-devin-c-1212u1b] → #1206 u1: the show row as a weave, after #1203
 - DeepSeek A: dispatched #1215 — #1215 U14: run the fake-face browser check for real [list-20261212-deepseek-a-1215u14]
-- DeepSeek B: dispatched #1198 — #1198 u4: the exact-path condition ending and the paid-spore clearance in a loop [list-20261212-deepseek-b-1198u4]
-- DeepSeek C: dispatched #1197 — #1197 u3: a marker on the canvas for the loop hint [list-20261212-deepseek-c-1197u3]
+- DeepSeek B: dispatched #1198 — #1198 check: the merged tree of #1198 u4, #1197 u3 and #1194 u2 [list-20261212-deepseek-b-1198chk]
+- DeepSeek C: dispatched #1197 — #1197 u3: merge main into feature/1197-u3 and repeat the checks [list-20261212-deepseek-c-1197u3m]
 - Codex A: dispatched #1178 — #1178 the rest: optional sketch input, per the newest inventory comment [list-20261211-codex-a-1178cx] → #1178 optional sketch input, moved from mistral-b
 - Codex B: dispatched #1210 — #1210 generated canvas types, first unit of the newest inventory comment [list-20261211-codex-b-1210cx] → #1210 generated canvas types, moved from mistral-c
 - Codex C: dispatched #1206 — #1206 u1: the show row as a weave [list-20261211-codex-c-1206u1]
@@ -35,15 +35,15 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 437fc8f2a Merge #1198 U4: the exact-path condition ending and the paid-spore clearance in a loop. Refs #1198
+- 9e2b05891 Merge #1194 U3: a deck host that sends and receives far canvas events, proven over a real relay socket. Refs #1194
 - 5112282e9 Merge #1215 U13: the browser's camera worker line, the fake-face check script, camera in the source menu. Refs #1215
 - 6e106936b Merge #1194 u2: far canvas events at deck:<deck>/story:<chapter>/<scene>/<rep>#<event>. Refs #1194
 - 82b0c8473 Merge #1215 U12: the deck starts the helper, one sensor writer, the report line. Refs #1215
 - b0c8978d5 Merge main into feature/1194-u2. Refs #1194
 - cf0aa4c2d Merge #1199 u6: every story fixture's stage keeps the theme ground, condition docs. Refs #1199
 - 94b7a8f27 Merge #1198 u3: Stop and the round line on a running loop spore's card. Refs #1198
-- c70403316 Merge #1199 u5: the condition fixture's stage keeps the theme ground, the replay clicks the uncovered part of a shot. Refs #1199
-- 77c9eb21b Merge #1215 U11: the native tracker, MediaPipe Face Landmarker in the camera helper. Refs #1215
-Heavy lock: held by claude-c-1194u3 since 03:12 · waiting, in order: ·   1. deepseek-b-1198u4 ·   2. deepseek-c-1197
+Heavy lock: held by deepseek-a-1215u14 since 03:56 · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

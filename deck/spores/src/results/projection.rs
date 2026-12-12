@@ -190,6 +190,7 @@ fn card(
         family,
         label,
         detail,
+        clearance: None,
         picture,
         address: address.into(),
         driver: Driver::Editor,
