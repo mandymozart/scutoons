@@ -28,7 +28,7 @@ pub struct Landing {
 }
 
 impl Landing {
-    /// What a compiled driver takes of the landing: the canonical spore kind and the join. A rig compiles this into
+    /// What a compiled driver takes of the landing: the candidate's kind key and the join. A rig compiles this into
     /// its instrument; it does not store the landing's canvas spore, id or place.
     pub fn compiled_addition(&self) -> SporeAddition {
         SporeAddition { spore_kind: self.candidate_id.clone(), wire: self.join.clone() }
