@@ -867,17 +867,17 @@
    "name": "Claude A",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1199,
-   "task": "#1199 u5: the day-theme stage and the pick on shot 25-1",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1183,
      "note": "with #1179 u4 and u5: the proof on scene 25"
     }
    ],
-   "recorded_at": "2026-12-11T22:46:24+01:00",
-   "dispatch_id": "list-20261211-claude-a-1199u5",
+   "recorded_at": "2026-12-12T01:57:17+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -989,15 +989,15 @@
    "name": "Devin B",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "running",
+   "state": "returned",
    "current": 1208,
    "task": "#1208 #1208 (S) U4: one landing, a deck-spores add for every place",
    "queue": [],
-   "recorded_at": "2026-12-11T22:51:05+01:00",
+   "recorded_at": "2026-12-12T02:00:05+01:00",
    "dispatch_id": "list-20261211-devin-b-1208u4",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
-   "note": "owner authorized replacement worker ce7a1242 after original 3fb98654 wedged; existing branch was unchanged/clean"
+   "note": "RETURN: feature/1208-u4 @ a409b134b contains main 94b7a8f27; exact-HEAD checks green; newer main cf0aa4c2d not contained; shepherd review/merge remains"
   },
   {
    "id": "devin-c",
@@ -1028,10 +1028,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1215,
-   "task": "#1215 U12: the deck starts the helper, one sensor writer, the report line, the measured run",
+   "task": "#1215 U13: the browser's worker line and the fake-face browser check",
    "queue": [],
-   "recorded_at": "2026-12-12T00:34:27+01:00",
-   "dispatch_id": "list-20261212-deepseek-a-1215u12",
+   "recorded_at": "2026-12-12T02:23:43+01:00",
+   "dispatch_id": "list-20261212-deepseek-a-1215u13",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1044,10 +1044,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1198,
-   "task": "#1198 u3: the Stop button and the round on the card in the editor",
+   "task": "#1198 u4: the exact-path condition ending and the paid-spore clearance in a loop",
    "queue": [],
-   "recorded_at": "2026-12-11T22:46:19+01:00",
-   "dispatch_id": "list-20261211-deepseek-b-1198u3",
+   "recorded_at": "2026-12-12T01:15:03+01:00",
+   "dispatch_id": "list-20261212-deepseek-b-1198u4",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1178,10 +1178,10 @@
   },
   {
    "n": 1208,
-   "state": "running",
+   "state": "returned",
    "title": "#1208 (S) U4: one landing, a deck-spores add for every place",
    "agent": "Devin B",
-   "note": "replacement worker started after wedged original"
+   "note": "RETURN: feature/1208-u4 @ a409b134b; checks green; newer main not contained"
   },
   {
    "n": 1225,
@@ -1195,20 +1195,6 @@
    "state": "running",
    "title": "#1223 Default scene 2: first unfinished unit or prep",
    "agent": "DeepSeek B",
-   "note": ""
-  },
-  {
-   "n": 1198,
-   "state": "running",
-   "title": "u3: the Stop button and the round on the card in the editor",
-   "agent": "DeepSeek B",
-   "note": ""
-  },
-  {
-   "n": 1199,
-   "state": "running",
-   "title": "u5: the day-theme stage and the pick on shot 25-1",
-   "agent": "Claude A",
    "note": ""
   },
   {
@@ -1254,17 +1240,24 @@
    "note": ""
   },
   {
-   "n": 1215,
-   "state": "running",
-   "title": "U12: the deck starts the helper, one sensor writer, the report line, the measured run",
-   "agent": "DeepSeek A",
-   "note": ""
-  },
-  {
    "n": 1197,
    "state": "running",
    "title": "u3: a marker on the canvas for the loop hint",
    "agent": "DeepSeek C",
+   "note": ""
+  },
+  {
+   "n": 1198,
+   "state": "running",
+   "title": "u4: the exact-path condition ending and the paid-spore clearance in a loop",
+   "agent": "DeepSeek B",
+   "note": ""
+  },
+  {
+   "n": 1215,
+   "state": "running",
+   "title": "U13: the browser's worker line and the fake-face browser check",
+   "agent": "DeepSeek A",
    "note": ""
   }
  ],
