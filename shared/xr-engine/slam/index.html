@@ -1,0 +1,138 @@
+<!doctype html>
+<!--
+This product includes the XR Engine software developed by Niantic Spatial, Inc.
+Copyright © 2026 Niantic Spatial, Inc. All rights reserved.
+License: https://github.com/8thwall/engine/blob/main/LICENSE
+-->
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="robots" content="noindex" />
+		<title>SLAM sandbox</title>
+		<style>
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				overflow: hidden;
+				background: #050607;
+				color: #f4f0e8;
+				font:
+					1rem/1.45 system-ui,
+					sans-serif;
+			}
+			canvas#slam-stage {
+				position: fixed;
+				inset: 0;
+				width: 100%;
+				height: 100%;
+				touch-action: none;
+			}
+			main {
+				position: fixed;
+				inset: 0;
+				display: grid;
+				place-items: center;
+				padding: 1rem;
+				box-sizing: border-box;
+				background: rgb(5 6 7 / 0.88);
+			}
+			body.running main {
+				inset: auto 0 0;
+				display: block;
+				padding: 0.5rem;
+				background: none;
+				pointer-events: none;
+			}
+			section {
+				width: min(38rem, 100%);
+				padding: 1rem;
+				box-sizing: border-box;
+				border: 1px solid #f4f0e8;
+				background: rgb(5 6 7 / 0.9);
+				box-shadow: 0 0 2rem rgb(0 0 0 / 0.55);
+			}
+			body.running section {
+				width: auto;
+				padding: 0.4rem 0.6rem;
+				font-size: 0.8rem;
+				border-color: rgb(244 240 232 / 0.5);
+			}
+			h1 {
+				margin: 0 0 0.5rem;
+				font-size: 1.35rem;
+				font-weight: 650;
+			}
+			body.running h1,
+			body.running .long {
+				display: none;
+			}
+			p {
+				margin: 0.5rem 0;
+			}
+			button {
+				padding: 0.65rem 1rem;
+				border: 1px solid #f4f0e8;
+				border-radius: 999px;
+				background: #f4f0e8;
+				color: #050607;
+				font: inherit;
+				font-weight: 700;
+			}
+			button:disabled {
+				opacity: 0.45;
+			}
+			body.running button {
+				display: none;
+			}
+			pre {
+				margin: 0.6rem 0 0;
+				overflow-wrap: anywhere;
+				white-space: pre-wrap;
+				font-size: 0.8rem;
+			}
+			body.running pre {
+				margin: 0;
+			}
+			a {
+				color: #9ecbff;
+			}
+			.notice {
+				font-size: 0.78rem;
+				opacity: 0.82;
+			}
+			#status {
+				font-weight: 700;
+			}
+		</style>
+	</head>
+	<body>
+		<canvas id="slam-stage" aria-label="camera view"></canvas>
+		<main>
+			<section>
+				<h1>8th Wall SLAM sandbox</h1>
+				<p class="long">
+					Starts the open engine, loads the closed SLAM chunk, then places one upright 20 cm cube
+					where a floor point is tapped. Use the rear camera and walk around the cube.
+				</p>
+				<p class="long">
+					If the chunk is absent, install it locally as the owner:
+					<code>npm install @8thwall/engine-binary@1.0.0 --no-save</code>. The file is served
+					unmodified from that package; reload this page after installing.
+				</p>
+				<p id="status" role="status">loading</p>
+				<button id="start" type="button" disabled>Start camera</button>
+				<pre id="report"></pre>
+				<p class="notice">
+					This product includes the XR Engine software developed by Niantic Spatial, Inc. Copyright
+					© 2026 Niantic Spatial, Inc. All rights reserved.
+					<a href="/xr8-binary/LICENSE" target="_blank" rel="noreferrer"
+						>XR Engine License Agreement</a
+					>. Warranty disclaimers apply as stated there.
+				</p>
+			</section>
+		</main>
+		<script type="module" src="%main%"></script>
+	</body>
+</html>

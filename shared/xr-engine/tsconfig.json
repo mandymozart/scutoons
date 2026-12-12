@@ -18,5 +18,5 @@
 			"@shared/*": ["./osct/shared/*"]
 		}
 	},
-	"include": ["osct/**/*.ts", "src/**/*.ts", "way-b/**/*.ts"]
+	"include": ["osct/**/*.ts", "src/**/*.ts", "way-b/**/*.ts", "slam/**/*.ts"]
 }
