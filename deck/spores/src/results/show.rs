@@ -4,6 +4,7 @@
 //! cell for the edit; renaming them never rewrites the use.
 use deck_space::rig::content::Pin;
 use deck_space::variables;
+use protocol::spore_network as sp;
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -477,6 +478,41 @@ pub fn clone_for_slot(doc: &mut Value, row: &str, column: &str) -> Result<Option
     point_at(doc, row, column, &clone.id, None)?;
     pinned::prune(doc);
     Ok(Some(clone.id))
+}
+
+/// Weave a fresh still canvas owned by this play cell and return its address. The direct piece or file
+/// becomes the slot's source, which the authoring projector injects per use. Any former owned canvas
+/// stays in the show as an orphan.
+pub fn weave_for_slot(doc: &mut Value, row: &str, column: &str) -> Result<String, String> {
+    let cell = play_cell(doc, row, column)?;
+    let level = canvas_slot_of(cell)?.unwrap_or_else(|| free_slot_id(doc, row, column));
+    let home = owner(show_id(doc)?, &level);
+    let label = format!("{row} {column}");
+    let name = authoring::free_name(doc, &label);
+    let mut id_seed = slug(&label);
+    id_seed.truncate(56); // leave room for the collision suffix within a master's 64-byte id
+    let id = authoring::free_id(doc, &id_seed);
+    let takes = (sp::Signal::Picture, Some(sp::CarriedKind::Still));
+    let (spores, threads) = builtin::fresh(&id, &label, takes, false);
+    let fresh = authoring::CanvasDoc {
+        canvas: authoring::FORMAT,
+        id: id.clone(),
+        name,
+        home,
+        version: 1,
+        clone_of: None,
+        archived: false,
+        listeners_off: Default::default(),
+        variables: Default::default(),
+        spores,
+        threads,
+        stubs: Vec::new(),
+        layout: None,
+    };
+    authoring::store(doc, &fresh)?;
+    point_at(doc, row, column, &id, None)?;
+    pinned::prune(doc);
+    Ok(id)
 }
 
 /// The kind word the canvas's required output yields, for the Library pick's "what fits" (TRANSFORMS §6): the carried
