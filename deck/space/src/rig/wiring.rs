@@ -494,6 +494,7 @@ impl Played {
                         crate::world::Source::Motion => ("motion", None),
                         crate::world::Source::Camera => ("camera", None),
                         crate::world::Source::Dmx { .. } => ("dmx", None),
+                        crate::world::Source::Target(_) => ("target", n.str("address").map(str::to_owned)),
                         crate::world::Source::Generator => ("generator", None),
                         crate::world::Source::Far(a) => ("far", Some(a.to_string())),
                     };
@@ -504,7 +505,7 @@ impl Played {
         // #432: a far world node is drawn and cabled, and listed as not connected until #442 carries its events
         let problems = nodes
             .iter()
-            .filter_map(|n| n.world.as_ref().and_then(|w| w.address.as_ref()).map(|a| Problem::new(format!("world node '{}'", n.id), format!("listens over the relay for '{a}' – it plays only while the deck it names is in the session (#442)"))))
+            .filter_map(|n| n.world.as_ref().filter(|w| w.source == "far").and_then(|w| w.address.as_ref()).map(|a| Problem::new(format!("world node '{}'", n.id), format!("listens over the relay for '{a}' – it plays only while the deck it names is in the session (#442)"))))
             .collect();
         // the scene's links come first in the graph's list, a module's bound outputs after them
         let links = g

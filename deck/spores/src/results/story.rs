@@ -520,16 +520,11 @@ pub(crate) fn chapter_events(doc: &Value, chapter: &str) -> Vec<protocol::spore_
 /// A printed target's events (#1140, XR step 7): what a target in a scene of the chapter publishes when
 /// the phone's tracker – or the editor's found-by-hand – finds, loses or taps it
 /// (`deck_space::scene_targets::TargetEventKind`). Offered in the Chapter scope beside the canvases' own.
-pub const TARGET_EVENTS: [&str; 3] = ["target.found", "target.lost", "target.tap"];
+pub use deck_space::scene_targets::TARGET_EVENTS;
 
 /// A target event's name (`TargetEventKind::Found` → `target.found`).
 pub fn target_event(kind: deck_space::scene_targets::TargetEventKind) -> &'static str {
-    use deck_space::scene_targets::TargetEventKind as K;
-    match kind {
-        K::Found => TARGET_EVENTS[0],
-        K::Lost => TARGET_EVENTS[1],
-        K::Tap => TARGET_EVENTS[2],
-    }
+    kind.event_name()
 }
 
 /// The address an `event:address` spore stores for a target's event (#1140): the target as a part of

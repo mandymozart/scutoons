@@ -41,6 +41,22 @@ pub enum TargetEventKind {
     Tap,
 }
 
+pub const TARGET_EVENTS: [&str; 3] = ["target.found", "target.lost", "target.tap"];
+
+impl TargetEventKind {
+    pub fn event_name(self) -> &'static str {
+        match self {
+            Self::Found => TARGET_EVENTS[0],
+            Self::Lost => TARGET_EVENTS[1],
+            Self::Tap => TARGET_EVENTS[2],
+        }
+    }
+
+    fn from_event_name(name: &str) -> Option<Self> {
+        [Self::Found, Self::Lost, Self::Tap].into_iter().find(|kind| kind.event_name() == name)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TargetEvent {
     pub scene: String,
@@ -60,6 +76,18 @@ pub struct TargetListener {
 impl TargetListener {
     pub fn hears(&self, event: &TargetEvent) -> bool {
         self.scene == event.scene && self.target == event.target && self.on == event.kind
+    }
+
+    /// The rig listener uses the deck scene id, which can differ from a story's scene id.
+    pub fn from_rig_address(address: &str) -> Result<Self, String> {
+        let invalid = || format!("'{address}' is not a scene target event address");
+        let (path, name) = address.split_once('#').ok_or_else(invalid)?;
+        let path = path.strip_prefix("scene:").ok_or_else(invalid)?;
+        let (scene, target) = path.split_once("/targets/").ok_or_else(invalid)?;
+        crate::rig::address::word(scene, "target scene")?;
+        crate::rig::address::word(target, "target id")?;
+        let on = TargetEventKind::from_event_name(name).ok_or_else(invalid)?;
+        Ok(Self { scene: scene.into(), target: target.into(), on })
     }
 }
 

@@ -12,6 +12,7 @@ use super::Sequencing;
 use deck_core::tempo::BeatReader;
 use deck_core::tempo::TempoMap;
 use deck_events::{Event, Names, Route, Stats, Table};
+use deck_space::scene_targets::{TargetEvent, TargetListener};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
@@ -71,6 +72,7 @@ pub struct Events {
     pub(super) generators: Vec<(usize, Vec<super::evhost::Link>)>,
     // Source slot -> its own GUI button rings. Never included in take_far or the dispatcher.
     buttons: Vec<(String, Event, rtrb::Producer<Event>)>,
+    targets: Vec<(TargetListener, Event, rtrb::Producer<Event>)>,
     pub(super) patch_starts: std::collections::HashMap<String, Vec<PatchStart>>,
     sequencer: Option<Sequencer>,
     pub counters: Arc<Counters>,
@@ -143,6 +145,7 @@ impl Events {
             far_values: Vec::new(),
             dmx_values: Vec::new(),
             buttons: Vec::new(),
+            targets: Vec::new(),
             canvas: Default::default(),
             local_cards: Default::default(),
             patch_starts: Default::default(),
@@ -166,6 +169,13 @@ impl Events {
         let event = self.button_event(name)?;
         let (send, receive) = rtrb::RingBuffer::new(deck_events::graph::INJECT_CAP);
         self.buttons.push((slot, event, send));
+        Ok(receive)
+    }
+
+    pub(super) fn target_ring(&mut self, listener: TargetListener, name: &str) -> anyhow::Result<rtrb::Consumer<Event>> {
+        let event = self.button_event(name)?;
+        let (send, receive) = rtrb::RingBuffer::new(deck_events::graph::INJECT_CAP);
+        self.targets.push((listener, event, send));
         Ok(receive)
     }
 
@@ -226,6 +236,11 @@ impl Events {
                 let start = self.button_event(deck_space::world::HAND_START)?;
                 inlets.push(PatchStart { ring, canvas: None, publisher: publisher.clone(), midi: None, dmx: None, trigger: Some(start) });
             }
+            if let deck_space::world::Source::Target(listener) = world.source {
+                // A target transition starts the patch with the same note as a local press.
+                let ring = self.target_ring(listener, deck_space::world::HAND_START)?;
+                inlets.push(PatchStart { ring, canvas: None, publisher, midi: None, dmx: None, trigger: None });
+            }
             self.patch_starts.entry(target.id.clone()).or_default().extend(inlets);
         }
         Ok(())
@@ -250,6 +265,26 @@ impl Events {
             tx.push(event.clone()).map_err(|_| "The event inlet is full.")?;
         }
         Ok(count)
+    }
+
+    /// Deliver only to wired listeners that match the deck scene, target and transition.
+    pub fn target_input(&mut self, event: &TargetEvent) -> usize {
+        let mut delivered = 0;
+        let mut capped = 0;
+        for (_, message, tx) in self.targets.iter_mut().filter(|(listener, _, _)| listener.hears(event)) {
+            if tx.push(message.clone()).is_ok() {
+                delivered += 1;
+            } else {
+                capped += 1;
+            }
+        }
+        if delivered > 0 {
+            self.counters.routed.fetch_add(delivered as u64, Ordering::Relaxed);
+        }
+        if capped > 0 {
+            self.counters.capped.fetch_add(capped, Ordering::Relaxed);
+        }
+        delivered
     }
 
     pub fn mode(&self) -> Sequencing {

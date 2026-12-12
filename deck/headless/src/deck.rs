@@ -231,6 +231,11 @@ impl Deck {
         self.host.core().ok_or_else(|| "no scene loaded".to_string()).map(|core| core.dmx_input_report(universe, ch, values))
     }
 
+    /// The scene tracker's event, through the same rig input as a live host.
+    pub fn target_input(&mut self, event: &deck_space::scene_targets::TargetEvent) -> Result<usize, String> {
+        self.host.core().ok_or_else(|| "no scene loaded".to_string()).map(|core| core.target_input(event))
+    }
+
     /// #1214: one motion sample into the core – the device input path in miniature; the answer is its shake count (0 or 1).
     pub fn motion(&mut self, sample: &deck_core::sensors::MotionSample) -> Result<usize, String> {
         self.host.core().ok_or_else(|| "no scene loaded".to_string()).map(|core| core.motion_input(sample))

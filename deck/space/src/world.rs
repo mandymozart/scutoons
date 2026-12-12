@@ -13,6 +13,7 @@
 //!   frame's motion/luma stay control sources (`face:jawOpen`, `frame:motion` and their kin), not events
 //! - `dmx` – a DMX input channel (1–512): its newest level on `value`, crossings of `threshold` as `dmx.cross` on
 //!   `events`; `universe` is only the spore's suggestion to the device layer's routing, never address grammar
+//! - `target` – one found, lost or tap event from a specific target in a deck scene
 //! - `generator` – the deck-events patch in its `patch` table run by the node itself (the engine's `Host`), its notes
 //!   going down its cables and nowhere else, so two generators stay apart; `listen` names what leaves it (`music.note`)
 //! - `far` – another scene, character, rig or deck, named by its `address` (rig/address.rs: a place before the leaf,
@@ -23,6 +24,7 @@
 //!   node used for the value alone may leave `listen` empty.
 use crate::graph::Node;
 use crate::rig::address::Address;
+use crate::scene_targets::TargetListener;
 use anyhow::{anyhow, bail, Result};
 use deck_events::patch::{NoteNames, Patch};
 use deck_events::Names;
@@ -71,6 +73,7 @@ pub enum Source {
     /// a DMX input channel: `channel` 1…512, `universe` the device-layer routing this spore suggests (never address
     /// grammar, owner 2026-12-08), `threshold` the DMX level whose crossings are `dmx.cross` events
     Dmx { channel: u16, universe: Option<u16>, threshold: u8 },
+    Target(TargetListener),
     /// another place's events (#432), carried over the relay by the deck's link (far.rs, #442)
     Far(Address),
 }
@@ -144,7 +147,7 @@ pub fn sound_events(kind: &str, params: &toml::Table) -> &'static [&'static str]
 
 impl World {
     pub fn local_note_start(&self) -> bool {
-        matches!(self.source, Source::Hand | Source::Canvas(_))
+        matches!(self.source, Source::Hand | Source::Canvas(_) | Source::Target(_))
             || (self.source == Source::Midi && self.listen.iter().any(|name| name == "midi.note"))
             || (self.source == Source::Motion && self.listen.iter().any(|name| name == deck_events::adapters::motion::SHAKE))
             || (self.source == Source::Camera && self.listen.iter().any(|name| name == deck_events::adapters::camera::BLINK))
@@ -178,6 +181,10 @@ impl World {
                 let threshold = integer(params, "threshold", 0, 255).map_err(at)?.unwrap_or(128) as u8;
                 Source::Dmx { channel, universe, threshold }
             }
+            Some("target") => {
+                let address = str("address").ok_or_else(|| at("a target source needs a scene target event address".into()))?;
+                Source::Target(TargetListener::from_rig_address(address).map_err(at)?)
+            }
             Some("generator") => Source::Generator,
             Some("far") => match str("address") {
                 Some(text) => {
@@ -189,8 +196,8 @@ impl World {
                 }
                 None => return Err(at("a far source needs an `address` (character:<id>/<track>:<node>.<port>, /deck:<id>/scene:<id>/…)".into())),
             },
-            Some(other) => return Err(at(format!("unknown source '{other}' (hand, midi, motion, camera, dmx, generator, far, canvas)"))),
-            None => return Err(at("it needs a `source` (hand, midi, motion, camera, dmx, generator, far, canvas)".into())),
+            Some(other) => return Err(at(format!("unknown source '{other}' (hand, midi, motion, camera, dmx, target, generator, far, canvas)"))),
+            None => return Err(at("it needs a `source` (hand, midi, motion, camera, dmx, target, generator, far, canvas)".into())),
         };
         let listen: Vec<String> = match params.get("listen") {
             Some(toml::Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect(),
@@ -249,6 +256,11 @@ impl World {
             Source::Dmx { .. } => {
                 if let Some(n) = listen.iter().find(|n| n.as_str() != deck_events::adapters::dmx::CROSS) {
                     bail!("world node '{id}': DMX sends {}, not '{n}'", deck_events::adapters::dmx::CROSS);
+                }
+            }
+            Source::Target(ref listener) => {
+                if listen != [listener.on.event_name()] {
+                    bail!("world node '{id}': the target address names {}", listener.on.event_name());
                 }
             }
             Source::Generator => {

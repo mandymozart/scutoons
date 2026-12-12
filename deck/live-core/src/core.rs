@@ -226,6 +226,11 @@ impl Core {
         self.handles.events.fire_spore(slot)
     }
 
+    /// Feed a transition already emitted by the scene tracker to the rig's target listeners.
+    pub fn target_input(&mut self, event: &deck_space::scene_targets::TargetEvent) -> usize {
+        self.handles.events.target_input(event)
+    }
+
     /// #1213: one input universe's DMX frame (`ch` its first 1-based channel). deck-events' DMX adapter owns the latest
     /// levels and threshold crossings; every DMX world spore whose channel is inside the range and whose suggested
     /// universe is open or matches gets the newest level as a control value 0…1, and crossings are routed synchronously
