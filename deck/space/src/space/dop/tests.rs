@@ -537,6 +537,29 @@ fn a_shot_aims_at_an_address_and_every_camera_shows_itself() {
     assert!(s.segment_to_pixels(eye + (eye - ahead), eye + (eye - ahead) * 2.0).is_none());
 }
 
+/// A target in this scene by its scene's id is found here, another scene's is not; a target that goes missing holds where
+/// it last stood – the aim and the focus do not jump – and the stage says it holds
+#[test]
+fn a_target_resolves_where_its_scene_plays_and_a_missing_one_holds() {
+    let mut cam = camera();
+    cam.shots[1].aim = Some("scene:duet > item:incense_burner".into());
+    cam.shots[0].focus_on = Some("scene:nave > item:incense_burner".into());
+    let mut s = cast_stage(cam);
+    let at = s.aim_point("item:incense_burner").expect("the item stands");
+    assert_eq!(s.aim_point("scene:duet > item:incense_burner"), Some(at), "its own scene by id");
+    assert_eq!(s.aim_point("scene:nave > item:incense_burner"), None, "another scene's is not on this stage");
+    assert_eq!(s.aim_point("deck:left > item:incense_burner"), None, "nor another deck's");
+    s.see_targets();
+    assert!(s.shot_view("close").unwrap().target.distance(at) < 1e-5);
+    assert_eq!(s.dop.targets.held().count(), 0, "a target never found is not held: it has no last place");
+    s.cast.retain(|c| c.who.place() != "item:incense_burner");
+    assert_eq!(s.aim_point("scene:duet > item:incense_burner"), None, "gone");
+    s.see_targets();
+    assert!(s.shot_view("close").unwrap().target.distance(at) < 1e-5, "it holds where it last stood");
+    assert_eq!(s.dop.targets.held().collect::<Vec<_>>(), ["scene:duet > item:incense_burner"], "and says so");
+    assert!(!s.dop.targets.saw("scene:duet > item:incense_burner", None), "said once");
+}
+
 /// Upright (a phone in portrait) the free view widens; a shot's own lens wins and is never widened
 #[test]
 fn a_shots_lens_wins_over_the_portrait_widening() {

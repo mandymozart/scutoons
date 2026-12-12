@@ -915,7 +915,7 @@ impl SceneDocument {
             };
             let per_bar = number("beats").or_else(|| number("per_bar")).unwrap_or(4.0).round().clamp(1.0, 32.0) as u32;
             let bpm = number("bpm").unwrap_or(120.0).max(1.0);
-            c.problems_on_clock(&holders, per_bar, bpm, &mut out);
+            c.problems_on_clock(crate::rig::address::AimHere { scene: Some(&self.id), holders: &holders }, per_bar, bpm, &mut out);
         }
         crate::scene_keys::problems(self, &mut out);
         out
