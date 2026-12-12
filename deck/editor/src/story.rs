@@ -447,9 +447,9 @@ impl App {
     /// The add menu the slot canvas asked for, opened as the kit's typeahead where it was asked.
     pub(crate) fn open_story_add_menu(&mut self) {
         let Some(ask) = self.story_editor.canvas.take_add() else { return };
-        let at = crate::adding::AddAt::Story { near: ask.near };
+        let at = crate::adding::AddAt::Story { near: ask.near.clone() };
         self.menu = Some(crate::Menu {
-            ta: ask.list.typeahead(ask.at.0, ask.at.1, false, ""), from: None, far: None, rigs: false,
+            ta: ask.typeahead(false, ""), from: None, far: None, rigs: false,
             add: crate::adding::spore_choices(&at, &ask.list), far_new: None, scene: None, preset: None,
         });
     }

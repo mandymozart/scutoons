@@ -137,9 +137,9 @@ impl crate::App {
             self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y), from: None, far: None, rigs: false, add, far_new: None, scene: None, preset: None });
             return;
         }
-        let Some((revision, ((x, y), near, list))) = self.rig_spores.take_add_menu() else { return };
-        let at = AddAt::Rig { revision, near };
-        self.menu = Some(crate::Menu { ta: list.typeahead(x, y, false, ""), from: None, far: None, rigs: false, add: spore_choices(&at, &list), far_new: None, scene: None, preset: None });
+        let Some((revision, offer)) = self.rig_spores.take_add_menu() else { return };
+        let at = AddAt::Rig { revision, near: offer.near.clone() };
+        self.menu = Some(crate::Menu { ta: offer.typeahead(false, ""), from: None, far: None, rigs: false, add: spore_choices(&at, &offer.list), far_new: None, scene: None, preset: None });
     }
 
     /// whether the tree's plus can add at the level picked now: the scene's own levels but a member (members are

@@ -3,10 +3,37 @@
 //! the let-go wire's join. A host then lands that shape in its document. The rig's driver still compiles the kind into
 //! its instrument; using this entry point keeps the host's candidate interpretation and join the same as every other
 //! canvas without making the compiled node a stored canvas spore (the stored-only id and place are not persisted there).
-use protocol::spore_checks::{Candidate, SporeAddition, SporeJoin};
-use protocol::spore_network as sp;
+use std::rc::Rc;
 
+use protocol::spore_checks::{Candidate, SporeAddition, SporeJoin, WireRefusal};
+use protocol::spore_network as sp;
+use protocol::spore_text::Language;
+
+use crate::menu::{self, AddList};
 use crate::{authoring, builtin};
+
+/// The add menu a canvas asks its editor to open: the rows (`menu::add_rows`, the one list), the screen place it opens
+/// at and the canvas-rem place a chosen spore lands (`near`). Every host builds it with `offer`, none its own.
+#[derive(Debug, Clone)]
+pub struct Offer {
+    pub at: (f32, f32),
+    pub near: sp::Point,
+    pub list: Rc<AddList>,
+}
+
+impl Offer {
+    /// The kit's typeahead over the rows where the menu was asked; `show_all` and `query` carry over when it opens again.
+    pub fn typeahead(&self, show_all: bool, query: &str) -> deck_kit::editor::typeahead::Typeahead {
+        self.list.typeahead(self.at.0, self.at.1, show_all, query)
+    }
+}
+
+/// The add menu at the screen place `at` (`near` in canvas rems) over `weave`: every candidate a row, wired to `from`'s
+/// outlet when a let-go wire asked for them. The one place the rows are asked for.
+pub fn offer(weave: &sp::Weave, from: Option<&sp::End>, candidates: &[Candidate], language: Language, at: (f32, f32), near: sp::Point) -> Result<Offer, WireRefusal> {
+    let list = menu::add_rows(weave, from, candidates, language, &menu::Access::default())?;
+    Ok(Offer { at, near, list: Rc::new(list) })
+}
 
 /// The canvas facts an add needs: the address new spores are addressed under and the spore ids already taken there.
 #[derive(Debug, Clone, Copy)]
@@ -138,5 +165,32 @@ mod tests {
         let landed = land(&place, &candidate, Point { x: 0.0, y: 0.0 }, None);
         assert_eq!(landed.spore.kind, protocol::spore_checks::LIBRARY_SOURCE);
         assert_eq!(landed.compiled_addition().spore_kind, candidate.id);
+    }
+
+    #[test]
+    fn every_canvas_asks_the_same_rows_for_the_same_candidates() {
+        let candidates = [
+            Candidate::new("event:hand", "By hand", Family::Event, Vec::new()),
+            Candidate::new("library:catpope/scene:nave", "catpope · Nave", Family::Event, Vec::new()),
+        ];
+        let weave = protocol::spore_network::Weave {
+            scope: protocol::spore_network::Scope::Story,
+            context: "test".into(),
+            levels: Vec::new(),
+            spores: Vec::new(),
+            threads: Vec::new(),
+            stubs: Vec::new(),
+            problems: Vec::new(),
+            canvas: None,
+            home: None,
+        };
+        let near = Point { x: 3.0, y: 4.0 };
+        let story = super::offer(&weave, None, &candidates, protocol::spore_text::Language::English, (10.0, 20.0), near.clone()).unwrap();
+        let row = super::offer(&weave, None, &candidates, protocol::spore_text::Language::English, (50.0, 60.0), Point { x: 9.0, y: 9.0 }).unwrap();
+        let labels = |offer: &super::Offer| offer.list.rows.iter().map(|r| (r.candidate.id.clone(), r.label.clone())).collect::<Vec<_>>();
+        assert_eq!(labels(&story), labels(&row), "the rows and their order do not depend on who asks");
+        assert_eq!(story.list.rows.len(), candidates.len());
+        assert_eq!((story.at, story.near.clone()), ((10.0, 20.0), near));
+        assert!(story.typeahead(false, "nave").query() == "nave", "the query carries over when the menu opens again");
     }
 }

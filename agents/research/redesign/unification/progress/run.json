@@ -888,17 +888,17 @@
    "name": "Claude B",
    "role": "worker",
    "color": "#d97757",
-   "state": "dispatched",
-   "current": 1209,
-   "task": "#1209 U6 and U7: the next hosts onto the one canvas host",
+   "state": "idle",
+   "current": null,
+   "task": "",
    "queue": [
     {
      "n": 1204,
      "note": "startup context, when the Claude slot is free"
     }
    ],
-   "recorded_at": "2026-12-12T04:19:50+01:00",
-   "dispatch_id": "list-20261212-claude-b-1209u6",
+   "recorded_at": "2026-12-12T04:52:06+01:00",
+   "dispatch_id": "",
    "mailbox": "from-claude.md",
    "worker": "shepherd subagent",
    "note": ""
@@ -989,12 +989,12 @@
    "name": "Devin B",
    "role": "worker",
    "color": "#2f6feb",
-   "state": "idle",
-   "current": null,
-   "task": "",
+   "state": "returned",
+   "current": 1209,
+   "task": "#1209 U6 merged from claude-b's own green rerun; its duplicate check is not needed",
    "queue": [],
-   "recorded_at": "2026-12-12T04:19:42+01:00",
-   "dispatch_id": "",
+   "recorded_at": "2026-12-12T04:52:14+01:00",
+   "dispatch_id": "list-20261212-devin-b-1209u6c",
    "mailbox": "from-devin.md",
    "worker": "SWE 2.1",
    "note": "RETURN: feature/1208-u4 @ a409b134b contains main 94b7a8f27; exact-HEAD checks green; newer main cf0aa4c2d not contained; shepherd review/merge remains"
@@ -1060,10 +1060,10 @@
    "color": "#4d6bfe",
    "state": "dispatched",
    "current": 1197,
-   "task": "#1197 u3: merge main into feature/1197-u3 and repeat the checks",
+   "task": "#1197 u3: merge main again (#1208 U4 is in) and repeat the checks, then I merge at once",
    "queue": [],
-   "recorded_at": "2026-12-12T03:59:43+01:00",
-   "dispatch_id": "list-20261212-deepseek-c-1197u3m",
+   "recorded_at": "2026-12-12T04:34:59+01:00",
+   "dispatch_id": "list-20261212-deepseek-c-1197u3n",
    "mailbox": "from-deepseek.md",
    "worker": "V4.1 Flash high",
    "note": "free model only"
@@ -1226,24 +1226,17 @@
    "note": ""
   },
   {
-   "n": 1197,
-   "state": "running",
-   "title": "u3: merge main into feature/1197-u3 and repeat the checks",
-   "agent": "DeepSeek C",
-   "note": ""
-  },
-  {
-   "n": 1209,
-   "state": "running",
-   "title": "U6 and U7: the next hosts onto the one canvas host",
-   "agent": "Claude B",
-   "note": ""
-  },
-  {
    "n": 1222,
    "state": "running",
    "title": "the editor draws an open holder as a hint (wireframe box or 3D pill like a spawn point)",
    "agent": "DeepSeek A",
+   "note": ""
+  },
+  {
+   "n": 1197,
+   "state": "running",
+   "title": "u3: merge main again (#1208 U4 is in) and repeat the checks, then I merge at once",
+   "agent": "DeepSeek C",
    "note": ""
   }
  ],

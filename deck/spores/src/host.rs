@@ -164,6 +164,13 @@ impl Host {
         Point { x: f64::from(x) / unit, y: f64::from(y) / unit }
     }
 
+    /// The add menu at the screen place `at`, over the weave drawn: the one `add::offer`, its `near` the canvas place under
+    /// `at`. None while nothing is drawn.
+    pub fn offer_add(&self, from: Option<&End>, at: (f32, f32), candidates: &[spore_checks::Candidate], language: Language) -> Option<Result<crate::add::Offer, spore_checks::WireRefusal>> {
+        let drawn = self.drawn.as_ref()?;
+        Some(crate::add::offer(&drawn.weave, from, candidates, language, at, self.world(at)))
+    }
+
     /// The head (the host's controls and legend, the app's words behind them) and the laid-out, painted canvas in
     /// `area`; `preview` stands in for the weave's own canvas document while a carry or a drag shows its end. Returns the
     /// canvas rect under the head. The wire in the hand is `draw_hand`'s, after what the app paints over the canvas.
