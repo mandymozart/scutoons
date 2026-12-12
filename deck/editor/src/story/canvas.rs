@@ -716,15 +716,14 @@ impl StoryCanvas {
         let Some(doc) = story.canvas_doc() else {
             return false;
         };
-        let landing = (|| {
-            let canvas = result_story::canvas(doc, &slot.scene, &slot.representation)?;
-            let taken = result_story::taken_spore_ids(doc, &slot.scene, &slot.representation).ok()?;
-            let place = deck_spores::add::Place { canvas, spore_ids: &taken };
-            Some(deck_spores::add::land(&place, candidate, near, join))
-        })();
-        let Some(landing) = landing else {
+        let Some(canvas) = result_story::canvas(doc, &slot.scene, &slot.representation) else {
             return false;
         };
+        let Ok(taken) = result_story::taken_spore_ids(doc, &slot.scene, &slot.representation) else {
+            return false;
+        };
+        let place = deck_spores::add::Place { canvas, spore_ids: &taken };
+        let landing = deck_spores::add::land(&place, candidate, near, join);
         self.canvas_command(
             story,
             canvas_edit::Command::Add {
