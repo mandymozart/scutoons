@@ -1,6 +1,7 @@
 // The browser deck's controls as page state (#209): the selection, MIDI learn and Web MIDI, the sensors, the mappings per
 // deck – a thin layer over @scutoons/live-deck's Hands (deck-space's controls, wasm); the logic stays in Rust.
-import { Hands, MotionGate, CameraGate, PlaceGate, connectMidi, midiSupported, pollPad, sensorCore, type MidiLink, type MotionSample, type PadSink, type Spec } from '@scutoons/live-deck';
+import { Hands, MotionGate, CameraGate, PlaceGate, cameraTracker, connectMidi, midiSupported, pollPad, sensorCore, type MidiLink, type MotionSample, type PadSink, type Spec } from '@scutoons/live-deck';
+import { cameraWorker } from './deck-camera-worker.ts';
 import { m } from '$lib/paraglide/messages.js';
 
 export class DeckControlsState {
@@ -34,8 +35,7 @@ export class DeckControlsState {
 
 	/** #191: the deck's knobs changed (a rig's, or the deck's own scene's again) – the sticks and the selection follow */
 	useParams(specs: Record<string, Spec>, sticks: [string, string][] | null) {
-		this.hands?.useParams(specs, sticks);
-		this.selection = this.hands?.selection ?? ''; this.tick++;
+		this.hands?.useParams(specs, sticks); this.selection = this.hands?.selection ?? ''; this.tick++;
 	}
 
 	/** the panel's line: what the sticks drive now (the core's) */
@@ -102,10 +102,10 @@ export class DeckControlsState {
 		this.midi?.send(bytes, atMs);
 	}
 
-	/** #1214/#1215: the deck's Start tap is the sensors' one prompt; the readings wait for the frame tick */
+	/** #1214/#1215: the deck's Start tap is the sensors' one prompt; the readings wait for the frame tick (U13: the tracker worker is classic, a fresh one per start) */
 	startSensors = async (source: string | URL) => {
 		const core = sensorCore(source), place = this.place.start(this.hands?.text, core);
-		const camera = this.camera.start(this.hands?.text, source);
+		const camera = this.camera.start(this.hands?.text, source, undefined, { tracker: cameraTracker(cameraWorker()) });
 		this.motionState = await this.motion.start(this.hands?.text, core);
 		this.placeState = await place;
 		this.cameraState = await camera;

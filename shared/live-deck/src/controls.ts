@@ -129,6 +129,8 @@ export class Hands {
 	 *  stick pairs (null = the defaults), the knobs as the core answered them. The selection goes back to the master section. */
 	useParams(specs: Record<string, Spec>, sticks: [string, string][] | null) {
 		this.c.set_deck(JSON.stringify(Object.entries(specs).map(([path, s]) => ({ ...s, path }))), sticks ? sticks.flat() : []);
+		// #1215 U13: the rig plays after the page read the mappings – re-read the stored text with the new knobs (none: keep them)
+		const stored = this.key ? this.store.get(this.key) : null; if (stored !== null) this.problems = this.c.load_text(stored);
 		this.selection = this.c.selection();
 	}
 
