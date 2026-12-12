@@ -84,6 +84,7 @@ pub(crate) struct CardMenu {
 }
 
 type ResultMenu = ((f32, f32), Vec<(result_edit::Row, result_edit::Command)>);
+type AddMenu = ((f32, f32), Point, std::rc::Rc<AddList>);
 
 #[derive(Default)]
 pub struct RigSpores {
@@ -105,7 +106,7 @@ pub struct RigSpores {
     result_rem: f32,
     result_edit: Option<result_edit::Command>,
     result_menu: Option<ResultMenu>,
-    add: Option<((f32, f32), Point, std::rc::Rc<AddList>)>,
+    add: Option<AddMenu>,
     left_pressed: bool,
     last_press: Option<(Hit, std::time::Instant)>,
     pending: Option<Gesture>,
@@ -718,9 +719,9 @@ impl RigSpores {
         result_rig::edit(bundle, &self.context, command)
     }
 
-    pub fn take_add_menu(&mut self) -> Option<(u64, (f32, f32), Point, std::rc::Rc<AddList>)> {
+    pub fn take_add_menu(&mut self) -> Option<(u64, AddMenu)> {
         let (at, near, rows) = self.add.take()?;
-        Some((self.revision, at, near, rows))
+        Some((self.revision, (at, near, rows)))
     }
 
     /// A picked add row: first deck-spores' one landing (the same candidate, free id, place and join every canvas

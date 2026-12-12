@@ -137,7 +137,7 @@ impl crate::App {
             self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y), from: None, far: None, rigs: false, add, far_new: None, scene: None, preset: None });
             return;
         }
-        let Some((revision, (x, y), near, list)) = self.rig_spores.take_add_menu() else { return };
+        let Some((revision, ((x, y), near, list))) = self.rig_spores.take_add_menu() else { return };
         let at = AddAt::Rig { revision, near };
         self.menu = Some(crate::Menu { ta: list.typeahead(x, y, false, ""), from: None, far: None, rigs: false, add: spore_choices(&at, &list), far_new: None, scene: None, preset: None });
     }
