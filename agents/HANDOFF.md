@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-12T04:52+01:00 — main d126f8dc8, not pushed
+STATE 2026-12-12T05:45+01:00 — main 934502470, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
 - Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
@@ -21,9 +21,9 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Devin A: dispatched #1211 — #1211 U3 of the prep: weave_for_slot [list-20261211-devin-a-1211u3]
 - Devin B: returned #1209 — #1209 U6 merged from claude-b's own green rerun; its duplicate check is not needed [list-20261212-devin-b-1209u6c]
 - Devin C: dispatched #1212 — #1212 U1 of the prep, retry [list-20261211-devin-c-1212u1b] → #1206 u1: the show row as a weave, after #1203
-- DeepSeek A: dispatched #1222 — #1222 the editor draws an open holder as a hint (wireframe box or 3D pill like a spawn point) [list-20261212-deepseek-a-1222hold]
-- DeepSeek B: dispatched #1198 — #1198 check: the merged tree of #1198 u4, #1197 u3 and #1194 u2 [list-20261212-deepseek-b-1198chk]
-- DeepSeek C: dispatched #1197 — #1197 u3: merge main again (#1208 U4 is in) and repeat the checks, then I merge at once [list-20261212-deepseek-c-1197u3n]
+- DeepSeek A: idle #None —  [-]
+- DeepSeek B: returned #1198 — triple check green; the branch is a throwaway merge, not merged [list-20261212-deepseek-b-1198chk]
+- DeepSeek C: idle #None —  [-]
 - Codex A: dispatched #1178 — #1178 the rest: optional sketch input, per the newest inventory comment [list-20261211-codex-a-1178cx] → #1178 optional sketch input, moved from mistral-b
 - Codex B: dispatched #1210 — #1210 generated canvas types, first unit of the newest inventory comment [list-20261211-codex-b-1210cx] → #1210 generated canvas types, moved from mistral-c
 - Codex C: dispatched #1206 — #1206 u1: the show row as a weave [list-20261211-codex-c-1206u1]
@@ -35,15 +35,15 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 934502470 Merge #1215: camera tick moved out of main.rs, check:deck-deps green again. Refs #1215
+- df4813ac7 Merge #1222: the editor draws an open holder as a hint. Refs #1222
+- 4e316609f Merge #1197 U3: the wire a loop closes through is marked on the canvas. Refs #1197
+- 6a7b441ad Merge main into feature/1197-u3: #1209 U6's one add offer beside the loop marker. Refs #1197
 - d126f8dc8 Merge #1209 U6: one add offer for the story, rig and show hosts. Refs #1209
+- e3f6dadc4 Merge main into feature/1197-u3: #1208 U4's shared add landing beside the loop marker. Refs #1197
 - c38b719b1 Merge #1208 U4: one shared add landing for the story, row and rig hosts. Refs #1208
 - ee0a06488 Merge #1215 U14: the fake-face browser check runs green, the tracker's clock fix. Refs #1215
-- 437fc8f2a Merge #1198 U4: the exact-path condition ending and the paid-spore clearance in a loop. Refs #1198
-- 9e2b05891 Merge #1194 U3: a deck host that sends and receives far canvas events, proven over a real relay socket. Refs #1194
-- 5112282e9 Merge #1215 U13: the browser's camera worker line, the fake-face check script, camera in the source menu. Refs #1215
-- 6e106936b Merge #1194 u2: far canvas events at deck:<deck>/story:<chapter>/<scene>/<rep>#<event>. Refs #1194
-- 82b0c8473 Merge #1215 U12: the deck starts the helper, one sensor writer, the report line. Refs #1215
-Heavy lock: held by deepseek-c-1197u3r since 04:49 · waiting, in order: ·   1. deepseek-a-1222hold
+Heavy lock: free · nobody waits
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
