@@ -147,7 +147,7 @@ pub(super) fn rig_weave_with_language(view: &View, language: Language) -> sp::We
         let label = node.world.as_ref().map(|world| match world.source {
             "hand" => language_word(language, "By hand", "Von Hand").to_string(),
             "canvas" => format!("{} · {}", world.address.as_deref().unwrap_or(""), world.listen.join(", ")),
-            "far" => world.address.clone().unwrap_or_else(|| node.id.clone()),
+            "far" | "target" => world.address.clone().unwrap_or_else(|| node.id.clone()),
             "midi" => world.channel.map_or_else(|| world.listen.join(", "), |channel|
                 format!("{} · {} {channel}", world.listen.join(", "), language_word(language, "channel", "Kanal"))),
             "dmx" => {
@@ -530,6 +530,14 @@ impl super::Bundle {
             params.insert("threshold".into(), 128.into());
             params.insert("listen".into(), toml::Value::Array(vec![deck_events::adapters::dmx::CROSS.into()]));
             return self.spore_node_added(track, "dmx", Kind::World, params);
+        }
+        if let Some(address) = kind.strip_prefix("event:address:") {
+            let listener = crate::scene_targets::TargetListener::from_rig_address(address)?;
+            let mut params = toml::Table::new();
+            params.insert("source".into(), "target".into());
+            params.insert("address".into(), address.into());
+            params.insert("listen".into(), toml::Value::Array(vec![listener.on.event_name().into()]));
+            return self.spore_node_added(track, "target", Kind::World, params);
         }
         if let Some((source, name)) = match kind {
             "event:hand" => Some(("hand", crate::world::HAND_START)),

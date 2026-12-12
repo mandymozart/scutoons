@@ -184,6 +184,11 @@ pub(crate) fn wire(graph: &Graph, prepared: &mut [Option<Prepared>], ev: &mut Ev
             match &w.source {
                 Source::Hand => {}
                 Source::Canvas(_) => anyhow::bail!("A sound canvas notification needs a patch start inlet."),
+                Source::Target(listener) => {
+                    let name = listener.on.event_name();
+                    let ring = ev.target_ring(listener.clone(), name)?;
+                    all[b].as_mut().expect("wired above").ins[k].world.push((ring, Filter::default()));
+                }
                 Source::Midi | Source::Motion | Source::Dmx { .. } | Source::Camera => {
                     let outlet = match world_rings.iter().find(|(at, _)| *at == (b, k, w.filter)) {
                         Some(&(_, t)) => t,
