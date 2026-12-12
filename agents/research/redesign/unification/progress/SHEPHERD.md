@@ -26,8 +26,9 @@ refuses any other. A shepherd without `CLAUDE_CODE_SESSION_ID` (Codex, Mistral) 
 At 2 percent of the weekly Claude allowance left: hand over to Codex or Mistral.
 
 ## Owner's rules (2026-12-08)
+- Builds only at the end of a stage (owner 2026-12-11), one check script per unit; put it in every brief.
 - Never push: a push to main deploys. Owner: "pushing is not really neccesarry unless you need db migrations"; only then ask. Merges into local main need no asking.
-- Cheap first. Devin on SWE 2.1 only and DeepSeek on V4.1 Flash high only (free), Mistral for small units, inventories and reviews. At most ONE
+- Cheap first. Devin on SWE 2.1 only and DeepSeek on V4.1 Flash high only (free), Mistral for small units, inventories and reviews. At most THREE (owner 2026-12-11)
   Claude worker at a time, only for new shared contracts, joins that clash in meaning, and the proof on scene 25. Codex is empty until the 10th.
 - 2 to 3 lanes per vendor, one item per lane, one worktree per lane, on C:, removed after the merge. A lane KEEPS its build while C: has over
   80 GB free (`S merge` does both).
@@ -38,11 +39,22 @@ At 2 percent of the weekly Claude allowance left: hand over to Codex or Mistral.
   of `agents/decisions/` before asking. Plain words, no middle dots. Learnings go to `shepherd-learnings.md`, one line each.
 
 ## Order of the work
-- Claude, one at a time: #1179 u4 and u5 with #1183 (a master for scene 25, seven shots), then #1204, #1208, #1209. #1185 after #1183.
-- Cheap, by files: #1193 u1 to u6 and #1196, each unit merged before the next. After #1203: #1206 u1 to u5, then #1207. Free since #1202 is in:
-  #1178's rest. After #1204: #1210. #1213 and #1214 units, #1111 u3 to u7. The cuts are in the newest inventory comment on each ticket.
-- Last: #1199, #1198, #1194, #1197, then the Fable audit #1200. Outside the stages: #1192, #1216. #1186 closes with #1183.
-- #665 and #668: pictures from Mistral A (Temp/scutoons-shots/665-home and 668-text) go to the chat, then both close.
+The board and each ticket's own unit cut are the source (the progress page reads the board). No second list here. Before every
+dispatch: `gh issue view N --json state` is OPEN, and the unit is not in `git log main --grep "#N"`. This section holds only what
+the board cannot say: file collisions, the tiers and what waits on the owner. Rewrite it whenever a unit lands.
+- Tiers: Devin and DeepSeek watchers run the cheap tier and take only titles with `(S)` or `READ-ONLY`. Codex runs heavy. A
+  dispatch without the mark to a cheap lane is never taken (lost a night, 2026-12-11).
+- deck/editor/src/show/ is one file area, one lane at a time: #1208 U5 and U6 (running), then #1212 U1 and U3, #1209 U5 rest,
+  #1211 U4 to U6. deck/space rig/weave.rs and world.rs: #1212 U2 (running), then #1212 U4.
+- Next after the running units: #1211 U4 (conductor fires generator:<id>), #1212 U3, U4, U6, #1208 U8 (matrix and shots),
+  #680 unit 2, #669 (Map tree and Inspector tabs, then import, brush and layers as panels) after #1049, #1140's later units,
+  #1194 far-uses list in the add menu, #1198 loop card on the rig canvas, #1201 unit 12 (close-out, ticks ONE-CANVAS.md),
+  last the Fable audit #1200.
+- Waits on the owner: #1209 U7 (event spore address setting), #1208 U7 (a Library source on a rig: track node or stored canvas
+  part) and U9 (two-toon grant), #1192 u4 (picture first), #1198 the spore's name, #1226 U11 ring body, #273 which wipe,
+  #272 parked, #488 behind #1083, #1114 and #1121 (real render backend, #1147 clearance), #774 publish drafts v870 to v875.
+- Owner's hardware or sign-in: #1215 camera run, #1214 and #1108 phone runs, #848 phones, #1225 u12 signed-in editor, #1020 F9 on the X1.
+- Before the next push: PHPUnit ShowsApiTest, MasterCanvasesTest and the DB-backed suites of #1179 U7 never ran (no MariaDB on the lanes).
 
 ## Booking
 - Each round: `python C:/Development/agents/costs/report_usage.py allowance --provider Claude --window Weekly --time <UTC> --used <pct>
