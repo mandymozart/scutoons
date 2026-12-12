@@ -541,6 +541,38 @@ pub fn loop_text(spore: &sp::Spore) -> Option<&str> {
     spore.interface.as_ref()?.items.iter().find(|item| item.id == LOOP_ITEM)?.text.as_deref()
 }
 
+/// The Stop control a running loop spore's card offers (#1198, unit 3): the interface item a press names. It is the
+/// projection's own, as "By hand"'s choice rows are: a stored canvas has no such item.
+pub const LOOP_STOP: &str = "loop:stop";
+
+/// The Stop row on a running loop's card (#1198): the projection adds it while the loop runs, the host draws the button
+/// and a press comes back as `Gesture::Fire { spore, item: LOOP_STOP }`, which the app answers with `story::stop_loop`.
+/// Idempotent: a second projection of the same weave leaves the one row.
+pub fn show_stop(spore: &mut sp::Spore) {
+    let interface = spore.interface.get_or_insert_with(|| sp::Interface { items: Vec::new() });
+    if interface.items.iter().any(|item| item.id == LOOP_STOP) {
+        return;
+    }
+    let mut face: Vec<sp::FaceEntry> = interface
+        .items
+        .iter()
+        .map(|item| sp::FaceEntry { item: item.id.clone(), port: true, control: None, anchor: None })
+        .collect();
+    interface.items.push(item(LOOP_STOP, "Stop", sp::Signal::Event, sp::Direction::In, None, sp::InterfaceAccepts::Many));
+    face.push(sp::FaceEntry { item: LOOP_STOP.into(), port: false, control: Some(sp::Control::Button), anchor: None });
+    spore.faces = Some(sp::Faces { spore: Some(face), inspector: None, body: Vec::new() });
+}
+
+/// Whether the card `spore` shows carries the Stop row: a running loop, as the projection put it.
+pub fn stop_offered(spore: &sp::Spore) -> bool {
+    spore.kind == LOOP
+        && spore
+            .faces
+            .as_ref()
+            .and_then(|face| face.spore.as_ref())
+            .is_some_and(|rows| rows.iter().any(|row| row.item == LOOP_STOP && row.control == Some(sp::Control::Button)))
+}
+
 /// The candidate id prefix of an addressed event (#1151): `event:address:<address>` makes an
 /// `event:address` spore whose `address` is the listened one (as the source spore's is its base's).
 pub const ADDRESSED: &str = "event:address:";
