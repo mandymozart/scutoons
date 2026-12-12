@@ -9,6 +9,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use deck_core::sensors::CameraSample;
 use deck_engine::sensors::{Sensor, Sensors, Status};
 
 use crate::sensors::{adopt, adopt_camera, Reading, Report};
@@ -80,6 +81,13 @@ impl CameraInput {
     /// engine) and `report` (its flash side). A helper that cannot start or crashes is said once, as a log line and as the
     /// report's `camera.face: unavailable`; the deck plays on either way.
     pub fn step(&mut self, wanted: bool, sensors: &Sensors, report: &mut impl Report) -> Step {
+        self.step_with(wanted, sensors, report, |_| {})
+    }
+
+    /// As [`step`](CameraInput::step), and every sample it takes also goes to `apply` – the deck's tick hands the sample
+    /// to the controls' camera bindings (U6, `Controls::camera`), so a mapped mouth moves its parameter in the same frame
+    /// the sensors got it. The sample is deck-core's fold input, so the controls fold the same numbers the sensors did.
+    pub fn step_with<F: FnMut(&CameraSample)>(&mut self, wanted: bool, sensors: &Sensors, report: &mut impl Report, mut apply: F) -> Step {
         let Some(supervisor) = self.supervisor.as_mut() else {
             if wanted {
                 say(&mut self.said, Status::Unavailable, sensors, report);
@@ -103,6 +111,7 @@ impl CameraInput {
             Pumped::Sample(sample) => {
                 self.said = Some(Status::Live);
                 adopt_camera(sensors, report, &sample);
+                apply(&sample);
             }
             Pumped::State(state) => say(&mut self.said, status_of(state), sensors, report),
             Pumped::Ended(why) => {

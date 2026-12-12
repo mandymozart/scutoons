@@ -7,12 +7,14 @@ use crate::signals::{Outputs, Slot};
 use crate::wire::{self, Mode, FRAME, LIMITER_BAR, MAX_OUTPUTS, MAX_FRAME_VALUES, OUTPUT_COUNT, PEAKS, POSITIONS, REDUCTION, VALUES_AT, VALUE_COUNT, ZONES};
 use deck_core::analysis::{Analyzer, SPECTRUM};
 use deck_core::meters::Meters;
-use deck_core::sensors::MotionSample;
+use deck_core::sensors::{CameraSample, MotionSample};
 use deck_core::tempo::{Config, Now, Shared};
 use std::sync::Arc;
 use deck_engine::control::{Context, Controls};
 use deck_engine::dispatch::Routing;
+use deck_engine::sensors::adopt_camera;
 use deck_engine::{tempo_config, Build, DeckConfig, Engine, Handles, Seams, Sequencing, QUANTUM};
+use deck_events::adapters::camera::Camera;
 use deck_events::adapters::dmx::{ChannelState, Dmx};
 use deck_events::adapters::motion::Motion;
 use deck_events::{Event, Stats};
@@ -36,6 +38,8 @@ struct Row {
 struct DeviceInput {
     dmx: Option<Dmx>,
     motion: Option<Motion>,
+    /// #1215 U12: the camera's rate-capped blink (`face.blink`, deck-events' adapter, U7) – the deck's one camera event
+    camera: Option<Camera>,
     routing: Routing,
     events: Vec<Event>,
     stats: Stats,
@@ -122,6 +126,7 @@ impl Core {
         let outputs = Self::outputs_of(&scene, &graph)?;
         let mut dmx_worlds = Vec::new();
         let mut motion_world = false;
+        let mut camera_world = false;
         for node in graph.nodes.iter().filter(|n| n.kind == Kind::World) {
             let world = deck_space::world::World::of(node).map_err(|e| format!("{e:#}"))?;
             match world.source {
@@ -129,10 +134,13 @@ impl Core {
                     dmx_worlds.push((world.listen, channel, universe, threshold));
                 }
                 deck_space::world::Source::Motion => motion_world = true,
+                // #1215 U12: a camera world node takes the adapter's rate-capped blink (U7's cable, proven once; this
+                // is the deck's device path that feeds it)
+                deck_space::world::Source::Camera => camera_world = true,
                 _ => {}
             }
         }
-        let devices = if dmx_worlds.is_empty() && !motion_world {
+        let devices = if dmx_worlds.is_empty() && !motion_world && !camera_world {
             None
         } else {
             let dmx = if dmx_worlds.is_empty() {
@@ -147,9 +155,11 @@ impl Core {
                 Some(adapter)
             };
             let motion = motion_world.then(|| Motion::new(&mut handles.events.names, None));
+            let camera = camera_world.then(|| Camera::new(&mut handles.events.names, Some("camera:face")));
             Some(DeviceInput {
                 dmx,
                 motion,
+                camera,
                 routing: handles.events.take_routing(),
                 events: Vec::with_capacity(deck_events::graph::INJECT_CAP),
                 stats: Stats::default(),
@@ -260,6 +270,26 @@ impl Core {
     pub fn motion_input(&mut self, sample: &MotionSample) -> usize {
         let Some(devices) = self.devices.as_mut() else { return 0 };
         let Some(adapter) = devices.motion.as_mut() else { return 0 };
+        devices.events.clear();
+        if !adapter.feed(sample, &mut devices.events) {
+            return 0;
+        }
+        let events = devices.events.len();
+        for event in devices.events.drain(..) {
+            let outlets = &mut devices.routing.outlets;
+            devices.routing.table.route(event, &mut devices.stats, |o, e| outlets.get_mut(o).is_some_and(|ring| ring.push(e).is_ok()));
+        }
+        events
+    }
+
+    /// #1215 U12: one camera sample into the core – the device input path in miniature, as `motion_input` is. The sample
+    /// reaches both `camera.face` and `camera.motion` through deck-engine's one writer (A6), and the adapter's rate-capped
+    /// blink (`face.blink`, U7) is routed to the scene's camera world nodes. The answer is the blink count (0 or 1): the
+    /// host hands that one event to the show conductor, as the motion path does.
+    pub fn camera_input(&mut self, sample: &CameraSample) -> usize {
+        adopt_camera(&self.handles.sensors, &mut |_sensor: deck_engine::sensors::Sensor, _status: deck_engine::sensors::Status| {}, sample);
+        let Some(devices) = self.devices.as_mut() else { return 0 };
+        let Some(adapter) = devices.camera.as_mut() else { return 0 };
         devices.events.clear();
         if !adapter.feed(sample, &mut devices.events) {
             return 0;

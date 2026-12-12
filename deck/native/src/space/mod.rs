@@ -14,7 +14,9 @@ pub trait Connect {
     /// space node's `join` says – a deck streams its being, the conductor gathers the decks'. `token`: the conductor's
     /// session token (a dev relay takes any). `sync`: a deck's sync, which takes the conductor's pushes (#195; None = the
     /// deck doesn't answer them). `show`: the tempo clock's side of the link (#321). `far`: the engine's far world nodes
-    /// and event outputs (#442, `far_table`; None = no engine).
+    /// and event outputs (#442, `far_table`; None = no engine). `sensors`: the deck's sensor readings, where a heard
+    /// `hand.motion` lands (#1215 U12, U9's one writer); None = no engine.
+    #[allow(clippy::too_many_arguments)]
     fn connect(
         &mut self,
         relay: Option<&str>,
@@ -23,11 +25,13 @@ pub trait Connect {
         sync: Option<Box<dyn link::Syncs>>,
         show: Option<std::sync::Arc<crate::tempo::relay::ShowLink>>,
         far: Option<deck_space::far::FarTable>,
+        sensors: Option<std::sync::Arc<deck_engine::sensors::Sensors>>,
     );
 }
 
 #[cfg(feature = "live")]
 impl Connect for Space {
+    #[allow(clippy::too_many_arguments)]
     fn connect(
         &mut self,
         relay: Option<&str>,
@@ -36,6 +40,7 @@ impl Connect for Space {
         sync: Option<Box<dyn link::Syncs>>,
         show: Option<std::sync::Arc<crate::tempo::relay::ShowLink>>,
         far: Option<deck_space::far::FarTable>,
+        sensors: Option<std::sync::Arc<deck_engine::sensors::Sensors>>,
     ) {
         if self.join == Join::Alone {
             return;
@@ -44,7 +49,7 @@ impl Connect for Space {
         let relay = relay.filter(|r| !r.trim().is_empty()).unwrap_or(crate::live::config::HOSTED_RELAY);
         let graph = self.wire_graph();
         let sync = sync.filter(|_| self.join == Join::Deck);
-        self.attach(link::Link::start(relay, self.join, token, nick, graph, sync, show, self.column.clone()).map(|l| Box::new(l) as Box<dyn wire::Wire>));
+        self.attach(link::Link::start(relay, self.join, token, nick, graph, sync, show, self.column.clone(), sensors).map(|l| Box::new(l) as Box<dyn wire::Wire>));
         if let Some(t) = far {
             self.wire_far(t);
         }

@@ -46,7 +46,7 @@ fn a_far_world_node_hears_the_named_decks_output_over_the_relay() {
     // the deck `left`: one event output, nothing far
     let queue: Arc<Mutex<Vec<Event>>> = Arc::new(Mutex::new(Vec::new()));
     let q = queue.clone();
-    let left = Link::start(&url, Join::Deck, None, Some("character.catpope".into()), None, None, None, None).unwrap();
+    let left = Link::start(&url, Join::Deck, None, Some("character.catpope".into()), None, None, None, None, None).unwrap();
     let level = Arc::new(std::sync::atomic::AtomicU32::new(0.4f32.to_bits()));
     let read = level.clone();
     left.far(FarTable {
@@ -64,7 +64,7 @@ fn a_far_world_node_hears_the_named_decks_output_over_the_relay() {
     let g = got.clone();
     let values: Arc<Mutex<Vec<f32>>> = Arc::new(Mutex::new(Vec::new()));
     let vs = values.clone();
-    let asking = Link::start(&url, Join::Deck, None, Some("character.boy".into()), None, None, None, None).unwrap();
+    let asking = Link::start(&url, Join::Deck, None, Some("character.boy".into()), None, None, None, None, None).unwrap();
     let their = names();
     let (note, pitch) = (their.get("music.note").unwrap(), their.get("pitch").unwrap());
     asking.far(FarTable {
