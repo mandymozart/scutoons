@@ -478,9 +478,9 @@ pub(crate) fn inputs_for(doc: &Value, chapter: &str, scene: &str, representation
     if producers.is_empty() && gate.refusals.is_empty() {
         // a condition that does not hold says so; with none, the event starts nothing
         let mut stopped: Vec<String> = Vec::new();
-        for (_, sentence) in &gate.stops {
-            if !stopped.contains(sentence) {
-                stopped.push(sentence.clone());
+        for stop in &gate.stops {
+            if !stopped.contains(&stop.sentence) {
+                stopped.push(stop.sentence.clone());
             }
         }
         if stopped.is_empty() {

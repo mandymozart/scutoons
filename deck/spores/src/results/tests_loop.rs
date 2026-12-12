@@ -211,3 +211,101 @@ fn a_condition_ends_a_running_loop() {
     story::hear_failed(&mut doc, CHAPTER, "story-26", "film").unwrap();
     assert_eq!(phase(&doc).unwrap().1, super::LoopPhase::Done);
 }
+
+// ---- unit 4: the exact path a condition ends, and the paid spore a loop refuses ----
+
+/// story-26's film is an instance of a Library master with two chains of its own failed runs, each through a loop
+/// without an end to Render's start: "around-a" first through the condition `go`, "around-b" straight there. The
+/// "by hand" play goes through "around-a".
+fn two_chains(go: &str) -> serde_json::Value {
+    let mut doc = serde_json::json!({
+        "scenes": [
+            { "id": "story-26", "canon": "blocking",
+              "representations": [
+                  { "kind": "scene", "id": "blocking", "ref": "scene:blocking-26" },
+                  { "kind": "video", "id": "film", "ref": "generator:render", "based": { "on": "blocking", "seen": 1 } }
+              ],
+              "shots": [ { "id": "26-1", "action": { "en": "Rain starts" } } ] }
+        ]
+    });
+    let base = builtin::Base { label: "blocking".into(), address: "scene:blocking".into(), kind: "scene".into() };
+    let mut master = authoring::resolve(&doc, builtin::RENDER, Some(&base), "output").unwrap();
+    master.id = MASTER.into();
+    master.name = "Twin loops".into();
+    master.home = LIBRARY.into();
+    master.variables.insert("go".into());
+    for (id, label) in [("again-a", "Failed A"), ("again-b", "Failed B")] {
+        let own = builtin::address_candidate(&story::listen_address(CHAPTER, "story-26", "film", "canvas.failed"), label);
+        master.spores.push(builtin::candidate_spore(&own, id, MASTER));
+    }
+    master.spores.push(builtin::condition("when-a", MASTER, go));
+    master.spores.push(builtin::loop_spore("around-a", MASTER, ""));
+    master.spores.push(builtin::loop_spore("around-b", MASTER, ""));
+    let at = master.threads.iter().position(|t| t.to == start()).unwrap();
+    master.threads[at].to = end("around-a", builtin::LOOP_IN);
+    master.threads.push(thread("a-round", end("around-a", builtin::LOOP_ITEM), end("when-a", builtin::CONDITION_IN)));
+    master.threads.push(thread("a-passed", end("when-a", builtin::CONDITION_ITEM), start()));
+    master.threads.push(thread("a-heard", end("again-a", "events"), end("around-a", builtin::LOOP_IN)));
+    master.threads.push(thread("b-round", end("around-b", builtin::LOOP_ITEM), start()));
+    master.threads.push(thread("b-heard", end("again-b", "events"), end("around-b", builtin::LOOP_IN)));
+    authoring::store(&mut doc, &master).unwrap();
+    assert!(story::use_as_instance(&mut doc, "story-26", "film", MASTER).unwrap());
+    for id in ["again-a", "again-b"] {
+        story::switch_listener(&mut doc, CHAPTER, "story-26", "film", id).unwrap();
+    }
+    doc
+}
+
+fn run_of(doc: &serde_json::Value, id: &str) -> Option<(u32, super::LoopPhase)> {
+    story::results(doc, CHAPTER, "story-26", "film").unwrap().and_then(|r| r.loop_run(id).map(|run| (run.round, run.phase)))
+}
+
+/// Unit 4: a condition that keeps an event out ends the running loops on the event's exact path, not every loop its
+/// canvas holds. "around-a" is on the path to the refusing condition, "around-b" is not and keeps running. Both
+/// loops are without an end, so one delivery runs each on to the delivery's hop cap; a loop's round is per delivery
+/// chain (it starts a new chain at 1), so the test reads the phase, not the round across deliveries.
+#[test]
+fn a_condition_ends_only_the_running_loop_on_its_exact_path() {
+    let mut doc = two_chains("go == \"yes\"");
+    story::set_own(&mut doc, "story-26", "film", "go", None, "yes").unwrap();
+    story::hear_failed(&mut doc, CHAPTER, "story-26", "film").unwrap();
+    let (a_round, a_phase) = run_of(&doc, "around-a").unwrap();
+    let (b_round, b_phase) = run_of(&doc, "around-b").unwrap();
+    assert_eq!(a_phase, super::LoopPhase::Running, "the first arrival runs both loops");
+    assert_eq!(b_phase, super::LoopPhase::Running);
+    story::set_own(&mut doc, "story-26", "film", "go", None, "no").unwrap();
+    story::hear_failed(&mut doc, CHAPTER, "story-26", "film").unwrap();
+    assert_eq!(
+        run_of(&doc, "around-a"),
+        Some((a_round, super::LoopPhase::Done)),
+        "the condition on its own path ended it where it stood"
+    );
+    assert_eq!(
+        run_of(&doc, "around-b").unwrap().1,
+        super::LoopPhase::Running,
+        "the canvas's other loop keeps running (unit 2 ended every loop the canvas held): it was round {b_round} before"
+    );
+}
+
+/// The master's Render carries the paid spore's clearance (#1147), as an add row's spore keeps it.
+fn paid(mut doc: serde_json::Value) -> serde_json::Value {
+    let mut master = authoring::read(&doc, MASTER).unwrap().unwrap();
+    let render = master.spores.iter_mut().find(|spore| spore.id == "render").unwrap();
+    render.clearance = Some("paid".into());
+    authoring::store(&mut doc, &master).unwrap();
+    doc
+}
+
+/// Unit 4: a paid spore a loop's rounds would run is refused, not cleared per round: nothing runs, the stop sentence
+/// says which, and the loop never starts.
+#[test]
+fn a_paid_spore_inside_a_loop_is_refused() {
+    let mut doc = paid(looped(Some("3"), None));
+    run(&mut doc);
+    assert_eq!(versions(&doc), 0, "no round runs: the loop holds a paid spore");
+    assert_eq!(
+        stops(&doc),
+        vec!["stopped, around holds the paid spore Render: refused, not cleared per round".to_string()]
+    );
+    assert_eq!(phase(&doc), None, "the loop never started");
+}

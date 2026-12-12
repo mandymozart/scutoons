@@ -295,6 +295,7 @@ fn spore(id: &str, kind: &str, family: sp::Family, label: String, detail: String
         family,
         label,
         detail: Some(detail),
+        clearance: None,
         address: format!("{context}/{id}"),
         driver,
         interface: (!items.is_empty()).then_some(sp::Interface { items }),

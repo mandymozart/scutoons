@@ -21,11 +21,28 @@ pub const CONDITION: &str = "condition";
 /// stopped by the trail; the loop counts its own passes and stops at its rounds.
 pub const LOOP: &str = "loop";
 
-/// An end a fired outlet reaches, and the loop spore it was reached through (the last one on the way), if any.
+/// An end a fired outlet reaches, the loop spore it was reached through last (the nearest one on the
+/// way), and every loop spore on that way, outermost first.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Reached {
     pub end: End,
     pub via: Option<String>,
+    pub through: Vec<String>,
+}
+
+/// A condition that kept the event from an end, and the loop spores the event passed on its way to it
+/// (outermost first): the exact path a per-path end of a running loop reads (#1198 unit 4).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Refused {
+    pub spore: String,
+    pub through: Vec<String>,
+}
+
+/// One walk's answer: the ends the event reaches, and the conditions it was refused at.
+#[derive(Debug, Default, PartialEq)]
+pub struct Walk {
+    pub reached: Vec<Reached>,
+    pub refused: Vec<Refused>,
 }
 
 /// Every inlet end a fired outlet reaches, in the weave's thread order, each end once.
@@ -38,52 +55,69 @@ pub fn ends_reached(weave: &Weave, fire: &End) -> Vec<End> {
 /// [`ends_reached`] with the condition spores on the way decided by `passes`: a thread
 /// reaching a condition spore's event inlet continues through that spore's event outlets
 /// while the callback holds, and stops there when it does not — a refused end is simply
-/// not reached (#1199's stop). A loop spore (#1198) always passes; see [`reached_with`].
+/// not reached (#1199's stop). A loop spore (#1198) always passes; see [`walk_with`].
 pub fn ends_reached_with(
     weave: &Weave,
     fire: &End,
     passes: impl FnMut(&Spore) -> bool,
 ) -> Vec<End> {
-    reached_with(weave, fire, passes).into_iter().map(|reached| reached.end).collect()
+    walk_with(weave, fire, passes).reached.into_iter().map(|reached| reached.end).collect()
 }
 
-/// [`ends_reached_with`], each end with the loop spore it was reached through. Each gate spore
-/// threads once, so a loop stays finite; `MAX_HOPS` caps a pathological chain.
+/// [`ends_reached_with`], each end with the loop spore it was reached through.
 pub fn reached_with(
     weave: &Weave,
     fire: &End,
-    mut passes: impl FnMut(&Spore) -> bool,
+    passes: impl FnMut(&Spore) -> bool,
 ) -> Vec<Reached> {
-    let mut ends: Vec<Reached> = Vec::new();
-    let mut outlets = VecDeque::from([(fire.clone(), None::<String>)]);
+    walk_with(weave, fire, passes).reached
+}
+
+/// [`ends_reached_with`] with the whole answer: the ends reached and the conditions that kept the
+/// event out, each with the loop spores on its exact path (#1198 unit 4). Each gate spore threads
+/// once, so a loop stays finite; `MAX_HOPS` caps a pathological chain.
+pub fn walk_with(
+    weave: &Weave,
+    fire: &End,
+    mut passes: impl FnMut(&Spore) -> bool,
+) -> Walk {
+    let mut walk = Walk::default();
+    let mut outlets = VecDeque::from([(fire.clone(), Vec::<String>::new())]);
     let mut threaded = HashSet::new();
-    while let Some((outlet, via)) = outlets.pop_front() {
+    while let Some((outlet, through)) = outlets.pop_front() {
         for thread in &weave.threads {
-            if thread.from != outlet || ends.iter().any(|reached| reached.end == thread.to) {
+            if thread.from != outlet || walk.reached.iter().any(|reached| reached.end == thread.to) {
                 continue;
             }
             let Some(spore) = gate_inlet(weave, &thread.to) else {
-                ends.push(Reached { end: thread.to.clone(), via: via.clone() });
+                walk.reached.push(Reached {
+                    end: thread.to.clone(),
+                    via: through.last().cloned(),
+                    through: through.clone(),
+                });
                 continue;
             };
             if spore.kind == CONDITION && !passes(spore) {
+                if !walk.refused.iter().any(|refused| refused.spore == spore.id) {
+                    walk.refused.push(Refused { spore: spore.id.clone(), through: through.clone() });
+                }
                 continue;
             }
-            let next = if spore.kind == LOOP { Some(spore.id.clone()) } else { via.clone() };
+            let next = if spore.kind == LOOP {
+                let mut chain = through.clone();
+                chain.push(spore.id.clone());
+                chain
+            } else {
+                through.clone()
+            };
             if threaded.len() < MAX_HOPS as usize && threaded.insert(spore.id.clone()) {
-                outlets.extend(
-                    spore
-                        .ports
-                        .iter()
-                        .filter(|port| port.signal == Signal::Event && port.dir == Direction::Out)
-                        .map(|port| {
-                            (End { spore: spore.id.clone(), port: port.id.clone() }, next.clone())
-                        }),
-                );
+                for port in spore.ports.iter().filter(|port| port.signal == Signal::Event && port.dir == Direction::Out) {
+                    outlets.push_back((End { spore: spore.id.clone(), port: port.id.clone() }, next.clone()));
+                }
             }
         }
     }
-    ends
+    walk
 }
 
 /// The condition or loop spore `end` sits on, when `end` is that spore's event inlet.
@@ -277,6 +311,12 @@ pub fn loop_stopped_sentence(spore: &str) -> String {
     format!("stopped, {spore} was stopped by hand")
 }
 
+/// The sentence shown on an end a loop spore kept the chain from because its chain holds a paid spore
+/// (#1147): a paid spore inside a loop is refused, never cleared per round (#1198 unit 4).
+pub fn paid_loop_sentence(spore: &str, paid: &str) -> String {
+    format!("stopped, {spore} holds the paid spore {paid}: refused, not cleared per round")
+}
+
 /// The rounds a loop spore's outlet text sets: a number, or `None` for a loop without an end.
 pub fn loop_rounds(text: &str) -> Option<u32> {
     text.trim().parse().ok()
@@ -320,6 +360,7 @@ mod tests {
             family,
             label: id.into(),
             detail: None,
+            clearance: None,
             address: format!("test:{id}"),
             driver: Driver::Editor,
             interface: None,
@@ -445,6 +486,57 @@ mod tests {
             thread("k-b", end("K", "out"), end("B", "in")),
         ]);
         assert!(ends_reached_with(&weave, &end("A", "fired"), |_| false).is_empty());
+    }
+
+    /// The loop spore `L` (family `rule`, one event inlet, one event outlet).
+    fn loop_spore(id: &str) -> Spore {
+        let mut spore = spore(
+            id,
+            Family::Rule,
+            vec![port("in", Direction::In), port("out", Direction::Out)],
+        );
+        spore.kind = LOOP.into();
+        spore
+    }
+
+    /// `A` fires through the loop `L`, then the condition `K`, to `B`.
+    fn weave_loop_through() -> Weave {
+        Weave {
+            scope: Scope::Story,
+            context: "chapter:test/1".into(),
+            levels: vec![],
+            spores: vec![
+                spore("A", Family::Event, vec![port("fired", Direction::Out)]),
+                loop_spore("L"),
+                condition("K"),
+                spore("B", Family::Action, vec![port("in", Direction::In)]),
+            ],
+            threads: vec![
+                thread("a-l", end("A", "fired"), end("L", "in")),
+                thread("l-k", end("L", "out"), end("K", "in")),
+                thread("k-b", end("K", "out"), end("B", "in")),
+            ],
+            stubs: vec![],
+            problems: vec![],
+            canvas: None,
+            home: None,
+        }
+    }
+
+    #[test]
+    fn a_walk_names_every_loop_on_the_path_and_the_condition_it_was_refused_at() {
+        let weave = weave_loop_through();
+        let passed = walk_with(&weave, &end("A", "fired"), |_| true);
+        assert_eq!(passed.reached.len(), 1);
+        assert_eq!(passed.reached[0].end, end("B", "in"));
+        assert_eq!(passed.reached[0].via.as_deref(), Some("L"));
+        assert_eq!(passed.reached[0].through, vec!["L".to_string()]);
+        assert!(passed.refused.is_empty());
+        let refused = walk_with(&weave, &end("A", "fired"), |_| false);
+        assert!(refused.reached.is_empty());
+        assert_eq!(refused.refused.len(), 1);
+        assert_eq!(refused.refused[0].spore, "K");
+        assert_eq!(refused.refused[0].through, vec!["L".to_string()]);
     }
 
     #[test]
