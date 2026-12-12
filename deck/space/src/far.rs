@@ -170,7 +170,7 @@ impl FarTable {
             }
             o.sent = Some(v);
             for (client, address) in wants {
-                out.push((client, DeckEvent { address, name: VALUE_EVENT.to_string(), props: HashMap::from([(VALUE_PROP.to_string(), f64::from(v))]), dur_s: None }));
+                out.push((client, DeckEvent { address, name: VALUE_EVENT.to_string(), props: HashMap::from([(VALUE_PROP.to_string(), f64::from(v))]), dur_s: None, origin: None, trail: None, rounds: None }));
             }
         }
     }
@@ -210,6 +210,9 @@ pub fn leaving(e: &Event, names: &Names, address: &str, bpm: f64) -> DeckEvent {
         name: names.name(e.name).to_string(),
         props: e.props.iter().map(|(k, v)| (names.name(k).to_string(), f64::from(v))).collect(),
         dur_s,
+        origin: None,
+        trail: None,
+        rounds: None,
     }
 }
 
@@ -237,19 +240,97 @@ pub struct Side {
     subs: Subscriptions,
     /// scratch: (client, event) per poll
     sending: Vec<(String, DeckEvent)>,
+    /// canvas events of the open chapter (#1194)
+    story: Story,
+}
+
+/// A deck's canvas events (#1194): they come from and go to the chapter the host holds (deck-spores `story::far`), not
+/// from the engine's rings, so the host hands them over and takes what arrived; the rules of asking and serving are the
+/// rig events' – the same `deck.listen` and `deck.events`, a lapse alike. This crate holds no story logic.
+#[derive(Default)]
+struct Story {
+    /// this deck's name: the place `deck:<name>` a canvas event's address starts with
+    name: Option<String>,
+    /// the far addresses the chapter listens to
+    listens: Vec<String>,
+    /// who asked for which of this deck's canvas events: client -> (addresses, when it last asked)
+    subs: HashMap<String, (Vec<String>, f64)>,
+    /// what the chapter published, to send at the next poll
+    out: Vec<DeckEvent>,
+    /// what arrived for the chapter, for the host to take
+    inbox: Vec<DeckEvent>,
+}
+
+/// whether `address` names a canvas event (`deck:<deck>/story:…`), not a rig port (`/deck:<deck>/scene:…`)
+pub fn is_story(address: &str) -> bool {
+    address.starts_with("deck:")
 }
 
 impl Side {
     /// the engine's side arrived from the frame: ask for its far addresses, forget who asked the old engine
     pub fn attach(&mut self, table: FarTable, c: &mut Client, now: f64) {
-        c.set_listen(now, table.addresses());
         self.table = Some(table);
+        c.set_listen(now, self.asking());
         self.subs = Subscriptions::default();
+    }
+
+    /// everything this deck asks the relay for: its rig's far addresses and the canvas events its chapter listens to
+    fn asking(&self) -> Vec<String> {
+        let mut all = self.table.as_ref().map(FarTable::addresses).unwrap_or_default();
+        for address in &self.story.listens {
+            if !all.contains(address) {
+                all.push(address.clone());
+            }
+        }
+        all
+    }
+
+    /// #1194: this deck's name for the canvas events it exposes (`deck.toml` `name`) and the far addresses its chapter
+    /// listens to (deck-spores `story::far::listens`); asked of the relay now and every `LISTEN_MS`
+    pub fn story_home(&mut self, name: Option<String>, listens: Vec<String>, c: &mut Client, now: f64) {
+        let changed = self.story.listens != listens;
+        self.story.name = name;
+        self.story.listens = listens;
+        if changed {
+            c.set_listen(now, self.asking());
+        }
+    }
+
+    /// #1194: the canvas events the chapter published (deck-spores `story::far::linked`), sent at the next poll to whoever
+    /// asked for their address – every canvas event is exposed, an event nobody asked for goes nowhere
+    pub fn story_send(&mut self, events: Vec<DeckEvent>) {
+        if self.story.name.is_some() {
+            self.story.out.extend(events);
+        }
+    }
+
+    /// #1194: the canvas events that arrived for the chapter, oldest first (deck-spores `story::far::hear`)
+    pub fn story_take(&mut self) -> Vec<DeckEvent> {
+        std::mem::take(&mut self.story.inbox)
+    }
+
+    /// #1194: some other deck asks this deck's canvas events: the addresses of its listen that name this deck's name
+    fn story_asked(&mut self, client: &str, addresses: &[String], now: f64) {
+        let Some(name) = self.story.name.as_deref() else { return };
+        let prefix = format!("deck:{name}/");
+        let mine: Vec<String> = addresses.iter().filter(|a| a.starts_with(&prefix)).cloned().collect();
+        if mine.is_empty() {
+            self.story.subs.remove(client);
+        } else {
+            self.story.subs.insert(client.to_string(), (mine, now));
+        }
     }
 
     /// each poll: this deck's event outputs to their subscribers (one message per client, in arrival order), lapsed
     /// subscriptions dropped
     pub fn poll(&mut self, c: &mut Client, now: f64) {
+        self.story.subs.retain(|_, (_, at)| now - *at < LAPSE_MS);
+        for event in std::mem::take(&mut self.story.out) {
+            let clients: Vec<String> = self.story.subs.iter().filter(|(_, (addresses, _))| addresses.contains(&event.address)).map(|(client, _)| client.clone()).collect();
+            for client in clients {
+                c.events(&client, vec![event.clone()]);
+            }
+        }
         let Some(table) = self.table.as_mut() else { return };
         self.subs.expire(now);
         self.sending.clear();
@@ -267,6 +348,7 @@ impl Side {
     pub fn hear(&mut self, out: &Out, now: f64) -> bool {
         match out {
             Out::Listen { client, addresses } => {
+                self.story_asked(client, addresses, now);
                 if let Some(t) = &self.table {
                     let offered = t.offers(addresses);
                     if !offered.is_empty() {
@@ -277,8 +359,10 @@ impl Side {
                 true
             }
             Out::Events { events, .. } => {
+                let (canvas, rig): (Vec<&DeckEvent>, Vec<&DeckEvent>) = events.iter().partition(|e| is_story(&e.address));
+                self.story.inbox.extend(canvas.into_iter().cloned());
                 if let Some(t) = self.table.as_mut() {
-                    t.take(events);
+                    t.take(&rig.into_iter().cloned().collect::<Vec<_>>());
                 }
                 true
             }
@@ -356,7 +440,7 @@ mod tests {
         assert_eq!((back.name, back.start, back.dur), (note, Time::Now, Some(Time::Seconds(0.25))));
         assert_eq!((back.props.get(pitch), back.props.get(vel)), (Some(440.0), Some(0.8)));
         assert_eq!(back.source.as_deref(), Some(&format!("far:{SEQ}")[..]));
-        let unknown = DeckEvent { address: SEQ.into(), name: "story.cue".into(), props: HashMap::new(), dur_s: None };
+        let unknown = DeckEvent { address: SEQ.into(), name: "story.cue".into(), props: HashMap::new(), dur_s: None, origin: None, trail: None, rounds: None };
         assert!(arrived(&unknown, &names).is_none(), "a name this engine never interned reaches nobody");
     }
 
@@ -440,11 +524,52 @@ mod tests {
         queue.lock().unwrap().push(Event::now(note));
         side.poll(&mut c, 2.0);
         assert_eq!(kinds(c.take()), ["deck.events"], "the subscriber gets the note");
-        assert!(side.hear(&Out::Events { client: "c9".into(), events: vec![DeckEvent { address: "/deck:right/scene:x/character:boy/voice:seq.notes".into(), name: "music.note".into(), props: HashMap::new(), dur_s: None }] }, 3.0));
+        assert!(side.hear(&Out::Events { client: "c9".into(), events: vec![DeckEvent { address: "/deck:right/scene:x/character:boy/voice:seq.notes".into(), name: "music.note".into(), props: HashMap::new(), dur_s: None, origin: None, trail: None, rounds: None }] }, 3.0));
         assert_eq!(got.lock().unwrap().len(), 1);
         assert!(!side.hear(&Out::Close {}, 3.0));
         side.poll(&mut c, 3.0 + LAPSE_MS);
         assert_eq!(side.asked_by(), 0, "c7 never asked again");
+    }
+
+    /// #1194: a deck's canvas events go to whoever asked for their address, and what arrives for the chapter waits for the
+    /// host; an ask for another deck's events and a rig event are not mixed up with them
+    #[test]
+    fn canvas_events_go_to_who_asked_and_arrive_in_the_hosts_inbox() {
+        const MINE: &str = "deck:left/story:chapter:catpope:3/story-25/render#canvas.failed";
+        const THEIRS: &str = "deck:right/story:chapter:catpope:3/story-26/render#canvas.failed";
+        use crate::relay::{Options, DECKS};
+        use protocol::Role;
+        let mut c = Client::new(Options::new("ws://h:7700/live/CATH", Role::Musician, Some(DECKS))).unwrap();
+        c.start(0.0);
+        c.opened(0.0);
+        c.text(0.0, r#"{"v":1,"seq":1,"from":"relay","kind":"welcome","p":{"client":"c3","snapshot":{},"now":0}}"#);
+        c.take();
+        let kinds = |outs: Vec<Out>| -> Vec<String> { outs.into_iter().filter_map(|o| if let Out::Send(t) = o { serde_json::from_str::<serde_json::Value>(&t).ok().map(|v| v["kind"].as_str().unwrap_or("").to_string()) } else { None }).collect() };
+        let event = |address: &str| DeckEvent { address: address.into(), name: "canvas.failed".into(), props: HashMap::new(), dur_s: None, origin: Some("left".into()), trail: Some(vec!["00ff".into()]), rounds: None };
+        let mut side = Side::default();
+        // this deck is `left` and its chapter listens to `right`'s event: it asks for that, a deck without a rig table too
+        side.story_home(Some("left".into()), s(&[THEIRS]), &mut c, 0.0);
+        assert_eq!(kinds(c.take()), ["deck.listen"]);
+        // nobody asked for MINE yet: it goes nowhere
+        side.story_send(vec![event(MINE)]);
+        side.poll(&mut c, 1.0);
+        assert!(kinds(c.take()).is_empty());
+        // right asks for it (and for a rig port that is not this deck's story)
+        assert!(side.hear(&Out::Listen { client: "c7".into(), addresses: s(&[MINE, THEIRS, "/deck:left/scene:x/character:boy/voice:seq.notes"]) }, 2.0));
+        side.story_send(vec![event(MINE), event("deck:left/story:chapter:catpope:3/story-25/render#canvas.finished")]);
+        side.poll(&mut c, 3.0);
+        assert_eq!(kinds(c.take()), ["deck.events"], "only the event asked for goes, to the one who asked");
+        // what arrives for the chapter waits; a rig event does not land there
+        assert!(side.hear(&Out::Events { client: "c7".into(), events: vec![event(THEIRS), event("/deck:left/scene:x/character:boy/voice:seq.notes")] }, 4.0));
+        let taken = side.story_take();
+        assert_eq!(taken.len(), 1);
+        assert_eq!((taken[0].address.as_str(), taken[0].trail.as_deref()), (THEIRS, Some(["00ff".to_string()].as_slice())));
+        assert!(side.story_take().is_empty());
+        // an ask not renewed lapses
+        side.poll(&mut c, 3.0 + LAPSE_MS);
+        side.story_send(vec![event(MINE)]);
+        side.poll(&mut c, 4.0 + LAPSE_MS);
+        assert!(kinds(c.take()).iter().all(|k| k != "deck.events"));
     }
 
     /// #1159: a control output is offered like an event slot, its samples go to whoever asked as `control.value`, and
@@ -489,7 +614,7 @@ mod tests {
         let received: Vec<DeckEvent> = out.iter().map(|(_, e)| e.clone()).collect();
         assert_eq!(table.take(&received), 2, "the value inlet of the address takes the samples");
         assert_eq!(got.lock().unwrap().as_slice(), &[0.4, 0.4 + VALUE_EPS * 1.5]);
-        let stray = DeckEvent { address: "/deck:left/scene:nave/character:bellissimo/cross:lfo.other".into(), name: VALUE_EVENT.into(), props: HashMap::from([(VALUE_PROP.into(), 9.0)]), dur_s: None };
+        let stray = DeckEvent { address: "/deck:left/scene:nave/character:bellissimo/cross:lfo.other".into(), name: VALUE_EVENT.into(), props: HashMap::from([(VALUE_PROP.into(), 9.0)]), dur_s: None, origin: None, trail: None, rounds: None };
         assert_eq!(table.take(&[stray]), 0, "an unrelated address reaches nobody");
         // a `control.value` never enters an event inlet even if a `listen` names it
         let mut events_only = FarTable {

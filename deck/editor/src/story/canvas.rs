@@ -467,7 +467,7 @@ impl StoryCanvas {
                 .and_then(|doc| result_story::pinned::pin(doc, &slot.scene, &slot.representation).ok().flatten())
                 .map(|pin| pin.version)
                 .unwrap_or_default();
-            format!("{chapter}|{level}|{canvas}|{pin}|{results}|{canvases}|{}", self.by_hand.signature(story))
+            format!("{chapter}|{level}|{canvas}|{pin}|{results}|{canvases}|{}|{}", self.by_hand.signature(story), result_story::far::relay_up())
         });
         if self.source.as_deref() == signature.as_deref() {
             return;
@@ -660,7 +660,7 @@ impl StoryCanvas {
             scene: &slot.scene,
             representation: &slot.representation,
         });
-        registry::candidates(&registry::Sources { chapter, rig: None, library }, &place)
+        registry::candidates(&registry::Sources { chapter, rig: None, library, far: &[] }, &place)
     }
 
     /// The base's draft version bump heard (#1151, TRANSFORMS §4): every canvas use of the open

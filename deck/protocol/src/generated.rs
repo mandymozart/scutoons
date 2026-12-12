@@ -1440,6 +1440,15 @@ pub struct DeckEvent {
 	/// a note's length in seconds (beats become seconds on the sender's tempo map); missing = a moment
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub dur_s: Option<f64>,
+	/// #1194: a canvas event (`deck:<deck>/story:<chapter>/<scene>/<rep>#<event>`): the name of the deck it left (its `deck.toml` name); missing on a rig's event
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub origin: Option<String>,
+	/// #1194: a canvas event: the opaque ids (FNV-1a 64, hex, made with the deck's name) of the wire ends its chain already fired, so a loop through several decks stops where it closes. No canvas, scene or spore name leaves a deck; only that deck can tell an id from a stranger's
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub trail: Option<Vec<String>>,
+	/// #1194: a canvas event: how often each loop spore (opaque id) let the chain through, so a loop's rounds count across decks
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub rounds: Option<std::collections::HashMap<String, u64>>,
 }
 
 /// #195: conductor → relay → the decks (the group `decks`, or only the client ids in `decks`): fetch what this scene needs into the cache – the same scene-content request (`GET /api/library/scene-content`) and cache as a deck's own scene, skipping what is there – and answer `deck.synced`. Only the conductor sends it; the relay logs it and keeps the last one for the snapshot, so a deck that joins later syncs too.

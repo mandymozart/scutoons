@@ -18,6 +18,20 @@ pub struct Sources<'a> {
     pub rig: Option<&'a Bundle>,
     /// the Library items of other toons the host holds (#1208 unit 1); empty until a host passes them
     pub library: &'a [LibraryItem],
+    /// the canvas uses of other decks the host knows (#1194): every event of each is offered as a far listener
+    pub far: &'a [FarUse],
+}
+
+/// A canvas use of another deck: where its events are exposed. Every canvas event is exposed by default (owner,
+/// 2026-12-11), so a use names no event; the address of each is `story::far::address`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FarUse {
+    /// the deck's name (`deck.toml` `name`)
+    pub deck: String,
+    /// `chapter:<toon>:<n>`
+    pub chapter: String,
+    pub scene: String,
+    pub representation: String,
 }
 
 /// A Library item of another toon a host holds: the parts a source candidate is offered from.
@@ -106,7 +120,7 @@ struct Provider {
     fits: fn(&Place, &Candidate) -> bool,
 }
 
-const PROVIDERS: [Provider; 15] = [
+const PROVIDERS: [Provider; 16] = [
     Provider { offers: |_| vec![event(HAND, "By hand")], fits: |place, _| !matches!(place, Place::Rig { track: false }) },
     Provider { offers: own_events, fits: |place, candidate| place.makes_versions() || (matches!(place, Place::Row) && candidate.id.starts_with(canvas_events::KIND)) },
     Provider { offers: midi, fits: |place, _| place.plays_sound() },
@@ -124,6 +138,8 @@ const PROVIDERS: [Provider; 15] = [
     // no far transport or grant exists yet (#1151's external remainder), so the wide scopes are listed but fit no canvas yet
     Provider { offers: wide_events, fits: |_, _| false },
     Provider { offers: chapter_events, fits: of_another_use },
+    // another deck's canvas events (#1194): every event of every use the host knows is exposed
+    Provider { offers: far_events, fits: |place, _| matches!(place, Place::Slot { .. }) },
     Provider { offers: target_events, fits: |place, _| matches!(place, Place::Slot { .. }) },
     // a Library source from another toon: relevant where a canvas can hear a far source (slot, rig track, row)
     Provider { offers: library_sources, fits: |place, _| matches!(place, Place::Slot { .. } | Place::Rig { track: true } | Place::Row) },
@@ -231,6 +247,17 @@ fn chapter_events(sources: &Sources) -> Vec<Candidate> {
     sources.chapter.map(|chapter| story::chapter_events(chapter.doc, chapter.address)).unwrap_or_default()
 }
 
+fn far_events(sources: &Sources) -> Vec<Candidate> {
+    sources.far.iter().flat_map(|far| {
+        canvas_events::ALL.map(|name| {
+            builtin::address_candidate(
+                &story::far::address(&far.deck, &far.chapter, &far.scene, &far.representation, name),
+                &format!("{} \u{2014} {}/{} \u{2014} {name}", far.deck, far.scene, far.representation),
+            )
+        })
+    }).collect()
+}
+
 /// A use hears its own runs through `own_events`, not by its address.
 fn of_another_use(place: &Place, candidate: &Candidate) -> bool {
     let Place::Slot { chapter, scene, representation } = place else { return false };
@@ -290,7 +317,7 @@ mod tests {
     fn a_slot_a_rig_and_a_row_are_given_the_same_ids() {
         let (doc, rig) = (doc(), rig());
         let targets = |_: &str| vec!["catpope".to_string()];
-        let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig), library: &[] };
+        let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig), library: &[], far: &[] };
         let ids = |place: Place| candidates(&sources, &place).into_iter().map(|c| c.id).collect::<Vec<_>>();
         let slot = ids(SLOT);
         for place in [Place::Master, Place::Rig { track: true }, Place::Rig { track: false }, Place::Row] {
@@ -325,7 +352,7 @@ mod tests {
     fn the_place_says_what_is_relevant() {
         let (doc, rig) = (doc(), rig());
         let targets = |_: &str| vec!["catpope".to_string()];
-        let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig), library: &[] };
+        let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig), library: &[], far: &[] };
         let mut shipped = vec![
             "event:hand", "event:changed", "event:canvas:started", "event:canvas:succeeded", "event:canvas:failed",
             "event:canvas:refused", "event:canvas:picked", "render", "driver", "instructions", "frame", "driver:still", "instructions:still", "pick",

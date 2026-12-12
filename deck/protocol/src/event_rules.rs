@@ -124,6 +124,12 @@ where
 /// own entry type and answers its spore's name here.
 pub trait TrailEnd {
     fn spore(&self) -> &str;
+
+    /// What tells this end from every other on the same deck: hashed with the deck's name when the trail
+    /// leaves for another deck (`Trail::leaving`), so the names stay home. The spore by default.
+    fn identity(&self) -> String {
+        self.spore().to_string()
+    }
 }
 
 impl TrailEnd for End {
@@ -140,12 +146,34 @@ pub struct Trail<T = End> {
     /// How often each loop spore (#1198), named by the canvas that holds it, let this chain through.
     #[serde(default)]
     rounds: Vec<(String, u32)>,
+    /// The part of the chain that ran on other decks (#1194): opaque ids (`opaque`) of the ends fired there, and of
+    /// the loop rounds counted there. The ids tell nobody which canvas or spore they were; they only compare.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    far: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    far_rounds: Vec<(String, u32)>,
+    /// The deck this trail runs on (the name its ids are made with) and the far address the chain arrived by.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    home: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    came_by: Option<String>,
 }
 
 impl<T> Default for Trail<T> {
     fn default() -> Self {
-        Self { ends: Vec::new(), rounds: Vec::new() }
+        Self { ends: Vec::new(), rounds: Vec::new(), far: Vec::new(), far_rounds: Vec::new(), home: String::new(), came_by: None }
     }
+}
+
+/// The opaque id of a thing on `deck` (FNV-1a, 64 bits, hex): a trail crossing to another deck carries these instead
+/// of the canvas and spore names, so a stranger's deck can only ask "did this exact end already fire".
+pub fn opaque(deck: &str, what: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in deck.bytes().chain([0]).chain(what.bytes()) {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{hash:016x}")
 }
 
 impl<T> Trail<T> {
@@ -163,9 +191,45 @@ impl<T> Trail<T> {
         &self.ends
     }
 
-    /// How many rounds the loop `key` has let this chain through.
+    /// How many rounds the loop `key` has let this chain through, on this deck and on the others before.
     pub fn rounds(&self, key: &str) -> u32 {
-        self.rounds.iter().find(|(known, _)| known == key).map_or(0, |(_, count)| *count)
+        let here = self.rounds.iter().find(|(known, _)| known == key).map_or(0, |(_, count)| *count);
+        let id = opaque(&self.home, key);
+        here + self.far_rounds.iter().find(|(known, _)| *known == id).map_or(0, |(_, count)| *count)
+    }
+
+    /// The chain as another deck gets it (#1194): the ids of every end it fired, here and before, and of its loop
+    /// rounds, all made with `deck`'s name. Nothing readable leaves.
+    pub fn leaving(&self, deck: &str) -> (Vec<String>, Vec<(String, u32)>)
+    where
+        T: TrailEnd,
+    {
+        let mut ids = self.far.clone();
+        for end in &self.ends {
+            let id = opaque(deck, &end.identity());
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        let mut rounds = self.far_rounds.clone();
+        for (key, count) in &self.rounds {
+            let id = opaque(deck, key);
+            match rounds.iter_mut().find(|(known, _)| *known == id) {
+                Some((_, total)) => *total += count,
+                None => rounds.push((id, *count)),
+            }
+        }
+        (ids, rounds)
+    }
+
+    /// A chain that arrived on `deck` by the far address `came_by` (#1194): what the other decks fired is only ids.
+    pub fn arrived(deck: &str, came_by: &str, ids: Vec<String>, rounds: Vec<(String, u32)>) -> Self {
+        Self { far: ids, far_rounds: rounds, home: deck.to_string(), came_by: Some(came_by.to_string()), ..Self::default() }
+    }
+
+    /// The far address this chain arrived by, if it came from another deck.
+    pub fn came_by(&self) -> Option<&str> {
+        self.came_by.as_deref()
     }
 
     /// Count one more round through the loop `key`.
@@ -177,20 +241,23 @@ impl<T> Trail<T> {
     }
 }
 
-impl<T: PartialEq> Trail<T> {
-    /// True when this exact wire end already fired on the trail.
+impl<T: PartialEq + TrailEnd> Trail<T> {
+    /// True when this exact wire end already fired on the trail: on this deck, or, by its id, on one before.
     pub fn fires(&self, end: &T) -> bool {
-        self.ends.contains(end)
+        self.ends.contains(end) || (!self.far.is_empty() && self.far.contains(&opaque(&self.home, &end.identity())))
     }
 }
 
 /// The sentence shown when `end` would close the trail's loop.
 pub fn stopped_sentence<T: TrailEnd + PartialEq>(trail: &Trail<T>, end: &T) -> String {
-    let start = trail
-        .ends
-        .iter()
-        .position(|fired| fired == end)
-        .unwrap_or(0);
+    let Some(start) = trail.ends.iter().position(|fired| fired == end) else {
+        // the end fired on another deck before this one: only its far address is named
+        return format!(
+            "stopped, this would run {} again: a loop through {}",
+            end.spore(),
+            trail.came_by().unwrap_or("another deck")
+        );
+    };
     let mut path: Vec<&str> = trail.ends[start..].iter().map(TrailEnd::spore).collect();
     path.push(end.spore());
     format!(
@@ -474,5 +541,25 @@ mod tests {
         trail.push(one.clone());
         assert!(trail.fires(&one));
         assert!(!trail.fires(&two));
+    }
+
+    #[test]
+    fn a_trail_crossing_decks_carries_only_ids_and_still_closes_the_loop() {
+        let mut here: Trail = Trail::new();
+        here.push(end("A", "fired"));
+        here.count_round("slot/loop");
+        let (ids, rounds) = here.leaving("left");
+        assert!(ids.iter().all(|id| id.len() == 16 && !id.contains('A')), "{ids:?}");
+        assert!(rounds.iter().all(|(id, _)| id.len() == 16), "{rounds:?}");
+        // the other deck adds its own end and sends the chain home again
+        let mut there: Trail = Trail::arrived("right", "deck:left/story:x/s/r#done", ids, rounds);
+        there.push(end("B", "in"));
+        assert!(!there.fires(&end("A", "fired")), "an id made on the left is no end of the right");
+        let (ids, rounds) = there.leaving("right");
+        let back: Trail = Trail::arrived("left", "deck:right/story:x/s/r#done", ids, rounds);
+        assert!(back.fires(&end("A", "fired")), "home again, the end that fired before is known by its id");
+        assert!(!back.fires(&end("B", "in")), "the right's end is a stranger's id here");
+        assert_eq!(back.rounds("slot/loop"), 1, "the rounds counted before the crossing still count");
+        assert!(stopped_sentence(&back, &end("A", "fired")).contains("a loop through deck:right/story:x/s/r#done"));
     }
 }

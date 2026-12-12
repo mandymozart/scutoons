@@ -43,6 +43,8 @@ mod tests_script_scene;
 mod tests_show;
 #[cfg(test)]
 mod tests_shot_picture;
+#[cfg(test)]
+mod tests_far;
 
 use pick::{PickChange, PickSpore, Trigger};
 
@@ -122,6 +124,10 @@ pub struct TrailEntry {
 impl TrailEnd for TrailEntry {
     fn spore(&self) -> &str {
         &self.end.spore
+    }
+
+    fn identity(&self) -> String {
+        format!("{}\0{}\0{}", self.slot, self.end.spore, self.end.port)
     }
 }
 
