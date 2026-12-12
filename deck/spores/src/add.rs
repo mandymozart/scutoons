@@ -23,6 +23,7 @@ pub struct Offer {
 
 impl Offer {
     /// The kit's typeahead over the rows where the menu was asked; `show_all` and `query` carry over when it opens again.
+    #[cfg(feature = "widget")]
     pub fn typeahead(&self, show_all: bool, query: &str) -> deck_kit::editor::typeahead::Typeahead {
         self.list.typeahead(self.at.0, self.at.1, show_all, query)
     }

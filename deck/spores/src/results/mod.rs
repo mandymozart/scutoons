@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod canvas;
 pub mod edit;
+#[cfg(feature = "widget")]
 pub mod gesture;
 pub mod pick;
 pub mod projection;

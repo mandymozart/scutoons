@@ -82,6 +82,14 @@ impl Link {
     pub fn chapter(&self, chapter: Box<dyn Chapter>) {
         let _ = self.tx.send(Give::Chapter(chapter));
     }
+
+    /// `chapter` for another thread: the hosted chapter goes to the link once its draft is loaded (story.rs, off the frame)
+    pub fn chapter_later(&self) -> impl FnOnce(Box<dyn Chapter>) + Send + 'static {
+        let tx = self.tx.clone();
+        move |chapter| {
+            let _ = tx.send(Give::Chapter(chapter));
+        }
+    }
 }
 
 impl Wire for Link {

@@ -21,12 +21,16 @@ path = "src/main.rs"
 # and adds nothing outside Windows; a Windows build without it: `--no-default-features --features bundled`.
 [features]
 default = ["bundled", "asio"]
-bundled = ["space", "sync", "chapter", "live", "midi", "osc", "outputs", "events", "media", "camera"]
+bundled = ["space", "sync", "chapter", "live", "midi", "osc", "outputs", "events", "media", "camera", "story"]
 # the deck's own video playback (deck-media): the `video` node, video backgrounds and layers – only when a scene plays video
 media = ["deck-space/media", "deck-space/native", "dep:deck-media-hw"]
 # the camera as a sensor (#1215 U10): the on-demand helper's wire and the deck's side of its pipe (camera_helper.rs) – the
 # tracker is the helper's own process, not this crate's; in `bundled` because a deck needs it as soon as a mapping names one
 camera = ["dep:deck-camera-helper"]
+# the canvas chapter a deck hosts on its link (#1194): deck.toml's `story` names it, its newest draft comes with the deck
+# token (else the cache's copy), and a far canvas event that arrives is heard by its listeners – deck-spores' rules
+# without the widget (space/story.rs only moves bytes)
+story = ["space", "live", "sync", "dep:deck-spores"]
 # the 3D space and the deck's being (#188): glTF rooms (meshopt, WebP), the orbit camera, the 3D buttons and their labels –
 # deck-space's (deck/space, #198), with its GPU passes and its loaders on threads
 space = ["deck-space/being", "deck-engine/space", "deck-space/gpu", "deck-space/native", "dep:serde_json", "image/webp"]
@@ -97,6 +101,8 @@ deck-camera-helper = { path = "../camera-helper", optional = true }
 # #374: the deck's UI model (the HUD's lines, the bar's items, the F1 mode) – platform-free; this crate reads its objects
 # into deck-ui's Status (hud_status.rs) and rasters the answer (hud.rs)
 deck-ui = { path = "../ui" }
+# #1194 (`story`): the canvas's rules (the story's runs, its far events, `story::far::Host`) without the widget's editor kit
+deck-spores = { path = "../spores", default-features = false, optional = true }
 anyhow.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, optional = true }

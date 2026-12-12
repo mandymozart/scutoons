@@ -305,6 +305,7 @@ pub fn visible_ports<'a>(w: &'a Weave, spore: &'a sp::Spore, opened: bool) -> im
     spore.ports.iter().filter(move |port| opened || !unused_hidden(w, spore, port))
 }
 
+#[cfg(feature = "widget")]
 pub(crate) fn pin_port<'a>(
     w: &'a Weave, graph: &Graph, opened: &HashSet<String>, (node, out, pin): crate::At,
 ) -> Option<(&'a sp::Spore, &'a sp::Port)> {

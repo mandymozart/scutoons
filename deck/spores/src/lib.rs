@@ -5,23 +5,33 @@
 pub mod add;
 pub mod authoring;
 pub mod builtin;
+#[cfg(feature = "widget")]
 pub mod card;
+#[cfg(feature = "widget")]
 pub mod focus;
+#[cfg(feature = "widget")]
 pub mod hand;
+#[cfg(feature = "widget")]
 pub mod host;
+#[cfg(feature = "widget")]
 pub mod input;
 pub mod inputs;
 pub mod menu;
+#[cfg(feature = "widget")]
 pub mod paint;
+#[cfg(feature = "widget")]
 pub mod pick;
 pub mod registry;
 pub mod results;
 pub mod startup;
+#[cfg(feature = "widget")]
 pub mod state;
+#[cfg(feature = "widget")]
 pub mod view;
 pub mod weave;
 pub mod wildcard;
 
+#[cfg(feature = "widget")]
 pub use state::{At, Motion, State, FLASH};
 
 /// how long a reveal fades in and out, secs

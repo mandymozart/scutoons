@@ -3,9 +3,10 @@ use std::collections::{HashMap, HashSet};
 use deck_kit::base::graph::{self, Direction, Graph, Metrics, Placed};
 use protocol::spore_network::{Driver, Family, Point, Problem, Severity, Spore, Weave};
 
-use super::canvas::{key, valid, GROUP, ITEM};
+use super::canvas::{key, GROUP, ITEM};
 use super::{Item, Results};
 
+#[cfg(feature = "widget")]
 pub fn producer_anchor(state: &crate::State, producer: &str, rem: f32) -> Option<Point> {
     if !rem.is_finite() || rem <= 0.0 {
         return None;
@@ -15,7 +16,7 @@ pub fn producer_anchor(state: &crate::State, producer: &str, rem: f32) -> Option
         x: f64::from(rect.x / rem),
         y: f64::from((rect.y + rect.h) / rem),
     };
-    valid(&near).then_some(near)
+    super::canvas::valid(&near).then_some(near)
 }
 
 impl Results {

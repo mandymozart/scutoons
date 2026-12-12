@@ -1,7 +1,9 @@
 //! A spore's menu (M1: one menu, opened by the right click and by the … alike): its lines, the same in every host – the
 //! deck editor draws them with the kit's `actions`, the creator with its kit Menu – and what a chosen line does.
+#[cfg(feature = "widget")]
 use crate::input::Gesture;
 use crate::weave::UNFOLDED;
+#[cfg(feature = "widget")]
 use crate::State;
 use protocol::spore_checks::{self, Candidate, Relevance, Socket, SporeAddition, SporeJoin, WireRefusal};
 use protocol::spore_network::{Direction, End, InterfaceItem, Signal, Weave};
@@ -301,6 +303,7 @@ impl AddList {
 
     /// The kit's typeahead over the list: every row is findable, a header is no place to stand, a refused row is dim but
     /// chosen (its sentence is the answer), `show_all` and `query` carry over when a host opens it again.
+    #[cfg(feature = "widget")]
     pub fn typeahead(self: &std::rc::Rc<Self>, x: f32, y: f32, show_all: bool, query: &str) -> deck_kit::editor::typeahead::Typeahead {
         use deck_kit::editor::typeahead::{Item, Typeahead};
         let items = (0..self.slots()).map(|id| match (self.rows.get(id), self.pick(id)) {
@@ -395,6 +398,7 @@ pub struct Line {
 
 /// The menu of spore `id` in `w`: Step in where the spore has an inside, Unfold in place too where the host can fetch
 /// it (`State::can_unfold`); Fold back on an unfolded spore's frame (`unfold:<id>`) and on every spore inside it.
+#[cfg(feature = "widget")]
 pub fn lines(s: &State, w: &Weave, id: &str, german: bool) -> Vec<Line> {
     let line = |action: Action, enabled| Line { action, label: action.label(german), enabled };
     if id.starts_with(UNFOLDED) {
@@ -413,6 +417,7 @@ pub fn refused_text(german: bool) -> &'static str {
     if german { "Aufgeklappt nur gezeigt – zum Ändern hineingehen." } else { "Unfolded here to look at – step in to change it." }
 }
 
+#[cfg(feature = "widget")]
 impl State {
     fn allows_unfold(&self, id: &str) -> bool {
         self.unfoldable.as_ref().map_or(self.can_unfold, |ids| ids.contains(id))
@@ -485,7 +490,7 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "widget"))]
 mod tests {
     use super::*;
     use crate::input::Event;

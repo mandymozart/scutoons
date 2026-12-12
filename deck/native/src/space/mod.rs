@@ -8,6 +8,8 @@ pub mod figures;
 mod deck;
 #[cfg(feature = "live")]
 pub mod link;
+#[cfg(feature = "live")]
+pub mod story;
 
 /// Joining a Live session (deck-native's side of `Space::attach`).
 #[cfg(feature = "live")]
@@ -17,7 +19,8 @@ pub trait Connect {
     /// session token (a dev relay takes any). `sync`: a deck's sync, which takes the conductor's pushes (#195; None = the
     /// deck doesn't answer them). `show`: the tempo clock's side of the link (#321). `far`: the engine's far world nodes
     /// and event outputs (#442, `far_table`; None = no engine). `sensors`: the deck's sensor readings, where a heard
-    /// `hand.motion` lands (#1215 U12, U9's one writer); None = no engine.
+    /// `hand.motion` lands (#1215 U12, U9's one writer); None = no engine. `story`: the canvas chapter a deck hosts on the
+    /// link (#1194, story.rs; None = none).
     #[allow(clippy::too_many_arguments)]
     fn connect(
         &mut self,
@@ -28,6 +31,7 @@ pub trait Connect {
         show: Option<std::sync::Arc<crate::tempo::relay::ShowLink>>,
         far: Option<deck_space::far::FarTable>,
         sensors: Option<std::sync::Arc<deck_engine::sensors::Sensors>>,
+        story: Option<story::Story>,
     );
 }
 
@@ -43,6 +47,7 @@ impl Connect for Space {
         show: Option<std::sync::Arc<crate::tempo::relay::ShowLink>>,
         far: Option<deck_space::far::FarTable>,
         sensors: Option<std::sync::Arc<deck_engine::sensors::Sensors>>,
+        story: Option<story::Story>,
     ) {
         if self.join == Join::Alone {
             return;
@@ -51,7 +56,11 @@ impl Connect for Space {
         let relay = relay.filter(|r| !r.trim().is_empty()).unwrap_or(crate::live::config::HOSTED_RELAY);
         let graph = self.wire_graph();
         let sync = sync.filter(|_| self.join == Join::Deck);
-        self.attach(link::Link::start(relay, self.join, token, nick, graph, sync, show, self.column.clone(), sensors).map(|l| Box::new(l) as Box<dyn wire::Wire>));
+        let link = link::Link::start(relay, self.join, token, nick, graph, sync, show, self.column.clone(), sensors);
+        if let (Ok(link), Some(story)) = (&link, story.filter(|_| self.join == Join::Deck)) {
+            story.host(link);
+        }
+        self.attach(link.map(|l| Box::new(l) as Box<dyn wire::Wire>));
         if let Some(t) = far {
             self.wire_far(t);
         }

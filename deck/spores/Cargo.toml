@@ -9,9 +9,16 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = ["widget"]
+# the widget itself (the card painter, the hand, the view, the add menu's typeahead) on the editor's controls and icons.
+# Without it the crate is the canvas's rules alone (results, authoring, the story's runs and far events), which a deck
+# hosts on its link (#1194) without the editor's kit
+widget = ["deck-kit/editor"]
+
 [dependencies]
-# the canvas, the graph's layout, the signal table, the editor's controls and icons
-deck-kit = { path = "../kit", features = ["editor"] }
+# the canvas, the graph's layout, the signal table; with `widget` the editor's controls and icons
+deck-kit = { path = "../kit" }
 # the weave: spores, threads, the canvas (server/schema/api/spore-network.schema.json)
 protocol = { workspace = true }
 serde.workspace = true
