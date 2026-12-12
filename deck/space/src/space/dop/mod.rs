@@ -15,7 +15,7 @@ use crate::rig::address::{CameraWord, Target};
 use crate::scene_camera::{focal_of, Lens, MoveKind, MoveSpec, Projection, Repeat, SceneCamera, ShotDef, Start, FOCUS_RANGE};
 use crate::tempo;
 use glam::Vec3;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use track::Path;
 
 /// Where the camera is and how it sees: aimed at `target` from `yaw` / `pitch` (rad) at `distance` (m), through `lens`.
@@ -523,6 +523,40 @@ pub struct Dop {
     pub viewing: Viewing,
     /// the shot whose focus holds once nothing plays, when it is not the one looked through (a rack focus ended)
     pub focus_shot: Option<String>,
+    /// where its target addresses stood when last found on this stage
+    pub targets: Targets,
+}
+
+/// The camera's target addresses on a stage: where each stood when last found, and the ones not found now, held there –
+/// a missing target keeps the aim and the focus where they were, it never jumps.
+#[derive(Debug, Clone, Default)]
+pub struct Targets {
+    last: BTreeMap<String, Vec3>,
+    held: BTreeSet<String>,
+}
+
+impl Targets {
+    /// `aim` found at `at` this frame (none: not found); whether it begins to hold now
+    pub fn saw(&mut self, aim: &str, at: Option<Vec3>) -> bool {
+        match at {
+            Some(p) => {
+                self.last.insert(aim.to_string(), p);
+                self.held.remove(aim);
+                false
+            }
+            None => self.last.contains_key(aim) && self.held.insert(aim.to_string()),
+        }
+    }
+
+    /// where `aim` stood when last found
+    pub fn last(&self, aim: &str) -> Option<Vec3> {
+        self.last.get(aim).copied()
+    }
+
+    /// the targets not found now, held where they last stood
+    pub fn held(&self) -> impl Iterator<Item = &str> {
+        self.held.iter().map(String::as_str)
+    }
 }
 
 impl Dop {

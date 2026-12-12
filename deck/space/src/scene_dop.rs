@@ -5,6 +5,13 @@ use deck_ui::filter::{open_admits, Fact};
 use crate::scene_edit::SceneEdit;
 use deck_core::{curve::Curve, units::Unit};
 
+/// a typed target address as stored: written back as the one parser reads it (`scene:nave>x` → `scene:nave > x`), what it
+/// refuses kept as typed for the checks to name; empty is none
+fn target(typed: &str) -> Option<String> {
+    let typed = typed.trim();
+    (!typed.is_empty()).then(|| crate::rig::address::Aim::parse(typed).map_or_else(|_| typed.to_string(), |a| a.to_string()))
+}
+
 impl SceneEdit {
     /// the scene's camera as edited (none yet: the default)
     pub fn camera(&self) -> SceneCamera {
@@ -49,11 +56,11 @@ impl SceneEdit {
         })
     }
 
-    /// what shot `i` aims at by address (none: its own `target`), checked by the core
+    /// what shot `i` aims at by target address (none: its own `target`), checked by the core
     pub fn set_aim(&mut self, i: usize, aim: Option<&str>) -> Result<(), String> {
         self.camera_change(|c| {
             let s = c.shots.get_mut(i).ok_or("no such shot")?;
-            s.aim = aim.map(str::trim).filter(|a| !a.is_empty()).map(String::from);
+            s.aim = aim.and_then(target);
             Ok(())
         })
     }
@@ -62,7 +69,7 @@ impl SceneEdit {
     pub fn set_focus_on(&mut self, i: usize, on: Option<&str>) -> Result<(), String> {
         self.camera_change(|c| {
             let s = c.shots.get_mut(i).ok_or("no such shot")?;
-            s.focus_on = on.map(str::trim).filter(|a| !a.is_empty()).map(String::from);
+            s.focus_on = on.and_then(target);
             Ok(())
         })
     }
@@ -334,6 +341,12 @@ mod tests {
         assert_eq!((e.camera().shots[0].lens.focus, e.camera().shots[0].focus_on.as_deref()), (Some(5.0), Some("character:catpope")), "set from the view: the focus stays");
         assert!(e.set_lens(Some(0), Lens { focus: Some(-1.0), ..Lens::default() }).unwrap_err().contains("the focus is"), "the core's words");
         assert!(e.set_focus_on(0, Some("ghost")).unwrap_err().contains("no holder"));
+        e.set_aim(0, Some("scene:nave>spot:altar")).unwrap();
+        assert_eq!(e.camera().shots[0].aim.as_deref(), Some("scene:nave > spot:altar"), "another scene's spot, in its written form");
+        assert!(e.set_aim(0, Some("scene:duet > ghost")).unwrap_err().contains("'ghost', which is no holder"), "its own scene by name");
+        assert!(e.set_focus_on(0, Some("deck:left > character:catpope")).unwrap_err().contains("no known placement"));
+        e.set_aim(0, Some(" ")).unwrap();
+        assert_eq!(e.camera().shots[0].aim, None);
         let rack = e.add_move(MoveSpec::of(MoveKind::Rack), "shot1").unwrap();
         assert_eq!(e.camera().moves[rack].id, "rack1");
         e.remove_move(rack).unwrap();

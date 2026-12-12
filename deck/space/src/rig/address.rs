@@ -325,27 +325,111 @@ impl SpotRef {
     }
 }
 
-/// What a scene camera's shot aims at, or a follow keeps in the shot (scene_camera.rs): a holder of the scene by its id
-/// (`duet_1`), who fills one by its place (`character:catpope`, `item:incense_burner`), or a spot of the set (`spot:altar`).
+/// the place of another deck in a target address (`deck:left > scene:nave > spot:altar`), a deck's role after it
+pub const DECK: &str = "deck";
+/// the sign between a target address's places and its thing, as a show's camera word reads (`scene:nave > shot:wide`)
+pub const WITHIN: char = '>';
+
+/// What a target address points at inside its scene: a holder of the scene by its id (`duet_1`), who fills one by its place
+/// (`character:catpope`, `item:incense_burner`), or a spot of the set (`spot:altar`).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Aim {
+pub enum Thing {
     Holder(String),
     Who(String),
     Spot(String),
 }
 
-impl Aim {
-    pub fn parse(s: &str) -> Result<Aim, String> {
-        let Some((kind, id)) = s.split_once(':') else { return word(s, "a holder's id").map(|h| Aim::Holder(h.to_string())) };
+impl Thing {
+    fn parse(s: &str) -> Result<Thing, String> {
+        let Some((kind, id)) = s.split_once(':') else { return word(s, "a holder's id").map(|h| Thing::Holder(h.to_string())) };
         match kind {
-            SPOT => word(id, "a spot's name").map(|n| Aim::Spot(n.to_string())),
+            SPOT => word(id, "a spot's name").map(|n| Thing::Spot(n.to_string())),
             k if k == CHARACTER || k == protocol::address_book::AddressKind::Item.as_str() => match Target::parse(s) {
-                Ok(t) if t.id.is_some() && t.below.is_empty() => Ok(Aim::Who(s.to_string())),
+                Ok(t) if t.id.is_some() && t.below.is_empty() => Ok(Thing::Who(s.to_string())),
                 Ok(_) => Err(format!("'{s}': a camera aims at one {k}, by its id")),
                 Err(e) => Err(e),
             },
-            _ => Err(format!("'{s}': a camera aims at a holder, character:<id>, item:<id> or {SPOT}:<name>")),
+            _ => Err(format!("'{s}': a camera aims at a holder, character:<id>, item:<id> or {SPOT}:<name>, after scene:<id> {WITHIN} for another scene")),
         }
+    }
+}
+
+impl fmt::Display for Thing {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Thing::Holder(h) => f.write_str(h),
+            Thing::Who(w) => f.write_str(w),
+            Thing::Spot(n) => write!(f, "{SPOT}:{n}"),
+        }
+    }
+}
+
+/// The one target address of every "points at" control – a shot's aim and focus, a follow (scene_camera.rs): a thing in
+/// this scene (`character:catpope`), in a scene by its id (`scene:nave > character:catpope`), or on another deck
+/// (`deck:left > scene:nave > spot:altar`; no scene: the one that deck plays).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Aim {
+    pub deck: Option<String>,
+    pub scene: Option<String>,
+    pub thing: Thing,
+}
+
+impl Aim {
+    pub fn parse(s: &str) -> Result<Aim, String> {
+        let mut parts: Vec<&str> = s.split(WITHIN).map(str::trim).collect();
+        let thing = Thing::parse(parts.pop().expect("split gives one"))?;
+        let scene_kind = protocol::address_book::AddressKind::Scene.as_str();
+        let (mut deck, mut scene) = (None, None);
+        for p in parts {
+            let place = Place::parse(p).map_err(|e| format!("'{s}': {e}"))?;
+            match place.kind.as_str() {
+                DECK if deck.is_none() && scene.is_none() => deck = Some(place.id),
+                k if k == scene_kind && scene.is_none() => scene = Some(place.id),
+                _ => return Err(format!("'{s}': a target's places are {DECK}:<role>, then {scene_kind}:<id>, each once")),
+            }
+        }
+        Ok(Aim { deck, scene, thing })
+    }
+
+    /// the thing, when it stands in the scene `own` (its id; none: unknown) on this deck
+    pub fn here(&self, own: Option<&str>) -> Option<&Thing> {
+        let in_own = self.scene.as_deref().is_none_or(|s| Some(s) == own);
+        (self.deck.is_none() && in_own).then_some(&self.thing)
+    }
+}
+
+impl fmt::Display for Aim {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(d) = &self.deck {
+            write!(f, "{DECK}:{d} {WITHIN} ")?;
+        }
+        if let Some(s) = &self.scene {
+            write!(f, "{}:{s} {WITHIN} ", protocol::address_book::AddressKind::Scene.as_str())?;
+        }
+        write!(f, "{}", self.thing)
+    }
+}
+
+/// The scene a target address is checked in: its id (none: unknown, so every scene named is another) and its holders' ids.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AimHere<'a> {
+    pub scene: Option<&'a str>,
+    pub holders: &'a [&'a str],
+}
+
+/// Why `aim` points at nothing from `here`, in one sentence: what is wrong with its text, a holder this scene lacks, or
+/// another deck, which no placement reaches yet. Another scene's things are found where that scene plays.
+pub fn aim_problem(aim: &str, here: AimHere) -> Option<String> {
+    let a = match Aim::parse(aim) {
+        Ok(a) => a,
+        Err(e) => return Some(e),
+    };
+    if let Some(d) = &a.deck {
+        return Some(format!("'{aim}': {DECK} {d} has no known placement, so nothing on it can be pointed at"));
+    }
+    match a.here(here.scene) {
+        Some(Thing::Holder(h)) if !here.holders.contains(&h.as_str()) => Some(format!("'{h}', which is no holder of the scene")),
+        _ => None,
     }
 }
 
@@ -826,7 +910,61 @@ mod tests {
         let ctx = Context { own: Place::of_subject("character.catpope") };
         assert_eq!(resolve(&hand.address, &ctx, Reach::Wide).unwrap(), Resolved::Local(Leaf::Spot("hand_l".into())), "its own model");
         assert!(resolve(&flame.address, &ctx, Reach::Wide).unwrap().is_far());
-        assert_eq!(Aim::parse("spot:altar"), Ok(Aim::Spot("altar".into())), "a camera's aim still names a set's spot");
+        assert_eq!(Aim::parse("spot:altar").map(|a| a.thing), Ok(Thing::Spot("altar".into())), "a camera's aim still names a set's spot");
+    }
+
+    /// one target address: a thing in this scene, `scene:<id> > thing`, `deck:<role> > …`; written back as read
+    #[test]
+    fn a_target_is_a_thing_in_this_scene_or_another() {
+        let here = Aim::parse("character:catpope").unwrap();
+        assert_eq!((here.deck.as_deref(), here.scene.as_deref(), &here.thing), (None, None, &Thing::Who("character:catpope".into())));
+        assert_eq!(Aim::parse("duet_1").unwrap().thing, Thing::Holder("duet_1".into()));
+        let there = Aim::parse("scene:nave > spot:altar").unwrap();
+        assert_eq!((there.scene.as_deref(), &there.thing), (Some("nave"), &Thing::Spot("altar".into())));
+        assert_eq!(Aim::parse("scene:nave>item:incense_burner").unwrap().to_string(), "scene:nave > item:incense_burner", "spaces around > are its own");
+        let far = Aim::parse("deck:left > scene:nave > duet_1").unwrap();
+        assert_eq!((far.deck.as_deref(), far.scene.as_deref()), (Some("left"), Some("nave")));
+        for text in ["character:catpope", "duet_1", "spot:altar", "scene:nave > character:catpope", "deck:left > spot:lens", "deck:left > scene:nave > duet_1"] {
+            assert_eq!(Aim::parse(text).unwrap().to_string(), text);
+        }
+        // where it stands: a scene's own things only in that scene, nothing of another deck
+        assert_eq!(there.here(Some("nave")), Some(&Thing::Spot("altar".into())));
+        assert_eq!(there.here(Some("duet")), None, "another scene's spot is not on this stage");
+        assert_eq!(there.here(None), None, "a stage that does not know its scene finds no scene's things");
+        assert!(here.here(Some("duet")).is_some() && here.here(None).is_some());
+        assert_eq!(far.here(Some("nave")), None);
+        for (text, says) in [
+            ("scene:nave", "a camera aims at a holder"),
+            ("scene:nave > ", "a holder's id is missing"),
+            ("item:incense_burner > spot:altar", "a target's places are deck:<role>, then scene:<id>"),
+            ("scene:nave > scene:duet > spot:altar", "each once"),
+            ("scene:nave > deck:left > spot:altar", "then scene"),
+            ("scene: > spot:altar", "a place's id is missing"),
+            ("scene:nave > character:catpope.ghost", "one character, by its id"),
+        ] {
+            let e = Aim::parse(text).unwrap_err();
+            assert!(e.contains(says), "{text:?}: {e}");
+        }
+    }
+
+    /// the one sentence when a target does not resolve: its text, a holder this scene lacks, another deck
+    #[test]
+    fn a_target_that_does_not_resolve_says_why() {
+        let here = AimHere { scene: Some("duet"), holders: &["duet_1"] };
+        for ok in ["duet_1", "character:catpope", "spot:altar", "scene:duet > duet_1", "scene:nave > ghost", "scene:nave > spot:altar"] {
+            assert_eq!(aim_problem(ok, here), None, "{ok}");
+        }
+        for (text, says) in [
+            ("ghost", "'ghost', which is no holder of the scene"),
+            ("scene:duet > ghost", "'ghost', which is no holder of the scene"),
+            ("deck:left > scene:nave > spot:altar", "deck left has no known placement"),
+            ("scene:nave > item:", "id is missing"),
+            ("light:key", "a camera aims at a holder"),
+        ] {
+            let e = aim_problem(text, here).unwrap_or_default();
+            assert!(e.contains(says), "{text:?}: {e}");
+        }
+        assert_eq!(aim_problem("scene:duet > ghost", AimHere { scene: None, holders: &["duet_1"] }), None, "a scene unknown here is checked where it plays");
     }
 
     #[test]

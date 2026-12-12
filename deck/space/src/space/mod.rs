@@ -1136,6 +1136,7 @@ impl Space {
             self.dop.director.interrupt();
             self.dop.viewing = dop::Viewing::Free;
         }
+        self.see_targets();
         let directed = self.direct(&dop::Clock::of(time, beat));
         if !directed && !self.dop.director.active() && !self.camera.free && !matches!(self.drag, Drag::Knob { .. } | Drag::Hold) {
             self.camera.goal = self.focus_goal(self.camera.distance);
@@ -1243,22 +1244,38 @@ impl Space {
     /// shot `id`'s view, aimed where its `aim` stands now
     pub fn shot_view(&self, id: &str) -> Option<dop::View> {
         let v = self.dop.view(id)?;
-        Some(match self.dop.aim_of(id).and_then(|a| self.aim_point(&a)) {
+        Some(match self.dop.aim_of(id).and_then(|a| self.target_point(&a)) {
             Some(target) => dop::View { target, ..v },
             None => v,
         })
     }
 
-    /// Where an aim address (rig/address.rs `Aim`) stands now: a holder's or a filler's member at its middle, a set's
-    /// spot at an adult's eye above it. None: not on this stage.
+    /// Where a target address (rig/address.rs `Aim`) stands now: a holder's or a filler's member at its middle, a set's
+    /// spot at an adult's eye above it. None: not on this stage – another scene's, another deck's, or gone.
     pub fn aim_point(&self, aim: &str) -> Option<Vec3> {
-        use crate::rig::address::Aim;
+        use crate::rig::address::{Aim, Thing};
         let member = |hit: &dyn Fn(&Cast) -> bool| self.cast.iter().find(|c| hit(c)).map(|c| self.member_sphere(c).0);
-        match Aim::parse(aim).ok()? {
-            Aim::Holder(h) => member(&|c| c.holder == h),
-            Aim::Who(w) if self.cast.is_empty() => (self.alone_subject().as_deref() == Some(w.as_str())).then(|| self.being.focus().0),
-            Aim::Who(w) => member(&|c| c.who.place() == w),
-            Aim::Spot(n) => self.spots.iter().find(|(s, _)| *s == n).map(|(_, at)| *at + Vec3::Y * crate::scene_camera::DEFAULT_HEIGHT),
+        let own = self.dop.scene.as_deref().and_then(|p| p.strip_prefix("scene:"));
+        match Aim::parse(aim).ok()?.here(own)? {
+            Thing::Holder(h) => member(&|c| c.holder == *h),
+            Thing::Who(w) if self.cast.is_empty() => (self.alone_subject().as_deref() == Some(w.as_str())).then(|| self.being.focus().0),
+            Thing::Who(w) => member(&|c| c.who.place() == *w),
+            Thing::Spot(n) => self.spots.iter().find(|(s, _)| s == n).map(|(_, at)| *at + Vec3::Y * crate::scene_camera::DEFAULT_HEIGHT),
+        }
+    }
+
+    /// where a target address stands now, else where it stood when last found here: a missing target holds
+    pub fn target_point(&self, aim: &str) -> Option<Vec3> {
+        self.aim_point(aim).or_else(|| self.dop.targets.last(aim))
+    }
+
+    /// this frame's look at the camera's targets: where each stands, and which are missing and held (said once)
+    pub(crate) fn see_targets(&mut self) {
+        for aim in self.dop.camera.targets() {
+            let at = self.aim_point(&aim);
+            if self.dop.targets.saw(&aim, at) {
+                tracing::info!("{aim}: not on this stage now – the camera holds where it last stood");
+            }
         }
     }
 
@@ -1484,9 +1501,7 @@ impl Space {
             now = dop::View::from_eye(eye, eye + rot * Vec3::NEG_Z, now.lens);
         }
         now.lens.focus = Some(self.focus).filter(|f| *f > 0.0);
-        let c = &self.dop.camera;
-        let named = c.shots.iter().flat_map(|s| [s.aim.clone(), s.focus_on.clone()]).flatten().chain(c.moves.iter().filter_map(|m| m.spec.follow.clone()));
-        let at: Vec<(String, Vec3)> = named.filter_map(|a| self.aim_point(&a).map(|p| (a, p))).collect();
+        let at: Vec<(String, Vec3)> = self.dop.camera.targets().into_iter().filter_map(|a| self.target_point(&a).map(|p| (a, p))).collect();
         let subject = |aim: &str| at.iter().find(|(a, _)| a == aim).map(|(_, p)| *p);
         match self.dop.step(clock, now, &subject) {
             Some(v) => {
@@ -1507,7 +1522,7 @@ impl Space {
             let primary = self.dop.viewing == dop::Viewing::Primary;
             return primary.then_some(self.dop.camera.lens.focus).flatten().unwrap_or(self.camera.distance);
         };
-        let on = s.focus_on.as_deref().and_then(|a| self.aim_point(a)).map(|p| eye.distance(p));
+        let on = s.focus_on.as_deref().and_then(|a| self.target_point(a)).map(|p| eye.distance(p));
         on.or(s.lens.focus).unwrap_or_else(|| self.shot_view(&s.id).map_or(self.camera.distance, |v| eye.distance(v.target)))
     }
 
@@ -1515,7 +1530,7 @@ impl Space {
     /// its aim (the scene view's focus marker).
     pub fn shot_focus_point(&self, id: &str) -> Option<Vec3> {
         let v = self.shot_view(id)?;
-        Some(self.dop.focus_on(id).and_then(|a| self.aim_point(&a)).unwrap_or_else(|| v.focus_point()))
+        Some(self.dop.focus_on(id).and_then(|a| self.target_point(&a)).unwrap_or_else(|| v.focus_point()))
     }
 
     /// the focus this frame as a point: the focus distance along the camera's line of sight

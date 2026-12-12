@@ -68,7 +68,7 @@ fn written(row: Option<&Value>, edit: &WayInEdit) -> Result<Value, String> {
     // what the core says of the way in's own move refuses it (a fly-through without a track); the rest is the scene's
     if let Some(who) = camera.moves.iter().find(|m| m.to == edit.camera).map(|m| format!("move {}:", m.id)) {
         let mut problems = Vec::new();
-        camera.problems_on_clock(&[], 4, 120.0, &mut problems);
+        camera.problems_on_clock(crate::rig::address::AimHere::default(), 4, 120.0, &mut problems);
         if let Some(problem) = problems.into_iter().find(|p| p.starts_with(&who) && !p.contains("follow")) {
             return Err(problem);
         }

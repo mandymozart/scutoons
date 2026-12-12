@@ -18,7 +18,7 @@
 //!   its time in beats, bars or seconds as the track's points have – thinned and smoothed by the core (space/dop take.rs).
 //! - **Phones:** the camera and each shot may be offered to a phone in a live session (LIVE-CAMERAS.md §4): who may take it
 //!   (the one condition control's filter) and how long without a pose before it returns. Unset: no phone takes it.
-use crate::rig::address::{word, Aim};
+use crate::rig::address::{aim_problem, word, AimHere};
 use deck_core::curve::tools::{reduce, Selection};
 use deck_core::curve::{Curve, Handle, Mode, TimeBase};
 use deck_core::units::{self, Refs, Unit};
@@ -1086,15 +1086,6 @@ pub struct MoveDef {
     pub then: Option<String>,
 }
 
-/// why `aim` is nothing a camera can aim at here (a bare word must be one of the scene's `holders`)
-fn aim_problem(aim: &str, holders: &[&str]) -> Option<String> {
-    match Aim::parse(aim) {
-        Ok(Aim::Holder(h)) if !holders.contains(&h.as_str()) => Some(format!("'{h}', which is no holder of the scene")),
-        Ok(_) => None,
-        Err(e) => Some(e),
-    }
-}
-
 /// The scene's primary camera.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1149,6 +1140,15 @@ impl SceneCamera {
         (1..).map(|i| format!("{stem}{i}")).find(|id| self.shot(id).is_none() && self.find_move(id).is_none()).unwrap_or_default()
     }
 
+    /// every target address it names: its shots' aims and focus subjects, its follows' subjects
+    pub fn targets(&self) -> Vec<String> {
+        let shots = self.shots.iter().flat_map(|s| [s.aim.clone(), s.focus_on.clone()]).flatten();
+        let mut out: Vec<String> = shots.chain(self.moves.iter().filter_map(|m| m.spec.follow.clone())).collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
     /// The move `id` and the ones it chains to, in order; a chain that comes back on itself ends before the repeat.
     pub fn chain(&self, id: &str) -> Vec<&MoveDef> {
         let mut out: Vec<&MoveDef> = Vec::new();
@@ -1165,11 +1165,11 @@ impl SceneCamera {
 
     /// the core's checks; `holders` are the scene's holder ids (what a follow may name)
     pub fn problems(&self, holders: &[&str], out: &mut Vec<String>) {
-        self.problems_on_clock(holders, 4, 120.0, out);
+        self.problems_on_clock(AimHere { scene: None, holders }, 4, 120.0, out);
     }
 
-    /// the core's checks at the tempo the scene plays at
-    pub fn problems_on_clock(&self, holders: &[&str], per_bar: u32, bpm: f64, out: &mut Vec<String>) {
+    /// the core's checks at the tempo the scene plays at, its targets read in `here` (the scene and its holders)
+    pub fn problems_on_clock(&self, here: AimHere, per_bar: u32, bpm: f64, out: &mut Vec<String>) {
         self.lens.problems("camera lens", out);
         if !(HEIGHT_RANGE.0..=HEIGHT_RANGE.1).contains(&self.height) {
             out.push(format!("camera: the eye height is {}–{} m", HEIGHT_RANGE.0, HEIGHT_RANGE.1));
@@ -1193,10 +1193,10 @@ impl SceneCamera {
                 out.push(format!("{who}: the distance is {}–{} m", DISTANCE_RANGE.0, DISTANCE_RANGE.1));
             }
             s.lens.problems(&who, out);
-            if let Some(why) = s.aim.as_deref().and_then(|a| aim_problem(a, holders)) {
+            if let Some(why) = s.aim.as_deref().and_then(|a| aim_problem(a, here)) {
                 out.push(format!("{who}: {why}"));
             }
-            if let Some(why) = s.focus_on.as_deref().and_then(|a| aim_problem(a, holders)) {
+            if let Some(why) = s.focus_on.as_deref().and_then(|a| aim_problem(a, here)) {
                 out.push(format!("{who}: its focus is on {why}"));
             }
         }
@@ -1233,7 +1233,7 @@ impl SceneCamera {
                     }
                 }
             }
-            if let Some(why) = m.spec.follow.as_deref().and_then(|a| aim_problem(a, holders)) {
+            if let Some(why) = m.spec.follow.as_deref().and_then(|a| aim_problem(a, here)) {
                 out.push(format!("{who}: it follows {why}"));
             }
             if let Some(then) = m.then.as_deref().filter(|t| self.find_move(t).is_none()) {
@@ -1413,7 +1413,7 @@ mod tests {
         late.problems(&[], &mut out);
         assert!(!out.join(" | ").contains("arrives at or after the move's end"), "5 s is inside 4 bars at 120 bpm: {out:?}");
         let mut out = Vec::new();
-        late.problems_on_clock(&[], 4, 240.0, &mut out);
+        late.problems_on_clock(AimHere::default(), 4, 240.0, &mut out);
         assert!(out.join(" | ").contains("arrives at or after the move's end"), "5 s is past 4 bars at 240 bpm: {out:?}");
 
         let t = c.track.as_mut().unwrap();
