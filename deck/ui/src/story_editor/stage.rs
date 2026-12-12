@@ -106,11 +106,22 @@ pub struct CameraMark {
 /// A line of the working floor in the overview, in fractions of the viewport; true: its rim.
 pub type FloorLine = ((f32, f32), (f32, f32), bool);
 
+/// An open holder's mark in the overview: the box where its blocking figure would stand, in fractions of the viewport
+/// (left, top, width, height) and its name. The editor's hint (#1222, owner 2026-12-10): a playing deck shows nothing in
+/// an open holder and the core's cast stays as it is; the editor draws the empty slot instead, as it does on every screen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HolderMark {
+    pub id: String,
+    pub at: (f32, f32, f32, f32),
+}
+
 pub struct StagePicture<'a> {
     pub cameras: &'a [String],
     pub marks: &'a [CameraMark],
     /// the working floor where the place has no set: the editor's mark, never in a playback
     pub floor: &'a [FloorLine],
+    /// the holders this scene's use does not fill: the editor's hint, never in a playback
+    pub open: &'a [HolderMark],
     pub error: Option<&'a str>,
 }
 
@@ -144,6 +155,7 @@ impl Story {
             cameras,
             marks,
             floor,
+            open,
             error,
         } = picture;
         let camera = match playback.unwrap_or_else(|| self.through()) {
@@ -160,6 +172,23 @@ impl Story {
             for &(a, b, rim) in floor {
                 let [r, g, bl, al] = t.color.text;
                 d.segment(point(a), point(b), t.size.rem(0.06), [r, g, bl, al * if rim { 0.35 } else { 0.18 }]);
+            }
+            // an open holder: the dashed slot every screen marks an empty place with, where its figure would stand
+            for mark in open {
+                let (x, y, w, h) = mark.at;
+                let r = Rect { x: scene.x + scene.w * x, y: scene.y + scene.h * y, w: scene.w * w, h: scene.h * h };
+                if r.w < 2.0 || r.h < 2.0 || !scene.has(r.x + r.w * 0.5, r.y + r.h * 0.5) {
+                    continue;
+                }
+                let [sr, sg, sb, sa] = t.color.surface;
+                d.round_rect(r.x, r.y, r.w, r.h, t.size.radius, [sr, sg, sb, sa * 0.35]);
+                let [ir, ig, ib, ia] = t.color.text;
+                let ink = [ir, ig, ib, ia * 0.7];
+                controls::dashed(d, r, t.size.rem(0.4), t.size.rem(0.09), ink);
+                let icon = (r.w * 0.4).min(r.h * 0.6).min(t.size.row);
+                d.icon(r.x + (r.w - icon) * 0.5, r.y + (r.h - icon) * 0.5, icon, "target", ink);
+                let name = controls::fit_sans(d, t.size.small, &mark.id, r.w);
+                d.sans(r.x + (r.w - d.sans_width(t.size.small, &name)) * 0.5, r.y + r.h + t.size.rem(0.25), t.size.small, &name, t.color.muted);
             }
         }
         for mark in marks {
@@ -293,5 +322,60 @@ mod tests {
         assert!(layout.camera.y >= layout.free.y);
         assert!(layout.camera.x + layout.camera.w <= layout.free.x + layout.free.w);
         assert!(layout.camera.y + layout.camera.h <= layout.free.y + layout.free.h);
+    }
+
+    /// #1222, owner 2026-12-10: the editor draws an open holder as a hint, a dashed slot with the Library's icon (DEFAULT-
+    /// SCENE section 6: "on every screen an empty place is the dashed slot with the Library's icon"), where its figure would
+    /// stand. A playback draws nothing there.
+    #[test]
+    fn an_open_holder_is_marked_only_in_the_editing_stage() {
+        use deck_kit::base::draw::Prim;
+
+        let story = Story::default();
+        let window = Rect { x: 0.0, y: 0.0, w: 1200.0, h: 800.0 };
+        let marks = [HolderMark { id: "a".into(), at: (0.25, 0.4, 0.1, 0.3) }];
+        let marked = |theme, playback: bool| -> (Vec<Prim>, Vec<String>) {
+            let t = Tokens::new(theme, BASE);
+            let layout = StageLayout::new(&t, window, window, &Floats::new(&[])).unwrap();
+            let picture = StagePicture { cameras: &[], marks: &[], floor: &[], open: &marks, error: None };
+            let mut d = DrawList::new(0.5);
+            let mut hits = Vec::new();
+            if playback {
+                story.draw_animatic_stage(&mut d, &t, layout, picture, Through::Scene, &mut hits);
+            } else {
+                story.draw_scene_stage(&mut d, &t, layout, picture, (f32::NAN, f32::NAN), &mut hits);
+            }
+            let prims = d.prims().to_vec();
+            let texts = d
+                .prims()
+                .iter()
+                .filter_map(|p| match p {
+                    Prim::Text { start, end, .. } => Some(d.text_of(*start, *end).to_string()),
+                    _ => None,
+                })
+                .collect();
+            (prims, texts)
+        };
+
+        for theme in [Theme::Day, Theme::Night] {
+            let (drawn, texts) = marked(theme, false);
+            let target = drawn.iter().find_map(|p| match p {
+                Prim::Icon { name: "target", .. } => Some(*p),
+                _ => None,
+            });
+            let (x, y, size) = match target {
+                Some(Prim::Icon { x, y, size, .. }) => (x, y, size),
+                _ => panic!("{theme:?}: the open holder is no dashed slot with the Library's icon: {drawn:?}"),
+            };
+            assert!(x > window.w * 0.25 && y > window.h * 0.4, "{theme:?}: the icon sits in the mark's box, not at 0,0");
+            assert!(size > 0.0 && size < window.w * 0.1, "{theme:?}: a small icon, not a picture");
+            // a dashed slot: the box's outline is drawn as segments (the floor draws none here: it is empty)
+            assert!(drawn.iter().filter(|p| matches!(p, Prim::Segment { .. })).count() >= 8, "{theme:?}: a dashed outline");
+            assert!(texts.iter().any(|text| text == "a"), "{theme:?}: the open holder is named under its slot");
+        }
+        // a playback: the animatic draws no hint (a frame that goes out, a deck's picture, shows nothing in an open holder)
+        let (played, texts) = marked(Theme::Day, true);
+        assert!(!played.iter().any(|p| matches!(p, Prim::Icon { name: "target", .. })), "no hint in a playback");
+        assert!(!texts.iter().any(|text| text == "a"), "no name in a playback");
     }
 }

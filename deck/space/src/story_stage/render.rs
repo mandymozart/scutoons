@@ -1,6 +1,9 @@
+use crate::cast::{card_height, Who};
 use crate::graph::{Graph, Kind};
 use crate::push::Content;
 use crate::scene::Scene;
+use crate::scene_document::Holder;
+use crate::scene_resolve::Member;
 #[cfg(target_arch = "wasm32")]
 use crate::space::gpu::SpaceGpu;
 #[cfg(not(target_arch = "wasm32"))]
@@ -11,7 +14,8 @@ use crate::stage::{Over, Stage as Renderer, Tick};
 use crate::look::{ink::Controls, Drawing};
 use crate::story::Look;
 use deck_kit::base::draw::Rect;
-use deck_ui::story_editor::{CameraMark, FloorLine, Through};
+use deck_ui::story_editor::{CameraMark, FloorLine, HolderMark, Through};
+use protocol::address_book::AddressKind;
 #[cfg(not(target_arch = "wasm32"))]
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -48,6 +52,51 @@ pub struct Picture<'a> {
     pub marks: Vec<CameraMark>,
     /// the working floor of a place without a set, in the overview (place.rs `working_floor`)
     pub floor: Vec<FloorLine>,
+    /// the holders this use leaves open: the editor's hint (#1222), never in a picture that goes out
+    pub open: Vec<HolderMark>,
+}
+
+/// One holder the use leaves open: where it would stand and how tall its figure is. The scene's cast does not hold it (an
+/// empty placeholder plays nothing, scene_resolve.rs); the editor's stage marks it instead (#1222, owner 2026-12-10).
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct OpenHolder {
+    pub id: String,
+    /// the set's spot it stands at; none = the scene's spot
+    pub spot: Option<String>,
+    /// where it stands from its spot, in metres
+    pub at: [f32; 3],
+    /// the height its figure would stand (card_height, cast.rs)
+    pub tall: f32,
+}
+
+/// The holders `doc` leaves open on the stage of `cast`: its placeholders no member fills. A placeholder that previews a
+/// filler stands as that filler (the story stage resolves previews), so only one that plays nothing is open here.
+pub(super) fn open_holders(doc: &crate::scene_document::SceneDocument, cast: &[Member]) -> Vec<OpenHolder> {
+    let standing: Vec<&str> = cast.iter().map(|m| m.holder.as_str()).collect();
+    doc.holders
+        .iter()
+        .filter(|h| h.is_placeholder() && !standing.contains(&h.id.as_str()))
+        .map(|h: &Holder| {
+            let items_only = h.fill.as_ref().is_some_and(|f| !f.kind.is_empty() && f.kind.iter().all(|k| *k == AddressKind::Item));
+            let who = if items_only { Who::Item(String::new()) } else { Who::Character(String::new()) };
+            OpenHolder { id: h.id.clone(), spot: h.spot.clone(), at: h.at.unwrap_or_default(), tall: card_height(&who) }
+        })
+        .collect()
+}
+
+/// The open holders' boxes on the overview: each where it would stand, `k` of the stage's open ones (place.rs
+/// `standee_pixels`, as Build's empty slots stand), in fractions of the viewport.
+fn holder_marks(space: &Space, (width, height): (u32, u32), open: &[OpenHolder]) -> Vec<HolderMark> {
+    let of = open.len();
+    let fraction = |(x, y): (f32, f32)| (x / width as f32, y / height as f32);
+    open.iter()
+        .enumerate()
+        .filter_map(|(k, h)| {
+            let [x, y, w, tall] = space.standee_pixels(h.spot.as_deref(), h.at, (k, of), h.tall)?;
+            let (x, y) = fraction((x, y));
+            Some(HolderMark { id: h.id.clone(), at: (x, y, w / width as f32, tall / height as f32) })
+        })
+        .collect()
 }
 
 /// The model files a shown scene draws, by their CDN paths: its parts' and, by character, its cast's.
@@ -76,6 +125,8 @@ pub struct Frame {
     node: usize,
     content: Content,
     cameras: Vec<String>,
+    /// the holders this use leaves open: an editor's hint, drawn where each would stand
+    open: Vec<OpenHolder>,
     overview: Option<Box<View>>,
     preview: Option<Box<View>>,
     pub(super) rendered_shot: Option<String>,
@@ -151,7 +202,7 @@ impl PlayheadTime {
 }
 
 impl Frame {
-    pub(super) fn new(id: String, scene: Scene, content: Content) -> Result<Self, String> {
+    pub(super) fn new(id: String, scene: Scene, content: Content, open: Vec<OpenHolder>) -> Result<Self, String> {
         let graph = Graph::build(&scene).map_err(|why| why.to_string())?;
         let tempo = crate::tempo::tempo_config(&graph).map_err(|why| why.to_string())?;
         let node = graph
@@ -173,6 +224,7 @@ impl Frame {
             node,
             content,
             cameras,
+            open,
             overview: None,
             preview: None,
             rendered_shot: None,
@@ -393,11 +445,12 @@ impl Frame {
             lighting_camera: camera,
             way: self.way.as_ref().map(|(from, at)| (from.as_str(), *at)),
         };
-        let (mut marks, mut floor) = (Vec::new(), Vec::new());
+        let (mut marks, mut floor, mut open) = (Vec::new(), Vec::new(), Vec::new());
         let overview = self.overview.as_mut().zip(overview_size).map(|(overview, size)| {
             let fresh = overview.paint(target, size, None, &paint);
             marks = camera_marks(&overview.space, size);
             floor = floor_marks(&overview.space, size);
+            open = holder_marks(&overview.space, size, &self.open);
             (&overview.texture, fresh)
         });
         self.rendered_shot = None;
@@ -422,6 +475,7 @@ impl Frame {
             camera: camera_texture,
             marks,
             floor,
+            open,
         }
     }
 }
