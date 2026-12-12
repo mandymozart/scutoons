@@ -43,7 +43,7 @@
 //  14. the place's unlock events (the builder reads `/creator/flow-index` placeUnlocks): the new place made hidden gets the
 //      warning "… is hidden and no unlockLocation event unlocks it" in the problems table; none of the places the
 //      events unlock has it;
-//  15. Set start view → the toon entry's map { center, zoom };
+//  15. Set start view in a scoped entry → the toon entry's map { center, zoom };
 //  17. every hidden place of the published map is unlocked by some event (flow-index), and every intersect unlock event
 //      in the chapters names a place of the map (an unknown one fizzles in the reader).
 //
@@ -187,10 +187,19 @@ async function saveDraft() {
 	await click('[data-testid="save-draft"]');
 	if (await waitFor(`document.querySelector('dialog.sc-dialog[open] button.primary') ? true : null`, 3000)) await click('dialog.sc-dialog[open] button.primary');
 }
-/** the toon filter: the pill at the end of the crumbs (owner 2026-10-11: like on phones) – `all` = every toon */
-async function pickToon(t) {
-	await click('[data-testid="toon-filter"]');
-	await click(`[data-testid="toon-${t}"]`);
+/** a scoped Map entry through the toon settings' Open link (the explicit entry context lives in the navigation state) */
+async function openMapEntry(t) {
+	await open(`${creator}/${t}/toon`);
+	if (!(await waitFor(`document.querySelector('[data-testid="toon-map-open"]') ? true : null`, 10000))) return false;
+	await evaluate(`(document.querySelector('[data-testid="toon-map-open"]').scrollIntoView({ block: 'center' }), true)`);
+	await click('[data-testid="toon-map-open"]');
+	return !!(await waitFor(`document.querySelector('[data-testid="map-canvas"]') ? true : null`, 10000));
+}
+async function reloadPage() {
+	lastNet = Date.now();
+	await evaluate('location.reload(), true');
+	await sleep(800);
+	await idle();
 }
 async function clickAt(x, y, clickCount = 1) { await mouse('mousePressed', x, y, { clickCount }); await mouse('mouseReleased', x, y, { clickCount }); }
 async function drag(from, to, steps = 8) {
@@ -506,7 +515,7 @@ async function builder() {
 	await send('Network.clearBrowserCookies');
 	await setLocale('de', creator);
 	await open(`${creator}/`);
-	await evaluate(`localStorage.clear(), localStorage.setItem('scutoons_session', ${JSON.stringify(token)}), true`);
+	await evaluate(`localStorage.clear(), localStorage.setItem('scutoons_session', ${JSON.stringify(token)}), localStorage.setItem('sc-creator-settings', JSON.stringify({ theme: 'night' })), true`);
 	await open(`${creator}/map`);
 	const ready = await waitFor(`document.querySelector('[data-testid="map-canvas"]') && document.querySelectorAll('[data-testid^="builder-place-"]').length ? true : null`, 15000);
 	report("the builder opens with the world's places", ready ? [] : ['no canvas / places']);
@@ -518,6 +527,54 @@ async function builder() {
 		report(`builder markers are round (width = height, ${boxes.length})`, boxes.length && !bad.length ? [] : bad.map((b) => b.join(' ')));
 	}
 	await shot('builder-1-open');
+
+	// #1049: a scoped entry carries its toon through the explicit navigation state, a direct entry stays Universe,
+	// and a legacy `?toon=` address resolves once without writing the parameter again. Night first, then day; the reloads
+	// are part of the proof (the state belongs to the history entry).
+	{
+		report('the Map has no toon chip', (await evaluate(`document.querySelector('[data-testid="toon-filter"]') ? true : false`)) === false ? [] : ['toon-filter still rendered']);
+		const visible = `document.querySelector('[data-testid="start-view"]') ? true : null`;
+		for (const t of ['catpope', 'sandbox']) {
+			await evaluate(`localStorage.setItem('sc-creator-settings', JSON.stringify({ theme: 'night' })), true`);
+			const opened = await openMapEntry(t);
+			if (opened) {
+				// one selection address: it must not write the context as a parameter; then back to no selection (the start
+				// view shows only then)
+				await evaluate(`(document.querySelector('[data-testid^="nav-place-"]')?.click(), true)`);
+				await waitFor(`new URL(location.href).searchParams.has('location')`, 5000);
+				await key('Escape');
+				await waitFor(`!new URL(location.href).searchParams.has('location')`, 5000);
+			}
+			const before = await waitFor(visible, 12000);
+			const beforeText = before ? await evaluate(`document.querySelector('[data-testid="start-view"]')?.textContent ?? ''`) : '';
+			const rightToon = beforeText.includes(t === 'catpope' ? 'Katzenpapst' : 'Sandkasten');
+			const cleanBefore = await evaluate(`new URL(location.href).searchParams.has('toon')`);
+			await shot(`builder-0-entry-${t}-night`);
+			await evaluate(`localStorage.setItem('sc-creator-settings', JSON.stringify({ theme: 'day' })), true`);
+			await reloadPage();
+			const after = await waitFor(visible, 12000);
+			const cleanAfter = await evaluate(`new URL(location.href).searchParams.has('toon')`);
+			await shot(`builder-0-entry-${t}-day`);
+			report(`enter from ${t}: the toon context survives reload, without a written toon parameter`, opened && before && rightToon && after && cleanBefore === false && cleanAfter === false ? [] : [JSON.stringify({ opened, before, rightToon, beforeText, after, cleanBefore, cleanAfter, url: await evaluate('location.href') })]);
+		}
+		await open(`${creator}/`);
+		await open(`${creator}/map`);
+		await waitFor(`document.querySelector('[data-testid="map-canvas"]') ? true : null`, 10000);
+		const directBefore = await evaluate(`document.querySelector('[data-testid="start-view"]') ? true : false`);
+		await reloadPage();
+		const directAfter = await evaluate(`document.querySelector('[data-testid="start-view"]') ? true : false`);
+		report('direct Map entry stays Universe after reload', directBefore === false && directAfter === false ? [] : [JSON.stringify({ directBefore, directAfter })]);
+		await open(`${creator}/`);
+		await open(`${creator}/map?toon=catpope`);
+		const legacyBefore = await waitFor(visible, 12000);
+		const legacyClean = await evaluate(`new URL(location.href).searchParams.has('toon')`);
+		await reloadPage();
+		const legacyAfter = await waitFor(visible, 12000);
+		report('legacy ?toon=catpope resolves the same context, drops the parameter and survives reload', legacyBefore && legacyAfter && legacyClean === false ? [] : [JSON.stringify({ legacyBefore, legacyAfter, legacyClean, url: await evaluate('location.href') })]);
+		await open(`${creator}/`);
+		await open(`${creator}/map`);
+		await waitFor(`document.querySelector('[data-testid="map-canvas"]') ? true : null`, 10000);
+	}
 
 	// 14. the places' unlock events (owner 2026-10-11: places are unlocked by events only; the builder reads them from
 	//     /creator/flow-index placeUnlocks): the problems table warns "… is hidden and no unlockLocation event unlocks it"
@@ -664,29 +721,36 @@ async function builder() {
 	await evaluate(`(() => { const side = document.querySelector('.side'); const f = document.querySelector('[data-testid="place-image"]'); side.scrollTop = f.offsetTop - 20; return true; })()`);
 	await shot('builder-3-image');
 
-	// 13. reader view: the sea is the filtered toon's colour (tile colour, else its star's registry colour), else neutral
+	// 13. reader view: the sea is the entry toon's colour (tile colour, else its star's registry colour), else neutral
 	const registry = await (await fetch(`${api}/library/characters`)).json();
 	const list = await (await fetch(`${api}/library/toons?draft=1`, { headers: auth })).json();
 	const colorOf = (t) => list.find((x) => x.id === t)?.tile?.color || registry.characters.find((c) => c.own_toon === t)?.color || null;
 	const seas = {};
-	await click('[data-testid="reader-view"]');
 	for (const t of ['catpope', 'toptoy', 'yellowmouse']) {
-		await pickToon(t);
+		const opened = await openMapEntry(t);
+		if (opened) {
+			await click('[data-testid="reader-view"]');
+			const want = colorOf(t);
+			if (want?.startsWith('#')) await waitFor(`getComputedStyle(document.querySelector('[data-testid="map-canvas"]')).backgroundColor === ${JSON.stringify(rgb(want))}`, 5000);
+		}
 		await sleep(150);
-		seas[t] = await evaluate(`getComputedStyle(document.querySelector('[data-testid="map-canvas"]')).backgroundColor`);
+		seas[t] = opened ? await evaluate(`getComputedStyle(document.querySelector('[data-testid="map-canvas"]')).backgroundColor`) : null;
 		await shot(`builder-4-sea-${t}`);
 	}
-	await pickToon('all');
+	await open(`${creator}/`);
+	await open(`${creator}/map`);
+	await waitFor(`document.querySelector('[data-testid="map-canvas"]') ? true : null`, 10000);
+	await click('[data-testid="reader-view"]');
 	const neutral = await evaluate(`getComputedStyle(document.querySelector('[data-testid="map-canvas"]')).backgroundColor`);
 	const wrong = Object.entries(seas).filter(([t, bg]) => colorOf(t) && bg !== (colorOf(t).startsWith('#') ? rgb(colorOf(t)) : bg)).map(([t, bg]) => `${t}: ${bg} ≠ ${colorOf(t)}`);
-	report(`reader view: the sea is the filtered toon's colour (${Object.keys(seas).map((t) => `${t} ${colorOf(t)}`).join(', ')}), neon green #00ff00 without a filter`, !wrong.length && neutral === rgb('#00ff00') ? [] : [...wrong, `neutral ${neutral}`]);
+	report(`reader view: the sea is the entry toon's colour (${Object.keys(seas).map((t) => `${t} ${colorOf(t)}`).join(', ')}), neon green #00ff00 in Universe`, !wrong.length && neutral === rgb('#00ff00') ? [] : [...wrong, `neutral ${neutral}`]);
 
 	await restoreMap();
 	await open(`${creator}/map`);
 	await waitFor(`document.querySelector('[data-testid="map-canvas"]') ? true : null`, 10000);
 
-	// 15. the toon's start view: set in the builder from the current view (toon filter), stored in the toon entry
-	await pickToon('catpope');
+	// 15. the entry toon's start view: set in the builder from the current view, stored in the toon entry
+	if (!(await openMapEntry('catpope'))) report('open the scoped Cat Pope Map entry for the start view', ['the toon settings link did not reach the Map']);
 	await waitFor(`document.querySelector('[data-testid="start-view-set"]:not([disabled])') ? true : null`, 8000);
 	const canvasBox = await evaluate(`(() => { const b = document.querySelector('[data-testid="map-canvas"]').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
 	await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: canvasBox.x, y: canvasBox.y, deltaX: 0, deltaY: -300 });

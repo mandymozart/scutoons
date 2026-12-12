@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { Select, Toggle } from '@scutoons/ui/editor';
 	import { entities, resolveText, type Status, type ToonLanguages } from '@scutoons/content';
 	import { MediaSlot } from '@scutoons/media';
@@ -95,7 +96,7 @@
 
 			<div class="sub" data-testid="toon-map">
 				<h3 title={m['creator.map_start_view_hint']()}>{m['creator.map_start_view']()}</h3>
-				<a href="/map?toon={toon}">{m['creator.map_open_builder']()}</a>
+				<a href="/map" onclick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); void goto('/map', { state: { mapEntry: `toon/${toon}` } }); }} data-testid="toon-map-open">{m['creator.map_open_builder']()}</a>
 				<div class="sc-fields" data-cols="4" data-align="start">
 					<PropField doc={entry} path={['map', 'center', 'x']} label={m['creator.field_map_x']()} type="number" step={1} />
 					<PropField doc={entry} path={['map', 'center', 'y']} label={m['creator.field_map_y']()} type="number" step={1} />
