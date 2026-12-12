@@ -1032,7 +1032,7 @@ mod tests {
             Frame { area: Rect { x: 0., y: 0., w: 960., h: 720. }, cursor: (-1., -1.), secs: 0. },
         );
         panel.offer_add((12., 10.), None, &bundle, &[]).unwrap();
-        let (_, near, list) = panel.add.as_ref().expect("the add menu opens");
+        let deck_spores::add::Offer { near, list, .. } = panel.add.as_ref().expect("the add menu opens");
         let row = list.rows.iter().find(|row| row.addition.spore_kind == "event:hand").expect("By hand is a row");
         let hands = |bundle: &Bundle| bundle.instruments.iter().flat_map(|instrument| &instrument.nodes)
             .filter(|node| node.kind == "world" && node.params.get("source").and_then(toml::Value::as_str) == Some("hand"))
@@ -1053,7 +1053,7 @@ mod tests {
         );
         let library = [deck_spores::registry::LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
         panel.offer_add((12., 10.), None, &bundle, &library).unwrap();
-        let (_, _, list) = panel.add.as_ref().expect("the add menu opens");
+        let list = &panel.add.as_ref().expect("the add menu opens").list;
         let row = list.rows.iter().find(|row| row.addition.spore_kind == "library:catpope/scene:nave")
             .expect("the Library item is one of menu::add_rows' rows");
         assert_eq!(row.label, "catpope · Nave");
