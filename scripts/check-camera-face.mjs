@@ -14,8 +14,12 @@
 // build (tasks-vision's wasm loader installs `ModuleFactory` through `importScripts`); `import.meta.env.DEV` stays true in
 // that build, which is how the fake is wired. Without the build's `@mediapipe/tasks-vision` installed the build cannot
 // resolve the worker's dynamic import – then this check cannot run (the package is a U5 dependency, `npm install` per worktree).
-//   node scripts/check-camera-face.mjs [--viewer=http://localhost:8000] [--character=catpope] [--path=voice.gain]
+//   node scripts/check-camera-face.mjs [--viewer=http://localhost:8000] [--character=catpope] [--path=voice_voice.gain]
 //        [--timeout=60000]      (a guest deck, the core rig plays: no API needed)
+// U14: the knob's path is the rig's flattened one – `<track>_<node>.<port>` (`deck/space/src/rig/flatten.rs` `prefixed`),
+// e.g. the catpope core rig's `voice` track carries its `voice` node, so `voice.gain` is the deck's `voice_voice.gain`;
+// a mapping the panel cannot bind to a current knob is refused, so the stored line names that path. The panel also starts
+// folded and its knobs exist only in the open fold, so the check opens it first (`aria-controls="deck-controls"`).
 import { chromium } from 'playwright-core';
 import { local as devUrl } from './dev/ports.mjs';
 
@@ -23,7 +27,7 @@ const opt = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith(
 const VIEWER = String(opt.viewer || devUrl('viewer')).replace(/\/$/, '');
 if (!/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(VIEWER)) { console.error('camera-face-check: local viewer only'); process.exit(2); }
 const CHARACTER = String(opt.character || 'catpope');
-const PATH = String(opt.path || 'voice.gain');
+const PATH = String(opt.path || 'voice_voice.gain');
 const TIMEOUT = Number(opt.timeout || 60000);
 const MAPPING_KEY = `scutoons.live-deck.midi.${CHARACTER}`;
 const MAPPING = `camera jaw.open ${PATH}\n`;
@@ -56,6 +60,9 @@ try {
 
 	// the deck, a guest with the character's core rig: the mapped knob is on the panel before the Start tap
 	await page.goto(`${VIEWER}/live/deck?character=${CHARACTER}&rig=1`, { waitUntil: 'domcontentloaded' });
+	// U14: the panel starts folded (`deck-panel.svelte`: `let open = $state(false)`) and its knobs exist only in the open
+	// fold – the fold's own button (`aria-controls="deck-controls"`) is how a person opens them, so the check does that first
+	await page.locator('button[aria-controls="deck-controls"]').click();
 	const knob = page.getByTestId(`deck-knob-${PATH}`);
 	try {
 		await knob.waitFor({ state: 'visible', timeout: TIMEOUT });
