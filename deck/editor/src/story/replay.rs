@@ -191,8 +191,18 @@ impl App {
             .find(|(_, p)| p == pick)
             .map(|(r, _)| *r)
             .ok_or_else(|| format!("No drawn Story hit for {pick:?}"))?;
-        self.replay_story_click(mid(rect), button);
+        let at = if tree { mid(rect) } else { self.uncovered(rect).ok_or_else(|| format!("Every point of the drawn hit for {pick:?} lies under a panel"))? };
+        self.replay_story_click(at, button);
         Ok(())
+    }
+
+    /// the point of a drawn hit a press reaches: its middle, else the nearest point to it that no floating panel covers
+    /// (a shot scrolled under the canvas panel is clicked where it shows, as a hand does)
+    fn uncovered(&self, rect: Rect) -> Option<(f32, f32)> {
+        let floats = &self.story_editor.panels.floats;
+        let (mx, my) = mid(rect);
+        let steps = (0..=40).map(|i| i as f32 / 40.0 * rect.w);
+        steps.map(|dx| (rect.x + dx, my)).filter(|&(x, y)| !floats.covers(x, y)).min_by(|a, b| (a.0 - mx).abs().total_cmp(&(b.0 - mx).abs()))
     }
 
     fn choose_story_menu(&mut self, label: &str) -> Result<(), String> {
