@@ -1638,7 +1638,7 @@ impl App {
     /// library.rs); a check run's pointer stays where it was put
     fn follow_nodes(&mut self) {
         let m = self.settings.motion;
-        if self.args.script.node_wire.is_none() || self.show.nodes.hand.is_none() {
+        if (self.args.script.node_wire.is_none() && self.args.script.gesture.is_none()) || self.show.nodes.hand.is_none() {
             self.show.cursor = self.args.pointer.unwrap_or(self.cursor);
         }
         let n = &mut self.show.nodes;
