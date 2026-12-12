@@ -507,7 +507,7 @@ impl Host {
             }
             Offered::Spores { at, screen, list, library } => {
                 match list.pick(id) {
-                    Pick::Add(row) => match self.row_spore_add(&row.addition, at, &library) {
+                    Pick::Add(row) => match self.row_spore_add(&row.candidate, &row.addition, at) {
                         Ok(edit) => {
                             self.edit_rows(&edit);
                         }

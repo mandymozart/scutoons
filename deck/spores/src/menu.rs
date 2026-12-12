@@ -57,6 +57,8 @@ impl Group {
 #[derive(Debug, Clone, PartialEq)]
 pub struct AddRow {
     pub label: String,
+    /// the candidate this row was built from; the one landing uses its declaration, not a second lookup
+    pub candidate: Candidate,
     /// the type it carries, as a word
     pub detail: String,
     /// the pin the type is drawn with; none on a row without a type
@@ -131,6 +133,7 @@ pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], lan
         };
         AddRow {
             pin: inlet.map(|item| item.signal).filter(|_| !detail.is_empty()),
+            candidate: candidate.clone(),
             label, detail, group, chip, reason, family: crate::weave::family(candidate.family),
             addition: SporeAddition {
                 spore_kind: candidate.id.clone(),
