@@ -215,6 +215,12 @@ mod running {
             let _ = self.page.send(d);
         }
 
+        /// #1215 U12: a sensor's state to the flash side, where the deck's report is (`camera.face: unavailable` once
+        /// per change); the sensor reads on the frame thread, the report is painted and sent on the flash thread.
+        pub fn sensor(&self, sensor: deck_engine::sensors::Sensor, status: deck_engine::sensors::Status) {
+            let _ = self.flash.send(super::flash::In::Sensor(sensor, status));
+        }
+
         /// #471: the operator's switch after a flash replaced the deck's own version: to its own (`true`) or back to the
         /// flashed one; whether it may is deck-show's (`ready::Deck::switch`), the answer goes to the HUD and the conductor.
         pub fn switch_flash(&self, own: bool) {

@@ -236,6 +236,12 @@ impl Deck {
         self.host.core().ok_or_else(|| "no scene loaded".to_string()).map(|core| core.motion_input(sample))
     }
 
+    /// #1215 U12: one camera sample into the core – the device input path in miniature; the answer is its blink count
+    /// (0 or 1). Both camera sensors are written by the same seam a native deck uses (deck-engine's `adopt_camera`).
+    pub fn camera(&mut self, sample: &deck_core::sensors::CameraSample) -> Result<usize, String> {
+        self.host.core().ok_or_else(|| "no scene loaded".to_string()).map(|core| core.camera_input(sample))
+    }
+
     /// #1213: the one line the HUD / flash report says while a DMX spore's source has never connected (its level reads
     /// as zero, this line is its flag). None once every source has been heard, when the scene has no DMX input, or
     /// before a scene is loaded – an absent adapter is this status line, never a crash.

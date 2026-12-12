@@ -1,78 +1,65 @@
 //! #1215 U9: the one seam from a platform adapter's reading into the deck. An adapter – the native camera's helper, the
-//! phone's `hand.motion`, a test – says what it read; this file writes it in the two places the deck already reads a
+//! phone's `hand.motion`, a test – says what it read; the seam writes it in the two places the deck already reads a
 //! sensor from:
 //! - deck-engine's `Sensors` (engine/sensors.rs): the module nodes that declare the sensor take the newest reading before
 //!   their next call, and a block whose `needs` sensor is not live is not run (module-host's `missing_need`);
 //! - the deck's report (deck-show's `Flashed::set_sensor`): the line the person at the deck and the conductor hear, once
 //!   per state – `camera.face: unavailable` when nothing answers.
 //!
-//! One writer for every family and every platform (A6), so `hand.motion` uses this too – the piece #1214 left open. The
-//! engine's sensors never wait and never allocate (a seqlock per sensor, latest wins); a reading is cut to its sensor's
-//! channel count, and an adapter's state without channels writes none.
+//! One writer for every family and every platform (A6). The mechanism is deck-engine's (`Reading`, `Report`, `adopt`,
+//! `adopt_camera`, engine/sensors.rs), so the native deck, a headless deck and the browser's engine write a reading the
+//! same way; this file is the native deck's side of it – what a reading's state is said to here (the flash thread, which
+//! owns `Flashed`), and the phone's `hand.motion` in the deck's terms. The engine's sensors never wait and never allocate
+//! (a seqlock per sensor, latest wins); a reading is cut to its sensor's channel count, and an adapter's state without
+//! channels writes none.
 //!
 //! The adapter hands over numbers in the wire order deck-core already names them in (`CAMERA_FACE_ORDER`,
 //! `CAMERA_MOTION_ORDER`, the motion's ten channels): no rule is copied here, and `adopt_camera` folds a tracker sample
 //! with deck-core's `fold_camera` (U1) rather than in the platform.
-use deck_core::sensors::{fold_camera, CameraSample};
-use deck_engine::sensors::{Sensor, Sensors, Status, MAX_CHANNELS};
+pub use deck_engine::sensors::Reading;
+#[cfg(feature = "live")]
+use deck_engine::sensors::{Sensor, Sensors, Status};
 
-/// One reading an adapter made: the sensor, its state, and its channels in the sensor's wire order (the order deck-core
-/// names: the 52 blendshapes then yaw, pitch and roll for `camera.face`; `CAMERA_MOTION_ORDER` for `camera.motion`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Reading {
-    sensor: Sensor,
-    status: Status,
-    channels: [f32; MAX_CHANNELS],
-    len: usize,
-}
-
-impl Reading {
-    /// A live reading: `channels` in the sensor's wire order. Extra ones are cut and missing ones read zero, as the
-    /// engine's `Sensors::set` does; a reading never carries more than [`MAX_CHANNELS`].
-    pub fn live(sensor: Sensor, channels: &[f32]) -> Reading {
-        let mut values = [0.0; MAX_CHANNELS];
-        let n = channels.len().min(sensor.channels() as usize).min(MAX_CHANNELS);
-        values[..n].copy_from_slice(&channels[..n]);
-        Reading { sensor, status: Status::Live, channels: values, len: n }
-    }
-
-    /// A state with no channels: `Unavailable` or `Denied` when nothing answers (the adapter's one word), or `Asking`
-    /// before the person at the deck has answered.
-    pub fn state(sensor: Sensor, status: Status) -> Reading {
-        Reading { sensor, status, channels: [0.0; MAX_CHANNELS], len: 0 }
-    }
-
-    pub fn sensor(&self) -> Sensor {
-        self.sensor
-    }
-
-    pub fn status(&self) -> Status {
-        self.status
-    }
-
-    /// the channels in the sensor's wire order, as many as the adapter gave (at most the sensor's own count)
-    pub fn channels(&self) -> &[f32] {
-        &self.channels[..self.len]
-    }
-}
-
-/// Where a reading's state is said: the deck's flash side (`Flashed::set_sensor`), a channel to the thread that holds it,
-/// or `()` when nothing at the deck does. Whether a state was already said is the report's own (`Flashed::set_sensor`
-/// says a change once, ready.rs).
+/// Where a reading's state is said: the deck's flash side (`Flashed::set_sensor`), a closure, or `()` when nothing at
+/// the deck does. Whether a state was already said is the report's own (`Flashed::set_sensor` says a change once,
+/// ready.rs). The trait is the deck's, not the core's: a foreign crate's type (`Flashed`) may implement a local trait.
 pub trait Report {
-    fn set_sensor(&mut self, sensor: Sensor, status: Status);
+    fn set_sensor(&mut self, sensor: deck_engine::sensors::Sensor, status: deck_engine::sensors::Status);
 }
 
 impl Report for () {
-    fn set_sensor(&mut self, _sensor: Sensor, _status: Status) {}
+    fn set_sensor(&mut self, _sensor: deck_engine::sensors::Sensor, _status: deck_engine::sensors::Status) {}
 }
 
-impl<F: FnMut(Sensor, Status)> Report for F {
-    fn set_sensor(&mut self, sensor: Sensor, status: Status) {
+impl<F: FnMut(deck_engine::sensors::Sensor, deck_engine::sensors::Status)> Report for F {
+    fn set_sensor(&mut self, sensor: deck_engine::sensors::Sensor, status: deck_engine::sensors::Status) {
         self(sensor, status);
     }
 }
 
+/// The one seam (#1215 U9, A6): `reading` into the deck's sensors and its state to `report`; deck-engine's `adopt` is
+/// the mechanism, this is the deck's word for where the state goes.
+pub fn adopt(sensors: &deck_engine::sensors::Sensors, report: &mut impl Report, reading: &Reading) {
+    deck_engine::sensors::adopt(
+        sensors,
+        &mut |sensor: deck_engine::sensors::Sensor, status: deck_engine::sensors::Status| report.set_sensor(sensor, status),
+        reading,
+    );
+}
+
+/// One camera sample through the seam into the two camera sensors: `camera.face` (the 52 blendshapes, then the head's
+/// yaw, pitch and roll) and `camera.motion` (the frame's energy, its centroid x y, the mean luma). The fold and the ranges
+/// are deck-core's (`fold_camera`), so an adapter hands over the model's raw sample and copies no rule.
+pub fn adopt_camera(sensors: &deck_engine::sensors::Sensors, report: &mut impl Report, sample: &deck_core::sensors::CameraSample) {
+    deck_engine::sensors::adopt_camera(
+        sensors,
+        &mut |sensor: deck_engine::sensors::Sensor, status: deck_engine::sensors::Status| report.set_sensor(sensor, status),
+        sample,
+    );
+}
+
+/// the deck's flash side is a [`Report`]: the flash thread owns `Flashed`, so live/flash.rs's `In::Sensor` sends the
+/// state there and calls this
 #[cfg(feature = "live")]
 impl Report for deck_show::flashed::Flashed {
     fn set_sensor(&mut self, sensor: Sensor, status: Status) {
@@ -80,28 +67,37 @@ impl Report for deck_show::flashed::Flashed {
     }
 }
 
-/// The one seam (#1215 U9): `reading` into where the deck reads it. `sensors` is a deck's (`Handles::sensors`, an `Arc`
-/// any thread may hold), `report` is the deck's flash side where it has one. The sensors are written first: a block
-/// already running may then take the new reading, and the report never gates a module.
-pub fn adopt(sensors: &Sensors, report: &mut impl Report, reading: &Reading) {
-    sensors.set(reading.sensor, reading.status, reading.channels());
-    report.set_sensor(reading.sensor, reading.status);
+/// One heard phone motion (`hand.motion`, #1214) through the same seam (A6): its ten channels while the phone is live
+/// (deck-module's `Sensor::Motion` order – accel x y z, rotation rate x y z, orientation x y z w), its state otherwise.
+/// No rule is copied: the channels are the wire's, the sensor's order is deck-module's, and the state word is the
+/// phone's (protocol's `MotionStatus`) mapped once, here.
+#[cfg(feature = "live")]
+pub fn adopt_motion(sensors: &Sensors, report: &mut impl Report, motion: &protocol::HandMotion) {
+    adopt(sensors, report, &motion_reading(motion));
 }
 
-/// One camera sample through the seam into the two camera sensors: `camera.face` (the 52 blendshapes, then the head's
-/// yaw, pitch and roll) and `camera.motion` (the frame's energy, its centroid x y, the mean luma). The fold and the ranges
-/// are deck-core's (`fold_camera`), so an adapter hands over the model's raw sample and copies no rule.
-pub fn adopt_camera(sensors: &Sensors, report: &mut impl Report, sample: &CameraSample) {
-    let values = fold_camera(sample);
-    let face = values.face_entries().map(|(_, value)| value);
-    let frame = values.frame_entries().map(|(_, value)| value);
-    adopt(sensors, report, &Reading::live(Sensor::CameraFace, &face));
-    adopt(sensors, report, &Reading::live(Sensor::CameraMotion, &frame));
+/// A heard `hand.motion` as the seam's reading (see [`adopt_motion`]); its own function so the mapping can be read
+/// without a deck.
+#[cfg(feature = "live")]
+fn motion_reading(motion: &protocol::HandMotion) -> Reading {
+    match motion.status {
+        protocol::MotionStatus::Live => {
+            let mut channels = [0.0f32; protocol::HAND_MOTION_CHANNELS];
+            let n = motion.v.len().min(channels.len());
+            for (channel, value) in channels.iter_mut().zip(&motion.v[..n]) {
+                *channel = *value as f32;
+            }
+            Reading::live(Sensor::Motion, &channels[..n])
+        }
+        protocol::MotionStatus::Denied => Reading::state(Sensor::Motion, Status::Denied),
+        protocol::MotionStatus::Unavailable => Reading::state(Sensor::Motion, Status::Unavailable),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use deck_engine::sensors::{Sensor, Sensors, Status};
 
     #[test]
     fn a_reading_is_cut_to_its_sensor_and_a_state_has_no_channels() {
@@ -122,7 +118,7 @@ mod tests {
     #[test]
     fn a_camera_sample_is_written_as_both_camera_sensors() {
         let sensors = Sensors::default();
-        let sample = CameraSample {
+        let sample = deck_core::sensors::CameraSample {
             shapes: [0.25; 52],
             yaw: 0.5,
             pitch: -0.25,
@@ -145,5 +141,42 @@ mod tests {
             said
         };
         assert_eq!(said, [("camera.face", Status::Denied)]);
+    }
+
+    /// #1215 U12: the phone's `hand.motion` is the same seam, not a second writer (A6) – the wire's ten channels in
+    /// deck-module's `Sensor::Motion` order, and the phone's state word as the deck's.
+    #[cfg(feature = "live")]
+    #[test]
+    fn a_heard_hand_motion_is_the_motion_sensor_through_the_same_seam() {
+        let live = protocol::HandMotion { t: 12.0, status: protocol::MotionStatus::Live, v: (1..=10).map(f64::from).collect() };
+        let reading = motion_reading(&live);
+        assert_eq!((reading.sensor().name(), reading.status()), ("motion", Status::Live));
+        assert_eq!(reading.channels(), &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0], "accel x y z, rotation x y z, orientation x y z w in the wire's order");
+        let denied = protocol::HandMotion { t: 13.0, status: protocol::MotionStatus::Denied, v: Vec::new() };
+        let reading = motion_reading(&denied);
+        assert_eq!((reading.sensor().name(), reading.status(), reading.channels().len()), ("motion", Status::Denied, 0), "a state carries no channels");
+        let absent = protocol::HandMotion { t: 14.0, status: protocol::MotionStatus::Unavailable, v: Vec::new() };
+        assert_eq!(motion_reading(&absent).status(), Status::Unavailable);
+        // through the deck's seam: the report hears the change once, as every family does
+        let sensors = Sensors::default();
+        let mut said: Vec<(&'static str, Status)> = Vec::new();
+        adopt_motion(&sensors, &mut |sensor: Sensor, status: Status| said.push((sensor.name(), status)), &live);
+        assert_eq!(said, [("motion", Status::Live)]);
+    }
+
+    /// #1215 U12: the report line – a camera that answers nothing is the deck's `camera.face: unavailable` through the
+    /// same seam, said once per change by the flash side (the live/flash.rs `In::Sensor` bridge hands it there).
+    #[cfg(feature = "live")]
+    #[test]
+    fn a_missing_camera_is_the_deck_s_report_line() {
+        let mut flash = deck_show::flashed::Flashed::new("left", "native");
+        adopt(&Sensors::default(), &mut flash, &Reading::state(Sensor::CameraFace, Status::Unavailable));
+        let reports = flash.reports();
+        let report = reports.into_iter().next().expect("a state that changed is a report");
+        let lacks = report.lacks.unwrap_or_default();
+        assert!(lacks.iter().any(|line| line == "camera.face: unavailable"), "the report says what the deck lacks: {lacks:?}");
+        // the same state again is no second line (`ready::Deck::set_sensor` says a change once)
+        adopt(&Sensors::default(), &mut flash, &Reading::state(Sensor::CameraFace, Status::Unavailable));
+        assert_eq!(flash.reports().len(), 0, "the same state is no new report");
     }
 }

@@ -355,6 +355,14 @@ struct Show {
     events: Option<audio::dispatch::Running>,
     #[cfg(all(feature = "events", feature = "midi"))]
     hardware: deck_space::controls::Controls,
+    /// #1215 U12: the camera as a sensor – U10's `CameraInput`, started only while a mapped camera channel needs it; the
+    /// tick steps it and its sample lands in `sensors` and on the mapped paths (U9's one writer, U6's bindings)
+    #[cfg(feature = "camera")]
+    camera: deck_native::camera_helper::CameraInput,
+    /// #1215 U12: the engine's sensor readings (`Handles::sensors`): the one place a platform adapter's sample goes (A6),
+    /// written by the camera's step and by the link's heard `hand.motion`; None = a deck without an engine
+    #[cfg(any(all(feature = "camera", feature = "events", feature = "midi"), all(feature = "live", feature = "space")))]
+    sensors: Option<Arc<deck_engine::sensors::Sensors>>,
     /// the scene's space node (#188): the camera, the being, the pointer; #322: the rig it plays (the core replays it on the mood)
     space: Option<render::Space>,
     rig: Option<deck_native::rig::Player>,
@@ -554,6 +562,10 @@ impl Show {
             }
         };
         let meters = handles.as_ref().and_then(|h| h.meters.clone());
+        // #1215 U12: the sensor readings the engine's modules take – the camera's sample and a heard `hand.motion` land
+        // there through U9's one writer (A6), so the surface is cloned before the link and the show take it
+        #[cfg(any(all(feature = "camera", feature = "events", feature = "midi"), all(feature = "live", feature = "space")))]
+        let sensors = handles.as_ref().map(|h| h.sensors.clone());
         // #321: the show clock's side of the relay link (the space's link, or one for the clock alone below)
         #[cfg(all(feature = "live", feature = "space"))]
         let show_link = Arc::new(tempo::relay::ShowLink::default());
@@ -588,7 +600,7 @@ impl Show {
                 let hook = sync.clone().map(|y| Box::new(y) as Box<dyn deck_native::space::link::Syncs>);
                 #[cfg(not(feature = "sync"))]
                 let hook = None;
-                s.connect(relay.as_deref(), args.token.clone(), Some(scene.stage.name.clone()), hook, Some(show_link.clone()), handles.as_mut().and_then(|h| deck_native::space::far_table(h, &graph, &scene.stage.name)));
+                s.connect(relay.as_deref(), args.token.clone(), Some(scene.stage.name.clone()), hook, Some(show_link.clone()), handles.as_mut().and_then(|h| deck_native::space::far_table(h, &graph, &scene.stage.name)), sensors.clone());
                 // the conductor pushes the scene's sync once joined (decks that come later find it in their snapshot)
                 if s.join == deck_native::space::Join::Conductor {
                     match s.push_for(args.scene.as_deref(), &scene.stage.name, args.sync.as_deref()) {
@@ -621,7 +633,7 @@ impl Show {
                 None
             } else {
                 let relay = set.unwrap_or_else(|| deck_native::live::config::HOSTED_RELAY.to_owned());
-                let link = deck_native::space::link::Link::start(&relay, deck_native::space::Join::Deck, None, Some(scene.stage.name.clone()), None, None, Some(show_link.clone()), None);
+                let link = deck_native::space::link::Link::start(&relay, deck_native::space::Join::Deck, None, Some(scene.stage.name.clone()), None, None, Some(show_link.clone()), None, None);
                 link.map_err(|e| tracing::warn!("tempo: no relay link for the show clock: {e}")).ok()
             }
         };
@@ -674,6 +686,10 @@ impl Show {
             events,
             #[cfg(all(feature = "events", feature = "midi"))]
             hardware,
+            #[cfg(feature = "camera")]
+            camera: deck_native::camera_helper::CameraInput::new(),
+            #[cfg(any(all(feature = "camera", feature = "events", feature = "midi"), all(feature = "live", feature = "space")))]
+            sensors,
             space,
             rig: deck_native::rig::Player::of(args.scene.as_deref(), scene),
             #[cfg(feature = "live")]
@@ -700,6 +716,33 @@ impl Show {
                 Ok((Show::load(args, &fallback, &mut Prev::default())?, Some(format!("{e:#}"))))
             }
         }
+    }
+
+    /// #1215 U12: one frame of the deck's camera – U10's `CameraInput` started only while a mapped camera channel asks
+    /// for it (the venue's controls text, U6 `camera jaw.open voice.cutoff`), its sample into the engine's sensors (U9's
+    /// one writer, A6), the state into the deck's report (once per change, on the flash thread) and the parameter each
+    /// mapped channel drives. The fold is deck-core's once: `adopt_camera` writes both camera sensors and `apply` reads
+    /// the same sample, so a mouth and the module that declares `camera.face` see the same numbers in the same frame.
+    #[cfg(all(feature = "camera", feature = "events", feature = "midi"))]
+    fn camera_tick(&mut self) {
+        let Some(sensors) = self.sensors.clone() else { return };
+        let live = self.live.as_ref();
+        let wanted = deck_native::camera_helper::wanted(&self.hardware);
+        let (controls, graph, hardware) = (&mut self.controls, &self.graph, &self.hardware);
+        self.camera.step_with(
+            wanted,
+            &sensors,
+            &mut |sensor, status| {
+                if let Some(l) = live {
+                    l.sensor(sensor, status);
+                }
+            },
+            |sample| {
+                for (path, value) in hardware.camera(sample) {
+                    controls.set_path(graph, path, value);
+                }
+            },
+        );
     }
 
     /// the shader nodes' WGSL files (what `--dev` watches besides the scene)
@@ -1202,6 +1245,10 @@ impl App {
                 }
             }
         }
+        // #1215 U12: the camera's one idle step – its sample sets the mapped channels' paths before the control update
+        // reads them, and the same sample is what a `needs = "camera.face"` module takes this frame
+        #[cfg(all(feature = "camera", feature = "events", feature = "midi"))]
+        self.show.camera_tick();
         self.show.controls.update(dt, self.lead(), &beat);
         #[cfg(feature = "outputs")]
         self.dying.take_if(|(_, until)| Instant::now() >= *until);
