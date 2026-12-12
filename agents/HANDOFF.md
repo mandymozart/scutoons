@@ -10,23 +10,23 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-12T07:59+01:00 — main 0a203f8d1, not pushed
+STATE 2026-12-12T09:38+01:00 — main 5add847fe, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: dispatched #1208 — #1208 U5 and U6: the row's wire let-go opens the add list [list-20261212-claude-a-1208u5]
-- Claude B: dispatched #1194 — #1194 u4: the shipped deck holds a canvas chapter and calls Link::chapter [list-20261212-claude-b-1194u4]
-- Claude C: dispatched #680 — #680 unit 1: same-scene and scene:<id> > thing resolution in Aim [list-20261212-claude-c-680u1]
+- Claude A: idle #None —  [-]
+- Claude B: idle #None —  [-]
+- Claude C: idle #None —  [-]
 - Mistral A: parked #None — Out of credits (owner 2026-12-11): no tasks until the owner says so [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — Out of credits (owner 2026-12-11): no tasks until the owner says so [list-20261209-mistral-b-u3]
 - Mistral C: parked #None — Out of credits (owner 2026-12-11): no tasks until the owner says so [list-20261209-mistral-c-prep2]
-- Devin A: dispatched #1125 — #1125 (S) one rerun of check:creator-chapter on an own stack with media [list-20261212-devin-a-1125r]
-- Devin B: dispatched #1049 — #1049 (S) the Map's toon chip goes, toon context from the path [list-20261212-devin-b-1049a]
-- Devin C: dispatched #848 — #848 (S) sandbox page for the 8th Wall SLAM spike [list-20261212-devin-c-848p]
-- DeepSeek A: dispatched #666 — #666 READ-ONLY (S) audit of the catalog kinds against Library plus Inspector [list-20261212-deepseek-a-666a]
-- DeepSeek B: dispatched #1194 — #1194 (S) pictures of each canvas with a far spore [list-20261212-deepseek-b-1194d]
-- DeepSeek C: dispatched #1224 — #1224 READ-ONLY (S) the stage and the Frame still side by side [list-20261212-deepseek-c-1224c]
-- Codex A: dispatched #1212 — #1212 U2 of the prep: the rig hears a target event [list-20261212-codex-a-1212u2]
-- Codex B: dispatched #1211 — #1211 U3 of the prep: weave_for_slot for a cell [list-20261212-codex-b-1211u3c]
-- Codex C: dispatched #1140 — #1140 XR step 7: found, lost, tap woven in Spores, first unit [list-20261212-codex-c-1140a]
+- Devin A: idle #None —  [-]
+- Devin B: returned #1049 — not merged: work saved on feature/1049-map-path; the map check fails on a fresh stack (map entity has no content) [list-20261212-devin-b-1049a]
+- Devin C: idle #None —  [-]
+- DeepSeek A: idle #None —  [-]
+- DeepSeek B: idle #None —  [-]
+- DeepSeek C: idle #None —  [-]
+- Codex A: idle #None —  [-]
+- Codex B: idle #None —  [-]
+- Codex C: idle #None —  [-]
 - Qwen A: parked #None — Parked by the owner: slow and wrong on a one-file test [-]
 Waiting on the owner:
 - With the next push: remove the host's push cron job: #672 removed /api/push/cron with the creator's PWA; the host's cron entry that calls it does nothing after the push
@@ -35,14 +35,14 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 66293eb8a Merge #1212 U2: the rig hears a target event. Refs #1212
+- 38e65f862 Merge #848: a dev-only /xr-slam sandbox page for the SLAM spike. Refs #848
+- 547d6e598 Merge #1208 U5 and U6: a wire let go on a row's blank canvas opens the one add list. Refs #1208
+- dd73d28a9 Merge #1194 u4: the shipped deck holds a canvas chapter and hands it to the far link. Refs #1194
+- 0649653ff Merge #680 unit 1: one target address in Aim, scene:<id> > thing, a missing target holds. Refs #680
+- afa2fff58 Merge #1211 U3: weave_for_slot, a fresh still canvas for a show cell. Refs #1211
 - 934502470 Merge #1215: camera tick moved out of main.rs, check:deck-deps green again. Refs #1215
 - df4813ac7 Merge #1222: the editor draws an open holder as a hint. Refs #1222
-- 4e316609f Merge #1197 U3: the wire a loop closes through is marked on the canvas. Refs #1197
-- 6a7b441ad Merge main into feature/1197-u3: #1209 U6's one add offer beside the loop marker. Refs #1197
-- d126f8dc8 Merge #1209 U6: one add offer for the story, rig and show hosts. Refs #1209
-- e3f6dadc4 Merge main into feature/1197-u3: #1208 U4's shared add landing beside the loop marker. Refs #1197
-- c38b719b1 Merge #1208 U4: one shared add landing for the story, row and rig hosts. Refs #1208
-- ee0a06488 Merge #1215 U14: the fake-face browser check runs green, the tracker's clock fix. Refs #1215
 Heavy lock: free · nobody waits
 <!-- STATE END -->
 
