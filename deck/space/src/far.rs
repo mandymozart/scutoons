@@ -266,6 +266,22 @@ pub fn is_story(address: &str) -> bool {
     address.starts_with("deck:")
 }
 
+/// The chapter a deck hosts (#1194 unit 3), as the link thread sees it: the document stays the host's (deck-spores'
+/// `story::far::Host` holds it and the rules), this crate only asks it, in the order the link needs. Everything runs on
+/// the link thread, so a host may keep thread-local state there.
+pub trait Chapter: Send {
+    /// this deck's name for its canvas events (deck.toml `name`)
+    fn deck(&self) -> String;
+    /// the far addresses the chapter listens to now
+    fn listens(&self) -> Vec<String>;
+    /// the relay is joined (or not): what the chapter's cards say about reachability
+    fn relay(&mut self, up: bool);
+    /// the edits the deck queued since the last step, run on the chapter; the canvas events they published
+    fn edits(&mut self) -> Vec<DeckEvent>;
+    /// far events that arrived, played on the chapter; the canvas events those runs published
+    fn hear(&mut self, events: Vec<DeckEvent>) -> Vec<DeckEvent>;
+}
+
 impl Side {
     /// the engine's side arrived from the frame: ask for its far addresses, forget who asked the old engine
     pub fn attach(&mut self, table: FarTable, c: &mut Client, now: f64) {
@@ -293,6 +309,21 @@ impl Side {
         self.story.listens = listens;
         if changed {
             c.set_listen(now, self.asking());
+        }
+    }
+
+    /// #1194 unit 3: one step of a deck hosting a chapter, before `poll`: the relay state to its cards, its name and what
+    /// it listens to to the relay, its queued edits' events and the answers to what arrived out to whoever asked
+    pub fn host(&mut self, chapter: &mut dyn Chapter, c: &mut Client, now: f64) {
+        chapter.relay(c.joined());
+        self.story_home(Some(chapter.deck()), chapter.listens(), c, now);
+        self.story_send(chapter.edits());
+        let heard = self.story_take();
+        if !heard.is_empty() {
+            let out = chapter.hear(heard);
+            self.story_send(out);
+            // what the arrival switched on (a listener that was off) is asked for at once
+            self.story_home(Some(chapter.deck()), chapter.listens(), c, now);
         }
     }
 

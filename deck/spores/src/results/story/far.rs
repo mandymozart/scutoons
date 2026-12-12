@@ -12,6 +12,7 @@ use protocol::DeckEvent;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
 struct Link {
@@ -124,4 +125,78 @@ pub fn listens(doc: &Value, chapter: &str) -> Result<Vec<String>, String> {
         }
     }
     Ok(found)
+}
+
+type Edit = Box<dyn FnOnce(&mut Value) + Send>;
+
+/// What a deck's code keeps of its hosted chapter (#1194 unit 3): the document to read and the edits to queue. The link
+/// thread runs the edits (`Host::edits`), so every run of the chapter happens where the relay's events arrive.
+#[derive(Clone)]
+pub struct Hosted {
+    doc: Arc<Mutex<Value>>,
+    queue: Arc<Mutex<Vec<Edit>>>,
+}
+
+impl Hosted {
+    /// queue an edit of the chapter document (a run, a switch) for the link thread: what it publishes is sent to whoever asked
+    pub fn edit(&self, f: impl FnOnce(&mut Value) + Send + 'static) {
+        self.queue.lock().unwrap_or_else(|e| e.into_inner()).push(Box::new(f));
+    }
+
+    /// the chapter document as it is now
+    pub fn doc(&self) -> Value {
+        self.doc.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+/// A deck that owns a chapter and a relay link as a deck (#1194 unit 3): the link thread (deck-space `far::Side::host`)
+/// asks it what it listens to, runs the queued edits and the arrived far events on it, all wrapped in `linked`, and sends
+/// what they published. The rules are this file's; the host passes bytes.
+pub struct Host {
+    deck: String,
+    chapter: String,
+    shared: Hosted,
+    /// `listens` of the document as the last edit or arrival left it (read on every link step, so not recomputed each time)
+    asked: Vec<String>,
+}
+
+impl Host {
+    /// `doc` is the chapter `chapter` (its address in the document) of the deck named `deck`
+    pub fn new(deck: &str, chapter: &str, doc: Value) -> (Host, Hosted) {
+        let shared = Hosted { doc: Arc::new(Mutex::new(doc)), queue: Arc::new(Mutex::new(Vec::new())) };
+        let asked = listens(&shared.doc(), chapter).unwrap_or_default();
+        (Host { deck: deck.to_string(), chapter: chapter.to_string(), shared: shared.clone(), asked }, shared)
+    }
+}
+
+impl deck_space::far::Chapter for Host {
+    fn deck(&self) -> String {
+        self.deck.clone()
+    }
+
+    fn listens(&self) -> Vec<String> {
+        self.asked.clone()
+    }
+
+    fn relay(&mut self, up: bool) {
+        set_relay(up);
+    }
+
+    fn edits(&mut self) -> Vec<DeckEvent> {
+        let queued = std::mem::take(&mut *self.shared.queue.lock().unwrap_or_else(|e| e.into_inner()));
+        let mut out = Vec::new();
+        for edit in queued {
+            let mut doc = self.shared.doc.lock().unwrap_or_else(|e| e.into_inner());
+            out.extend(linked(&self.deck, || edit(&mut doc)).1);
+            self.asked = listens(&doc, &self.chapter).unwrap_or_default();
+        }
+        out
+    }
+
+    fn hear(&mut self, events: Vec<DeckEvent>) -> Vec<DeckEvent> {
+        let mut doc = self.shared.doc.lock().unwrap_or_else(|e| e.into_inner());
+        let out = events.iter().filter_map(|event| hear(&mut doc, &self.chapter, &self.deck, event).ok()).flat_map(|(_, out)| out).collect();
+        self.asked = listens(&doc, &self.chapter).unwrap_or_default();
+        out
+    }
 }
