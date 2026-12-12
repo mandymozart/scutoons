@@ -156,12 +156,34 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    /// the fixture's scene does not turn the stage over: its invert node mixes in nothing, so a night picture has a black ground and a day picture a white one (RULES H11)
+    /// every Story fixture's scene leaves the stage ground to the theme: an invert node with an amount turns it over (night white, day black), RULES H11
     #[test]
-    fn the_condition_fixture_stage_keeps_the_themes_ground() {
-        let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../../ui/src/story_editor/fixtures/condition.json")).unwrap();
-        let nodes = fixture["scenes"]["scene:fixture-main"]["node"].as_array().unwrap();
-        let inverts: Vec<_> = nodes.iter().filter(|node| node["effect"] == "invert").collect();
-        assert!(!inverts.is_empty() && inverts.iter().all(|node| node["a"] == 0.0), "an invert node with an amount turns the stage ground over: {inverts:?}");
+    fn every_story_fixture_stage_keeps_the_themes_ground() {
+        fn inverts<'a>(value: &'a serde_json::Value, found: &mut Vec<&'a serde_json::Value>) {
+            match value {
+                serde_json::Value::Object(map) => {
+                    if map.get("effect").is_some_and(|effect| effect == "invert") {
+                        found.push(value);
+                    }
+                    map.values().for_each(|inner| inverts(inner, found));
+                }
+                serde_json::Value::Array(items) => items.iter().for_each(|inner| inverts(inner, found)),
+                _ => {}
+            }
+        }
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/src/story_editor/fixtures");
+        let mut seen = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|ext| ext != "json") {
+                continue;
+            }
+            let fixture: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            let mut found = Vec::new();
+            inverts(&fixture, &mut found);
+            assert!(found.iter().all(|node| node["a"] == 0.0), "{}: an invert node with an amount turns the stage ground over: {found:?}", path.display());
+            seen += found.len();
+        }
+        assert!(seen >= 8, "the guard found only {seen} invert nodes: it is not reading the fixtures");
     }
 }
