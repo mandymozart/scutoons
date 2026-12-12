@@ -10,23 +10,23 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-12T05:45+01:00 — main 934502470, not pushed
+STATE 2026-12-12T07:59+01:00 — main 0a203f8d1, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: idle #None —  [-] → #1183 with #1179 u4 and u5: the proof on scene 25
-- Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
-- Claude C: idle #None —  [-]
+- Claude A: dispatched #1208 — #1208 U5 and U6: the row's wire let-go opens the add list [list-20261212-claude-a-1208u5]
+- Claude B: dispatched #1194 — #1194 u4: the shipped deck holds a canvas chapter and calls Link::chapter [list-20261212-claude-b-1194u4]
+- Claude C: dispatched #680 — #680 unit 1: same-scene and scene:<id> > thing resolution in Aim [list-20261212-claude-c-680u1]
 - Mistral A: parked #None — Out of credits (owner 2026-12-11): no tasks until the owner says so [list-20261209-mistral-a-u3]
 - Mistral B: parked #None — Out of credits (owner 2026-12-11): no tasks until the owner says so [list-20261209-mistral-b-u3]
 - Mistral C: parked #None — Out of credits (owner 2026-12-11): no tasks until the owner says so [list-20261209-mistral-c-prep2]
-- Devin A: dispatched #1211 — #1211 U3 of the prep: weave_for_slot [list-20261211-devin-a-1211u3]
-- Devin B: returned #1209 — #1209 U6 merged from claude-b's own green rerun; its duplicate check is not needed [list-20261212-devin-b-1209u6c]
-- Devin C: dispatched #1212 — #1212 U1 of the prep, retry [list-20261211-devin-c-1212u1b] → #1206 u1: the show row as a weave, after #1203
-- DeepSeek A: idle #None —  [-]
-- DeepSeek B: returned #1198 — triple check green; the branch is a throwaway merge, not merged [list-20261212-deepseek-b-1198chk]
-- DeepSeek C: idle #None —  [-]
-- Codex A: dispatched #1178 — #1178 the rest: optional sketch input, per the newest inventory comment [list-20261211-codex-a-1178cx] → #1178 optional sketch input, moved from mistral-b
-- Codex B: dispatched #1210 — #1210 generated canvas types, first unit of the newest inventory comment [list-20261211-codex-b-1210cx] → #1210 generated canvas types, moved from mistral-c
-- Codex C: dispatched #1206 — #1206 u1: the show row as a weave [list-20261211-codex-c-1206u1]
+- Devin A: dispatched #1125 — #1125 (S) one rerun of check:creator-chapter on an own stack with media [list-20261212-devin-a-1125r]
+- Devin B: dispatched #1049 — #1049 (S) the Map's toon chip goes, toon context from the path [list-20261212-devin-b-1049a]
+- Devin C: dispatched #848 — #848 (S) sandbox page for the 8th Wall SLAM spike [list-20261212-devin-c-848p]
+- DeepSeek A: dispatched #666 — #666 READ-ONLY (S) audit of the catalog kinds against Library plus Inspector [list-20261212-deepseek-a-666a]
+- DeepSeek B: dispatched #1194 — #1194 (S) pictures of each canvas with a far spore [list-20261212-deepseek-b-1194d]
+- DeepSeek C: dispatched #1224 — #1224 READ-ONLY (S) the stage and the Frame still side by side [list-20261212-deepseek-c-1224c]
+- Codex A: dispatched #1212 — #1212 U2 of the prep: the rig hears a target event [list-20261212-codex-a-1212u2]
+- Codex B: dispatched #1211 — #1211 U3 of the prep: weave_for_slot for a cell [list-20261212-codex-b-1211u3c]
+- Codex C: dispatched #1140 — #1140 XR step 7: found, lost, tap woven in Spores, first unit [list-20261212-codex-c-1140a]
 - Qwen A: parked #None — Parked by the owner: slow and wrong on a one-file test [-]
 Waiting on the owner:
 - With the next push: remove the host's push cron job: #672 removed /api/push/cron with the creator's PWA; the host's cron entry that calls it does nothing after the push
