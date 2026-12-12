@@ -21,11 +21,13 @@ pub const CONDITION: &str = "condition";
 /// stopped by the trail; the loop counts its own passes and stops at its rounds.
 pub const LOOP: &str = "loop";
 
-/// An end a fired outlet reaches, the loop spore it was reached through last (the nearest one on the
-/// way), and every loop spore on that way, outermost first.
+/// An end a fired outlet reaches, the thread that lands on it (the wire a canvas shows, #1197), the loop
+/// spore it was reached through last (the nearest one on the way), and every loop spore on that way,
+/// outermost first.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Reached {
     pub end: End,
+    pub thread: String,
     pub via: Option<String>,
     pub through: Vec<String>,
 }
@@ -92,6 +94,7 @@ pub fn walk_with(
             let Some(spore) = gate_inlet(weave, &thread.to) else {
                 walk.reached.push(Reached {
                     end: thread.to.clone(),
+                    thread: thread.id.clone(),
                     via: through.last().cloned(),
                     through: through.clone(),
                 });

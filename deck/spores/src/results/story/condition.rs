@@ -16,6 +16,8 @@ use crate::builtin;
 pub(super) struct Gate {
     /// the inlet ends the event reaches
     pub ends: Vec<End>,
+    /// the thread that lands on each reached end (#1197: the wire on the canvas)
+    pub wires: Vec<(End, String)>,
     /// the loop spores (#1198) each end was reached through, outermost first
     pub via: Vec<(End, Vec<String>)>,
     /// the ends a condition kept the event from, each with the sentence its canvas keeps and the loops on
@@ -134,6 +136,7 @@ fn split(reached: Vec<event_rules::Reached>) -> Gate {
         if !through.is_empty() {
             gate.via.push((found.end.clone(), through));
         }
+        gate.wires.push((found.end.clone(), found.thread));
         gate.ends.push(found.end);
     }
     gate

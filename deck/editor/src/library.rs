@@ -1246,17 +1246,17 @@ impl crate::App {
         let copy_held = clone && follows.is_some();
         let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
         let why_too = why.clone();
-        let hint = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
-        let hint_too = hint.clone();
+        let found = std::rc::Rc::new(std::cell::RefCell::new(Vec::<result_story::loops::LoopWarning>::new()));
+        let found_too = found.clone();
         let address_in = address.to_string();
+        let (scene_after, representation_after) = (scene.clone(), representation.clone());
         let ok = self.story_editor.story.edit_chapter("Pick a canvas", move |doc| {
             let taken = match &placement {
                 _ if copy_held => Ok(false),
                 Some((entry, _)) => result_story::pinned::take_version(doc, &chapter, &scene, &representation, entry),
                 None => {
                     // Second moment (#1197): the loop this canvas would close in the slot, a hint after the pick.
-                    let found = result_story::loops::picking(doc, &chapter, &scene, &representation, &address_in);
-                    *hint_too.borrow_mut() = crate::story::canvas::loop_hint(&found.unwrap_or_default());
+                    *found_too.borrow_mut() = result_story::loops::picking(doc, &chapter, &scene, &representation, &address_in).unwrap_or_default();
                     result_story::use_as_instance(doc, &scene, &representation, &address_in)
                 }
             };
@@ -1285,10 +1285,12 @@ impl crate::App {
             self.refuse(why, self.cursor.0, self.cursor.1);
             return;
         }
+        let found = std::mem::take(&mut *found.borrow_mut());
+        self.story_editor.mark_canvas_loops(&found, &scene_after, &representation_after);
         self.end_pick();
         let how = if clone { "as a copy" } else { "as an instance" };
         let picked = format!("{address} picked {how}");
-        self.story_editor.story.status = Some(match hint.borrow_mut().take() {
+        self.story_editor.story.status = Some(match crate::story::canvas::loop_hint(&found) {
             Some(loops) => format!("{picked}. {loops}"),
             None => picked,
         });

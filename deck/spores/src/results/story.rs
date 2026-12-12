@@ -1124,6 +1124,8 @@ fn run_once(
 struct Wired {
     fire: End,
     to: End,
+    /// the thread that lands on `to` (#1197: the wire the canvas shows); none for a stopped end
+    wire: Option<String>,
     stop: Option<String>,
     /// the loop spores (#1198) the end was reached through (or, on a stop, those on the event's path to the
     /// condition that kept it out), outermost first
@@ -1138,6 +1140,7 @@ struct Target {
     weave: Weave,
     fire: End,
     to: End,
+    wire: Option<String>,
     stop: Option<String>,
     via: Vec<String>,
 }
@@ -1152,10 +1155,12 @@ fn wired(doc: &Value, slot: &Slot, weave: &Weave, opaque: bool, listens: impl Fn
         // a warning walk (#1197) reads no values: a condition passes unread, a loop spore is its own business
         let gate = if opaque { condition::unread(weave, &fire) } else { condition::gate(doc, slot, weave, &fire, None)? };
         let via = |to: &End| gate.via.iter().find(|(end, _)| end == to).map(|(_, ids)| ids.clone()).unwrap_or_default();
-        found.extend(gate.ends.iter().map(|to| Wired { fire: fire.clone(), to: to.clone(), stop: None, via: via(to) }));
+        let wire = |to: &End| gate.wires.iter().find(|(end, _)| end == to).map(|(_, id)| id.clone());
+        found.extend(gate.ends.iter().map(|to| Wired { fire: fire.clone(), to: to.clone(), wire: wire(to), stop: None, via: via(to) }));
         found.extend(gate.stops.iter().map(|stop| Wired {
             fire: fire.clone(),
             to: stop.end.clone(),
+            wire: None,
             stop: Some(stop.sentence.clone()),
             via: stop.through.clone(),
         }));
@@ -1181,6 +1186,7 @@ fn targets(doc: &Value, event: &Published, opaque: bool) -> Result<Vec<Target>, 
             weave: weave.clone(),
             fire: wired.fire,
             to: wired.to,
+            wire: wired.wire,
             stop: wired.stop,
             via: wired.via,
         }));
@@ -1203,6 +1209,7 @@ fn addressed(doc: &Value, chapter: &str, address: &str, publisher: Option<&Slot>
                 weave: weave.clone(),
                 fire: wired.fire,
                 to: wired.to,
+                wire: wired.wire,
                 stop: wired.stop,
                 via: wired.via,
             });

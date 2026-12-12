@@ -20,6 +20,7 @@ mod canvas;
 mod copy;
 mod keys;
 mod looks;
+mod loop_marker;
 mod loops;
 mod masters;
 mod shot;
@@ -84,6 +85,7 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("far", far::F_DOWN_SHOT) => "native-far-down.png",
         ("far", far::F_UP_SHOT) => "native-far-up.png",
         ("far", far::F_HEARD_SHOT) => "native-far-heard.png",
+        ("loop-marker", loop_marker::L_BEFORE_SHOT) => "native-loop-marker-before.png",
         ("loop", loops::K_SHOT) => match args.theme {
             Some(deck_kit::base::tokens::Theme::Night) => "1198-u3-loop-night.png",
             _ => "1198-u3-loop-day.png",

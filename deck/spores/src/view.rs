@@ -341,7 +341,7 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
 }
 
 /// what the host lends a frame of `paint`: the flowing beads' clock (none: still), the thread its hand lifted (not
-/// drawn) and those it marks (lit), the text of a note being typed
+/// drawn) and those it marks as the wires of a loop that would close (#1197), the text of a note being typed
 pub struct Lent<'a> {
     pub weave: Option<&'a Weave>,
     pub german: bool,
@@ -404,9 +404,12 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
     let pinned = |i: usize| s.wire_keys.get(i).cloned().flatten().is_some_and(|k| s.pinned.contains(&k));
     for (i, w) in wires.iter().filter(|(i, _)| Some(*i) != lent.lifted) {
         let l = &g.links[*i];
-        let lit = s.hover.as_deref() == Some(&format!("wire:{i}")) || pinned(*i) || lent.marked.contains(i);
+        let lit = s.hover.as_deref() == Some(&format!("wire:{i}")) || pinned(*i);
         if broken.get(*i) == Some(&true) {
             paint::broken_wire(d, t, cam, l, w);
+        } else if lent.marked.contains(i) {
+            // a loop that would close through it: the warning's marker where the event would come back
+            paint::looped(d, t, cam, l, w);
         } else if g.nodes[l.from.0].far && g.nodes[l.from.0].kind == "event" && l.signal == Signal::Event {
             for pair in w.points().windows(2).step_by(2) {
                 d.segment(pair[0], pair[1], cam.view.zoom * l.signal.weight() * if lit { 2.4 } else { 1.4 }, t.color.signals.of(l.signal));

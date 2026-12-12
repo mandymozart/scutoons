@@ -17,7 +17,7 @@ use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls;
 use deck_spores::authoring::edit as canvas_edit;
 use deck_spores::builtin;
-use deck_spores::results::story::loops::LoopWarning;
+use deck_spores::results::story::loops::{self, LoopWarning};
 use deck_spores::host::{Canvas, Head, Host, Let};
 use deck_spores::input::{Event, Gesture};
 use deck_spores::menu as spore_menu;
@@ -31,7 +31,7 @@ use deck_spores::weave::{self, Drawn};
 use deck_spores::Hit;
 use deck_ui::story_editor::Story;
 use protocol::spore_checks;
-use protocol::spore_network::{End, Point};
+use protocol::spore_network::{Direction, End, Point};
 use protocol::spore_text::Language;
 use serde_json::Value;
 
@@ -158,12 +158,44 @@ impl Said {
     }
 }
 
+/// The marker on the canvas (#1197): the slot's canvas and the wires of the loops the last change would close through,
+/// as the core named them. A hint, never a refusal: the change goes through, and the wires it names are drawn as the
+/// warning they are. Kept while that slot's canvas is shown; another change makes a new set (often none).
+#[derive(Default)]
+struct Marker {
+    at: Option<(String, String)>,
+    wires: Vec<String>,
+}
+
+impl Marker {
+    /// what the loops `found` mark on the slot `scene`/`representation`'s canvas
+    fn set(&mut self, found: &[LoopWarning], scene: &str, representation: &str) {
+        self.at = Some((scene.to_string(), representation.to_string()));
+        self.wires = loops::wires(found, scene, representation);
+    }
+
+    fn clear(&mut self) {
+        self.at = None;
+        self.wires.clear();
+    }
+
+    /// the wires to mark while `scene`/`representation`'s canvas is shown
+    fn on(&self, scene: &str, representation: &str) -> Vec<String> {
+        match &self.at {
+            Some((marked_scene, marked_representation)) if marked_scene == scene && marked_representation == representation => self.wires.clone(),
+            _ => Vec::new(),
+        }
+    }
+}
+
 /// The Canvas float's state: the host (the widget's view state, the projected level and its hits), the result pointer's drag
 /// and an open menu. `source` redraws only when the slot's stored results change.
 #[derive(Default)]
 pub(crate) struct StoryCanvas {
     /// the widget's state, the weave drawn, its hits and the wire in the hand (deck-spores' one host)
     pub(crate) host: Host,
+    /// the loops the last change would close, marked on this canvas (#1197)
+    marker: Marker,
     source: Option<String>,
     pointer: result_edit::Pointer,
     /// a result item's drag is held (the pointer started on one)
@@ -194,7 +226,7 @@ impl StoryCanvas {
 
     /// One command of the canvas on the slot's results – a pick, a move, a group, a delete – through the same
     /// chapter draft save as every story edit.
-    fn command(&self, story: &mut Story, command: result_edit::Command) -> bool {
+    fn command(&mut self, story: &mut Story, command: result_edit::Command) -> bool {
         let Some(slot) = story.canvas_slot().cloned() else {
             return false;
         };
@@ -210,12 +242,21 @@ impl StoryCanvas {
             story.status = Some("the chapter draft cannot take it now".into());
             return false;
         }
+        // another change: the marker belongs to the last one
+        self.marker.clear();
         true
     }
 
-    /// One canvas command on the slot's stored canvas, through the chapter draft save (`canvas_command`).
-    fn canvas_command(&self, story: &mut Story, command: canvas_edit::Command) -> bool {
-        canvas_command(story, command)
+    /// One canvas command on the slot's stored canvas, through the chapter draft save (`canvas_command`); the loops it
+    /// would close are the canvas's marker while they lie on this slot's canvas (#1197).
+    fn canvas_command(&mut self, story: &mut Story, command: canvas_edit::Command) -> bool {
+        let slot = story.canvas_slot().cloned();
+        let (took, found) = canvas_command(story, command);
+        match (&slot, took) {
+            (Some(slot), true) => self.marker.set(&found, &slot.scene, &slot.representation),
+            _ => self.marker.clear(),
+        }
+        took
     }
 
     /// A canvas event spore's play (`Gesture::Fire`): the run the wired start asks for, written into the draft's
@@ -719,7 +760,7 @@ impl StoryCanvas {
 
     /// A chosen add row through deck-spores' one landing: the spore made of its candidate, placed where the menu
     /// stood (`near`), joined when the addition carries the let-go wire's join.
-    pub(crate) fn add_row(&self, story: &mut Story, near: Point, candidate: &spore_checks::Candidate, join: Option<spore_checks::SporeJoin>) -> bool {
+    pub(crate) fn add_row(&mut self, story: &mut Story, near: Point, candidate: &spore_checks::Candidate, join: Option<spore_checks::SporeJoin>) -> bool {
         let Some(slot) = story.canvas_slot().cloned() else {
             return false;
         };
@@ -742,6 +783,12 @@ impl StoryCanvas {
                 join: landing.join,
             },
         )
+    }
+
+    /// The loops a change beside the canvas – a canvas picked into its slot – would close, marked on the canvas while
+    /// that slot is the one shown (#1197).
+    pub(crate) fn mark_loops(&mut self, found: &[LoopWarning], scene: &str, representation: &str) {
+        self.marker.set(found, scene, representation);
     }
 
     /// The canvas in the float's `area`: head, laid-out canvas, the slot's items drawn like the rig canvas's.
@@ -770,6 +817,9 @@ impl StoryCanvas {
             return;
         }
         let said = self.said(story);
+        // the marker: the wires the last change's loops close through, while this slot's canvas is the one shown (#1197)
+        let marked = story.canvas_slot().map_or_else(Vec::new, |slot| self.marker.on(&slot.scene, &slot.representation));
+        self.host.marked = marked;
         let result_preview = self
             .host
             .drawn
@@ -874,6 +924,26 @@ impl StoryCanvas {
         })
     }
 
+    /// The drawn place of `port` on spore `id` – its outlet (`out`) or its inlet – for a check run's wire drag.
+    pub(crate) fn pin_on(&self, id: &str, port: &str, out: bool) -> Option<(f32, f32)> {
+        let drawn = self.host.drawn.as_ref()?;
+        let node = drawn.graph.nodes.iter().position(|node| node.id == id)?;
+        let spore = drawn.weave.spores.iter().find(|spore| spore.id == id)?;
+        let dir = if out { Direction::Out } else { Direction::In };
+        let k = weave::visible_ports(&drawn.weave, spore, self.host.state.opened_ports.contains(id))
+            .filter(|known| known.dir == dir)
+            .position(|known| known.id == port)?;
+        self.host.state.pins.iter()
+            .find(|((n, o, i), _)| *n == node && *o == out && *i == k)
+            .map(|(_, rect)| (rect.x + rect.w * 0.5, rect.y + rect.h * 0.5))
+    }
+
+    /// The wires marked on the canvas as a loop that would close (#1197), by the canvas thread's id: a check run reads
+    /// what the app asked the widget to show.
+    pub(crate) fn marked(&self) -> &[String] {
+        &self.host.marked
+    }
+
     /// What the card `id` reads in its head's detail: a wildcard's "here: …" or "unresolved" (#1176).
     pub(crate) fn node_detail(&self, id: &str) -> Option<&str> {
         self.host.drawn.as_ref()?.graph.nodes.iter().find(|n| n.id == id).map(|n| n.detail.as_str())
@@ -934,18 +1004,29 @@ impl StoryCanvas {
                     }
                     Action::SwitchListener(id) => {
                         if let (Some(slot), Some(chapter)) = (story.canvas_slot().cloned(), Self::chapter(story)) {
-                            // Third moment (#1197): the loop the switch would close, a hint beside the change.
-                            let hint = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
-                            let hint_too = hint.clone();
+                            // Third moment (#1197): the loop the switch would close, a hint beside the change and its
+                            // wires marked on the canvas; the switch goes through.
+                            let found = std::rc::Rc::new(std::cell::RefCell::new(Vec::<LoopWarning>::new()));
+                            let found_too = found.clone();
+                            let switched = std::rc::Rc::new(std::cell::Cell::new(false));
+                            let switched_too = switched.clone();
+                            let (scene_after, representation_after) = (slot.scene.clone(), slot.representation.clone());
                             story.edit_chapter("Switch canvas listener", move |doc| {
-                                let found = result_story::loops::listening(doc, &chapter, &slot.scene, &slot.representation, &id);
-                                *hint_too.borrow_mut() = loop_hint(&found.unwrap_or_default());
-                                result_story::switch_listener(doc, &chapter, &slot.scene, &slot.representation, &id)
-                                    .ok().filter(|changed| *changed).map(|_| ())
+                                *found_too.borrow_mut() = result_story::loops::listening(doc, &chapter, &slot.scene, &slot.representation, &id).unwrap_or_default();
+                                let changed = result_story::switch_listener(doc, &chapter, &slot.scene, &slot.representation, &id)
+                                    .ok().filter(|changed| *changed).map(|_| ()).is_some();
+                                switched_too.set(changed);
+                                changed.then_some(())
                             });
-                            let hint = hint.borrow_mut().take();
+                            let found = std::mem::take(&mut *found.borrow_mut());
+                            let hint = loop_hint(&found);
                             if let Some(hint) = hint {
                                 story.status = Some(hint);
+                            }
+                            if switched.get() {
+                                self.marker.set(&found, &scene_after, &representation_after);
+                            } else {
+                                self.marker.clear();
                             }
                         }
                     }
@@ -992,7 +1073,7 @@ impl StoryCanvas {
             return true;
         }
         // a wire lifted or a pin taken is the host's; what only the story knows comes back as the gesture
-        let mut edits = Edits { story: &mut *story, master: self.master.is_some() };
+        let mut edits = Edits { story: &mut *story, marker: &mut self.marker, master: self.master.is_some() };
         match self.host.press(&mut edits, hit, (x, y), shift) {
             Some(Gesture::Text { spore, item }) => self.offer_text(story, spore, item, (x, y)),
             Some(Gesture::Fire { spore, item }) if item == builtin::LOOP_STOP => self.stop(story, spore),
@@ -1124,7 +1205,7 @@ impl StoryCanvas {
     pub(crate) fn release_with_library(&mut self, story: &mut Story, library: &[registry::LibraryItem]) -> bool {
         self.moving = false;
         let command = self.pointer.release(self.host.last_at);
-        let mut edits = Edits { story: &mut *story, master: self.master.is_some() };
+        let mut edits = Edits { story: &mut *story, marker: &mut self.marker, master: self.master.is_some() };
         let released = self.host.release(&mut edits);
         match released {
             Let::Nothing => command.is_some_and(|command| self.command(story, command)),
@@ -1172,24 +1253,23 @@ pub(crate) fn loop_hint(found: &[LoopWarning]) -> Option<String> {
 
 /// One canvas command on the slot's stored canvas – spores moved, added, removed, wires – through the
 /// same chapter draft save. What it is here – a change at home, an overwrite, an addition or a copy – the core
-/// decides; a refusal is the status.
-fn canvas_command(story: &mut Story, command: canvas_edit::Command) -> bool {
+/// decides; a refusal is the status. The loops the change would close come back, for the canvas's marker (#1197).
+fn canvas_command(story: &mut Story, command: canvas_edit::Command) -> (bool, Vec<LoopWarning>) {
     let Some(slot) = story.canvas_slot().cloned() else {
-        return false;
+        return (false, Vec::new());
     };
     let Some(chapter) = StoryCanvas::chapter(story) else {
-        return false;
+        return (false, Vec::new());
     };
     let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
     let why_too = why.clone();
-    let hint = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
-    let hint_too = hint.clone();
-    let is_wire = matches!(command, canvas_edit::Command::Connect { .. } | canvas_edit::Command::Reconnect { .. });
+    let found = std::rc::Rc::new(std::cell::RefCell::new(Vec::<LoopWarning>::new()));
+    let found_too = found.clone();
+    let is_wire = matches!(command, canvas_edit::Command::Connect { .. } | canvas_edit::Command::Reconnect { .. } | canvas_edit::Command::Add { join: Some(_), .. });
     if !story.edit_chapter("Edit the canvas", move |doc| {
         if is_wire {
-            // First moment (#1197): a hint on the loop the wire would close, asked of the document before it is changed.
-            let found = result_story::loops::wiring(doc, &chapter, &slot.scene, &slot.representation, &command);
-            *hint_too.borrow_mut() = loop_hint(&found.unwrap_or_default());
+            // First moment (#1197): the loop the wire would close, asked of the document before it is changed.
+            *found_too.borrow_mut() = result_story::loops::wiring(doc, &chapter, &slot.scene, &slot.representation, &command).unwrap_or_default();
         }
         match result_story::canvas_edit(doc, &chapter, &slot.scene, &slot.representation, &command) {
             Ok(true) => Some(()),
@@ -1204,24 +1284,33 @@ fn canvas_command(story: &mut Story, command: canvas_edit::Command) -> bool {
         let why = why.borrow_mut().take();
         story.status =
             Some(why.unwrap_or_else(|| "the chapter draft cannot take it now".into()));
-        return false;
+        return (false, Vec::new());
     }
-    if let Some(hint) = hint.borrow_mut().take() {
+    let found = std::mem::take(&mut *found.borrow_mut());
+    if let Some(hint) = loop_hint(&found) {
         story.status = Some(hint);
     }
-    true
+    (true, found)
 }
 
 /// The app side of the host (deck-spores `Canvas`): the open chapter's draft takes the edits, a master open with no slot
 /// takes none.
 struct Edits<'a> {
     story: &'a mut Story,
+    /// the canvas's marker, set by the loops the wire or the addition just made would close (#1197)
+    marker: &'a mut Marker,
     master: bool,
 }
 
 impl Canvas for Edits<'_> {
     fn command(&mut self, command: canvas_edit::Command) -> bool {
-        canvas_command(self.story, command)
+        let slot = self.story.canvas_slot().cloned();
+        let (took, found) = canvas_command(self.story, command);
+        match (&slot, took) {
+            (Some(slot), true) => self.marker.set(&found, &slot.scene, &slot.representation),
+            _ => self.marker.clear(),
+        }
+        took
     }
 
     fn read_only(&mut self) -> bool {
