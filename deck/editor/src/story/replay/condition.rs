@@ -73,8 +73,12 @@ impl App {
                 }
             }
             K_STOP_SHOT => {}
-            20 => { self.story_editor.story.pick(Pick::Shot(ShotKey { scene: SCENE.into(), shot: "25-1".into() })); }
+            // a press on the timeline, where the shot shows beside the canvas panel (it lies partly under it)
+            20 => self.story_click(&Pick::Shot(ShotKey { scene: SCENE.into(), shot: "25-1".into() }), false, MouseButton::Left)?,
             21 => {
+                if self.story_editor.story.selected_shot().map(|shot| shot.id.as_str()) != Some("25-1") {
+                    return Err("A press on shot 25-1 on the timeline did not pick it".into());
+                }
                 let play = self.condition_play()?;
                 self.replay_story_click(super::mid(play), MouseButton::Left);
             }
@@ -147,5 +151,17 @@ impl App {
         let drawn = deck_spores::weave::graph(&weave).weave;
         let detail = drawn.spores.iter().find(|spore| spore.id == "when").and_then(|spore| spore.detail.clone());
         Ok((detail, drawn.problems.into_iter().map(|problem| (problem.at, problem.text)).collect()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// the fixture's scene does not turn the stage over: its invert node mixes in nothing, so a night picture has a black ground and a day picture a white one (RULES H11)
+    #[test]
+    fn the_condition_fixture_stage_keeps_the_themes_ground() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../../ui/src/story_editor/fixtures/condition.json")).unwrap();
+        let nodes = fixture["scenes"]["scene:fixture-main"]["node"].as_array().unwrap();
+        let inverts: Vec<_> = nodes.iter().filter(|node| node["effect"] == "invert").collect();
+        assert!(!inverts.is_empty() && inverts.iter().all(|node| node["a"] == 0.0), "an invert node with an amount turns the stage ground over: {inverts:?}");
     }
 }
