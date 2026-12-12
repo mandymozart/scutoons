@@ -5,6 +5,8 @@ pub use deck_space::space::*;
 /// the space's loaders and the cast's looks through the sync
 pub mod figures;
 #[cfg(feature = "live")]
+mod deck;
+#[cfg(feature = "live")]
 pub mod link;
 
 /// Joining a Live session (deck-native's side of `Space::attach`).

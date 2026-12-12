@@ -68,4 +68,10 @@ impl App {
             handoff: self.refusal.as_ref().map(|(r, _)| r.clone()),
         }
     }
+
+    /// how many samples the audio callback has rendered past the heard moment (the FFT looks back by it; the HUD's `Audio`
+    /// line shows it, main.rs's control update reads it)
+    pub(super) fn lead(&self) -> usize {
+        self.moment.lead()
+    }
 }
