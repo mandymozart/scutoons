@@ -164,7 +164,7 @@ pub(super) fn rig_weave_with_language(view: &View, language: Language) -> sp::We
                 "hand" => language_word(language, "Here · GUI", "Hier · GUI").into(),
                 "far" => format!("{} · {}", language_word(language, "Network · no live relay input in this editor", "Netzwerk · kein Live-Relay-Eingang in diesem Editor"), world.listen.join(", ")),
                 _ => format!("{} · {}", language_word(language, "Here", "Hier"), world.source),
-            }), picture: None, interface, faces: view.authored_faces.get(&super::spore_face::face_key(view, node)).map(sp::Faces::from), home: None }
+            }), clearance: None, picture: None, interface, faces: view.authored_faces.get(&super::spore_face::face_key(view, node)).map(sp::Faces::from), home: None }
     }).collect();
     let end = |i: usize, port: &str| Some(sp::End { spore: view.nodes.get(i)?.id.clone(), port: port.into() });
     let home = |id| view.authored_homes.get(id).cloned().flatten();
@@ -275,7 +275,7 @@ pub(super) fn fold_carried(weave: &mut sp::Weave, carried: &[(String, String)]) 
         let name = subject.rsplit('.').next().filter(|name| !name.is_empty()).unwrap_or(subject);
         weave.spores.push(sp::Spore {
             id: card.clone(), kind: "part".into(), family: sp::Family::Container,
-            label: name.to_string(), detail: Some(format!("hangs at {spot}")), address: format!("rig/part:{spot}"),
+            label: name.to_string(), detail: Some(format!("hangs at {spot}")), clearance: None, address: format!("rig/part:{spot}"),
             driver: sp::Driver::Deck, ports, enter: None, can_open_editor: None, picture: None, interface: None, faces: None, home: None,
         });
     }

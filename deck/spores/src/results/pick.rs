@@ -192,6 +192,7 @@ pub fn spore(id: String, address: String, signal: Signal, kind: WireKind) -> Opt
         family: Family::Action,
         label: "Pick".into(),
         detail: None,
+        clearance: None,
         driver: Driver::Editor,
         interface: Some(Interface { items }),
         faces: None,
