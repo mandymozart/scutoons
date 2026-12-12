@@ -311,6 +311,10 @@
 				"detail": {
 					"type": "string"
 				},
+				"clearance": {
+					"type": "string",
+					"description": "The clearance a member must hold for this spore to run (a paid spore's, #1147); none: any member may.\nA spore made from an add row keeps the row's clearance here, so a canvas can say what one costs to run."
+				},
 				"address": {
 					"type": "string",
 					"description": "What the spore is, in the one grammar."

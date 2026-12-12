@@ -92,6 +92,9 @@ export interface Spore {
 	family: Family;
 	label: string;
 	detail?: string;
+	/** The clearance a member must hold for this spore to run (a paid spore's, #1147); none: any member may.
+A spore made from an add row keeps the row's clearance here, so a canvas can say what one costs to run. */
+	clearance?: string;
 	/** What the spore is, in the one grammar. */
 	address: string;
 	driver: Driver;
