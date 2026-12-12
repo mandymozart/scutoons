@@ -190,7 +190,7 @@ mod tests {
         let labels = |offer: &super::Offer| offer.list.rows.iter().map(|r| (r.candidate.id.clone(), r.label.clone())).collect::<Vec<_>>();
         assert_eq!(labels(&story), labels(&row), "the rows and their order do not depend on who asks");
         assert_eq!(story.list.rows.len(), candidates.len());
-        assert_eq!((story.at, story.near), ((10.0, 20.0), near));
+        assert_eq!((story.at, story.near.clone()), ((10.0, 20.0), near));
         assert!(story.typeahead(false, "nave").query() == "nave", "the query carries over when the menu opens again");
     }
 }
