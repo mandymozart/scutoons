@@ -35,6 +35,8 @@ pub struct Group {
     pub used_by: Vec<String>,
     /// the open level (the chapter, else the toon) uses it
     pub here: bool,
+    /// the universe uses it
+    pub universe: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -90,6 +92,7 @@ pub fn shelf(bundles: &[Bundle], masters: &[Known], uses: &BTreeMap<String, usiz
                 .collect(),
             used_by: toons.iter().filter(|(_, toon)| masters::used(&[universe, toon]).contains(&bundle.id)).map(|(id, _)| id.clone()).collect(),
             here: here.contains(&bundle.id),
+            universe: masters::used(&[universe]).contains(&bundle.id),
         })
         .collect();
     let loose = masters.iter().filter(|m| !bundles.iter().any(|b| b.masters.contains(&m.address))).map(|m| row(&m.address, None)).collect();

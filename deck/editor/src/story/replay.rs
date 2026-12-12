@@ -20,6 +20,7 @@ mod canvas;
 mod copy;
 mod keys;
 mod looks;
+mod loops;
 mod masters;
 mod shot;
 mod picture;
@@ -83,6 +84,10 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("far", far::F_DOWN_SHOT) => "native-far-down.png",
         ("far", far::F_UP_SHOT) => "native-far-up.png",
         ("far", far::F_HEARD_SHOT) => "native-far-heard.png",
+        ("loop", loops::K_SHOT) => match args.theme {
+            Some(deck_kit::base::tokens::Theme::Night) => "1198-u3-loop-night.png",
+            _ => "1198-u3-loop-day.png",
+        },
         ("way-in", way_in::WAY_INSPECTOR_SHOT) => "native-way-in-inspector.png",
         ("way-in", way_in::WAY_HALF_SHOT) => "native-way-in-half.png",
         ("way-in", way_in::WAY_ARRIVED_SHOT) => "native-way-in-arrived.png",
@@ -195,8 +200,18 @@ impl App {
             .find(|(_, p)| p == pick)
             .map(|(r, _)| *r)
             .ok_or_else(|| format!("No drawn Story hit for {pick:?}"))?;
-        self.replay_story_click(mid(rect), button);
+        let at = if tree { mid(rect) } else { self.uncovered(rect).ok_or_else(|| format!("Every point of the drawn hit for {pick:?} lies under a panel"))? };
+        self.replay_story_click(at, button);
         Ok(())
+    }
+
+    /// the point of a drawn hit a press reaches: its middle, else the nearest point to it that no floating panel covers
+    /// (a shot scrolled under the canvas panel is clicked where it shows, as a hand does)
+    fn uncovered(&self, rect: Rect) -> Option<(f32, f32)> {
+        let floats = &self.story_editor.panels.floats;
+        let (mx, my) = mid(rect);
+        let steps = (0..=40).map(|i| i as f32 / 40.0 * rect.w);
+        steps.map(|dx| (rect.x + dx, my)).filter(|&(x, y)| !floats.covers(x, y)).min_by(|a, b| (a.0 - mx).abs().total_cmp(&(b.0 - mx).abs()))
     }
 
     fn choose_story_menu(&mut self, label: &str) -> Result<(), String> {

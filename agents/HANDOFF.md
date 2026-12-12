@@ -10,22 +10,23 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-11T22:46+01:00 — main 0e778f82b, not pushed
+STATE 2026-12-12T00:34+01:00 — main 77c9eb21b, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1199 — #1199 u5: the day-theme stage and the pick on shot 25-1 [list-20261211-claude-a-1199u5] → #1183 with #1179 u4 and u5: the proof on scene 25
-- Claude B: dispatched #1179 — #1179 u6: a creator's way to read and set the bundle uses [list-20261211-claude-b-1179u6] → #1204 startup context, when the Claude slot is free
-- Claude C: returned #1194 — #1194 u2 waits on the owner's answer on far event addresses [list-20261211-claude-c-1194cc2]
-- Mistral A: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-a-u3]
-- Mistral B: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-b-u3] → #1178 optional sketch input, after #1202
-- Mistral C: parked #None — out of allowance; its work is in main, nothing left in this lane [list-20261209-mistral-c-prep2] → #1210 generated canvas types
-- Devin A: running #1211 — #1211 #1211 (S) U2 of the prep [list-20261211-devin-a-1211u2] → #1193 u2: one loop search
+- Claude B: idle #None —  [-] → #1204 startup context, when the Claude slot is free
+- Claude C: dispatched #1194 — #1194 u2: far canvas events exposed by default at deck:<deck>/story:<chapter>/<scene>/<rep>#<event> [list-20261211-claude-c-1194u2b]
+- Mistral A: parked #None — Out of credits (owner 2026-12-11): no tasks until the owner says so [list-20261209-mistral-a-u3]
+- Mistral B: parked #None — Out of credits (owner 2026-12-11): no tasks until the owner says so [list-20261209-mistral-b-u3]
+- Mistral C: parked #None — Out of credits (owner 2026-12-11): no tasks until the owner says so [list-20261209-mistral-c-prep2]
+- Devin A: dispatched #1211 — #1211 U3 of the prep: weave_for_slot [list-20261211-devin-a-1211u3]
 - Devin B: running #1208 — #1208 #1208 (S) U4: one landing, a deck-spores add for every place [list-20261211-devin-b-1208u4]
-- Devin C: returned #1212 — BLOCKED on devin-a's files, retry after #1211 U2 [list-20261211-devin-c-1212u1] → #1206 u1: the show row as a weave, after #1203
-- DeepSeek A: dispatched #1215 — #1215 U11 native tracker: MediaPipe Face Landmarker in the camera helper [list-20261211-deepseek-a-1215u11b]
+- Devin C: dispatched #1212 — #1212 U1 of the prep, retry [list-20261211-devin-c-1212u1b] → #1206 u1: the show row as a weave, after #1203
+- DeepSeek A: dispatched #1215 — #1215 U12: the deck starts the helper, one sensor writer, the report line, the measured run [list-20261212-deepseek-a-1215u12]
 - DeepSeek B: dispatched #1198 — #1198 u3: the Stop button and the round on the card in the editor [list-20261211-deepseek-b-1198u3]
-- DeepSeek C: dispatched #1226 — #1226 u12: fix main's four deck-space clippy lints [list-20261211-deepseek-c-1226lint]
-- Codex A: parked #None — Out of allowance until the 10th [-]
-- Codex B: parked #None — Out of allowance until the 10th [-]
+- DeepSeek C: dispatched #1197 — #1197 u3: a marker on the canvas for the loop hint [list-20261212-deepseek-c-1197u3]
+- Codex A: dispatched #1178 — #1178 the rest: optional sketch input, per the newest inventory comment [list-20261211-codex-a-1178cx] → #1178 optional sketch input, moved from mistral-b
+- Codex B: dispatched #1210 — #1210 generated canvas types, first unit of the newest inventory comment [list-20261211-codex-b-1210cx] → #1210 generated canvas types, moved from mistral-c
+- Codex C: dispatched #1206 — #1206 u1: the show row as a weave [list-20261211-codex-c-1206u1]
 - Qwen A: parked #None — Parked by the owner: slow and wrong on a one-file test [-]
 Waiting on the owner:
 - With the next push: remove the host's push cron job: #672 removed /api/push/cron with the creator's PWA; the host's cron entry that calls it does nothing after the push
@@ -34,15 +35,15 @@ Waiting on the owner:
 - #669: waits on lap 3 Stage F: scheduling is the owner's; #666 is free since #1060 and #1061 are settled (2026-12-08)
 - Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 #121 #129 #134 #135 #136 #137 #138 #152 #160 #164 #181 #187 #196 #199 #229 #297 #327 #420 #421 #422 #435 #436 #453 #498 #499 #519 #532 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 77c9eb21b Merge #1215 U11: the native tracker, MediaPipe Face Landmarker in the camera helper. Refs #1215
+- 4e1c475cd Merge #1226 u12: the four deck-space clippy lints and rig_spores draw. Refs #1226
+- 1600be5b2 Merge #1179 U7: the editor token may PUT toons rows and meta/canvases. Refs #1179
+- b8fe3d885 Merge #1179 U6: the creator reads the toons' and universe's bundle uses (write waits on the token scope). Refs #1179
+- 2d061ef82 Merge #1211 U2: the show cell slot-use core. Refs #1211
 - 7f345c486 Merge #1211 U1: the show cell's canvas document spine, master-pin retention and publish freeze. Refs #1211
 - 84c8d7636 Merge #1226 U10: the combined rig capture script and shot set. Refs #1226
 - 5f8b7b2db Merge #1226 U9: a carried rig folds into one card on the Spores canvas. Refs #1226
-- 331dc8e13 Merge #1226 U8: part rows and the PART inspector in the Rigging tree. Refs #1226
-- 302a7e812 Merge #1215 U10: the native camera helper and its wire. Refs #1215
-- 4021a5060 Merge #1226 U6 and U7: routes into carried parts, the rig's one ear. Refs #1226
-- d503e3fc2 Merge #1215 U9: the native sensor writer and the report line. Refs #1215
-- fba09578f #1226 U6: take main in (a863e32db)
-Heavy lock: free · nobody waits
+Heavy lock: held by claude-c-1194c since 00:31 · waiting, in order: ·   1. devin-b-1208u4 ·   2. claude-a-1199u5 ·   3. deepseek-b-1198u3
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

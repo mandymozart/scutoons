@@ -577,6 +577,7 @@ impl App {
                 "by-hand" => self.replay_story_by_hand(frames),
                 "condition" => self.replay_story_condition(frames),
                 "far" => self.replay_story_far(frames),
+                "loop" => self.replay_story_loop(frames),
                 "shot-picture" | "shot-frame" | "shot-unblocked" => self.replay_story_picture(frames, &representation),
                 _ => self.replay_story_gesture(frames, &representation),
             };
