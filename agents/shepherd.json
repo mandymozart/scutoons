@@ -2,7 +2,7 @@
   "order": "agents/research/redesign/unification/order.json",
   "project": "scutoons",
   "merge_target": "order/deck-unification",
-  "lanes": ["claude-a", "claude-b", "codex-a", "codex-b", "devin-a", "devin-b", "deepseek-a", "deepseek-b"],
+  "lanes": ["claude-a", "claude-b", "codex-a", "codex-b", "devin-a", "devin-b", "deepseek-a", "deepseek-b", "claude-c", "codex-c", "devin-c", "deepseek-c"],
   "starters": {"claude": "shepherd", "codex": "shepherd", "devin": "watcher", "deepseek": "watcher"},
   "checks": [
     "the ticket's Checks, in one script under scripts/heavy-lock.mjs",
