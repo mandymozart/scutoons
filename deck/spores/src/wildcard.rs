@@ -186,7 +186,8 @@ impl Context {
     /// none of that name – the prompt then reports it missing and the run is refused.
     pub fn variables(&self, doc: &Value, languages: &[String]) -> variables::ContextValues {
         let mut values = variables::ContextValues::new();
-        let shot = self.shot.as_deref().and_then(|shot| {
+        let shot = self.shot_in(doc);
+        let shot = shot.as_deref().and_then(|shot| {
             scene_of(doc, &self.scene)?
                 .get("shots")?
                 .as_array()?
@@ -201,6 +202,12 @@ impl Context {
             values.insert("view".into(), view.into());
         }
         values
+    }
+
+    /// The shot this use is for: the one named (`for_shot`, a shot's picture), else the shot a webtoon slice's picture
+    /// lies under (#1114, `results::story::slot_shot`).
+    fn shot_in(&self, doc: &Value) -> Option<String> {
+        self.shot.clone().or_else(|| crate::results::story::slot_shot(doc, &self.scene, &self.slot))
     }
 
     /// a use's address in the one grammar (`results::story::listen_address`): `story:<chapter>/<scene>/<path>`
@@ -294,7 +301,8 @@ pub fn resolve(doc: &Value, context: Option<&Context>, wildcard: Wildcard) -> Re
             }])
         }
         Wildcard::Shot => {
-            let shot = context.shot.as_deref().ok_or("The slot is for no shot.")?;
+            let shot = context.shot_in(doc).ok_or("The slot is for no shot.")?;
+            let shot = shot.as_str();
             scene
                 .get("shots")
                 .and_then(Value::as_array)
