@@ -410,15 +410,19 @@ impl fmt::Display for Aim {
     }
 }
 
-/// The scene a target address is checked in: its id (none: unknown, so every scene named is another) and its holders' ids.
+/// The scene a target address is checked in: its id (none: unknown, so every scene named is another), its holders' ids,
+/// and the toon's address book where one is at hand (#680: it answers for the other scenes).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AimHere<'a> {
     pub scene: Option<&'a str>,
     pub holders: &'a [&'a str],
+    pub book: Option<&'a super::book::Book>,
 }
 
-/// Why `aim` points at nothing from `here`, in one sentence: what is wrong with its text, a holder this scene lacks, or
-/// another deck, which no placement reaches yet. Another scene's things are found where that scene plays.
+/// Why `aim` points at nothing from `here`, in one sentence: what is wrong with its text, a holder this scene lacks, a
+/// scene the book does not list or a holder or filler that scene's entry lacks, or another deck, which no placement
+/// reaches yet. Without a book, another scene's things are found where that scene plays. A spot of another scene is not
+/// refused: the book lists only the spots its document names, not every spot of its set.
 pub fn aim_problem(aim: &str, here: AimHere) -> Option<String> {
     let a = match Aim::parse(aim) {
         Ok(a) => a,
@@ -427,8 +431,18 @@ pub fn aim_problem(aim: &str, here: AimHere) -> Option<String> {
     if let Some(d) = &a.deck {
         return Some(format!("'{aim}': {DECK} {d} has no known placement, so nothing on it can be pointed at"));
     }
-    match a.here(here.scene) {
-        Some(Thing::Holder(h)) if !here.holders.contains(&h.as_str()) => Some(format!("'{h}', which is no holder of the scene")),
+    match (a.here(here.scene), a.scene.as_deref(), here.book) {
+        (Some(Thing::Holder(h)), _, _) if !here.holders.contains(&h.as_str()) => Some(format!("'{h}', which is no holder of the scene")),
+        (None, Some(s), Some(book)) => match book.resolve(&format!("{}:{s}", protocol::address_book::AddressKind::Scene.as_str())).and_then(|i| book.entry(i)) {
+            None => Some(format!("'{aim}': the address book has no published scene {s}")),
+            // a book written before #680 says nothing of the scene's things: nothing to refuse
+            Some(e) => match &e.aims {
+                Some(listed) if !matches!(a.thing, Thing::Spot(_)) && !listed.iter().any(|t| *t == a.thing.to_string()) => {
+                    Some(format!("'{}', which is not in scene {s}", a.thing))
+                }
+                _ => None,
+            },
+        },
         _ => None,
     }
 }
@@ -950,7 +964,7 @@ mod tests {
     /// the one sentence when a target does not resolve: its text, a holder this scene lacks, another deck
     #[test]
     fn a_target_that_does_not_resolve_says_why() {
-        let here = AimHere { scene: Some("duet"), holders: &["duet_1"] };
+        let here = AimHere { scene: Some("duet"), holders: &["duet_1"], book: None };
         for ok in ["duet_1", "character:catpope", "spot:altar", "scene:duet > duet_1", "scene:nave > ghost", "scene:nave > spot:altar"] {
             assert_eq!(aim_problem(ok, here), None, "{ok}");
         }
@@ -964,7 +978,31 @@ mod tests {
             let e = aim_problem(text, here).unwrap_or_default();
             assert!(e.contains(says), "{text:?}: {e}");
         }
-        assert_eq!(aim_problem("scene:duet > ghost", AimHere { scene: None, holders: &["duet_1"] }), None, "a scene unknown here is checked where it plays");
+        assert_eq!(aim_problem("scene:duet > ghost", AimHere { scene: None, holders: &["duet_1"], book: None }), None, "a scene unknown here is checked where it plays");
+    }
+
+    /// #680 unit 2: with the book at hand another scene's target is checked against that scene's entry
+    #[test]
+    fn another_scene_s_target_is_checked_against_the_book() {
+        let book = super::super::book::Book::parse(
+            r#"{"address_book":2,"toon":"catpope","version":"v","source":"en","entries":[
+                {"ref":"scene:nave","address":"scene:nave","kind":"scene","name":"nave","labels":{},"origin":{"key":"scene:nave","state":"published"},
+                 "aims":["duet_1","character:catpope","spot:spot_altar"]}]}"#,
+        )
+        .unwrap();
+        let here = AimHere { scene: Some("duet"), holders: &["duet_1"], book: Some(&book) };
+        for ok in ["scene:nave > duet_1", "scene:nave > character:catpope", "scene:nave > spot:spot_altar", "scene:nave > spot:anywhere", "duet_1"] {
+            assert_eq!(aim_problem(ok, here), None, "{ok}");
+        }
+        for (text, says) in [
+            ("scene:nave > ghost", "'ghost', which is not in scene nave"),
+            ("scene:nave > item:incense", "'item:incense', which is not in scene nave"),
+            ("scene:crypt > duet_1", "the address book has no published scene crypt"),
+            ("scene:duet > ghost", "'ghost', which is no holder of the scene"),
+        ] {
+            let e = aim_problem(text, here).unwrap_or_default();
+            assert!(e.contains(says), "{text:?}: {e}");
+        }
     }
 
     #[test]

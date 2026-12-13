@@ -453,9 +453,36 @@ final class AddressBook
             break;
         }
         if (is_int($doc->version ?? null)) $entry['version'] = $doc->version;
+        $entry['aims'] = self::aims($doc);
         $placeholders = self::placeholders($doc);
         if ($placeholders !== []) $entry['placeholders'] = $placeholders;
         return $entry;
+    }
+
+    /**
+     * #680: what in a scene a target address can point at from another scene (`scene:<id> > <thing>`), copied from the
+     * stored document: each holder's id and its authored filler by its place (`character:catpope`, a persona or look
+     * below it cut off), then the spots it names (its `space` node's, then the holders'), in that order, each once.
+     * Nothing is judged here; the core's `SceneDocument::aims` and this copy are held equal by book-entries.json.
+     * @return list<string>
+     */
+    private static function aims(stdClass $doc): array
+    {
+        $out = [];
+        $holders = self::objects($doc->holder ?? null);
+        foreach ($holders as $h) {
+            if (is_string($h->id ?? null)) $out[] = $h->id;
+            if (is_string($h->ref ?? null)) $out[] = explode('.', $h->ref, 2)[0];
+        }
+        $spots = [];
+        foreach (self::objects($doc->node ?? null) as $node) {
+            if (($node->kind ?? null) !== 'space') continue;
+            $spots[] = $node->spot ?? null;
+            break;
+        }
+        foreach ($holders as $h) $spots[] = $h->spot ?? null;
+        foreach ($spots as $s) if (is_string($s) && $s !== '') $out[] = "spot:$s";
+        return array_values(array_unique($out));
     }
 
     /**

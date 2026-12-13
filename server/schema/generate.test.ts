@@ -22,7 +22,7 @@ test('every language gets every definition, under this file\'s header and withou
 		assert.match(php, new RegExp(`@phpstan-type ${name} `), `PHP ${name}`);
 	}
 	// every entry has its reference; an address only where a receiver exists (decisions/deck.md [address])
-	assert.match(php, /@phpstan-type AddressEntry array\{ref: string, address\?: string, kind: AddressKind, name: string, parent\?: string, labels: LocaleText, origin: Origin, moods\?: list<string>, set\?: string, spot\?: string, version\?: int, type\?: string, characters\?: list<string>, excerpt\?: string, options\?: list<ChoiceOption>, placeholders\?: list<ScenePlaceholder>\}/);
+	assert.match(php, /@phpstan-type AddressEntry array\{ref: string, address\?: string, kind: AddressKind, name: string, parent\?: string, labels: LocaleText, origin: Origin, moods\?: list<string>, set\?: string, spot\?: string, version\?: int, aims\?: list<string>, type\?: string, characters\?: list<string>, excerpt\?: string, options\?: list<ChoiceOption>, placeholders\?: list<ScenePlaceholder>\}/);
 	assert.match(php, /@phpstan-type ScenePlaceholder array\{id: string, fill: PlaceholderFill, label\?: LocaleText, preview\?: list<string>\}/);
 	// #707: a story event or a choice question is `event:<id>`, a question with its options
 	assert.match(php, /public const ADDRESS_KIND = \['character', 'persona', 'look', 'location', 'item', 'chapter', 'group', 'variable', 'season', 'toon', 'product', 'region', 'scene', 'event'\];/);

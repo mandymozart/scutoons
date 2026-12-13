@@ -322,6 +322,29 @@ mod tests {
         ShotDef { id: String::new(), label: Default::default(), target: [0.0, 1.0, 0.0], yaw, pitch: 10.0, distance: 3.0, lens: Lens::default(), aim: None, focus_on: None, phones: None }
     }
 
+    /// #680 unit 2: with the toon's book at hand, another scene's target is checked against that scene's entry
+    #[test]
+    fn another_scene_s_target_is_checked_against_the_book_on_a_change() {
+        let mut doc = SceneDocument::new("duet", "Duet", vec!["catpope".into()]);
+        doc.recast(&["character:catpope".into()]);
+        let (mut e, _) = SceneEdit::open(doc, None, &core_rigs, &no_sets).unwrap();
+        e.add_shot(view(10.0)).unwrap();
+        e.set_aim(0, Some("scene:nave > ghost")).unwrap();
+        assert_eq!(e.camera().shots[0].aim.as_deref(), Some("scene:nave > ghost"), "no book: checked where nave plays");
+        e.set_aim(0, None).unwrap();
+        let book = crate::rig::book::Book::parse(
+            r#"{"address_book":2,"toon":"catpope","version":"v","source":"en","entries":[
+                {"ref":"scene:nave","address":"scene:nave","kind":"scene","name":"nave","labels":{},"origin":{"key":"scene:nave","state":"published"},"aims":["left","character:catpope"]}]}"#,
+        )
+        .unwrap();
+        e.book = Some(std::sync::Arc::new(book));
+        e.set_aim(0, Some("scene:nave > left")).unwrap();
+        e.set_focus_on(0, Some("scene:nave > character:catpope")).unwrap();
+        assert!(e.set_aim(0, Some("scene:nave > ghost")).unwrap_err().contains("'ghost', which is not in scene nave"));
+        assert!(e.set_focus_on(0, Some("scene:crypt > left")).unwrap_err().contains("no published scene crypt"));
+        assert_eq!(e.camera().shots[0].aim.as_deref(), Some("scene:nave > left"), "a refused change leaves the document");
+    }
+
     #[test]
     fn shots_lens_track_and_moves_are_edited_and_refused_in_the_core_s_words() {
         let mut doc = SceneDocument::new("duet", "Duet", vec!["catpope".into()]);

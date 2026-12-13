@@ -145,8 +145,8 @@ final class AddressBookApiTest extends TestCase
         $book = self::json($first);
         self::assertSame(['scene:loose', 'scene:nave'], $refs($book), 'the draft is in no book; a scene with no toons is a template, in every book (#509)');
         $by = array_column($book['entries'], null, 'ref');
-        self::assertSame(['ref' => 'scene:nave', 'address' => 'scene:nave', 'kind' => 'scene', 'name' => 'nave', 'labels' => ['en' => 'Nave'], 'origin' => ['key' => 'scene:nave', 'state' => 'published'], 'set' => 'cathedral', 'spot' => 'spot_altar', 'version' => 2],
-            $by['scene:nave'], 'the published version, not the newer draft: its name under the source language, its set, spot and version');
+        self::assertSame(['ref' => 'scene:nave', 'address' => 'scene:nave', 'kind' => 'scene', 'name' => 'nave', 'labels' => ['en' => 'Nave'], 'origin' => ['key' => 'scene:nave', 'state' => 'published'], 'set' => 'cathedral', 'spot' => 'spot_altar', 'version' => 2, 'aims' => ['spot:spot_altar']],
+            $by['scene:nave'], 'the published version, not the newer draft: its name under the source language, its set, spot and version, what it can be aimed at (#680)');
         self::assertSame('variable', $book['entries'][count($book['entries']) - 1]['kind'], 'scenes before the variables');
         self::assertNotContains('scene', array_column(array_filter($book['entries'], fn(array $e) => str_starts_with($e['ref'], 'chapter:')), 'kind'), 'a chapter\'s group is never a scene');
         // the other toon: its own and the shared one; `untitled` is no name, a scene without a space node has no set
@@ -181,7 +181,7 @@ final class AddressBookApiTest extends TestCase
     /**
      * #504 / #509: the book agrees with the core on the shared vectors (server/tests/fixtures/scenes/book-entries.json, written
      * by deck-space's `is_template` / `placeholders`): a template (no toon) is in every toon's book, a toon's scene only in
-     * its own; each entry's `placeholders` are the core's (absent when it has none)
+     * its own; each entry's `placeholders` are the core's (absent when it has none), its `aims` the core's (#680)
      */
     public function testTheBookAgreesWithTheCore(): void
     {
@@ -201,6 +201,7 @@ final class AddressBookApiTest extends TestCase
                 $listed = $case['template'] || in_array($toon, $doc['toons'], true);
                 self::assertSame($listed, isset($by[$ref]), "$toon: {$case['name']}");
                 if ($listed) self::assertEquals($case['placeholders'], $by[$ref]['placeholders'] ?? [], "$toon: {$case['name']}");
+                if ($listed) self::assertSame($case['aims'], $by[$ref]['aims'] ?? null, "$toon: {$case['name']}: aims (#680)");
             }
         }
     }

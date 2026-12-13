@@ -1165,7 +1165,7 @@ impl SceneCamera {
 
     /// the core's checks; `holders` are the scene's holder ids (what a follow may name)
     pub fn problems(&self, holders: &[&str], out: &mut Vec<String>) {
-        self.problems_on_clock(AimHere { scene: None, holders }, 4, 120.0, out);
+        self.problems_on_clock(AimHere { scene: None, holders, book: None }, 4, 120.0, out);
     }
 
     /// the core's checks at the tempo the scene plays at, its targets read in `here` (the scene and its holders)

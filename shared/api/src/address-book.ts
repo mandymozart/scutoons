@@ -64,6 +64,8 @@ export interface AddressEntry {
 	spot?: string;
 	/** a scene only: the published version listed (the document's stamped `version`, what `scene:<id>@<version>` pins) */
 	version?: number;
+	/** a scene only (#680): what in it has a place a target address can point at from another scene, the thing after `scene:<id> >` – each holder's id, each authored filler (`character:catpope`, `item:incense`), each spot the document names (`spot:spot_left`), in the document's order (the core's `SceneDocument::aims`, held to this copy by the shared vectors book-entries.json); the set's other spots are not listed, so another scene's spot is never refused. Always written for a scene; absent: a book from before #680, which says nothing of it */
+	aims?: string[];
 	/** an event only: its story event type (Generated StoryEventTypes: `showMessage`, `joinScene` …; a choice question is `showChoices`) */
 	type?: string;
 	/** an event only: the characters it names, as references (`character:catpope`; showMessage's `character`, joinScene / leaveScene's `characters`); absent: none */

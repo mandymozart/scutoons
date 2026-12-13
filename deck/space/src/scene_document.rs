@@ -766,6 +766,39 @@ impl SceneDocument {
         location.into_iter().chain(holders).collect()
     }
 
+    /// What in it a target address can point at from another scene, as the toon's book lists it (#680, the address
+    /// book's `aims`; the server's copy is held to this by book-entries.json): each holder's id, each authored filler by
+    /// its place (`character:catpope`, `item:incense` – a persona or look below it is the same one), each spot the
+    /// document names (the scene's, then the holders'), in the document's order, each once.
+    pub fn aims(&self) -> Vec<String> {
+        use crate::rig::address::SPOT;
+        let place = |f: &str| f.split_once('.').map_or(f, |(p, _)| p).to_string();
+        let holders = self.holders.iter().flat_map(|h| std::iter::once(h.id.clone()).chain(h.filler.as_deref().map(place)));
+        let own = self.space().and_then(|n| n.params.get("spot")).and_then(|v| v.as_str()).map(str::to_string);
+        let spots = own.into_iter().chain(self.holders.iter().filter_map(|h| h.spot.clone())).filter(|s| !s.is_empty()).map(|s| format!("{SPOT}:{s}"));
+        let mut out: Vec<String> = Vec::new();
+        for t in holders.chain(spots) {
+            if !out.contains(&t) {
+                out.push(t);
+            }
+        }
+        out
+    }
+
+    /// The camera's checks (scene_camera.rs), its targets read in this scene – and, with the toon's book at hand (#680),
+    /// another scene's against that scene's entry.
+    pub fn camera_problems(&self, book: Option<&crate::rig::book::Book>) -> Vec<String> {
+        let mut out = Vec::new();
+        let Some(c) = &self.camera else { return out };
+        let holders: Vec<&str> = self.holders.iter().map(|h| h.id.as_str()).collect();
+        let tempo = self.nodes.iter().find(|n| n.kind == "tempo");
+        let number = |key: &str| tempo.and_then(|n| n.params.get(key)).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)));
+        let per_bar = number("beats").or_else(|| number("per_bar")).unwrap_or(4.0).round().clamp(1.0, 32.0) as u32;
+        let bpm = number("bpm").unwrap_or(120.0).max(1.0);
+        c.problems_on_clock(crate::rig::address::AimHere { scene: Some(&self.id), holders: &holders, book }, per_bar, bpm, &mut out);
+        out
+    }
+
     /// the location placeholder's id, if the location is one
     pub fn location_placeholder(&self) -> Option<&LocationPlaceholder> {
         match &self.location {
@@ -907,16 +940,7 @@ impl SceneDocument {
         for (i, l) in self.listeners.iter().enumerate() {
             l.problems(&format!("listener {}", i + 1), &mut out);
         }
-        if let Some(c) = &self.camera {
-            let holders: Vec<&str> = self.holders.iter().map(|h| h.id.as_str()).collect();
-            let tempo = self.nodes.iter().find(|n| n.kind == "tempo");
-            let number = |key: &str| {
-                tempo.and_then(|n| n.params.get(key)).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)))
-            };
-            let per_bar = number("beats").or_else(|| number("per_bar")).unwrap_or(4.0).round().clamp(1.0, 32.0) as u32;
-            let bpm = number("bpm").unwrap_or(120.0).max(1.0);
-            c.problems_on_clock(crate::rig::address::AimHere { scene: Some(&self.id), holders: &holders }, per_bar, bpm, &mut out);
-        }
+        out.extend(self.camera_problems(None));
         crate::scene_keys::problems(self, &mut out);
         out
     }
@@ -943,6 +967,7 @@ mod tests {
             assert_eq!(doc.check(), Vec::<String>::new(), "{}", case["name"]);
             case["template"] = Value::Bool(doc.is_template());
             case["placeholders"] = serde_json::to_value(doc.placeholders()).unwrap();
+            case["aims"] = serde_json::to_value(doc.aims()).unwrap();
         }
         let written = format!("{}\n", serde_json::to_string_pretty(&set).unwrap());
         if std::env::var_os("UPDATE_FIXTURES").is_some() {
