@@ -16,6 +16,6 @@ Start from the issue the owner names or create it before the first edit, name it
 
 Keep context small: grep and targeted reads, never whole files.
 
-For planned multi-agent work, follow the shared [multi-agent-efficiency policy](C:/Development/agents/skills/coding/with-project-management/multi-agent-efficiency/SKILL.md).
+For planned multi-agent work, follow the [order](C:/Development/agents/skills/coding/with-project-management/order/SKILL.md) and [shepherd](C:/Development/agents/skills/coding/with-project-management/shepherd/SKILL.md) cards.
 
 For a dispatched or reviewed workflow unit, follow the [workflow outcome booking instructions](AGENTS.md#workflow-outcomes).
