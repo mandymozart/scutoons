@@ -235,6 +235,17 @@ pub struct CameraBinding {
     pub path: String,
 }
 
+/// The controls line a canvas wire from a sensor value to a knob is (#1255): `source` is the value's address
+/// (`motion:tilt.x`, `face:jawOpen`, `frame:luma`), `path` the knob's compiled path (`lamp_knob.a`). The rig stores the
+/// wire as a route; the deck reads this line, the same `motion` / `camera` lines `load_text` takes. None: no such value.
+pub fn sensor_line(source: &str, path: &str) -> Option<String> {
+    let motion = [MotionAxis::TiltX, MotionAxis::TiltY, MotionAxis::Turn, MotionAxis::Accel].into_iter().find(|axis| axis.address() == source);
+    if let Some(axis) = motion {
+        return Some(format!("motion {} {path}", axis.name()));
+    }
+    camera_addresses().find(|address| *address == source).and_then(axis_word).map(|word| format!("camera {word} {path}"))
+}
+
 /// What a MIDI message did.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Midi<'a> {
@@ -654,6 +665,13 @@ impl Controls {
         out
     }
 
+    /// `to_text` without the lines of `rig` (#1255: the rig's canvas lines, `Played::controls`): what a host stores as
+    /// its own, so a wire the canvas later cuts is not kept alive by the store.
+    pub fn own_text(&self, rig: &str) -> String {
+        let rig: Vec<&str> = rig.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        self.to_text().lines().filter(|l| !rig.contains(l)).map(|l| format!("{l}\n")).collect()
+    }
+
     /// Load `to_text`'s lines (replacing the mappings); returns the lines it couldn't use (a path the deck doesn't
     /// have, a malformed line) – the host says so (RULES: no silent conversion).
     pub fn load_text(&mut self, text: &str) -> Vec<String> {
@@ -835,6 +853,16 @@ mod tests {
         assert_eq!(c.learning(), None, "disarmed");
         c.unmap("sway.rate");
         assert_eq!(c.bindings().len(), 1);
+    }
+
+    /// #1255: the rig's own lines load with the stored ones, and the store keeps only its own
+    #[test]
+    fn own_text_leaves_the_rigs_lines_out() {
+        let mut c = Controls::new(&["voice.cutoff", "voice.gain"]);
+        let rig = "motion tilt.x voice.cutoff\n";
+        assert!(c.load_text(&format!("{rig}cc 1 7 voice.gain\n")).is_empty());
+        assert_eq!(c.own_text(rig), "cc 1 7 voice.gain\n");
+        assert!(c.to_text().contains("motion tilt.x voice.cutoff"));
     }
 
     /// #191's hook: the mappings round-trip as text; lines the deck can't use come back, they aren't dropped silently

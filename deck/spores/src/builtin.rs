@@ -232,6 +232,22 @@ pub(crate) fn camera_event(id: &str, label: &str, values: &[&'static str]) -> sp
     spore_checks::Candidate::new(id, label, sp::Family::Event, std::iter::once(blink).chain(values).collect())
 }
 
+/// The motion spore's kind (#1255): the phone's motion as a world node, `deck_space`'s own word for it.
+pub const MOTION: &str = deck_space::rig::weave::MOTION_KIND;
+/// what the motion spore says it does
+pub const MOTION_DETAIL: &str = "the phone's tilt, turn and acceleration as controls and its shake as an event; a deck runs it";
+
+/// The motion spore's entry in the add list (#1255), in the shape of `camera_event`: the shake as the one event outlet and
+/// one control outlet per value deck-core names (`MOTION_VALUE_ORDER`), the outlet's id the value's source address.
+pub(crate) fn motion_event(id: &str, label: &str) -> spore_checks::Candidate {
+    let shake = item("events", "Shake", sp::Signal::Event, sp::Direction::Out, None, sp::InterfaceAccepts::Many);
+    let values = deck_core::sensors::MOTION_VALUE_ORDER.iter().map(|address| {
+        let name = address.split_once(':').map_or(*address, |(_, name)| name);
+        item(address, name, sp::Signal::Control, sp::Direction::Out, None, sp::InterfaceAccepts::One)
+    });
+    spore_checks::Candidate::new(id, label, sp::Family::Event, std::iter::once(shake).chain(values).collect())
+}
+
 /// The Render's preset item: its text names a row of deck-video's `presets.toml`, the file the run makes. The run takes a
 /// file preset (`share`, `edit-prores`, any future one); a sequence preset (`master-png`) is a folder of pictures, which
 /// the Library's one file cannot store, and deck-video refuses it by name. A preset set on an instance is an overwrite of
@@ -705,6 +721,7 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
         CONDITION => Some("passes the event on while its expression holds"),
         LOOP => Some("lets a chain run again, for its rounds or without an end; the one way to loop on purpose"),
         id if id.starts_with(CAMERA) => Some(CAMERA_DETAIL),
+        MOTION => Some(MOTION_DETAIL),
         _ => None,
     };
     let mut made = spore(

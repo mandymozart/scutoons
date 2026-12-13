@@ -1319,6 +1319,11 @@ impl DeckControls {
         self.c.to_text()
     }
 
+    /// #1255: the mappings without the rig's own lines (its canvas's sensor wires): what the page's store keeps
+    pub fn own_text(&self, rig: &str) -> String {
+        self.c.own_text(rig)
+    }
+
     /// load `to_text`'s lines; the lines it couldn't use come back (the page says so)
     pub fn load_text(&mut self, text: &str) -> Vec<String> {
         self.c.load_text(text)

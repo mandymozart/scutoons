@@ -98,6 +98,7 @@ export function controlsOf(): DeckControlsView & { calls: unknown[][]; motionHit
 		mapped: (p) => (p === bound ? 'CC 7 · 1' : ''),
 		unmap: () => void (bound = ''),
 		to_text: () => (bound ? `cc 1 7 ${bound}\n` : ''),
+		own_text(rig: string) { return this.to_text().split('\n').filter((l) => l && !rig.includes(l)).map((l) => l + '\n').join(''); },
 		load_text: (t) => (t.includes('nowhere') ? ['cc 1 9 nowhere.x'] : [])
 	};
 }

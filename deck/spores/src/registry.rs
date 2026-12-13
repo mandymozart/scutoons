@@ -1,7 +1,7 @@
 //! The one add list (ONE-CANVAS.md, unit 1): the spores a canvas can add, from one provider for each family. What is
 //! offered depends on what is open (`Sources`) and on nothing else; the place the canvas is opened on only says which of
 //! it is relevant there (`Relevance`), so every canvas is given the same ids. A new family is one more provider.
-use crate::builtin::{self, camera_event, dmx_event, event, far_event, ADDRESSED, HAND, LIBRARY};
+use crate::builtin::{self, camera_event, dmx_event, event, far_event, motion_event, ADDRESSED, HAND, LIBRARY};
 use crate::results::{pick, story};
 use crate::wildcard::Wildcard;
 use deck_space::graph::Kind;
@@ -113,6 +113,10 @@ impl Place<'_> {
         if candidate.id.starts_with(builtin::CAMERA) {
             return self.runs_driver(sp::Driver::Deck);
         }
+        // #1255: the deck reads the phone's motion; a show row's conductor hears its shake (show sequence `fired_by`)
+        if candidate.id == builtin::MOTION {
+            return self.runs_driver(sp::Driver::Deck) || matches!(self, Place::Row);
+        }
         candidate.family != sp::Family::Sound || self.runs_driver(sp::Driver::Deck)
     }
 }
@@ -123,7 +127,7 @@ struct Provider {
     fits: fn(&Place, &Candidate) -> bool,
 }
 
-const PROVIDERS: [Provider; 17] = [
+const PROVIDERS: [Provider; 18] = [
     Provider { offers: |_| vec![event(HAND, "By hand")], fits: |place, _| !matches!(place, Place::Rig { track: false }) },
     Provider { offers: own_events, fits: |place, candidate| place.makes_versions() || (matches!(place, Place::Row) && candidate.id.starts_with(canvas_events::KIND)) },
     Provider { offers: midi, fits: |place, _| place.plays_sound() },
@@ -137,6 +141,8 @@ const PROVIDERS: [Provider; 17] = [
     // the camera's two sensors: one spore each. They may stand on a canvas that can hold a source; only the deck runs
     // them (`runs_candidate`), so a slot and a row list them with the not-running words.
     Provider { offers: camera, fits: |place, _| matches!(place, Place::Slot { .. } | Place::Rig { track: true } | Place::Row) },
+    // the phone's motion (#1255): its values wire to a knob on a rig track, its shake to a slot's patch start and a row
+    Provider { offers: |_| vec![motion_event(builtin::MOTION, "Motion")], fits: |place, _| matches!(place, Place::Slot { .. } | Place::Rig { track: true } | Place::Row) },
     Provider { offers: modules, fits: |place, _| place.plays_sound() || place.makes_versions() || matches!(place, Place::Row) },
     // Generic toon and universe broadcasts have no transport (#1151). Hosted canvas events have their own addresses below.
     Provider { offers: wide_events, fits: |_, _| false },
@@ -349,7 +355,7 @@ mod tests {
         }
         for id in [
             "event:hand", "event:changed", "event:canvas:failed", "event:toon", "event:universe", "event:midi:16", "event:canvas:drone:canvas.started",
-            "event:camera:face", "event:camera:motion",
+            "event:camera:face", "event:camera:motion", "event:motion",
             "render", "pick", "prompt", "condition", "loop", "wildcard:canon", "mixer", "events",
             "event:address:story:chapter:catpope:3/story-25/render#canvas.failed",
             "event:address:story:chapter:catpope:3/story-26/render#canvas.failed",
@@ -411,10 +417,10 @@ mod tests {
         assert_eq!(here(&candidates(&sources, &Place::Master)), shipped);
         let slot = candidates(&sources, &SLOT);
         let slot = here(&slot);
-        // the camera's two spores may stand on a slot too, before the modules in the registry's order
+        // the camera's two spores and the motion spore may stand on a slot too, before the modules in the registry's order
         let mut on_slot = shipped.clone();
         let first_module = on_slot.len() - node_kinds().len();
-        on_slot.splice(first_module..first_module, [builtin::CAMERA_FACE, builtin::CAMERA_MOTION]);
+        on_slot.splice(first_module..first_module, [builtin::CAMERA_FACE, builtin::CAMERA_MOTION, builtin::MOTION]);
         assert_eq!(slot[..on_slot.len()], on_slot[..]);
         assert_eq!(slot.len(), on_slot.len() + canvas_events::ALL.len() + story::TARGET_EVENTS.len());
         assert!(!slot.iter().any(|id| id.contains("/story-25/render#")), "its own runs are not listed by address");

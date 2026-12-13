@@ -82,6 +82,32 @@ pub struct WireWorld {
     pub threshold: Option<u8>,
 }
 
+impl WireWorld {
+    /// Whether this spore reads the sensor value `source` (#1255): a motion node every `motion:` value, a camera node
+    /// its own sensor's (`camera.face`: `face:`, `camera.motion`: `frame:`; its sensor is its `address` on a view).
+    pub fn reads_sensor(&self, source: &str) -> bool {
+        match self.source {
+            "motion" => deck_core::sensors::MOTION_VALUE_ORDER.contains(&source),
+            "camera" => match self.address.as_deref() {
+                Some("camera.face") => deck_core::sensors::CAMERA_FACE_ORDER.contains(&source),
+                Some("camera.motion") => deck_core::sensors::CAMERA_MOTION_ORDER.contains(&source),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// The values a motion or camera spore offers as control outlets (#1255), in deck-core's order; none for the rest.
+    pub fn sensor_values(&self) -> &'static [&'static str] {
+        match (self.source, self.address.as_deref()) {
+            ("motion", _) => &deck_core::sensors::MOTION_VALUE_ORDER,
+            ("camera", Some("camera.face")) => &deck_core::sensors::CAMERA_FACE_ORDER,
+            ("camera", Some("camera.motion")) => &deck_core::sensors::CAMERA_MOTION_ORDER,
+            _ => &[],
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct WirePort {
     pub name: String,
@@ -439,7 +465,28 @@ impl Played {
             });
         }
         super::weave::add_interfaces(self, &w, &level, &mut view);
+        if let Level::Track(t) = &level {
+            self.sensor_links(t, w.links.len(), &mut view);
+        }
         Ok(view)
+    }
+
+    /// #1255: the sensor routes into track `t` as the cables of its level, each from the first spore there that reads
+    /// that sensor (a motion world node for `motion:`, a camera's face for `face:`, its frame for `frame:`). They have no
+    /// link in the played scene (the deck's controls carry them), so they count on after its `links` cables; their home
+    /// is the rig's route, so cutting or replacing one edits the route.
+    fn sensor_links(&self, t: &str, after: usize, view: &mut View) {
+        view.authored_homes.resize(after, None);
+        let prefix = format!("{t}_");
+        for (i, r) in self.sensor_routes.iter().enumerate() {
+            let id = after + i;
+            view.authored_homes.push(Some(protocol::spore_network::Home { doc: format!("rig:{}", self.rig_subject), path: format!("/route/{}", r.route) }));
+            let Some(input) = r.path.strip_prefix(&prefix) else { continue };
+            let (node, port) = super::address::node_port(input);
+            let Some(to) = view.nodes.iter().position(|n| n.id == node) else { continue };
+            let Some(from) = view.nodes.iter().position(|n| n.world.as_ref().is_some_and(|w| w.reads_sensor(&r.source))) else { continue };
+            view.links.push(ViewLink { id, from, out: r.source.clone(), to, input: port.to_string(), ty: "control", channels: None, scale: 1.0, offset: 0.0, value: r.source.clone(), home: Home::Route { index: r.route }, readonly: None });
+        }
     }
 }
 

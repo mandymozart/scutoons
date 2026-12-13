@@ -772,6 +772,23 @@ mod tests {
         assert!(sub.log().any(|e| matches!(&e.what, crate::conductor::Logged::Fired { row, .. } if row == "one")), "the row fired: {:?}", sub.log().collect::<Vec<_>>());
     }
 
+    /// #1255: a motion spore on a row's canvas makes the row hear the phone's shake, the event the deck hands the
+    /// conductor; the row fires on it, a tilt alone does nothing
+    #[test]
+    fn a_motion_spore_on_a_row_fires_the_row_on_a_shake() {
+        let mut s = parse(WIRED).unwrap();
+        s.rows[0].fire.how = crate::document::How::Auto;
+        let motion = spore("motion", deck_space::rig::weave::MOTION_KIND, sp::Family::Event, "Motion".into(),
+            "the phone's shake".into(), sp::Driver::Deck, &[], &[Pin::new("events", Signal::Event)], "show:w/one", None);
+        let add = crate::rows::Edit::AddSpore { row: "one".into(), spore: Box::new(motion), at: sp::Point { x: 5.0, y: 2.0 }, join: None };
+        let show = crate::rows::edit(&s, &add).unwrap().show;
+        let seq = crate::sequence::sequence(&show, &[]);
+        assert_eq!(crate::sequence::listening(&seq, "motion.shake").collect::<Vec<_>>(), ["one"]);
+        let mut conductor = crate::conductor::Conductor::new(show);
+        conductor.on_event("motion.shake", crate::conductor::Now::at(1_000));
+        assert!(conductor.log().any(|e| matches!(&e.what, crate::conductor::Logged::Fired { row, .. } if row == "one")), "{:?}", conductor.log().collect::<Vec<_>>());
+    }
+
     /// the one add's `join` wire stands in the stored threads and projects onto the added spore's inlet
     #[test]
     fn an_added_spore_can_be_joined_to_the_wire_it_grew_from() {

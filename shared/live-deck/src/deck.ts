@@ -63,7 +63,7 @@ export class Deck {
 	/** the character's rig as played for the mood now; null = no rig plays: the deck is silent (#425; the cathedral is a test scene) */
 	rig: RigPlayed | null = null;
 	/** the corner sticks' (x, y) pairs, left then right: the played scene's (#191) */
-	sticks: [string, string][] | null = null;
+	sticks: [string, string][] | null = null; controls = ''; // #1255 controls: the played rig's canvas sensor wires as controls lines
 	character: string;
 	portraits: Portraits = {};
 	/** #367, #368: the deck's state in the core (space-web `DeckState`: the mood ladder, what plays); null until the wasm came */
@@ -191,7 +191,7 @@ export class Deck {
 		this.played = t.played;
 		this.rig = t.rig ? t.played : null;
 		if (t.reload) {
-			this.sticks = t.played.sticks.map(([x, y]) => [x, y] as [string, string]);
+			this.sticks = t.played.sticks.map(([x, y]) => [x, y] as [string, string]); this.controls = t.played.controls ?? '';
 			this.params = Object.fromEntries((JSON.parse(this.state?.sliders('') ?? '[]') as RigSlider[]).map((s) => [s.path, s]));
 			for (const k of Object.keys(this.value)) delete this.value[k];
 			for (const [k, s] of Object.entries(this.params)) this.value[k] = s.value;

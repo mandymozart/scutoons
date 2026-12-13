@@ -7,6 +7,9 @@ use protocol::spore_checks::{self, Socket, SporeAddition, WireRefusal};
 use protocol::spore_network as sp;
 use protocol::spore_text::Language;
 
+/// The motion spore's kind in the one add list (#1255): a world node that reads the phone's motion.
+pub const MOTION_KIND: &str = "event:motion";
+
 fn signal(port_type: &str) -> Option<sp::Signal> {
     Some(PortType::from_wiring_name(port_type)?.socket(sp::Direction::Out).signal)
 }
@@ -91,6 +94,14 @@ pub(super) fn add_interfaces(played: &Played, wiring: &Wiring, level: &Level, vi
                 items.push(interface_item(&port.name, ty.socket(dir)));
             }
         }
+        // #1255: a motion or camera spore's values are its control outlets, by deck-core's addresses (A6)
+        if let Some(world) = &node.world {
+            for address in world.sensor_values() {
+                let mut item = interface_item(address, PortType::Control.socket(sp::Direction::Out));
+                item.label = address.split_once(':').map_or(*address, |(_, name)| name).into();
+                items.push(item);
+            }
+        }
         if !items.is_empty() {
             node.interface = Some(sp::Interface { items });
         }
@@ -131,18 +142,21 @@ pub(super) fn rig_weave_with_language(view: &View, language: Language) -> sp::We
         let mut interface = node.interface.clone();
         let camera = node.world.as_ref().filter(|world| world.source == "camera")
             .and_then(|world| world.address.as_deref()).and_then(camera_sensor);
+        let motion = node.world.as_ref().is_some_and(|world| world.source == "motion");
         let mut ports = Vec::new();
         for (dir, pins) in [(sp::Direction::In, &node.inputs), (sp::Direction::Out, &node.outputs)] {
             for pin in pins {
                 let Some(ty) = PortType::from_wiring_name(pin.ty) else { continue };
                 // The engine fills the generic World value outlet only for far and DMX sources.
-                if camera.is_some() && dir == sp::Direction::Out && pin.name == "value" { continue; }
+                if (camera.is_some() || motion) && dir == sp::Direction::Out && pin.name == "value" { continue; }
                 let socket = ty.socket(dir);
                 let threshold_port = dir == sp::Direction::Out && pin.name == "events"
                     && node.world.as_ref().is_some_and(|world| world.source == "dmx");
                 let label = if threshold_port { "threshold".into() }
                     else if camera.is_some() && dir == sp::Direction::Out && pin.name == "events" {
                         language_word(language, "Blink", "Blinzeln").into()
+                    } else if motion && dir == sp::Direction::Out && pin.name == "events" {
+                        language_word(language, "Shake", "Schütteln").into()
                     } else { pin.name.clone() };
                 ports.push(sp::Port { id: pin.name.clone(), label, signal: socket.signal, dir,
                     hidden: None, matter: None, many: (socket.accepts == sp::InterfaceAccepts::Many).then_some(true) });
@@ -165,6 +179,7 @@ pub(super) fn rig_weave_with_language(view: &View, language: Language) -> sp::We
         let family = if is_track { sp::Family::Container } else if node.world.is_some() { sp::Family::Event } else { sp::Family::Sound };
         let label = node.world.as_ref().map(|world| match world.source {
             "hand" => language_word(language, "By hand", "Von Hand").to_string(),
+            "motion" => language_word(language, "Motion", "Bewegung").to_string(),
             "canvas" => format!("{} · {}", world.address.as_deref().unwrap_or(""), world.listen.join(", ")),
             "far" | "target" => world.address.clone().unwrap_or_else(|| node.id.clone()),
             "camera" => match camera {
@@ -313,6 +328,10 @@ fn wire_endpoint(view: &View, end: &sp::End, input: bool) -> Result<String, Stri
     let exposed = node.interface.as_ref().is_some_and(|interface| interface.items.iter().any(|item| item.id == end.port && item.dir == direction));
     if !exposed && !ports.iter().any(|port| port.name == end.port) {
         return Err(format!("No wiring port '{}.{}'.", end.spore, end.port));
+    }
+    // #1255: a sensor value's outlet is the value's own address; its wire is a rig route the deck's controls carry
+    if !input && node.world.as_ref().is_some_and(|world| world.reads_sensor(&end.port)) {
+        return Ok(end.port.clone());
     }
     if node.kind == "track" {
         return Ok(format!("{}:{}", node.id, end.port));
@@ -573,6 +592,8 @@ impl super::Bundle {
         }
         if let Some((source, name)) = match kind {
             "event:hand" => Some(("hand", crate::world::HAND_START)),
+            // #1255: the phone's motion: its shake the event outlet, its values the control outlets
+            MOTION_KIND => Some(("motion", crate::world::MOTION_EVENTS[0])),
             "event:midi" => Some(("midi", "midi.note")),
             _ if channel.is_some() => Some(("midi", "midi.note")),
             _ => None,
@@ -850,16 +871,18 @@ mod tests {
         let bundle = Bundle::core("character.catpope").unwrap().unwrap();
         let (bundle, patch) = bundle.add_spore_node("drone", "events").unwrap();
         let start = end(&patch, "start");
-        for (kind, sensor, label) in [
-            ("event:camera:face", Sensor::CameraFace, "Camera · face"),
-            ("event:camera:motion", Sensor::CameraMotion, "Camera · movement"),
+        for (kind, sensor, label, values) in [
+            ("event:camera:face", Sensor::CameraFace, "Camera · face", deck_core::sensors::CAMERA_FACE_ORDER.as_slice()),
+            ("event:camera:motion", Sensor::CameraMotion, "Camera · movement", deck_core::sensors::CAMERA_MOTION_ORDER.as_slice()),
         ] {
             let added = bundle.add_spore("drone", &SporeAddition { spore_kind: kind.into(), wire: None }).unwrap();
             let weave = added.spores("drone").unwrap();
             let camera = weave.spores.iter().find(|spore| spore.label == label).unwrap();
             let camera_port = camera.ports.iter().find(|port| port.id == "events").unwrap();
             assert_eq!((camera_port.label.as_str(), camera_port.signal), ("Blink", sp::Signal::Event));
-            assert_eq!(camera.ports.len(), 1);
+            // #1255: the blink and one control outlet per value, by its address
+            assert_eq!(camera.ports.len(), 1 + values.len());
+            assert!(values.iter().all(|address| camera.ports.iter().any(|port| port.id == *address && port.signal == sp::Signal::Control)));
 
             let blink = end(&camera.id, "events");
             let wired = added.connect_spore_wire("drone", &blink, &start).unwrap();

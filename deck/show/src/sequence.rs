@@ -39,6 +39,13 @@ fn fired_by(row: &Row) -> Vec<String> {
             fire.push(address);
         }
     }
+    // #1255: a motion spore on the row's canvas makes the row hear the phone's shake, as the deck hands it to the conductor
+    if row.weave.spores.iter().any(|spore| spore.kind == deck_space::rig::weave::MOTION_KIND) {
+        let shake = deck_space::world::MOTION_EVENTS[0].to_string();
+        if !fire.contains(&shake) {
+            fire.push(shake);
+        }
+    }
     fire
 }
 

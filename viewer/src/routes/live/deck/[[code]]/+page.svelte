@@ -281,7 +281,7 @@
 					params = deck.params;
 					values = { ...deck.value };
 					// the corner sticks follow the rig's knobs (or the silent scene's again)
-					ctl.useParams(deck.params, deck.sticks);
+					ctl.useParams(deck.params, deck.sticks, deck.controls);
 				},
 				// #191: the mood's variant of the rig (its presets, its values) is already played – the sliders follow by the mood's hand
 				mood: (md) => {

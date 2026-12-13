@@ -170,6 +170,17 @@ pub struct Played {
     pub(super) authored_homes: Vec<Option<protocol::spore_network::Home>>,
     #[serde(skip)]
     pub(super) authored_faces: BTreeMap<String, super::spore_face::AuthoredFaces>,
+    /// #1255: the canvas's wires from a sensor value to a knob as the deck's controls lines (`motion tilt.x lamp_knob.a`,
+    /// `camera jaw.open lamp_knob.a`; controls.rs `sensor_line`): the rig writes them, the page and the deck load them
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub controls: String,
+    #[serde(skip)]
+    pub(super) sensor_routes: Vec<super::flatten::SensorRoute>,
+}
+
+/// The controls lines of a rig's sensor routes (#1255), one per route, in the rig's order.
+fn sensor_controls(routes: &[super::flatten::SensorRoute]) -> String {
+    routes.iter().filter_map(|r| crate::controls::sensor_line(&r.source, &r.path)).map(|line| line + "\n").collect()
 }
 
 /// A track's strip in the played scene: the mixer input that sets its level and the output that feeds it.
@@ -299,7 +310,7 @@ impl Played {
         let mut it = knobs.iter().map(|k| k.path.clone());
         let sticks = [[it.next().unwrap_or_default(), it.next().unwrap_or_default()], [it.next().unwrap_or_default(), it.next().unwrap_or_default()]];
         let character = scene.being_character();
-        let played = Played { public_events: Default::default(), rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), report: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), notes: Vec::new(), part_tracks: Default::default(), authored_homes: Vec::new(), authored_faces: BTreeMap::new() };
+        let played = Played { public_events: Default::default(), rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), report: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), notes: Vec::new(), part_tracks: Default::default(), authored_homes: Vec::new(), authored_faces: BTreeMap::new(), controls: String::new(), sensor_routes: Vec::new() };
         Ok(played.with_facts())
     }
 
@@ -598,6 +609,7 @@ impl Bundle {
         let mut scene = flat.scene;
         let homes = flat.homes;
         let notes = flat.notes;
+        let sensor_routes = flat.sensor_routes;
         scene.stage.background = self.background().cloned();
         let report = flat.report;
         let part_tracks = flat.part_tracks;
@@ -683,7 +695,7 @@ impl Bundle {
         let engine = super::engine::lower(&scene)?;
         let mut next_link = BTreeMap::new();
         let authored_homes = homes.iter().zip(&scene.links).map(|(home, link)| self.authored_wire_home(&lib, home, link, &mut next_link)).collect();
-        let played = Played { public_events, rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, report, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, notes, part_tracks, authored_homes, authored_faces: self.rig.spore_faces.clone() };
+        let played = Played { public_events, rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, report, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, notes, part_tracks, authored_homes, authored_faces: self.rig.spore_faces.clone(), controls: sensor_controls(&sensor_routes), sensor_routes };
         Ok(played.with_facts())
     }
 

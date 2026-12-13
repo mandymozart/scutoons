@@ -38,6 +38,21 @@ pub const TRIGGER: &str = "trigger";
 /// the reserved scope of a DMX input channel (`dmx:ch<n>`, 1…512): the universe is not part of the address;
 /// it is routing at the device layer (owner 2026-12-08, #1213)
 pub const DMX: &str = "dmx";
+/// the reserved scope of the phone's motion (`motion:tilt.x`, `motion:tilt.y`, `motion:turn`, `motion:accel`, #1255):
+/// deck-core's names (`sensors::MOTION_VALUE_ORDER`); a route from one is a controls line, not a graph link
+pub const MOTION: &str = "motion";
+/// the reserved scope of the camera's face (`face:jawOpen`, `face:yaw`, …, #1255): deck-core's `CAMERA_FACE_ORDER`
+pub const FACE: &str = "face";
+/// the reserved scope of the camera frame's values (`frame:motion`, `frame:x`, `frame:y`, `frame:luma`, #1255)
+pub const FRAME: &str = "frame";
+
+/// Whether `address` is a sensor value the deck's controls read (`motion:`, `face:`, `frame:` with a name deck-core
+/// knows): a route from it is a mapping the deck's controls carry (`Played::controls`), never a graph link.
+pub fn sensor_source(address: &str) -> bool {
+    use deck_core::sensors::{CAMERA_FACE_ORDER, CAMERA_MOTION_ORDER, MOTION_VALUE_ORDER};
+    MOTION_VALUE_ORDER.iter().chain(CAMERA_FACE_ORDER.iter()).chain(CAMERA_MOTION_ORDER.iter()).any(|known| *known == address)
+}
+
 /// a track's reserved member that opens its sequencers' gates (`voice:@open`): a route to it reaches the `open` input of
 /// every walk, seq and events node of the track; a track that takes another over takes its routes to it along
 pub const OPEN: &str = "open";
@@ -474,7 +489,8 @@ pub enum Leaf {
     Member { track: String, member: String },
     /// `being:<input>` – an input of the being's look (hue, glow, light, pulse, bounce)
     Being(String),
-    /// `sound:<name>`, `clock:<name>`, `camera:<name>`, `trigger:<name>` (`SOURCES`) or `dmx:ch<n>` – what a rig reads
+    /// `sound:<name>`, `clock:<name>`, `camera:<name>`, `trigger:<name>` (`SOURCES`), `dmx:ch<n>` or a sensor value
+    /// (`motion:tilt.x`, `face:jawOpen`, `frame:luma`, `sensor_source`) – what a rig reads
     /// from outside its tracks, a source only
     Source(String, String),
     /// `policy:<port>` – a port or parameter of a code rig's policy node
@@ -638,6 +654,12 @@ fn leaf(s: &str) -> Result<Leaf, String> {
             }
             if scope == DMX {
                 return Ok(Leaf::Source(scope.to_string(), dmx_channel(rest)?));
+            }
+            if scope == MOTION || scope == FACE || scope == FRAME {
+                if !sensor_source(s) {
+                    return Err(format!("{scope} has no '{rest}' (a name deck-core's sensors list)"));
+                }
+                return Ok(Leaf::Source(scope.to_string(), rest.to_string()));
             }
             if scope == POLICY {
                 word(rest, "the policy's port")?;
