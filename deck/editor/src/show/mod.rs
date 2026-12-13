@@ -27,6 +27,7 @@ mod ask;
 pub mod author;
 pub mod band;
 pub mod build;
+mod cell_canvas;
 pub mod cue;
 pub(crate) mod condition;
 pub mod demos;

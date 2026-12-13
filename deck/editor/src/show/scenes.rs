@@ -25,7 +25,31 @@ impl Host {
 
     /// the library's entries for Show
     pub fn library_entries(&self) -> Vec<deck_catalog::library::Entry> {
-        crate::library::of_show(self.scene_list(), self.book.as_deref())
+        let mut entries = crate::library::of_show(self.scene_list(), self.book.as_deref());
+        entries.extend(self.canvas_entries());
+        entries
+    }
+
+    /// #1211: the canvases a cell can hold, as Library cards – the ones the show holds and the shipped ones – each with
+    /// its output's word; a picture first: only a canvas whose output a show plays (a still, a scene) is offered
+    fn canvas_entries(&self) -> Vec<deck_catalog::library::Entry> {
+        use deck_catalog::library::{Entry, Kind, Preview};
+        let doc = serde_json::to_value(self.shown()).unwrap_or_default();
+        let held = doc.get("canvases").and_then(serde_json::Value::as_object).map(|m| m.keys().filter(|k| !k.contains('@')).cloned().collect::<Vec<_>>()).unwrap_or_default();
+        let shipped = [deck_spores::builtin::INK.to_string()];
+        let mut out: Vec<Entry> = Vec::new();
+        for address in held.into_iter().chain(shipped) {
+            if out.iter().any(|e| e.address == address) {
+                continue;
+            }
+            let Ok(canvas) = deck_spores::authoring::resolve(&doc, &address, None, &address) else { continue };
+            let output = deck_spores::results::show::output_of(&canvas).unwrap_or_default();
+            if output != "still" && output != "scene" {
+                continue;
+            }
+            out.push(Entry { address, label: canvas.name.clone(), detail: format!("canvas, {output}"), kind: Kind::Generator, preview: Preview::Kind, made_for: Vec::new() });
+        }
+        out
     }
 
     /// the cell under the pointer (row, column as the matrix counts) – where a piece would land
@@ -54,7 +78,13 @@ impl Host {
         let rows: Vec<String> = plan.rows.iter().skip(r).take(pieces.len()).map(|x| x.id.clone()).collect();
         for (k, (row, piece)) in rows.into_iter().zip(pieces).enumerate() {
             self.select_cell(r + k, c, false);
-            if !self.edit_rows(&Edit::Piece { row, column: column.clone(), piece: piece.clone() }) {
+            // #1211: a canvas card makes the cell hold that canvas (a cell is a slot), every other card is its piece
+            let landed = if piece.starts_with("generator:") {
+                self.cell_canvas(&row, &column, piece)
+            } else {
+                self.edit_rows(&Edit::Piece { row, column: column.clone(), piece: piece.clone() })
+            };
+            if !landed {
                 self.refused = Some((x, y));
                 break;
             }
@@ -164,7 +194,7 @@ pub(in crate::show) mod tests {
         let mut host = with_book(VOTE);
         frame(&mut host, &mut lib);
         let listed: Vec<&str> = lib.entries.iter().map(|e| e.address.as_str()).collect();
-        assert_eq!(listed, ["scene:nave", "scene:vigil", "character:catpope"]);
+        assert_eq!(listed, ["scene:nave", "scene:vigil", "character:catpope", "generator:ink"], "#1211: a cell holds a canvas too");
         assert!(!lib.browser.hits.iter().any(|(_, h)| *h == deck_kit::editor::library::Hit::Action), "a new scene is the ☰ menu's");
     }
 
@@ -178,6 +208,58 @@ pub(in crate::show) mod tests {
         assert_eq!(host.refused, None);
         let before = host.shown().clone();
         assert!(!host.drop_pieces(&["scene:nave".into()], 1.0, 1.0), "let go over nothing: nothing changes");
+        assert_eq!(host.shown(), &before);
+    }
+
+    /// #1211: a cell is a slot – the Library's canvas card let go on a cell makes it hold that canvas as an instance (its
+    /// scene kept as the canvas's source); the inspector says what a fire plays; once the canvas picked a still, the
+    /// row's ▶ plays that picture on the outlet; a scene cell beside it plays as before
+    #[test]
+    fn a_canvas_dropped_on_a_cell_is_held_and_its_pick_plays_when_the_row_fires() {
+        let mut host = with_book(VOTE);
+        let mut lib = Library::new(std::env::temp_dir().join("deck-editor-show-library"));
+        drag(&mut host, &mut lib, "generator:ink", "opening", "middle");
+        assert_eq!(host.refused, None, "{}", host.status);
+        assert_eq!(host.status, "generator:ink in opening middle, as an instance: a fire plays what it picks");
+        let doc = serde_json::to_value(host.shown()).unwrap();
+        let cell = &doc["rows"][0]["cells"]["middle"];
+        assert_eq!(cell["piece"], "generator:ink");
+        assert_eq!(cell["canvas"]["source"], "scene:choir", "the scene it played is the canvas's source");
+        let slot = cell["canvas"]["slot"].as_str().unwrap().to_string();
+        let texts = {
+            let (mut d, t) = (deck_kit::base::draw::DrawList::new(0.6), deck_kit::base::tokens::Tokens::default());
+            host.hits.clear();
+            super::super::author::draw(&mut d, &t, &mut host, 2560.0, 1440.0, (0.0, 0.0));
+            d.texts().into_iter().map(str::to_string).collect::<Vec<_>>()
+        };
+        assert!(texts.iter().any(|t| t == deck_show::rows::PLAYS), "the inspector's line: {texts:?}");
+        assert!(texts.iter().any(|t| t.starts_with("nothing picked yet")), "{texts:?}");
+        // the canvas picked a still (its results, as a run and a pick write them)
+        let still = "image:catpope/show/opening-middle-frame-1.png";
+        let results = serde_json::json!({
+            "owner": format!("show:vote-cell/{slot}"), "issued": 1,
+            "items": [{ "id": { "run": 1, "take": null }, "made_by": { "canvas": "generator:ink", "version": 1, "run": 1, "from": 1 },
+                "producer": "frame", "take": { "passed": { "work": still, "preview": still } } }],
+            "layout": {}, "next_group": 0, "picked": { "run": 1, "take": null }, "pick_revision": 1
+        });
+        let mut doc = doc;
+        doc["spore_results"] = serde_json::json!({ slot.clone(): results.to_string() });
+        host.changed(deck_show::parse(&doc.to_string()).unwrap());
+        host.sub.media_cdn("https://cdn.test");
+        assert_eq!(deck_show::rows::canvas_plays(host.shown(), "opening", "middle").as_deref(), Some(still));
+        press(&mut host, |h| *h == Hit::Fire(0));
+        let on = |c: &str| host.sub.conductor().on_stage(c).map(|s| s.playing.clone());
+        assert_eq!(on("middle"), Some(deck_show::conductor::Playing::Picture { of: "generator:ink".into(), media: still.into() }));
+        assert!(matches!(on("left"), Some(deck_show::conductor::Playing::Piece { piece, .. }) if piece == "scene:nave"), "a scene cell plays as before");
+    }
+
+    #[test]
+    fn a_canvas_is_refused_on_a_device_column() {
+        let mut host = with_book(VOTE);
+        let mut lib = Library::new(std::env::temp_dir().join("deck-editor-show-library"));
+        let before = host.shown().clone();
+        drag(&mut host, &mut lib, "generator:ink", "opening", "lamps");
+        assert!(host.status.contains("no stage outlet"), "{}", host.status);
         assert_eq!(host.shown(), &before);
     }
 

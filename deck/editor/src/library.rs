@@ -1423,6 +1423,8 @@ impl crate::App {
             self.note(word);
         }
         self.follow_file_drop();
+        // #1211: a fired canvas cell's picture is fetched under the Library's CDN base
+        self.show.sub.media_cdn(self.library.cdn());
         if self.stage.part_cdn != self.library.cdn() {
             self.stage.part_cdn = self.library.cdn().to_string();
             if self.scene.as_ref().is_some_and(|v| v.inside.is_none() && !v.edit.doc.parts.is_empty()) {

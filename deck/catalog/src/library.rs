@@ -232,7 +232,8 @@ impl Purpose {
     pub fn kinds(self) -> &'static [Kind] {
         match self {
             Purpose::Build => &[Kind::Module, Kind::Instrument, Kind::Preset, Kind::Rig, Kind::Character, Kind::Image, Kind::Audio, Kind::Video, Kind::Model, Kind::Animation],
-            Purpose::Show => &[Kind::Scene, Kind::Character, Kind::Item, Kind::Place],
+            // #1211: a canvas too – a cell is a slot and holds one
+            Purpose::Show => &[Kind::Scene, Kind::Character, Kind::Item, Kind::Place, Kind::Generator],
             Purpose::Module => &[Kind::Module],
             Purpose::Scene => &[Kind::Character, Kind::Item, Kind::Image, Kind::Video, Kind::Model, Kind::Module],
             Purpose::Experience => &[Kind::Scene, Kind::Experience],

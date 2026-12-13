@@ -326,6 +326,11 @@ pub fn cell_side(d: &mut DrawList, t: &Tokens, host: &mut Host, (x, y, w): (f32,
         let r = field(d, t, (x, y, w), rows::PIECE, &host.marked(piece), None);
         host.hits.push((r, Hit::CellPiece));
         y += row;
+        // #1211: a cell that holds a canvas – what its row's fire plays (the canvas's pick, the core's words)
+        if let Some(plays) = &insp.plays {
+            field(d, t, (x, y, w), rows::PLAYS, plays, None);
+            y += row;
+        }
         if let Some(shot) = &insp.shot {
             let r = field(d, t, (x, y, w), rows::SHOT, shot, None);
             host.hits.push((r, Hit::CellShot));
