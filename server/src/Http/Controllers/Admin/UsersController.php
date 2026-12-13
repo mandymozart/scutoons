@@ -5,8 +5,10 @@ namespace Scutoons\Http\Controllers\Admin;
 
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
+use Scutoons\Domain\Access\ToonGrants;
 use Scutoons\Domain\Admin\ListQuery;
 use Scutoons\Domain\Admin\UserAdmin;
+use Scutoons\Domain\ApiError;
 use Scutoons\Domain\Content\Reviews;
 use Scutoons\Domain\Crafts\Crafts;
 use Scutoons\Domain\Roles\Roles;
@@ -31,7 +33,7 @@ use Scutoons\Infrastructure\Config\Settings;
  */
 final class UsersController
 {
-    public function __construct(private readonly UserAdmin $users, private readonly Roles $roles, private readonly Settings $settings, private readonly Reviews $reviews, private readonly Crafts $crafts)
+    public function __construct(private readonly UserAdmin $users, private readonly Roles $roles, private readonly Settings $settings, private readonly Reviews $reviews, private readonly Crafts $crafts, private readonly ToonGrants $toonAccess)
     {
     }
 
@@ -57,6 +59,22 @@ final class UsersController
     public function revoke(Request $request, Response $response, array $args): Response
     {
         return Json::response($response, 200, ['status' => 'success'] + $this->users->setRole($args['id'], $args['role'], false, self::by($request), self::actor($request)));
+    }
+
+    /** @param array{id: string} $args */
+    public function toonGrants(Request $request, Response $response, array $args): Response
+    {
+        $this->users->detail($args['id']);
+        return Json::response($response, 200, ['status' => 'success', 'grants' => $this->toonAccess->grants($args['id'])]);
+    }
+
+    /** @param array{id: string} $args */
+    public function setToonGrants(Request $request, Response $response, array $args): Response
+    {
+        // Keep JSON objects distinct from lists: {"grants": {}} must not revoke the whole list.
+        $body = JsonBody::object($request) ?? throw new ApiError(400, 'invalid_json', 'Expected a JSON object.');
+        $grants = $this->toonAccess->replace($args['id'], $body->grants ?? null);
+        return Json::response($response, 200, ['status' => 'success', 'grants' => $grants]);
     }
 
     /** @param array{id: string, character: string} $args */

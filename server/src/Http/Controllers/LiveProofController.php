@@ -5,6 +5,7 @@ namespace Scutoons\Http\Controllers;
 
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
+use Scutoons\Domain\Access\ToonGrants;
 use Scutoons\Domain\ApiError;
 use Scutoons\Domain\Live\LiveSessions;
 use Scutoons\Domain\Roles\Roles;
@@ -22,7 +23,7 @@ use Scutoons\Http\Json;
  */
 final class LiveProofController
 {
-    public function __construct(private readonly LiveSessions $sessions, private readonly Roles $roles)
+    public function __construct(private readonly LiveSessions $sessions, private readonly Roles $roles, private readonly ToonGrants $toonGrants)
     {
     }
 
@@ -36,8 +37,10 @@ final class LiveProofController
             throw new ApiError(400, 'invalid_session', 'session: the live session code (letters, digits, - and _).');
         }
         // a deck token's user is the member the deck is paired to (Decks::user)
-        $has = $this->roles->of((string) $user['id']);
-        $proof = $this->sessions->proof($code, array_values(array_filter(LiveSessions::FACTS, fn(string $r) => in_array($r, $has, true))), $session->isDeckToken());
+        $userId = (string) $user['id'];
+        $has = $this->roles->of($userId);
+        $account = array_values(array_filter(LiveSessions::FACTS, fn(string $r) => in_array($r, $has, true)));
+        $proof = $this->sessions->proof($code, $account, $session->isDeckToken(), $this->toonGrants->scope($userId, $has));
         return Json::response($response, 200, ['status' => 'success'] + $proof, ['Cache-Control' => 'no-store']);
     }
 }

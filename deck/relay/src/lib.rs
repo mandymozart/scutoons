@@ -676,7 +676,7 @@ mod tests {
         let relay = Relay::with_config(Config { token_secret: Some(secret.clone()), ..Config::default() });
         let now = now_ms() / 1000;
         let proof = |account: Vec<Account>, approved: bool, session: &str, exp: i64| {
-            token::sign(&secret, &token::Proof { session: session.into(), facts: token::Facts { account, approved }, exp })
+            token::sign(&secret, &token::Proof { session: session.into(), facts: token::Facts { account, approved, ..Default::default() }, exp })
         };
         let join = |role: Role, group: Option<&str>, token: Option<String>, proof: Option<String>| {
             let hello = Hello { code: "P".into(), role, group: group.map(Into::into), nick: None, device: None, token, proof, resume: None };
@@ -749,7 +749,7 @@ mod tests {
         let (group, key) = relay.with_session("R", |s| (s.clients[&id].group.clone(), s.clients[&id].key.clone())).unwrap();
         assert_eq!(group, None, "a guest: not given the members' role");
         // the client drops the link and joins again at once – the relay may not have seen the old link go (`take_over`)
-        let proof = token::sign(&secret, &token::Proof { session: "R".into(), facts: token::Facts { account: vec![Account::Member], approved: false }, exp: now + 60 });
+        let proof = token::sign(&secret, &token::Proof { session: "R".into(), facts: token::Facts { account: vec![Account::Member], ..Default::default() }, exp: now + 60 });
         let resume = Resume { client: id.clone(), seq: 0, key: Some(key) };
         let (again, _) = relay.admit(Some(&hello(Role::Output, Some("soprano"), None, Some(proof), Some(resume))), Join::default(), Outbox::new()).unwrap();
         assert_eq!(again, id, "the same client");
@@ -793,7 +793,7 @@ mod tests {
         };
         // what the relay sent it, heard at `at` (its socket's ms)
         let hears = |a: &mut Audience, outbox: &Arc<Outbox>, at: f64| outbox.drain().iter().for_each(|text| a.relay.text(at, text.as_str()));
-        let proof = token::sign(&secret, &token::Proof { session: "V".into(), facts: token::Facts { account: vec![Account::Member], approved: false }, exp: now + 3600 });
+        let proof = token::sign(&secret, &token::Proof { session: "V".into(), facts: token::Facts { account: vec![Account::Member], ..Default::default() }, exp: now + 3600 });
         let (mut member, member_id, member_box) = phone("Anna", 200, serde_json::json!({ "proof": &proof, "expires_in": 3600 }).to_string());
         let (mut guest, guest_id, guest_box) = phone("", 401, r#"{"error":"unauthorized"}"#.to_string());
         let (mut second, second_id, second_box) = phone("Ben", 200, serde_json::json!({ "proof": proof, "expires_in": 3600 }).to_string());

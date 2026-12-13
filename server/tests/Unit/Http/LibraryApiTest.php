@@ -95,7 +95,7 @@ final class LibraryApiTest extends TestCase
         self::assertSame(404, $this->request('/api/library/toons/t/credits')->getStatusCode());
     }
 
-    public function testDraftModeNeedsTheCreatorRole(): void
+    public function testChapterDraftModeNeedsToonAccess(): void
     {
         $this->publish('t', 'de', 'chapter2.json', ['title' => 'Zwei (neu)', 'scenes' => self::scenesOf([])], false);
         self::assertSame([401, 'unauthorized'], [($r = $this->request('/api/library/toons/t/chapters/2?draft=1'))->getStatusCode(), self::json($r)['error']]);
@@ -103,6 +103,8 @@ final class LibraryApiTest extends TestCase
         $token = $this->get(Sessions::class)->create((string) $user['id']);
         self::assertSame(403, $this->request('/api/library/toons/t/chapters/2?draft=1', ['Authorization' => "Bearer $token"])->getStatusCode());
         $this->get(Roles::class)->grant((string) $user['id'], Roles::CREATOR);
+        self::assertSame(403, $this->request('/api/library/toons/t/chapters/2?draft=1', ['Authorization' => "Bearer $token"])->getStatusCode());
+        $this->get(\Scutoons\Domain\Access\ToonGrants::class)->replace((string) $user['id'], [(object) ['toon' => 't', 'access' => 'use']]);
         $r = $this->request('/api/library/toons/t/chapters/2?draft=1', ['Authorization' => "Bearer $token"]);
         self::assertSame([200, 'Zwei (neu)'], [$r->getStatusCode(), self::json($r)['title']]);
         self::assertSame('private, no-store', $r->getHeaderLine('Cache-Control'));

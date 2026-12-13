@@ -48,6 +48,12 @@ connection (role `developer`: `migration_status`, `plan_migrations`, `apply_migr
 - The code goes live a moment before its migrations run: code that needs a new table / column must cope for that moment
   (e.g. `503 not_available`), as before.
 
+**Toon grants (#301)**. `2026-12-13-toon-grants.mysql.sql` adds the empty `user_toon_grants` table with one row per
+account and toon. Plan it on a disposable MariaDB database. Expect one DDL statement, with no row dry run. Apply it
+there and replay it to check idempotence. There is no backfill. Before rollout, prepare explicit use and ownership
+entries for accounts that need chapter drafts. After apply, set them through the admin API and verify allowed and
+denied reads. If rolling the application back, keep the table so the assignments are available on redeploy.
+
 phpMyAdmin (SQL tab, database `d0487143` selected, after an Export) stays the fallback – then record the file by hand:
 `INSERT IGNORE INTO schema_migrations (name, applied_at) VALUES ('<file>', UTC_TIMESTAMP());`, else the next deploy runs
 it again. `2026-10-11-developer-role.mysql.sql` is the last file run there: it adds the role (the owner's account),
