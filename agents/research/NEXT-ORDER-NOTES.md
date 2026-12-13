@@ -20,8 +20,10 @@ The owner's remarks while deck-unification ran. One planning session turns them 
 
 - How a phone takes a camera needs a redesign: no QR on the phone's path, a lot of text that is long and not human
   readable, a take-over box whose button could not be seen.
-- Design first (a design round), then tickets. This order only gives the camera page the reader's styles so the
-  #1108 run can finish (#1251).
+- Design first (a design round), then tickets. #1251 (the camera page in the reader's styles, readable, buttons
+  visible) belongs to this round as a whole (owner 2026-12-13: "its not part of this order. it goes into the next").
+  Unfinished work of the stopped worker: local branch `claude-a/1251` (3452d0426, not pushed).
+- The #1108 phone run finishes after it: shot sb-25-4 already steered from the phone (2026-12-13).
 
 ## Already filed for the next order
 

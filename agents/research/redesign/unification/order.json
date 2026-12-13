@@ -197,8 +197,7 @@
         1243,
         1244,
         1247,
-        1248,
-        1251
+        1248
       ]
     }
   ],
@@ -789,11 +788,10 @@
       "name": "Handed over from the old orders",
       "tickets": [
         1087,
-        1108,
-        1251
+        1108
       ],
       "lane": "free",
-      "note": "Owner 2026-12-13: #1087 is important for this order, #1108 is part of it. #1087's run on production stays the owner's step (dry-run counts first); #1108 is the handheld camera in the deck editor. #1251: the handheld camera page made usable on a phone, found in the owner's #1108 phone run (2026-12-13)."
+      "note": "Owner 2026-12-13: #1087 is important for this order, #1108 is part of it. #1087's run on production stays the owner's step (dry-run counts first); #1108 is the handheld camera in the deck editor."
     },
     {
       "id": "default-scenes",
