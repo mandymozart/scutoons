@@ -68,6 +68,7 @@ use Scutoons\Http\Controllers\KeysController;
 use Scutoons\Http\Controllers\ExtendedLibraryController;
 use Scutoons\Http\Controllers\LibraryController;
 use Scutoons\Http\Controllers\Legacy\SignatureController;
+use Scutoons\Http\Controllers\ClearancesController;
 use Scutoons\Http\Controllers\CraftsController;
 use Scutoons\Http\Controllers\LayoutsController;
 use Scutoons\Http\Controllers\ThumbsController;
@@ -221,6 +222,8 @@ return static function (App $app): void {
     $app->put('/api/me', [MeController::class, 'put']);
     // crafts: what the member does → the workspaces they start with (Domain\Crafts; not the catalog's crafting)
     $app->get('/api/crafts', [CraftsController::class, 'list']);
+    // #1247: may the signed-in member run paid driver services (the clearance rules an admin set at the user)
+    $app->get('/api/me/clearances', [ClearancesController::class, 'mine']);
     $app->get('/api/me/crafts', [CraftsController::class, 'mine']);
     $app->put('/api/me/crafts', [CraftsController::class, 'setMine']);
     // saved workspace layouts: own rows only (Domain\Layouts)
@@ -573,6 +576,8 @@ return static function (App $app): void {
         $admin->delete('/users/{id}/roles/{role}', [UsersController::class, 'revoke']);
         $admin->get('/users/{id}/toon-grants', [UsersController::class, 'toonGrants']);
         $admin->put('/users/{id}/toon-grants', [UsersController::class, 'setToonGrants']);
+        $admin->put('/users/{id}/clearances/{clearance}', [UsersController::class, 'grantClearance']);
+        $admin->delete('/users/{id}/clearances/{clearance}', [UsersController::class, 'revokeClearance']);
         $admin->get('/review-rules', [UsersController::class, 'reviewRules']);
         $admin->put('/users/{id}/review-rules/{toon}/{rule}', [UsersController::class, 'addReviewRule']);
         $admin->delete('/users/{id}/review-rules/{toon}/{rule}', [UsersController::class, 'removeReviewRule']);

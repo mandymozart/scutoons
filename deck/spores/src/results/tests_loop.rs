@@ -346,3 +346,34 @@ fn a_paid_spore_inside_a_loop_is_refused() {
     );
     assert_eq!(phase(&doc), None, "the loop never started");
 }
+
+/// #1247: a paid spore runs only for a member an admin cleared. Not cleared: nothing runs, the card says why, the run by
+/// hand says it too. Cleared: it runs and the line goes. The rule switched off: it is refused again.
+#[test]
+fn a_paid_spore_runs_only_while_the_member_is_cleared() {
+    let _one = crate::clearance::TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let line = "Render is a paid service: it runs only for an account an admin cleared for paid services.".to_string();
+    let press = |doc: &mut serde_json::Value| {
+        story::by_hand::press(doc, CHAPTER, "story-26", "film", &end("by-hand", "events"), Point { x: 0.0, y: 0.0 }, None).unwrap()
+    };
+
+    crate::clearance::hold(Vec::new());
+    let mut doc = paid(looped(None, None));
+    assert_eq!(press(&mut doc), vec![line.clone()], "not allowed: the run by hand says why");
+    assert_eq!(versions(&doc), 0, "not allowed: nothing runs");
+    assert_eq!(stops(&doc), vec![line.clone()], "not allowed: the card keeps the line");
+
+    crate::clearance::hold(vec![crate::clearance::PAID.into()]);
+    assert_eq!(press(&mut doc), Vec::<String>::new(), "allowed: nothing to say");
+    assert_eq!(versions(&doc), 1, "allowed: it runs");
+    assert!(!stops(&doc).contains(&line), "allowed: the line goes {:?}", stops(&doc));
+
+    crate::clearance::hold(Vec::new());
+    assert_eq!(press(&mut doc), vec![line.clone()], "switched off: refused again");
+    assert_eq!(versions(&doc), 1, "switched off: no new run");
+    assert!(stops(&doc).contains(&line), "switched off: the card says why {:?}", stops(&doc));
+
+    let mut free = looped(None, None);
+    run(&mut free);
+    assert_eq!(versions(&free), 1, "a spore with no clearance needs none");
+}

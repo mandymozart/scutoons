@@ -54,6 +54,11 @@ there and replay it to check idempotence. There is no backfill. Before rollout, 
 entries for accounts that need chapter drafts. After apply, set them through the admin API and verify allowed and
 denied reads. If rolling the application back, keep the table so the assignments are available on redeploy.
 
+**Clearances (#1247)**. `2026-12-13-user-clearances.mysql.sql` adds the empty `user_clearances` table: one row per account
+and clearance (`paid`), with `granted_at` and `granted_by`; a row is the rule switched on, deleting it switches it off.
+One DDL statement, no row dry run, no backfill: nobody runs a paid spore until an admin clears them at the user. Until
+the migration has run the API answers no clearance (fail closed) and the admin switch `503 clearances_unavailable`.
+
 phpMyAdmin (SQL tab, database `d0487143` selected, after an Export) stays the fallback – then record the file by hand:
 `INSERT IGNORE INTO schema_migrations (name, applied_at) VALUES ('<file>', UTC_TIMESTAMP());`, else the next deploy runs
 it again. `2026-10-11-developer-role.mysql.sql` is the last file run there: it adds the role (the owner's account),

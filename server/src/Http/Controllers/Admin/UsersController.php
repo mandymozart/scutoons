@@ -5,6 +5,7 @@ namespace Scutoons\Http\Controllers\Admin;
 
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
+use Scutoons\Domain\Access\Clearances;
 use Scutoons\Domain\Access\ToonGrants;
 use Scutoons\Domain\Admin\ListQuery;
 use Scutoons\Domain\Admin\UserAdmin;
@@ -33,7 +34,7 @@ use Scutoons\Infrastructure\Config\Settings;
  */
 final class UsersController
 {
-    public function __construct(private readonly UserAdmin $users, private readonly Roles $roles, private readonly Settings $settings, private readonly Reviews $reviews, private readonly Crafts $crafts, private readonly ToonGrants $toonAccess)
+    public function __construct(private readonly UserAdmin $users, private readonly Roles $roles, private readonly Settings $settings, private readonly Reviews $reviews, private readonly Crafts $crafts, private readonly ToonGrants $toonAccess, private readonly Clearances $clearances)
     {
     }
 
@@ -46,7 +47,27 @@ final class UsersController
     /** @param array{id: string} $args */
     public function get(Request $request, Response $response, array $args): Response
     {
-        return Json::response($response, 200, ['status' => 'success', 'user' => $this->users->detail($args['id'])]);
+        return Json::response($response, 200, ['status' => 'success', 'user' => $this->users->detail($args['id']) + ['clearances' => $this->clearances->of($args['id'])]]);
+    }
+
+    /** #1247: switch a clearance rule on (PUT) or off (DELETE) at the user. @param array{id: string, clearance: string} $args */
+    public function grantClearance(Request $request, Response $response, array $args): Response
+    {
+        return $this->clearance($request, $response, $args, true);
+    }
+
+    /** @param array{id: string, clearance: string} $args */
+    public function revokeClearance(Request $request, Response $response, array $args): Response
+    {
+        return $this->clearance($request, $response, $args, false);
+    }
+
+    /** @param array{id: string, clearance: string} $args */
+    private function clearance(Request $request, Response $response, array $args, bool $on): Response
+    {
+        $this->users->detail($args['id']); // 404 for unknown accounts
+        $changed = $this->clearances->set($args['id'], $args['clearance'], $on, self::by($request));
+        return Json::response($response, 200, ['status' => 'success', 'changed' => $changed, 'clearances' => $this->clearances->of($args['id'])]);
     }
 
     /** @param array{id: string, role: string} $args */

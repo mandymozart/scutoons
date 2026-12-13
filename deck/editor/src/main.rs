@@ -13,6 +13,7 @@
 mod adding;
 mod autosave;
 mod bar;
+mod clearance;
 mod book;
 mod colour;
 mod creator_cards;
@@ -1184,6 +1185,10 @@ fn run() -> Result<i32> {
     let app_grid_file = args.frames.is_none().then(|| grid::cache_file(&cache));
     // a check run (--frames) never asks for a sign-in: SCUTOONS_TOKEN or the kept token only
     let auth = sign_in::Auth::start(&args.api, &cache, app_autosaves);
+    // #1247: may the member run paid driver services – the server's answer, for the spore runner (a check run asks none)
+    if app_autosaves {
+        clearance::watch(&args.api, auth.clone());
+    }
     let mut rigs = if app_autosaves || args.script.new_scene.is_some() { rigs::Rigs::new(&args.api, &cache, &subject, version, auth.token().is_some()) } else { rigs::Rigs::offline(&cache, &subject, version, "a check run asks no server") };
     if let Some(dir) = &args.catalog {
         rigs.read_catalog(dir).map_err(|e| anyhow::anyhow!("--catalog {}: {e}", dir.display()))?;

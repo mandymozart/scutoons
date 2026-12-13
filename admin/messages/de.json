@@ -404,7 +404,12 @@
 		"rule_reviewer_hint": "Bekommt zu jeder Anfrage in diesem Toon eine Mail und veröffentlicht sie oder schickt sie zurück (physische Änderungen ausgenommen).",
 		"rule_needs_review_hint": "Darf in diesem Toon nicht veröffentlichen, nur zum Review einreichen.",
 		"col_segments": "Segmente",
-		"section_crafts": "Handwerk"
+		"section_crafts": "Handwerk",
+		"section_clearance": "Freigabe",
+		"clearance_paid": "Darf bezahlte Dienste ausführen",
+		"clearance_paid_hint": "Bezahlte Sporen, die über einen Treiber angemeldet sind (Gen-AI-Dienste, eine gemietete GPU), laufen für dieses Konto, solange der Schalter an ist.",
+		"clearance_on": "{email} darf bezahlte Dienste ausführen.",
+		"clearance_off": "{email} darf keine bezahlten Dienste mehr ausführen."
 	},
 	"reading": {
 		"title": "Lesestand",
