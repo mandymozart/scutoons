@@ -29,6 +29,8 @@ The owner's remarks while deck-unification ran. One planning session turns them 
 
 - #1245 Library Refactor, with OSCT's library as the example.
 - #1246 Default character rig rework: a replaceable default; Cat Pope, Yellow Bubu, Orange Bubu and Fox Crow rigged and built.
+- #1252 Universal weaves: what every canvas can run (owner 2026-12-13: "i am aiming for universal weaves"); follows
+  #1208 U7 (b), the rig's stored canvas part, which is built in this order.
 - #1250 Epic: Performance Ready (owner 2026-12-13): #272 crossfade between scenes, #273 directed scene transitions,
   #669 the world map builder as a Scene tab ("highly useful for the performance").
 
