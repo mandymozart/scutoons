@@ -234,7 +234,8 @@ impl Host {
 
 impl Host {
     /// A check run's row add (`--gesture show,row-add`): `row-add` right-clicks the blank row canvas, `row-add:pick`
-    /// then picks the first line, `row-add:wire:NODE.OUT` drags that outlet onto the blank canvas and lets it go. The
+    /// then picks the first line, `row-add:pick:WORDS` types WORDS into the list and picks the first line found
+    /// (`row-add:pick:mixer`), `row-add:wire:NODE.OUT` drags that outlet onto the blank canvas and lets it go. The
     /// menu (or the added spore) stays for the shot; `release` is the gesture's second step.
     pub(super) fn script_row_add(&mut self, spec: &str, release: bool) {
         let rest = spec.strip_prefix("row-add").unwrap_or(spec);
@@ -264,7 +265,10 @@ impl Host {
                 self.cursor = blank;
                 self.context(blank.0, blank.1);
             }
-            (None, true) if rest == ":pick" => {
+            (None, true) if rest == ":pick" || rest.starts_with(":pick:") => {
+                if let Some(words) = rest.strip_prefix(":pick:") {
+                    self.context_key(&winit::keyboard::Key::Character(words.replace('+', " ").into()));
+                }
                 self.context_key(&winit::keyboard::Key::Named(winit::keyboard::NamedKey::Enter));
             }
             (None, true) => {}
@@ -557,6 +561,11 @@ mod tests {
         assert!(matches!(host.nodes.hand, Some(Hand::Wire(_))));
         host.script_row_add("row-add:wire:wall.ends", true);
         assert!(host.context.is_some(), "{}", host.status);
+        let mut host = self::host(&[]);
+        host.script_row_add("row-add:pick:mixer", false);
+        host.script_row_add("row-add:pick:mixer", true);
+        assert!(host.context.is_none(), "{}", host.status);
+        assert_eq!(host.shown().rows[0].weave.spores.last().map(|s| s.kind.as_str()), Some("mixer"), "the typed line is the one added");
     }
 
     #[test]
