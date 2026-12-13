@@ -771,6 +771,39 @@ mod tests {
         assert!(row.addable(), "{}", row.shown_detail());
     }
 
+    /// #1208 U8, the row's third: an event, a module and a Library source from another toon are each picked from the
+    /// row canvas's one add list and land through the one landing; each is stored with its place, validates and is
+    /// projected. The module and the Library source say "not running here" in the list and still stand on the canvas.
+    #[test]
+    fn an_event_a_module_and_a_library_source_are_added_on_a_row_canvas() {
+        let mut host = host_with(VOTE);
+        let library = [deck_spores::registry::LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
+        let wanted = [("event:canvas:succeeded", true), ("mixer", false), ("library:catpope/scene:nave", false)];
+        for (n, (kind, runs)) in wanted.into_iter().enumerate() {
+            assert!(host.open_row_spore_add((12.0 + 40.0 * n as f32, 10.0), None, false, "", &library));
+            let Some(Context { offered: Offered::Spores { list, .. }, .. }) = host.context.as_ref() else { panic!("the spore add menu opens") };
+            let id = list.rows.iter().position(|row| row.candidate.id == kind).unwrap_or_else(|| panic!("{kind} is a row of the one list"));
+            let row = &list.rows[id];
+            assert!(row.addable(), "{kind}: {}", row.shown_detail());
+            assert_eq!(row.chip.as_deref() == Some("not running here"), !runs, "{kind}: {:?}", row.chip);
+            let before = host.shown().rows[host.row].weave.spores.len();
+            host.context_pick(id);
+            assert!(!host.bad, "{kind}: {}", host.status);
+            let show = host.shown();
+            let stored = &show.rows[host.row].weave.spores;
+            assert_eq!(stored.len(), before + 1, "{kind}: one spore stored");
+            let added = stored.last().unwrap();
+            assert_eq!(added.kind, if kind.starts_with("library:") { protocol::spore_checks::LIBRARY_SOURCE } else { kind });
+            assert!(show.rows[host.row].weave.canvas.placed.as_ref().is_some_and(|p| p.contains_key(&added.id)), "{kind}: its place");
+            let weave = deck_show::weave::show_weave(show, host.row);
+            let projected = weave.spores.iter().find(|s| s.id == added.id).unwrap_or_else(|| panic!("{kind} projected"));
+            assert_eq!(protocol::spore_checks::spore_runs_in_scope(weave.scope, projected), runs, "{kind}: runs on a row");
+            assert!(deck_show::validate::validate(show).is_empty(), "{kind}: {:?}", deck_show::validate::validate(show));
+        }
+        let source = host.shown().rows[host.row].weave.spores.last().unwrap();
+        assert_eq!(source.address, "library:catpope/scene:nave", "the Library source keeps its A14 address");
+    }
+
     /// step 1: a press selects a cell alone; shift adds a column of the same row (also one not adjacent) or takes it out
     /// again; a cell of another row starts over there; each selected cell is outlined
     #[test]
