@@ -199,7 +199,9 @@
         1247,
         1248,
         1251,
-        1253
+        1253,
+        1254,
+        1255
       ]
     }
   ],
@@ -769,7 +771,8 @@
         1200
       ],
       "needs": [
-        "close"
+        "close",
+        "last-parts"
       ],
       "lane": "free",
       "note": "Fable, last."
@@ -834,6 +837,16 @@
       ],
       "lane": "free",
       "note": "From the old orders s, u and w; their next units go back to those orders. #848 needs the owner's phones; #669 waits on #1049 and stays in order w."
+    },
+    {
+      "id": "last-parts",
+      "name": "The last parts found at the close (owner 2026-12-13/14)",
+      "tickets": [
+        1254,
+        1255
+      ],
+      "lane": "free",
+      "note": "#1254: #1201's two remaining parts (owner: \"yes, build the two here, address field next order\"). #1255: motion and camera reachable on the canvas, found before the #1214/#1215 device runs (owner 2026-12-14: \"yes\"). The device runs follow #1255."
     }
   ],
   "gates": [
