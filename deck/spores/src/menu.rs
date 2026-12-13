@@ -30,11 +30,12 @@ pub fn wire_choices<'a>(weave: &Weave, from: &End, candidates: &'a [Candidate]) 
 pub struct Access {
     pub edit: bool,
     pub cleared: Vec<String>,
+    pub toon_scope: protocol::proof::ToonScope,
 }
 
 impl Default for Access {
     fn default() -> Self {
-        Self { edit: true, cleared: Vec::new() }
+        Self { edit: true, cleared: Vec::new(), toon_scope: Default::default() }
     }
 }
 
@@ -102,10 +103,35 @@ impl AddRow {
 }
 
 /// what a missing right or clearance says: the chip and the one sentence
-fn refusal(candidate: &Candidate, access: &Access, german: bool) -> Option<(String, String)> {
+fn refusal(candidate: &Candidate, access: &Access, toons: &[String], german: bool) -> Option<(String, String)> {
     let word = |en: &str, de: &str| if german { de } else { en }.to_string();
     if !access.edit {
         return Some((word("no rights", "keine Rechte"), word("You may not change this canvas.", "Du darfst diesen Canvas nicht ändern.")));
+    }
+    if let Some(address) = candidate.id.strip_prefix(crate::builtin::LIBRARY) {
+        let known_toons = || toons.iter().filter(|toon| !toon.is_empty());
+        let unknown = known_toons().next().is_none();
+        let granted = address.split_once('/').is_some_and(|(source, _)| {
+            !source.is_empty() && if unknown {
+                access.toon_scope.allows(&[source])
+            } else {
+                known_toons().all(|toon| toon == source || access.toon_scope.allows(&[toon, source]))
+            }
+        });
+        if !granted {
+            let reason = if unknown {
+                word(
+                    "This canvas has no known toon. You need access to the Library item's toon.",
+                    "Für diesen Canvas ist kein Toon bekannt. Du brauchst Zugriff auf den Toon des Bibliothekseintrags.",
+                )
+            } else {
+                word(
+                    "You need access to the Library item's toon and every toon on this canvas.",
+                    "Du brauchst Zugriff auf den Toon des Bibliothekseintrags und alle Toons dieses Canvas.",
+                )
+            };
+            return Some((word("no rights", "keine Rechte"), reason));
+        }
     }
     let needed = candidate.clearance.as_ref().filter(|needed| !access.cleared.contains(*needed))?;
     Some((word("needs clearance", "braucht Freigabe"), if german {
@@ -120,9 +146,10 @@ fn refusal(candidate: &Candidate, access: &Access, german: bool) -> Option<(Stri
 pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], language: protocol::spore_text::Language, access: &Access) -> Result<AddList, WireRefusal> {
     let german = matches!(language, protocol::spore_text::Language::German);
     let word = |en, de| if german { de } else { en };
+    let toons = weave.toons.as_deref().unwrap_or_default();
     let row = |candidate: &Candidate, label: String, detail: String, group: Group, inlet: Option<&InterfaceItem>, chip: Option<String>, reason: Option<String>| {
         // the wire's type stops a row first; who is adding stops the rest
-        let blocked = refusal(candidate, access, german);
+        let blocked = refusal(candidate, access, toons, german);
         let (chip, reason) = match (reason, blocked) {
             (None, Some((chip, reason))) => (Some(chip), Some(reason)),
             (reason, _) => (chip, reason),
@@ -630,6 +657,53 @@ mod tests {
     }
 
     #[test]
+    fn library_add_needs_grants_for_both_toons_on_each_canvas() {
+        let items = [crate::registry::LibraryItem {
+            toon: "source".into(), item: "scene:nave".into(), label: "Nave".into(),
+        }];
+        let sources = crate::registry::Sources { library: &items, ..Default::default() };
+        use crate::registry::Place;
+        use protocol::spore_network::Scope;
+        let cases = [
+            (Place::Slot { chapter: "chapter:target:1", scene: "opening", representation: "film" }, Scope::Story),
+            (Place::Rig { track: true }, Scope::Rig),
+            (Place::Row, Scope::Show),
+        ];
+        for (place, scope) in cases {
+            let mut weave = story();
+            weave.scope = scope;
+            weave.toons = Some(vec!["target".into()]);
+            let list = crate::registry::candidates(&sources, &place);
+            for (grants, all, allowed) in [
+                (&[][..], false, false),
+                (&["source"][..], false, false),
+                (&["target"][..], false, false),
+                (&["source", "target"][..], false, true),
+                (&[][..], true, true),
+            ] {
+                let access = Access {
+                    toon_scope: protocol::proof::ToonScope { all, toons: grants.iter().map(|toon| (*toon).into()).collect() },
+                    ..Access::default()
+                };
+                let rows = add_rows(&weave, None, &list, protocol::spore_text::Language::English, &access).unwrap();
+                let row = rows.rows.iter().find(|row| row.candidate.id == "library:source/scene:nave").unwrap();
+                assert_eq!(row.addable(), allowed, "{place:?} {grants:?} {all}");
+                for toons in [None, Some(Vec::new())] {
+                    let mut unknown = weave.clone();
+                    unknown.toons = toons;
+                    let rows = add_rows(&unknown, None, &list, protocol::spore_text::Language::English, &access).unwrap();
+                    let row = rows.rows.iter().find(|row| row.candidate.id == "library:source/scene:nave").unwrap();
+                    let allowed = all || grants.contains(&"source");
+                    assert_eq!(row.addable(), allowed, "{place:?} {grants:?} {all}");
+                    if !allowed {
+                        assert!(row.shown_detail().contains("no known toon"));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn missing_rights_and_clearance_dim_a_row_and_say_one_sentence() {
         let w = story();
         let mut candidates = crate::registry::shipped();
@@ -639,9 +713,9 @@ mod tests {
         let list = rows(&Access::default());
         assert_eq!(list.pick(render(&list)), Pick::Refuse("Render needs the clearance paid."));
         assert_eq!(list.rows[render(&list)].chip.as_deref(), Some("needs clearance"));
-        let cleared = rows(&Access { edit: true, cleared: vec!["paid".into()] });
+        let cleared = rows(&Access { cleared: vec!["paid".into()], ..Access::default() });
         assert!(matches!(cleared.pick(render(&cleared)), Pick::Add(_)));
-        let read_only = rows(&Access { edit: false, cleared: Vec::new() });
+        let read_only = rows(&Access { edit: false, ..Access::default() });
         assert!(read_only.rows.iter().all(|row| row.reason.as_deref() == Some("You may not change this canvas.")));
     }
 

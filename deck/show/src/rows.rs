@@ -556,12 +556,12 @@ pub fn edit_with(show: &Show, e: &Edit, knobs: Option<&[Knob]>) -> Result<Edited
         }
         Edit::Wire { row, thread, replaces } => {
             let i = row_at(&next, row)?;
+            let weave = crate::weave::show_weave(&next, i);
+            protocol::spore_checks::check_wire(&weave, &thread.from, &thread.to, |id| replaces.as_ref().is_some_and(|old| id == old.id))
+                .map_err(|why| format!("not changed: row '{row}': {}", crate::wiring::says(&weave, thread, why)))?;
             let wires = &mut next.rows[i].weave.threads;
             if let Some(old) = replaces {
                 wires.retain(|w| w.id != old.id);
-            }
-            if wires.iter().any(|w| w.id == thread.id) {
-                return Err(format!("not changed: {} is wired already", crate::wiring::words(thread)));
             }
             wires.push(thread.clone());
             (format!("row {} {row}: wired {}", i + 1, crate::wiring::words(thread)), Some(row.clone()))

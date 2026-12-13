@@ -121,8 +121,6 @@ pub struct World {
     pub filter: Filter,
 }
 
-/// what a sound canvas can publish of `canvas_events`: it makes no result and has no pick
-pub const SOUND_LIFECYCLE: [&str; 2] = [canvas_events::STARTED, canvas_events::REFUSED];
 /// the one event a motion world node sends
 pub const MOTION_EVENTS: [&str; 1] = [deck_events::adapters::motion::SHAKE];
 /// the one event a camera world node sends
@@ -139,20 +137,23 @@ pub(crate) fn camera_sensor(name: &str) -> Option<deck_module::Sensor> {
 /// Set by the rig compiler from track membership, including tracks with underscores.
 pub const CANVAS_TRACK: &str = "_canvas_track";
 
-/// The transitions this particular sound node can report on its owner's track.
+/// The event names available on this node's track.
 pub fn sound_events(kind: &str, params: &toml::Table) -> &'static [&'static str] {
+    let source = params.get("source").and_then(|v| v.as_str());
     if kind == "events" && params.get("start").and_then(|v| v.as_str()).is_some() {
-        &SOUND_LIFECYCLE
-    } else if kind == "world" && params.get("source").and_then(|v| v.as_str()) == Some("motion") {
-        &MOTION_EVENTS
-    } else if kind == "world" && params.get("source").and_then(|v| v.as_str()) == Some("camera") {
-        &CAMERA_EVENTS
-    } else if kind == "world" && matches!(params.get("source").and_then(|v| v.as_str()), Some("hand" | "midi" | "canvas")) {
+        SOUND_LIFECYCLE
+    } else if kind == "world" && matches!(source, Some("hand" | "midi" | "canvas")) {
         &[canvas_events::REFUSED]
+    } else if kind == "world" && source == Some("motion") {
+        &MOTION_EVENTS
+    } else if kind == "world" && source == Some("camera") {
+        &CAMERA_EVENTS
     } else {
         &[]
     }
 }
+
+const SOUND_LIFECYCLE: &[&str] = &[canvas_events::STARTED, canvas_events::REFUSED];
 
 impl World {
     pub fn local_note_start(&self) -> bool {
@@ -239,7 +240,7 @@ impl World {
         match source {
             Source::Canvas(_) => {
                 if listen.len() != 1 || !SOUND_LIFECYCLE.contains(&listen[0].as_str()) {
-                    bail!("world node '{id}': this sound canvas publishes {}", SOUND_LIFECYCLE.join(" and "));
+                    bail!("world node '{id}': a canvas listener needs one of {}", SOUND_LIFECYCLE.join(", "));
                 }
             }
             Source::Hand => {

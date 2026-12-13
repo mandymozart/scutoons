@@ -40,6 +40,7 @@ fn run(results: &mut Results, takes: Vec<Take>, picker: &PickSpore<'_>) -> Finis
 fn weave() -> sp::Weave {
     sp::Weave {
         scope: sp::Scope::Creator,
+        toons: None,
         context: "generator:walk".into(),
         levels: Vec::new(),
         spores: Vec::new(),

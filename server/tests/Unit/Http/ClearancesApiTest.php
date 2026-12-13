@@ -29,7 +29,7 @@ final class ClearancesApiTest extends TestCase
         $rule = "/api/admin/users/$id/clearances/paid";
 
         // not allowed: nobody is cleared until an admin says so, not even an admin by role
-        self::assertSame(['status' => 'success', 'clearances' => [], 'paid' => false], self::json($this->request('GET', '/api/me/clearances', $member)));
+        self::assertSame(['status' => 'success', 'clearances' => [], 'paid' => false, 'toon_scope' => null], self::json($this->request('GET', '/api/me/clearances', $member)));
         self::assertFalse(self::json($this->request('GET', '/api/me/clearances', $admin))['paid']);
         self::assertSame([], self::json($this->request('GET', "/api/admin/users/$id", $admin))['user']['clearances']);
 
@@ -38,7 +38,7 @@ final class ClearancesApiTest extends TestCase
         self::assertSame(200, $r->getStatusCode(), (string) $r->getBody());
         self::assertSame(['status' => 'success', 'changed' => true, 'clearances' => ['paid']], self::json($r));
         self::assertFalse(self::json($this->request('PUT', $rule, $admin))['changed'], 'on twice: one rule');
-        self::assertSame(['status' => 'success', 'clearances' => ['paid'], 'paid' => true], self::json($this->request('GET', '/api/me/clearances', $member)));
+        self::assertSame(['status' => 'success', 'clearances' => ['paid'], 'paid' => true, 'toon_scope' => null], self::json($this->request('GET', '/api/me/clearances', $member)));
         self::assertSame(['paid'], self::json($this->request('GET', "/api/admin/users/$id", $admin))['user']['clearances']);
         self::assertTrue($this->get(Clearances::class)->allows($id, Clearances::PAID));
 

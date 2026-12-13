@@ -152,6 +152,7 @@ fn a_loop_shows_its_round_and_ends_done_at_its_rounds() {
 fn projected(doc: &serde_json::Value, rounds: &str) -> sp::Weave {
     let mut weave = sp::Weave {
         scope: sp::Scope::Creator,
+        toons: None,
         context: MASTER.into(),
         levels: Vec::new(),
         spores: vec![builtin::loop_spore("around", MASTER, rounds)],
@@ -376,4 +377,66 @@ fn a_paid_spore_runs_only_while_the_member_is_cleared() {
     let mut free = looped(None, None);
     run(&mut free);
     assert_eq!(versions(&free), 1, "a spore with no clearance needs none");
+}
+
+#[test]
+fn live_and_story_event_delivery_rules() {
+    use deck_core::tempo::TempoMap;
+    use deck_events::{Event, Generator, Inbox, Outbox, Span, generator::Ports, graph::{EventGraph, GraphError}, names::Names};
+
+    struct Echo;
+    impl Generator for Echo {
+        fn ports(&self) -> Ports { Ports { ins: &["in"], outs: &["out"], params: &[] } }
+        fn query(&mut self, _: &Span, input: &Inbox, output: &mut Outbox) {
+            for event in input.port(0) {
+                output.push(0, event.clone());
+            }
+        }
+    }
+
+    let budget = protocol::event_rules::MAX_HOPS as usize;
+    enum Expected {
+        Forwarded(usize),
+        UnmarkedReturn { reason: &'static str },
+    }
+    let cases = [
+        ("one delivery", 1, Expected::Forwarded(1)),
+        ("last hop in the budget", budget, Expected::Forwarded(budget)),
+        ("one hop past the budget", budget + 1, Expected::Forwarded(budget)),
+        ("unmarked return", 1, Expected::UnmarkedReturn {
+            reason: "Live rejects zero-delay cycles at build time. Story records the first run and its trail stops the return.",
+        }),
+    ];
+
+    for (name, requested, expected) in cases {
+        let mut graph = EventGraph::new();
+        let nodes: Vec<_> = (0..=requested).map(|_| graph.add(Echo)).collect();
+        for edge in nodes.windows(2) {
+            graph.connect((edge[0], "out"), (edge[1], "in"), false).unwrap();
+        }
+        let Expected::Forwarded(forwarded) = expected else {
+            let Expected::UnmarkedReturn { reason } = expected else { unreachable!() };
+            graph.connect((nodes[1], "out"), (nodes[0], "in"), false).unwrap();
+            assert!(matches!(graph.build(), Err(GraphError::Cycle(_))), "{name}: {reason}");
+            let mut doc = looped(None, None);
+            run(&mut doc);
+            assert_eq!(versions(&doc), 1, "{name}: {reason}");
+            assert!(stops(&doc)[0].starts_with("stopped, this would run render again"), "{name}: {reason}");
+            continue;
+        };
+
+        graph.build().unwrap();
+        let event = Names::new().event("test.ping").unwrap();
+        graph.inject(nodes[0], "in", Event::now(event)).unwrap();
+        let tempo = TempoMap::new(120.0, 4, 48_000.0);
+        graph.run(&Span::frames(&tempo, 0.0, 256.0)).unwrap();
+        let live = nodes[1..].iter().map(|node| graph.outputs(*node, "out").unwrap().len()).sum::<usize>();
+
+        // The by-hand run seeds Story's event chain, like the injected source node in Live.
+        let rounds = (requested + 1).to_string();
+        let mut doc = looped(Some(&rounds), None);
+        run(&mut doc);
+        let story = versions(&doc).checked_sub(1).expect("the by-hand run starts the chain");
+        assert_eq!((live, story), (forwarded, forwarded), "{name}");
+    }
 }

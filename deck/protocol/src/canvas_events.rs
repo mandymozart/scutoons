@@ -1,5 +1,5 @@
 //! The events a canvas publishes about its own runs: the one list of their names, for the sound canvases of a rig and the
-//! canvases of a slot alike. Which of them a canvas can publish is its runner's (`deck_space::world::sound_events`).
+//! canvases of a slot alike. Each runner emits these names when the corresponding transition occurs.
 
 pub const STARTED: &str = "canvas.started";
 pub const SUCCEEDED: &str = "canvas.succeeded";

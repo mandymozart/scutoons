@@ -221,6 +221,7 @@ impl Host {
             .collect();
         let lent = view::Lent {
             weave: Some(&drawn.weave),
+            runtime: drawn.runtime,
             german: self.german,
             flow: self.flow,
             lifted: self.hand.hand().and_then(|hand| hand.lifted),

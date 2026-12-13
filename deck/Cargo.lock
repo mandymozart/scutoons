@@ -1730,6 +1730,7 @@ name = "deck-spores"
 version = "0.1.0"
 dependencies = [
  "deck-core",
+ "deck-events",
  "deck-kit",
  "deck-space",
  "protocol",

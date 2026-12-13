@@ -66,7 +66,7 @@ fn the_card_shows_both_choices_and_a_press_on_one_names_it() {
     let area = Rect { x: 0.0, y: 0.0, w: 1600.0, h: 900.0 };
     let canvas = drawn.weave.canvas.clone().unwrap_or_default();
     let laid = view::lay(&t, &mut state, (&drawn.graph, &drawn.frames, &canvas, Some(&drawn.weave)), (-1.0, -1.0), area);
-    let lent = view::Lent { weave: Some(&drawn.weave), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+    let lent = view::Lent { weave: Some(&drawn.weave), runtime: drawn.runtime, german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
     let hits = view::paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &canvas), lent, (-1.0, -1.0));
     let rows: Vec<Hit> = hits.iter().map(|(_, hit)| *hit).filter(|hit| matches!(hit, Hit::Control(_, _, Control::Button))).collect();
     assert_eq!(rows.len(), 2);

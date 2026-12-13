@@ -4,7 +4,7 @@ use super::{
     far, fire_targets, loop_key, loop_limit, owner, read, same_use, slots, store, targets,
     trail_entry, Published, Results, Slot, Target,
 };
-use protocol::event_rules::MAX_HOPS;
+use protocol::event_rules;
 use protocol::spore_network::End;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -100,14 +100,15 @@ pub(super) fn deliver(doc: &mut Value, mut queue: Vec<Published>) -> Result<(), 
         let (repeats, listeners): (Vec<_>, Vec<_>) = targets(doc, &event, false)?
             .into_iter()
             .partition(|target| repeats_endlessly(&event, target));
-        if hops >= MAX_HOPS && repeats.is_empty() {
+        let can_deliver = event_rules::can_deliver(hops);
+        if !can_deliver && repeats.is_empty() {
             continue;
         }
         far::left(&event.by, &event.name, &event.trail);
         for target in repeats {
             defer(doc, &event, target)?;
         }
-        if hops < MAX_HOPS && !listeners.is_empty() {
+        if can_deliver && !listeners.is_empty() {
             hops += 1;
             queue.extend(fire_targets(doc, listeners, &event.trail)?);
         }

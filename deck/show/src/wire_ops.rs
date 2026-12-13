@@ -42,13 +42,10 @@ pub fn take(w: &sp::Weave, row: &Row, column: &str, out: bool, pin: &str) -> Res
 }
 
 /// The wire `held` makes into `column`'s inlet `pin`, or why it cannot stand there (the shared check's words).
-pub fn lands(w: &sp::Weave, row: &Row, held: &Held, column: &str, pin: &str) -> Result<sp::Thread, String> {
+pub fn lands(w: &sp::Weave, _row: &Row, held: &Held, column: &str, pin: &str) -> Result<sp::Thread, String> {
     let t = wiring::thread(&held.from, &held.out, column, pin, held.signal);
     if held.lifted.as_ref().is_some_and(|l| l.id == t.id) {
         return Ok(t);
-    }
-    if row.weave.threads.iter().any(|x| x.id == t.id) {
-        return Err(format!("{} is wired already", wiring::words(&t)));
     }
     match spore_checks::check_wire(w, &t.from, &t.to, |id| held.lifted.as_ref().is_some_and(|l| l.id == id)) {
         Ok(()) => Ok(t),
@@ -116,10 +113,7 @@ pub fn insert(w: &sp::Weave, row: &Row, column: &str, on: &sp::Thread) -> Result
         .map_or(&[][..], |s| &s.ports)
         .iter()
         .filter(|p| p.dir == sp::Direction::Out)
-        .find(|o| {
-            let on_from = wiring::thread(column, &o.id, &on.to.spore, &on.to.port, o.signal);
-            !row.weave.threads.iter().any(|x| x.id == on_from.id) && spore_checks::check_wire(w, &from(&o.id), &on.to, |id| id == on.id).is_ok()
-        })
+        .find(|o| spore_checks::check_wire(w, &from(&o.id), &on.to, |id| id == on.id).is_ok())
         .ok_or_else(|| format!("{column} has no outlet that feeds {}", wanted.word()))?;
     let on_from = wiring::thread(column, &out.id, &on.to.spore, &on.to.port, out.signal);
     let r = row.id.clone();
@@ -233,6 +227,35 @@ mod tests {
 
     fn link(g: &Graph, t: &sp::Thread) -> usize {
         (0..g.links.len()).find(|&i| link_thread(g, i).as_ref() == Some(t)).unwrap()
+    }
+
+    #[test]
+    fn slot_rig_and_row_refuse_mismatched_wires_with_the_shared_check() {
+        let doc = serde_json::json!({
+            "scenes": [{ "id": "opening", "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "film", "ref": "generator:render", "based": { "on": "blocking", "seen": 1 } }
+            ] }]
+        });
+        let slot = deck_spores::results::story::project(&doc, "chapter:catpope:1", "opening", "film", "Film").unwrap();
+        let rig = deck_space::rig::Bundle::core("character.catpope").unwrap().unwrap();
+        let (rig, node) = rig.node_added("drone", "add").unwrap();
+        let rig_level = rig.spores("drone").unwrap();
+        let show = show();
+        let row = show_weave(&show, 0);
+        let end = |spore: &str, port: &str| sp::End { spore: spore.into(), port: port.into() };
+        let cases = [
+            (&slot, end("by-hand", "events"), end("render", "scene")),
+            (&rig_level, end("fifth", "out"), end(&node, "a")),
+            (&row, end("wall", "ends"), end("floor", "glow")),
+        ];
+        for (weave, from, to) in cases {
+            assert!(matches!(spore_checks::check_wire(weave, &from, &to, |_| false),
+                Err(spore_checks::WireRefusal::Mismatch { .. })), "{from:?} > {to:?}");
+        }
+        let from = end("fifth", "out");
+        let to = end(&node, "a");
+        assert!(rig.connect_spore_wire("drone", &from, &to).is_err());
     }
 
     #[test]

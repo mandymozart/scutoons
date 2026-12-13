@@ -624,6 +624,11 @@
 					"type": "string",
 					"description": "The level's address."
 				},
+				"toons": {
+					"type": "array",
+					"items": { "type": "string" },
+					"description": "The toons this canvas is opened on."
+				},
 				"levels": {
 					"type": "array",
 					"items": {

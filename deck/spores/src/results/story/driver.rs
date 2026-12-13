@@ -686,6 +686,7 @@ pub fn edit_master(master: &mut CanvasDoc, command: &Command) -> Result<bool, St
     let id = masters::master_id(&master.id).ok_or_else(|| format!("'{}' is no master (generator:<id>).", master.id))?.to_string();
     let mut check = sp::Weave {
         scope: sp::Scope::Story,
+        toons: None,
         context: master.id.clone(),
         levels: Vec::new(),
         spores: Vec::new(),

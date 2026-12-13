@@ -344,6 +344,7 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
 /// drawn) and those it marks as the wires of a loop that would close (#1197), the text of a note being typed
 pub struct Lent<'a> {
     pub weave: Option<&'a Weave>,
+    pub runtime: Option<protocol::spore_network::Driver>,
     pub german: bool,
     pub flow: Option<f32>,
     pub lifted: Option<usize>,
@@ -450,7 +451,7 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         let has_footer = hidden_counts[i] > 0 && !node.collapsed;
         let playable = spore.and_then(weave::event_outlet).is_some();
         let worded = spore.is_some_and(|spore| crate::wildcard::Wildcard::of(spore).is_some() || ((spore.kind == crate::builtin::CONDITION || spore.kind == crate::builtin::LOOP) && spore.detail.is_some()));
-        let not_running = spore.filter(|spore| lent.weave.is_some_and(|weave| !crate::registry::spore_runs_in_scope(weave.scope, spore))).map(|_| {
+        let not_running = spore.filter(|spore| !protocol::spore_checks::spore_runs_with(spore, |driver| lent.runtime == Some(driver))).map(|_| {
             if lent.german { protocol::spore_text::Language::German } else { protocol::spore_text::Language::English }.text().not_running_here
         });
         let stacked = if node.collapsed { 0 } else { problems[i].len() + usize::from(expressions[i].is_some()) };
@@ -576,7 +577,7 @@ mod tests {
         let rows = w.problems.iter().filter(|problem| problem.at == w.spores[0].id).count();
         assert_eq!(laid.placed[first].rect.h, base[first].rect.h + rows as f32 * 2.0 * t.size.rem(1.0));
         let mut d = DrawList::new(0.6);
-        let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        let lent = Lent { weave: Some(&w), runtime: drawn.runtime, german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
         paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &doc), lent, pointer);
         assert!(d.texts().contains(&"Unreachable"));
     }
@@ -600,7 +601,7 @@ mod tests {
         let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, doc, Some(&w)), (-1.0, -1.0), area);
         assert_eq!(laid.placed[index].ins.len() + laid.placed[index].outs.len(), 3);
         let mut d = DrawList::new(0.6);
-        let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        let lent = Lent { weave: Some(&w), runtime: drawn.runtime, german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
         let hits = paint(&mut d, &t, &mut state, (&drawn.graph, &laid, doc), lent, (-1.0, -1.0));
         let (r, hit) = hits.into_iter().find(|(_, hit)| *hit == Hit::HiddenPorts(index)).unwrap();
         state.handle_weave(Event::Press { hit, at: (r.x, r.y) }, Some(&w));
@@ -636,7 +637,7 @@ mod tests {
         assert_eq!(left.rect.y + left.rect.h * 0.5, right.rect.y + right.rect.h * 0.5);
         assert!(matches!(&right.rows[0].target, weave::StubTarget::Audio(Some(bus)) if bus.channels == Some(2)));
         let mut d = DrawList::new(0.6);
-        let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        let lent = Lent { weave: Some(&w), runtime: drawn.runtime, german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
         let hits = paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &Canvas::default()), lent, (-1.0, -1.0));
         let rows: Vec<_> = hits.into_iter().filter(|(_, h)| matches!(h, Hit::Stub(_))).collect();
         assert_eq!(rows.len(), 3);
@@ -656,7 +657,7 @@ mod tests {
         let area = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 };
         let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &Canvas::default(), Some(&w)), (-1.0, -1.0), area);
         let mut d = DrawList::new(0.6);
-        let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        let lent = Lent { weave: Some(&w), runtime: drawn.runtime, german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
         paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &Canvas::default()), lent, (-1.0, -1.0));
         let texts = d.texts();
         assert!(texts.contains(&"out · deck"), "far port · its home: {texts:?}");
@@ -664,7 +665,7 @@ mod tests {
         w.stubs[1].far = Some("show:sandbox-demo/row/4".into());
         let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &Canvas::default(), Some(&w)), (-1.0, -1.0), area);
         let mut d = DrawList::new(0.6);
-        let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        let lent = Lent { weave: Some(&w), runtime: drawn.runtime, german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
         paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &Canvas::default()), lent, (-1.0, -1.0));
         assert!(d.texts().iter().any(|text| text.starts_with("show:sandbox")), "an address not read stays drawn: {:?}", d.texts());
     }
@@ -680,7 +681,7 @@ mod tests {
         let doc = Canvas::default();
         let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &doc, Some(&w)), (-1.0, -1.0), area);
         let mut d = DrawList::new(0.6);
-        let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        let lent = Lent { weave: Some(&w), runtime: drawn.runtime, german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
         let hits = paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &doc), lent, (-1.0, -1.0));
         let dots: Vec<_> = hits.iter().filter_map(|(r, h)| if let Hit::More(i) = h { Some((*r, *i)) } else { None }).collect();
         let inside: Vec<_> = drawn.graph.nodes.iter().enumerate()
@@ -731,7 +732,7 @@ mod tests {
                 outer.y + outer.h <= frame.rect.y || outer.y >= frame.rect.y + frame.rect.h, "{outer:?} meets the inside frame");
         }
         let mut d = DrawList::new(0.6);
-        let lent = Lent { weave: Some(&merged), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        let lent = Lent { weave: Some(&merged), runtime: drawn.runtime, german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
         let hits = paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &doc), lent, (-1.0, -1.0));
         let name = hits.iter().find(|(_, h)| *h == Hit::GroupName(k)).unwrap().0;
         assert_eq!(state.handle_weave(Event::Context { hit: Hit::GroupName(k), at: (name.x, name.y) }, Some(&merged)).1,

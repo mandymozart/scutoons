@@ -149,9 +149,9 @@ impl Spores {
             self.state.unfolded.clear();
         }
         self.revision = self.revision.wrapping_add(1);
-        self.startup = Some(startup);
         self.state.motion.previews = w.spores.iter().any(|spore| spore.picture.is_some());
-        let drawn = deck_spores::weave::graph_with_language(&deck_spores::weave::with_unfolded(&w, &self.state.unfolded), &self.state.opened_ports, self.language);
+        let drawn = deck_spores::weave::graph_with_language(&deck_spores::weave::with_unfolded(&w, &self.state.unfolded), &self.state.opened_ports, self.language, &startup);
+        self.startup = Some(startup);
         self.level = Some(w);
         if opened_changed || level_changed || self.weave.as_ref()
             .is_none_or(|old| old.graph.nodes.iter().map(|n| &n.id).ne(drawn.graph.nodes.iter().map(|n| &n.id)))
@@ -302,10 +302,10 @@ impl Spores {
 
     /// the drawn weave again from the level's, with what is unfolded now
     fn relay(&mut self) {
-        let Some(level) = self.level.clone() else { return };
+        let (Some(level), Some(startup)) = (self.level.clone(), self.startup.clone()) else { return };
         self.revision = self.revision.wrapping_add(1);
         self.reset_wiring();
-        self.weave = Some(deck_spores::weave::graph_with_language(&deck_spores::weave::with_unfolded(&level, &self.state.unfolded), &self.state.opened_ports, self.language));
+        self.weave = Some(deck_spores::weave::graph_with_language(&deck_spores::weave::with_unfolded(&level, &self.state.unfolded), &self.state.opened_ports, self.language, &startup));
     }
 
     fn reset_wiring(&mut self) {
@@ -589,7 +589,7 @@ impl Spores {
         let (took, g) = self.state.handle_weave(e, self.weave.as_ref().map(|drawn| &drawn.weave));
         if toggle_ports {
             if let Some(drawn) = &mut self.weave {
-                let next = deck_spores::weave::graph_with_language(&drawn.weave, &self.state.opened_ports, self.language);
+                let next = drawn.with_ports(&self.state.opened_ports, self.language);
                 drawn.graph = next.graph;
                 drawn.thread_ids = next.thread_ids;
             }
@@ -655,7 +655,8 @@ impl Spores {
         let doc = carried.as_ref().or(preview.as_ref()).unwrap_or(doc);
         let laid = view::lay(t, &mut self.state, (g, frames, doc, weave), self.cursor, canvas);
         let none = |_: &str| None;
-        let lent = view::Lent { weave, german: matches!(self.language, Language::German), flow: Some(secs as f32), lifted: self.hand.hand().and_then(|hand| hand.lifted), marked: &[], editing: &none };
+        let runtime = self.weave.as_ref().and_then(|drawn| drawn.runtime);
+        let lent = view::Lent { weave, runtime, german: matches!(self.language, Language::German), flow: Some(secs as f32), lifted: self.hand.hand().and_then(|hand| hand.lifted), marked: &[], editing: &none };
         hits.extend(view::paint(&mut d, t, &mut self.state, (g, &laid, doc), lent, self.cursor));
         if let Some(hand) = self.hand.hand() {
             view::paint_hand(&mut d, t, &laid.cam, &self.state, hand, self.wire_preview.as_ref(), self.cursor);
@@ -709,6 +710,7 @@ mod tests {
     fn weave(scope: protocol::spore_network::Scope) -> Weave {
         Weave {
             scope,
+            toons: None,
             context: "test".into(),
             levels: Vec::new(),
             spores: Vec::new(),

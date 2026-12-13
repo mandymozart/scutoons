@@ -123,6 +123,7 @@ fn sound_lifecycle_is_local_and_tracks_actual_admission() {
         ("track:pulse", "track:echo"),
         ("track:pulse", "/deck:other/track:pulse"),
         ("track:pulse", "track:missing"),
+        ("canvas.started", "canvas.unknown"),
         ("canvas.started", "canvas.succeeded"),
         ("canvas.started", "canvas.failed"),
         ("canvas.started", "canvas.picked"),

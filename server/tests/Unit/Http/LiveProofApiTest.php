@@ -113,6 +113,8 @@ final class LiveProofApiTest extends TestCase
             self::assertSame(200, $r->getStatusCode(), (string) $r->getBody());
             self::assertSame($grants, self::json($r)['grants']);
         }
+        $scope = self::json($this->request('GET', '/api/me/clearances', $creator))['toon_scope'];
+        self::assertSame(['all' => false, 'toons' => ['lane-first', 'lane-second']], $scope);
         $grantPath = "/api/admin/users/$creatorId/toon-grants";
         self::assertSame(403, $this->request('PUT', $grantPath, $creator, body: ['grants' => []])->getStatusCode());
         self::assertSame(400, $this->request('PUT', $grantPath, $admin, body: ['grants' => (object) []])->getStatusCode());

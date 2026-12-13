@@ -62,6 +62,11 @@ pub fn level(scene: &str, representation: &str) -> String {
     format!("{scene}/{representation}")
 }
 
+fn chapter_toons(chapter: &str) -> Option<Vec<String>> {
+    let (toon, _) = chapter.strip_prefix("chapter:")?.split_once(':')?;
+    Some(vec![toon.into()])
+}
+
 /// The chapter document that stores a slot's canvas use: its results, overwrites and pins.
 fn home(chapter: &str) -> sp::Home {
     sp::Home { doc: chapter.into(), path: String::new() }
@@ -362,6 +367,7 @@ fn authored(
 ) -> Result<Weave, String> {
     let mut weave = Weave {
         scope: Scope::Story,
+        toons: chapter_toons(chapter),
         context: level(scene, representation),
         levels: vec![Level {
             address: level(scene, representation),
@@ -411,6 +417,7 @@ pub fn project(
         Some(canvas) => authored(doc, chapter, scene, representation, canvas, label)?,
         None => Weave {
             scope: Scope::Story,
+            toons: chapter_toons(chapter),
             context: level.clone(),
             levels: vec![Level {
                 address: level,
