@@ -103,6 +103,7 @@ impl Native {
     }
 
     pub(super) fn poll_media(&mut self, base: &str, animatic: Option<&AnimaticFrame>) {
+        self.sync_canvas_shows();
         if self.fixture {
             return;
         }
@@ -137,9 +138,10 @@ impl Native {
             }
             self.timeline.media = None;
         }
+        // a canvas slot with nothing picked keeps its `generator:` address: no file to read, the lane shows the gap
         let Some(reference) = refs
             .into_iter()
-            .find(|r| !self.story.has_media(r) && !self.timeline.refused_media.contains(r))
+            .find(|r| !r.starts_with("generator:") && !self.story.has_media(r) && !self.timeline.refused_media.contains(r))
         else {
             return;
         };
@@ -155,6 +157,26 @@ impl Native {
             let _ = send.send(result);
         });
         self.timeline.media = Some((reference, receive));
+    }
+
+    /// What each canvas slot of the cut's media lanes shows, as the core answers it (`results::story::shown`, #1121):
+    /// a video a canvas made plays on its lane like any other once it is picked.
+    fn sync_canvas_shows(&mut self) {
+        let slots = self.story.canvas_media_slots();
+        let shows = match (self.story.canvas_doc(), self.story.chapter_key()) {
+            (Some(doc), Some(key)) if !slots.is_empty() => {
+                let chapter = key.address();
+                slots
+                    .into_iter()
+                    .filter_map(|(scene, rep)| {
+                        let shown = deck_spores::results::story::shown(doc, &chapter, &scene, &rep).ok().flatten()?;
+                        Some(((scene, rep), shown))
+                    })
+                    .collect()
+            }
+            _ => BTreeMap::new(),
+        };
+        self.story.set_canvas_shows(shows);
     }
 
     /// the page cells' live pictures (#1111 u6): every picture file the shown page wants is read

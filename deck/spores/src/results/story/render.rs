@@ -74,6 +74,28 @@ pub(crate) fn made(weave: &sp::Weave, spore: &str) -> Option<Result<String, Stri
     })
 }
 
+/// why a Render feeding a generator has nothing to hand on yet
+pub fn not_captured(spore: &str) -> String {
+    format!("{spore}: no video yet. Press its event first; its video is what the next spore gets.")
+}
+
+/// What a Render spore of `weave` hands on to a spore it feeds (#1121, H3): the captured stretch of the previs, the
+/// newest video it made on this slot's canvas – its version, which stays on the canvas whatever the pick names.
+/// `None` when `spore` is no Render; an error says it made none yet.
+pub(crate) fn captured(doc: &Value, chapter: &str, scene: &str, representation: &str, weave: &sp::Weave, spore: &str) -> Option<Result<String, String>> {
+    weave.spores.iter().find(|s| s.id == spore && s.kind == builtin::RENDER_SPORE)?;
+    let made = super::read(doc, chapter, &super::level(scene, representation)).ok().flatten().and_then(|results| {
+        results
+            .items()
+            .iter()
+            .rev()
+            .filter(|item| item.producer == spore)
+            .find_map(|item| item.take.artifact().map(|artifact| artifact.work.clone()))
+            .filter(|work| work.starts_with("video:"))
+    });
+    Some(made.ok_or_else(|| not_captured(spore)))
+}
+
 /// Whether `producer` is the built-in Render of `weave`.
 pub(crate) fn made_here(weave: &sp::Weave, producer: &str) -> bool {
     weave.spores.iter().any(|s| s.id == producer && s.kind == builtin::RENDER_SPORE)

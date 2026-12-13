@@ -171,7 +171,8 @@ pub struct ShotReady {
 }
 
 /// One spore wired into an input of the run's producer, and the address it carries here: a wildcard what it stands for
-/// in this slot, a Frame the still it makes (the shot through its camera); a prompt's text is in `Inputs.prompts`.
+/// in this slot, a Frame the still it makes (the shot through its camera), a Render the video it made here (#1121); a
+/// prompt's text is in `Inputs.prompts`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FromView {
     pub spore: String,
@@ -499,11 +500,15 @@ pub(crate) fn inputs_for(doc: &Value, chapter: &str, scene: &str, representation
         Some(producer) => fed(doc, chapter, scene, representation, &weave, producer),
         None => Vec::new(),
     };
-    // a Frame feeding the producer that makes nothing says why, unless a wildcard behind it says so already
+    // a Frame feeding the producer that makes nothing says why, unless a wildcard behind it says so already; a Render
+    // feeding it that has made no video yet says so too (#1121)
     if unresolved.is_empty() {
         for from in fed.iter().flat_map(|input| &input.from) {
             if let Some(Err(why)) = frame::made(doc, chapter, scene, representation, &weave, &from.spore) {
                 refusals.push(format!("{}: {why}", from.spore));
+            }
+            if let Some(Err(why)) = super::render::captured(doc, chapter, scene, representation, &weave, &from.spore) {
+                refusals.push(why);
             }
         }
     }
@@ -554,8 +559,10 @@ fn fed(doc: &Value, chapter: &str, scene: &str, representation: &str, weave: &pr
                 .map(|spore| FromView {
                     spore: spore.id.clone(),
                     label: spore.label.clone(),
-                    address: match frame::made(doc, chapter, scene, representation, weave, &spore.id) {
-                        Some(Ok(still)) => still,
+                    address: match frame::made(doc, chapter, scene, representation, weave, &spore.id)
+                        .or_else(|| super::render::captured(doc, chapter, scene, representation, weave, &spore.id))
+                    {
+                        Some(Ok(made)) => made,
                         _ => spore.address.clone(),
                     },
                 })
