@@ -3,6 +3,11 @@
  * then the closed SLAM chunk from /xr8-binary/ unmodified, and places one 20 cm cube by XrController.hitTest.
  */
 import * as THREE from 'three';
+import {
+	makeImageTarget,
+	type PreparedImageTarget,
+	type XrImageDetail
+} from '../osct/engine/src/scene/xr8';
 
 interface XrHit {
 	type: 'FEATURE_POINT' | 'ESTIMATED_SURFACE' | 'DETECTED_SURFACE' | 'UNSPECIFIED' | string;
@@ -34,7 +39,11 @@ interface XR8SlamApi {
 	Threejs: { pipelineModule(): unknown; xrScene(): XrSceneParts };
 	XrController: {
 		pipelineModule(): unknown;
-		configure(config: { disableWorldTracking?: boolean; scale?: 'responsive' | 'absolute' }): void;
+		configure(config: {
+			disableWorldTracking?: boolean;
+			scale?: 'responsive' | 'absolute';
+			imageTargetData?: PreparedImageTarget['data'][];
+		}): void;
 		hitTest(x: number, y: number, includedTypes?: string[]): XrHit[];
 		updateCameraProjectionMatrix(config: {
 			cam?: {
@@ -74,6 +83,11 @@ let XR8: XR8SlamApi | null = null;
 let sceneParts: XrSceneParts | null = null;
 let cube: THREE.Group | null = null;
 let placed = '';
+let imageTarget: PreparedImageTarget | null = null;
+let imageTargetState = 'not prepared yet';
+let imageFinds = 0;
+let imageUpdates = 0;
+let imageLosses = 0;
 let frames = 0;
 let lastFrame = 0;
 let fps = 0;
@@ -108,11 +122,15 @@ function resourceReport(): string[] {
 	const niantic = entries.filter((entry) =>
 		/(^|\.)(nianticspatial|niantic|8thwall)\./i.test(new URL(entry.name).hostname)
 	);
+	const nianticUrls = niantic.map((entry) => {
+		const url = new URL(entry.name);
+		return `${url.host}${url.pathname}${url.search}`;
+	});
 	return [
 		`download: ${megabytes(totalTransfer)} transferred / ${megabytes(totalEncoded)} encoded (${entries.length} resources)`,
 		`open engine xr.js: ${engine ? `${megabytes(engine.transferSize || engine.encodedBodySize || 0)}` : 'not observed'}`,
 		`closed xr-slam.js: ${slam ? `${megabytes(slam.transferSize || slam.encodedBodySize || 0)}` : 'not observed'}`,
-		`Niantic host requests observed: ${niantic.length ? niantic.map((entry) => new URL(entry.name).host).join(', ') : 'none'}`
+		`Niantic host requests observed by resource timing: ${niantic.length ? `${niantic.length}: ${nianticUrls.join(' | ')}` : 'none'}`
 	];
 }
 
@@ -123,7 +141,8 @@ function report(): void {
 		`frames: ${frames} in ${seconds.toFixed(1)} s — mean ${mean.toFixed(1)} fps, rolling ${fps.toFixed(1)} fps`,
 		...resourceReport(),
 		`cube: ${placed || 'not placed yet — tap a floor point'}`,
-		'walking stability is the owner phone observation; image-target coexistence is not configured in this spike page'
+		`image target: ${imageTargetState}`,
+		'walking stability and the visual image-target result are owner phone observations'
 	];
 	reportBox.textContent = lines.join('\n');
 }
@@ -176,6 +195,33 @@ function prepareSlam(): Promise<XR8SlamApi> {
 		throw error;
 	});
 	return slamLoading;
+}
+
+/** one asymmetric test target, made with the reader engine's one image-target frame builder */
+async function prepareImageTarget(): Promise<PreparedImageTarget> {
+	if (imageTarget) return imageTarget;
+	imageTargetState = 'preparing the test target';
+	const prepared = await makeImageTarget('/xr-slam-target.svg');
+	imageTarget = prepared;
+	imageTargetState = 'prepared; waiting for the engine to extract its features';
+	return prepared;
+}
+
+function imagePose(detail: XrImageDetail): string {
+	const { position: p, rotation: r } = detail;
+	return `x ${p.x.toFixed(3)}, y ${p.y.toFixed(3)}, z ${p.z.toFixed(3)}; rotation ${r.x.toFixed(3)}, ${r.y.toFixed(3)}, ${r.z.toFixed(3)}, ${r.w.toFixed(3)}; scale ${detail.scale.toFixed(3)}`;
+}
+
+function noteImageTarget(kind: 'scanning' | 'found' | 'updated' | 'lost', detail?: XrImageDetail): void {
+	if (kind === 'found') imageFinds += 1;
+	if (kind === 'updated') imageUpdates += 1;
+	if (kind === 'lost') imageLosses += 1;
+	const counts = `finds ${imageFinds}, updates ${imageUpdates}, losses ${imageLosses}`;
+	imageTargetState =
+		kind === 'scanning'
+			? `features extracted; scan the printed or second-screen target (${counts})`
+			: `${kind} — ${counts}${detail ? `; pose ${imagePose(detail)}` : ''}`;
+	report();
 }
 
 function makeCube(): THREE.Group {
@@ -282,7 +328,22 @@ function pipeline(started: () => void, failed: (error: unknown) => void): unknow
 		onException: (error: unknown) => {
 			say(`engine error: ${error instanceof Error ? error.message : String(error)}`);
 			failed(error);
-		}
+		},
+		listeners: [
+			{ event: 'reality.imagescanning', process: () => noteImageTarget('scanning') },
+			{
+				event: 'reality.imagefound',
+				process: ({ detail }: { detail: XrImageDetail }) => noteImageTarget('found', detail)
+			},
+			{
+				event: 'reality.imageupdated',
+				process: ({ detail }: { detail: XrImageDetail }) => noteImageTarget('updated', detail)
+			},
+			{
+				event: 'reality.imagelost',
+				process: ({ detail }: { detail: XrImageDetail }) => noteImageTarget('lost', detail)
+			}
+		]
 	};
 }
 
@@ -290,10 +351,12 @@ async function start(): Promise<void> {
 	startButton.disabled = true;
 	say('loading the open engine and the SLAM chunk');
 	try {
-		XR8 = await prepareSlam();
+		const [engine, target] = await Promise.all([prepareSlam(), prepareImageTarget()]);
+		XR8 = engine;
 		XR8.XrController!.configure({
 			disableWorldTracking: false,
-			scale: 'absolute'
+			scale: 'absolute',
+			imageTargetData: [target.data]
 		});
 		const cameraStarted = new Promise<void>((resolve, reject) => {
 			const timer = window.setTimeout(
@@ -325,7 +388,7 @@ async function start(): Promise<void> {
 		});
 		await cameraStarted;
 		document.body.classList.add('running');
-		say('running — tap a floor point');
+		say('running — tap a floor point or scan the test target');
 	} catch (error) {
 		console.error('[slam-sandbox]', error);
 		startButton.disabled = false;

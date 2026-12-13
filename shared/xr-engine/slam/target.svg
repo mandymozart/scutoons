@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800">
+  <rect width="600" height="800" fill="#fff"/>
+  <rect x="18" y="18" width="564" height="764" fill="none" stroke="#000" stroke-width="18"/>
+  <path d="M48 58h120v34H88v72H48z" fill="#000"/>
+  <path d="M522 44l40 94-86 28-42-92z" fill="#111"/>
+  <circle cx="215" cy="118" r="55" fill="#000"/>
+  <circle cx="215" cy="118" r="29" fill="#fff"/>
+  <circle cx="226" cy="106" r="13" fill="#000"/>
+  <path d="M327 64l98 24-18 72-98-24z" fill="#444"/>
+  <path d="M73 228l85-68 32 98-98 22z" fill="#000"/>
+  <path d="M214 184l38 118h-76z" fill="#222"/>
+  <path d="M293 190h82v82h-82z" fill="#000"/>
+  <path d="M309 206h50v50h-50z" fill="#fff"/>
+  <path d="M430 190l112 42-24 64-112-42z" fill="#000"/>
+  <path d="M53 354l52-42 55 38-18 66-70 4z" fill="#333"/>
+  <path d="M185 316l86 18-8 96-86-18z" fill="#000"/>
+  <path d="M307 330l54-54 54 54-54 54z" fill="#000"/>
+  <path d="M466 328h74v112h-74z" fill="#222"/>
+  <path d="M482 344h42v80h-42z" fill="#fff"/>
+  <path d="M69 486l118-22 12 48-118 22z" fill="#000"/>
+  <circle cx="300" cy="492" r="48" fill="#111"/>
+  <path d="M277 469h46v46h-46z" fill="#fff"/>
+  <path d="M390 468l128 26-16 78-128-26z" fill="#000"/>
+  <path d="M56 598l68-42 72 42-16 74-92 8z" fill="#000"/>
+  <path d="M233 580l32 108h-64z" fill="#333"/>
+  <path d="M302 596h88v24h-88zm0 42h66v24h-66zm0 42h88v24h-88z" fill="#000"/>
+  <path d="M450 604l96-34 18 52-96 34z" fill="#444"/>
+  <path d="M436 684l104 26-12 48-104-26z" fill="#000"/>
+  <path d="M64 724h140v22H64z" fill="#000"/>
+  <path d="M241 724h52v52h-52z" fill="#000"/>
+  <path d="M333 724h34v52h-34zm52 0h34v52h-34z" fill="#000"/>
+  <path d="M70 88l22 22M106 88l-22 22" stroke="#fff" stroke-width="9"/>
+  <path d="M466 92l38 38M504 92l-38 38" stroke="#fff" stroke-width="8"/>
+  <path d="M107 354l26 26M133 354l-26 26" stroke="#fff" stroke-width="7"/>
+  <path d="M493 371h20M503 361v20" stroke="#000" stroke-width="8"/>
+  <path d="M108 608l22 22M130 608l-22 22" stroke="#fff" stroke-width="7"/>
+  <path d="M480 705l28 28M508 705l-28 28" stroke="#fff" stroke-width="7"/>
+  <path d="M53 42l494 716" stroke="#777" stroke-width="5"/>
+  <path d="M548 52L72 754" stroke="#999" stroke-width="4"/>
+</svg>
