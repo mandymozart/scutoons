@@ -886,3 +886,50 @@ fn a_master_opens_with_no_slot_and_its_try_on_binds_the_canvas_to_the_slot() {
     story.close_canvas();
     assert!(!story.canvas_open());
 }
+
+/// #1121 (H3): a video slot filled by a canvas (`generator:render`) plays on its lane the version its pick names, as
+/// the host hands it from the core; with nothing picked the lane keeps the "Not rendered" gap and no file is asked for.
+#[test]
+fn a_canvas_video_plays_on_its_lane_the_version_its_pick_names() {
+    let mut vectors: Value = serde_json::from_str(include_str!("../../../../server/tests/fixtures/story/story.json")).unwrap();
+    let reps = vectors["cases"][0]["chapter"]["scenes"][0]["representations"].as_array_mut().unwrap();
+    reps.iter_mut().find(|rep| rep["id"] == "story-25-video").unwrap()["ref"] = json!("generator:render");
+    let fixture = json!({
+        "toons": [{"id": "catpope", "title": {"en": "Cat Pope"}}],
+        "details": {"catpope": {
+            "entry": {"sourceLanguage": "en", "languages": ["en", "jp", "es"]},
+            "toon": {"language": "es"},
+            "seasons": [{"number": 1, "chapters": [{"number": 3}]}],
+        }},
+        "chapters": {"chapter:catpope:3": vectors["cases"][0]["chapter"]},
+        "scripts": {"season-script:catpope:1": {"locale": "de", "doc": {"text": FIXTURE_SCRIPT}}},
+    });
+    let mut story = Story::default();
+    story.load_fixture(&fixture.to_string()).unwrap();
+    descend(&mut story);
+    story.open_linked_scene(&chapter(), "story-25").unwrap();
+    assert_eq!(story.level(), &Level::Shots("story-25".into()), "inside the scene its media lanes show");
+
+    let slot = ("story-25".to_string(), "story-25-video".to_string());
+    assert_eq!(story.canvas_media_slots(), [slot.clone()], "the song names a file: only the video is a canvas's");
+    assert!(story.timeline_media_refs().contains(&"generator:render".to_string()), "nothing picked: the slot keeps its canvas address");
+    let gap = story.media.lane("generator:render", 0.0).unwrap();
+    assert!(gap.frame_at(0.5).is_none(), "no file answers a canvas address: the lane shows the gap");
+
+    let picked = "video:catpope/3/story-25-video-render-1.mp4".to_string();
+    assert!(story.set_canvas_shows(BTreeMap::from([(slot.clone(), picked.clone())])));
+    assert!(!story.set_canvas_shows(BTreeMap::from([(slot, picked.clone())])), "the same answer changes nothing");
+    let refs = story.timeline_media_refs();
+    assert!(refs.contains(&picked) && refs.contains(&"audio:winter".to_string()), "{refs:?}");
+    assert!(!refs.iter().any(|r| r.starts_with("generator:")), "{refs:?}");
+
+    let frame = |time: f64| StoryFrame { time, rgba: vec![0; STORY_FRAME[0] * STORY_FRAME[1] * 4] };
+    story
+        .receive_media(picked.clone(), StoryMedia::Video { duration: 4.0, aspect: 16.0 / 9.0, frames: vec![frame(0.0), frame(2.0)] })
+        .unwrap();
+    let start = 0.0;
+    let playing = story.media.lane(&picked, start).unwrap();
+    let (early, late) = (playing.frame_at(start + 0.5).unwrap(), playing.frame_at(start + 2.5).unwrap());
+    assert!(early.time == 0.0 && late.time == 2.0, "the lane follows the playhead through the picked video");
+    assert!(playing.frame_at(start + 4.5).is_none(), "past its end the video shows nothing");
+}

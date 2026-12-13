@@ -64,11 +64,14 @@ impl Story {
         Some((scene, rep))
     }
 
+    /// The media lanes of the cut: each song and video with its file. A canvas slot (`generator:<id>`) plays the
+    /// version its pick names, as the host set it from the core (`set_canvas_shows`); with nothing picked it keeps its
+    /// `generator:` address, which no file answers, so its lane shows the "Not rendered" gap (#1121).
     pub(super) fn media_slots(&self) -> impl Iterator<Item = MediaSlot> + '_ {
         self.cut_context()
             .into_iter()
-            .flat_map(|(scene, _)| &scene.representations)
-            .filter_map(|rep| {
+            .flat_map(|(scene, _)| scene.representations.iter().map(move |rep| (scene, rep)))
+            .filter_map(|(scene, rep)| {
                 let (id, reference, at) = match rep {
                     Representation::Song {
                         id, reference, at, ..
@@ -78,12 +81,43 @@ impl Story {
                     } => (id, reference, at),
                     _ => return None,
                 };
+                let shown = reference
+                    .starts_with("generator:")
+                    .then(|| self.canvas_shows.get(&(scene.id.clone(), id.clone())))
+                    .flatten();
                 Some(MediaSlot {
                     id: id.clone(),
-                    reference: reference.clone(),
+                    reference: shown.unwrap_or(reference).clone(),
                     start: at.unwrap_or(0.0),
                 })
             })
+    }
+
+    /// The media slots of the cut that a canvas fills (`generator:<id>`), as (story scene, representation): the host
+    /// asks the core what each shows and hands the answers to `set_canvas_shows`.
+    pub fn canvas_media_slots(&self) -> Vec<(String, String)> {
+        self.cut_context()
+            .into_iter()
+            .flat_map(|(scene, _)| scene.representations.iter().map(move |rep| (scene, rep)))
+            .filter_map(|(scene, rep)| match rep {
+                Representation::Song { id, reference, .. } | Representation::Video { id, reference, .. }
+                    if reference.starts_with("generator:") =>
+                {
+                    Some((scene.id.clone(), id.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// What the canvas slots of the cut show now (`canvas_media_slots`, answered by the core); a slot left out shows
+    /// nothing picked. `true` = it changed.
+    pub fn set_canvas_shows(&mut self, shows: std::collections::BTreeMap<(String, String), String>) -> bool {
+        if self.canvas_shows == shows {
+            return false;
+        }
+        self.canvas_shows = shows;
+        true
     }
 
     pub fn timeline_media_refs(&self) -> Vec<String> {

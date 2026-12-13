@@ -232,6 +232,9 @@ pub struct Story {
     makes: make::Makes,
     #[cfg(not(target_arch = "wasm32"))]
     media: media::MediaBook,
+    /// what each canvas slot of a media lane shows, keyed by (story scene, representation): the core's answer
+    /// (`results::story::shown`, the picked version's file), set by the host (`set_canvas_shows`, #1121)
+    canvas_shows: BTreeMap<(String, String), String>,
     #[cfg(not(target_arch = "wasm32"))]
     stage_curves: Option<(String, BTreeMap<String, deck_core::curve::Curve>)>,
     /// the deck address an Inspector "Open" press asked for; the host follows it (a tab natively) or says it

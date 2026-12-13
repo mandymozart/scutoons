@@ -343,6 +343,26 @@ pub const STILL_DRIVER: &str = "driver:still";
 /// The instructions for a still: a brief for a designer, whose picture lands on the canvas as a version.
 pub const STILL_INSTRUCTIONS: &str = "instructions:still";
 
+/// The driver of a video (#1121, H3): the member's own AI over the MCP makes a video from a captured stretch of the
+/// previs – the video a Render made on this canvas – its references and the prompts. No model is called by the app
+/// (decision 2); what it hands in lands as a version of the slot, a video like any other (TRANSFORMS §2: one kind, one lane).
+pub const VIDEO_DRIVER: &str = "driver:video";
+
+/// the video driver's Interface: the run's start, the captured video, references (optional, rule 9), the prompts, a
+/// video out
+pub(crate) fn video_driver_items() -> Vec<sp::InterfaceItem> {
+    use sp::{CarriedKind as K, Direction::*, InterfaceAccepts::*};
+    let mut references = item("references", "References", sp::Signal::Address, In, Some(vec![K::Text]), Many);
+    references.optional = Some(true);
+    vec![
+        item("start", "Start", sp::Signal::Event, In, None, Many),
+        item("video", "Video", sp::Signal::Picture, In, Some(vec![K::Video]), One),
+        references,
+        item("prompts", "Prompts", sp::Signal::Address, In, Some(vec![K::Text]), Many),
+        item("out", "Video", sp::Signal::Picture, Out, Some(vec![K::Video]), One),
+    ]
+}
+
 /// The built-in Frame (U17): one frame of a scene through a camera, made in the app with no driver – the shot's camera in
 /// its story scene's blocking (`results::story::frame`).
 pub const FRAME: &str = "frame";
@@ -678,7 +698,7 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
             "the canvas's own event – fires when this canvas's run says so; the play starts the run by hand",
         ),
         "render" => Some(RENDER_DETAIL),
-        DRIVER | STILL_DRIVER => Some("your own AI, over the MCP"),
+        DRIVER | STILL_DRIVER | VIDEO_DRIVER => Some("your own AI, over the MCP"),
         INSTRUCTIONS | STILL_INSTRUCTIONS => Some("a designer makes it; the upload lands as a version"),
         FRAME => Some(FRAME_DETAIL),
         PROMPT => Some("its text takes variables in braces: {action} and {view} from the slot, the master's own from each use"),

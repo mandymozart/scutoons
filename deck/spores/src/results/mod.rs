@@ -45,6 +45,8 @@ mod tests_show;
 #[cfg(test)]
 mod tests_shot_picture;
 #[cfg(test)]
+mod tests_previs_video;
+#[cfg(test)]
 mod tests_far;
 
 use pick::{PickChange, PickSpore, Trigger};

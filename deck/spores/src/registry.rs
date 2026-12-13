@@ -249,6 +249,7 @@ fn generators(_: &Sources) -> Vec<Candidate> {
         Candidate::new(builtin::FRAME, "Frame", sp::Family::Action, builtin::frame_items()),
         Candidate::new(builtin::STILL_DRIVER, "Driver for a still", sp::Family::Action, builtin::still_driver_items()),
         Candidate::new(builtin::STILL_INSTRUCTIONS, "Instructions for a still", sp::Family::Action, builtin::still_instructions_items()),
+        Candidate::new(builtin::VIDEO_DRIVER, "Driver for a video", sp::Family::Action, builtin::video_driver_items()),
         Candidate::new("pick", "Pick", sp::Family::Action, pick),
         Candidate::new(builtin::PROMPT, "Prompt", sp::Family::Variable, vec![builtin::prompt_item("")]),
     ]
@@ -409,7 +410,7 @@ mod tests {
         let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig), library: &[], far: &[], scenes: &[] };
         let mut shipped = vec![
             "event:hand", "event:changed", "event:canvas:started", "event:canvas:succeeded", "event:canvas:failed",
-            "event:canvas:refused", "event:canvas:picked", "render", "driver", "instructions", "frame", "driver:still", "instructions:still", "pick",
+            "event:canvas:refused", "event:canvas:picked", "render", "driver", "instructions", "frame", "driver:still", "instructions:still", "driver:video", "pick",
             "prompt", "condition", "loop", "wildcard:slot", "wildcard:shot",
             "wildcard:canon", "wildcard:sketches",
         ];
