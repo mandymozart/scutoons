@@ -10,7 +10,7 @@ The rules, the loop and the order of the work are on one page: `agents/research/
 A new shepherd reads that page only. The block below is written by its script.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-12T09:38+01:00 — main 5add847fe, not pushed
+STATE 2026-12-13T11:51+01:00 — main db36265df, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: idle #None —  [-]
 - Claude B: idle #None —  [-]
@@ -19,7 +19,7 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral B: parked #None — Out of credits (owner 2026-12-11): no tasks until the owner says so [list-20261209-mistral-b-u3]
 - Mistral C: parked #None — Out of credits (owner 2026-12-11): no tasks until the owner says so [list-20261209-mistral-c-prep2]
 - Devin A: idle #None —  [-]
-- Devin B: returned #1049 — not merged: work saved on feature/1049-map-path; the map check fails on a fresh stack (map entity has no content) [list-20261212-devin-b-1049a]
+- Devin B: idle #None —  [-]
 - Devin C: idle #None —  [-]
 - DeepSeek A: idle #None —  [-]
 - DeepSeek B: idle #None —  [-]
