@@ -19,7 +19,7 @@ for SCUTOONS, the owner's words win over both. The law is RULES.md (B = sessions
 
 ## Starting a worker (model and effort)
 Who starts a worker is `starters` in `agents/shepherd.json`: Claude workers are the shepherd's own subagents (Agent tool, description starts with
-`#N`), Codex workers the shepherd starts with the `codex exec` line `dispatch` prints, Devin and DeepSeek workers their watcher session (the owner
+`#N`), Codex workers the shepherd starts with the `codex exec` line `dispatch` prints plus `--dangerously-bypass-approvals-and-sandbox` ([codex-sandbox]), Devin and DeepSeek workers their watcher session (the owner
 says "you are the <vendor> lane watcher for scutoons"). Every worker's prompt is one line, `python C:/Development/agents/lanes/lane.py brief
 scutoons <marker>`; SCUTOONS's own part is `agents/LANE-BRIEF.md`. The model per vendor and tier is `agents/lanes.json`: Devin on SWE 2.1 only and
 DeepSeek on V4.1 Flash high only, both free; Claude only for new shared contracts, joins that clash in meaning and proofs (owner 2026-12-08
