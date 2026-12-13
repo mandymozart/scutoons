@@ -1,0 +1,15 @@
+{
+  "order": "agents/research/redesign/unification/order.json",
+  "project": "scutoons",
+  "merge_target": "order/deck-unification",
+  "lanes": ["claude-a", "claude-b", "codex-a", "codex-b", "devin-a", "devin-b", "deepseek-a", "deepseek-b"],
+  "starters": {"claude": "shepherd", "codex": "shepherd", "devin": "watcher", "deepseek": "watcher"},
+  "checks": [
+    "the ticket's Checks, in one script under scripts/heavy-lock.mjs",
+    "npm run check:core-only (deck, shared, viewer, creator work)",
+    "the diff check before a merge (agents/AUDIT.md 3.4)",
+    "per epic and at the order's end: node scripts/deck-ci.mjs --no-release and npm run check, under the heavy lock"
+  ],
+  "brief": "agents/LANE-BRIEF.md",
+  "code": ["deck", "tools", "shared", "server", "viewer", "creator", "scripts", "package.json", "package-lock.json"]
+}
