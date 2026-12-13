@@ -5,6 +5,7 @@ namespace Scutoons\Http\Controllers;
 
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
+use Scutoons\Domain\Access\ToonGrants;
 use Scutoons\Domain\ApiError;
 use Scutoons\Domain\Assets\AssetUsages;
 use Scutoons\Domain\Assets\IdleCheck;
@@ -62,21 +63,23 @@ use stdClass;
  */
 final class EntitiesController
 {
-    public function __construct(private readonly EntityStore $store, private readonly Roles $roles, private readonly AssetUsages $usages, private readonly Reviews $reviews, private readonly ContentSchemas $schemas, private readonly FlowCheck $flow, private readonly ItemPlacements $placements, private readonly CatalogDocs $docs, private readonly MapRefs $mapRefs, private readonly Scenes $scenes, private readonly PublishDependencies $dependencies, private readonly IdleCheck $idles)
+    public function __construct(private readonly EntityStore $store, private readonly Roles $roles, private readonly AssetUsages $usages, private readonly Reviews $reviews, private readonly ContentSchemas $schemas, private readonly FlowCheck $flow, private readonly ItemPlacements $placements, private readonly CatalogDocs $docs, private readonly MapRefs $mapRefs, private readonly Scenes $scenes, private readonly PublishDependencies $dependencies, private readonly IdleCheck $idles, private readonly ToonGrants $toonGrants)
     {
     }
 
     public function index(Request $request, Response $response): Response
     {
-        $this->creator($request);
+        $user = $this->creator($request);
         $query = $request->getQueryParams();
         if (is_string($query['kinds'] ?? null)) {
             $kinds = array_values(array_filter(array_map('trim', explode(',', $query['kinds']))));
             if (in_array('show', $kinds, true)) throw new ApiError(403, 'forbidden', 'A show goes through /api/shows.', ['role' => Roles::LIVE]);
             if (in_array('scene', $kinds, true)) throw self::sceneRoute();
-            return Json::response($response, 200, ['status' => 'success', 'entities' => $this->store->withContent($kinds, ($query['content'] ?? 'draft') !== 'published')]);
+            $entities = $this->store->withContent($kinds, ($query['content'] ?? 'draft') !== 'published');
+            return Json::response($response, 200, ['status' => 'success', 'entities' => $this->visibleChapters($entities, (string) $user['id'])]);
         }
         $index = $this->store->index(array_key_exists('toon', $query) ? $query['toon'] : null);
+        $index['entities'] = $this->visibleChapters($index['entities'], (string) $user['id']);
         // a factory module is read-only and built in the catalog: an old draft of it is never something to publish
         $factory = array_flip($this->docs->factoryModuleKeys());
         if ($factory !== []) $index['entities'] = array_map(fn(array $e) => isset($factory[$e['key']]) ? $e + ['read_only' => true] : $e, $index['entities']);
@@ -86,12 +89,16 @@ final class EntitiesController
     /** @param array{key: string} $args */
     public function get(Request $request, Response $response, array $args): Response
     {
-        $key = (string) EntityKey::parse($args['key']);
-        $this->creator($request, $args['key']);
-        if (NewestVersion::asked($request)) return NewestVersion::answer($request, $response, $this->store, $key);
+        $key = EntityKey::parse($args['key']);
         $query = $request->getQueryParams();
-        $row = $this->store->read($key, ($query['draft'] ?? '') === '1', isset($query['version']) ? (int) $query['version'] : 0);
-        if (($query['wrap'] ?? '') === '1') return Json::response($response, 200, $this->store->wrapped($row));
+        $draft = ($query['draft'] ?? '') === '1';
+        $version = (int) ($query['version'] ?? 0);
+        $newest = NewestVersion::asked($request);
+        $wrap = ($query['wrap'] ?? '') === '1';
+        $this->requireRead($request, $key, $draft || $version > 0 || $newest, editorOnly: $wrap && !$newest);
+        if ($newest) return NewestVersion::answer($request, $response, $this->store, (string) $key);
+        $row = $this->store->read((string) $key, $draft, $version);
+        if ($wrap) return Json::response($response, 200, $this->store->wrapped($row));
         $response->getBody()->write((string) $row['json']);
         return $response->withStatus(200)
             ->withHeader('Content-Type', 'application/json; charset=utf-8')
@@ -477,9 +484,9 @@ final class EntitiesController
     /** @param array{key: string} $args */
     public function versions(Request $request, Response $response, array $args): Response
     {
-        $key = (string) EntityKey::parse($args['key']);
-        $this->creator($request, $args['key']);
-        return Json::response($response, 200, $this->store->versions($key, (int) ($request->getQueryParams()['limit'] ?? 100)));
+        $key = EntityKey::parse($args['key']);
+        $this->requireRead($request, $key, true, editorOnly: true);
+        return Json::response($response, 200, $this->store->versions((string) $key, (int) ($request->getQueryParams()['limit'] ?? 100)));
     }
 
     /** @param array{key: string, action: string} $args */
@@ -504,6 +511,36 @@ final class EntitiesController
         if ($args['action'] === 'publish') $this->reviews->markPublished($user, $key, (int) $result['version']['id']);
         $this->usages->reindexEntity($key);
         return Json::response($response, 200, $result);
+    }
+
+    private function requireRead(Request $request, EntityKey $key, bool $draft, bool $editorOnly): void
+    {
+        if ($key->kind === 'chapter' && $key->toon !== null && $draft) {
+            $user = $editorOnly ? $this->creator($request) : CurrentSession::of($request)->requireUser();
+            $this->toonGrants->scope((string) $user['id'])->require([$key->toon]);
+            return;
+        }
+        $this->creator($request, (string) $key);
+    }
+
+    /**
+     * The chapter index also includes unpublished keys and newest version ids.
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function visibleChapters(array $rows, string $userId): array
+    {
+        $scope = null;
+        $visible = [];
+        foreach ($rows as $row) {
+            if ($row['kind'] === 'chapter') {
+                $key = EntityKey::parse($row['key']);
+                $scope ??= $this->toonGrants->scope($userId);
+                if ($key->toon === null || !$scope->allows([$key->toon])) continue;
+            }
+            $visible[] = $row;
+        }
+        return $visible;
     }
 
     /** @return array<string, mixed> */

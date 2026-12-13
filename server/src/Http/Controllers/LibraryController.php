@@ -5,6 +5,7 @@ namespace Scutoons\Http\Controllers;
 
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
+use Scutoons\Domain\Access\ToonGrants;
 use Scutoons\Domain\ApiError;
 use Scutoons\Domain\Catalog\CatalogValidator;
 use Scutoons\Domain\Library\Answer;
@@ -54,6 +55,7 @@ final class LibraryController
         private readonly DevicePresets $devicePresets,
         private readonly Experiences $experiences,
         private readonly PlacementVersions $placements,
+        private readonly ToonGrants $toonGrants,
     ) {
     }
 
@@ -80,7 +82,7 @@ final class LibraryController
     public function chapter(Request $request, Response $response, array $args): Response
     {
         $locale = $this->locale($request);
-        return $this->send($request, $response, $this->library->chapter($args['toon'], (int) $args['number'], $locale, $this->draft($request)));
+        return $this->send($request, $response, $this->library->chapter($args['toon'], (int) $args['number'], $locale, $this->draft($request, $args['toon'])));
     }
 
     /**
@@ -191,11 +193,16 @@ final class LibraryController
         return $locale;
     }
 
-    /** `?draft=1` = creator preview (401 without a session, 403 without the role) */
-    private function draft(Request $request): bool
+    /** `?draft=1` = creator preview, or a chapter draft for an account with rights to its toon. */
+    private function draft(Request $request, ?string $chapterToon = null): bool
     {
         if (($request->getQueryParams()['draft'] ?? '') !== '1') return false;
-        $this->roles->requireContentEditor(CurrentSession::of($request)->user());
+        $session = CurrentSession::of($request);
+        if ($chapterToon !== null) {
+            $this->toonGrants->scope((string) $session->requireUser()['id'])->require([$chapterToon]);
+        } else {
+            $this->roles->requireContentEditor($session->user());
+        }
         return true;
     }
 

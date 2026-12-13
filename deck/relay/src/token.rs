@@ -4,7 +4,7 @@
 //! without its header (one algorithm, nothing to negotiate). Without a secret (`LIVE_TOKEN_SECRET` unset) the relay runs
 //! in dev mode: any non-empty token passes, and it says so at start.
 //! #478: a client's proof (`hello.proof`, the API's `GET /api/live/proof`) is the same scheme over
-//! `{ session, facts: { account, approved }, exp }` – the facts a role's filter asks that only the API knows. A token is no
+//! `{ session, facts: { account, approved, draft_toons? }, exp }` – facts that only the API knows. A token is no
 //! proof and a proof no token: each payload lacks the other's required field. In dev mode a proof's facts are taken as stated.
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine;
@@ -34,6 +34,28 @@ pub struct Facts {
     /// an approved (paired) deck
     #[serde(default)]
     pub approved: bool,
+    /// The API resolves account roles and grants before issuing this scope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_toons: Option<DraftToons>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftToons {
+    all: bool,
+    toons: Vec<String>,
+    #[serde(skip)]
+    verified_until: Option<i64>,
+}
+
+impl Facts {
+    /// Check every toon involved before sharing hosted draft canvas metadata. `now` is Unix seconds.
+    pub fn may_read_hosted_draft(&self, required: &[&str], now: i64) -> bool {
+        !required.is_empty()
+            && self.draft_toons.as_ref().is_some_and(|scope| {
+                scope.verified_until.is_some_and(|exp| now < exp)
+                    && (scope.all || required.iter().all(|toon| scope.toons.iter().any(|allowed| allowed.as_str() == *toon)))
+            })
+    }
 }
 
 /// #478: a proof's payload – the facts for one session until `exp` (unix seconds); the field order is the API's
@@ -81,12 +103,16 @@ pub fn verify(secret: &[u8], token: &str, session: &str, role: Role, now: i64) -
 /// #478: the facts of a proof for `session` at `now` (unix seconds) – signature, session and expiry checked. Without a
 /// secret (dev mode) the signature is not checked: the facts are taken as stated, as any session token passes there.
 pub fn proof(secret: Option<&[u8]>, token: &str, session: &str, now: i64) -> Result<Facts, &'static str> {
-    let p: Proof = open(secret, token)?;
+    let mut p: Proof = open(secret, token)?;
     if p.session != session {
         return Err("proof for another session");
     }
     if p.exp <= now {
         return Err("proof expired");
+    }
+    // Unsigned development proofs can still take live roles, but cannot authorize private draft discovery.
+    if let Some(scope) = &mut p.facts.draft_toons {
+        scope.verified_until = secret.map(|_| p.exp);
     }
     Ok(p.facts)
 }
@@ -147,7 +173,7 @@ mod tests {
 
     #[test]
     fn a_proof_and_a_token_are_not_each_other() {
-        let facts = Facts { account: vec![Account::Member], approved: false };
+        let facts = Facts { account: vec![Account::Member], approved: false, ..Facts::default() };
         let p = sign(SECRET, &Proof { session: "A7K2".into(), facts: facts.clone(), exp: 2_000 });
         assert_eq!(proof(Some(SECRET), &p, "A7K2", 1_000), Ok(facts.clone()));
         assert_eq!(verify(SECRET, &p, "A7K2", Role::Conductor, 1_000), Err("malformed token"), "a proof is no session token");
@@ -157,5 +183,30 @@ mod tests {
         assert_eq!(proof(None, &sign(b"", &Proof { session: "A7K2".into(), facts: facts.clone(), exp: 2_000 }), "A7K2", 1_000), Ok(facts));
         assert_eq!(proof(None, &p, "B000", 1_000), Err("proof for another session"));
         assert_eq!(proof(None, &p, "A7K2", 2_000), Err("proof expired"));
+    }
+
+    #[test]
+    fn hosted_draft_discovery_needs_a_verified_scope_for_every_toon() {
+        let signed_scope = |role: &str, all: bool, toons: &[&str]| {
+            sign(SECRET, &serde_json::json!({
+                "session": "A7K2", "exp": 2000,
+                "facts": { "account": [role], "approved": false, "draft_toons": { "all": all, "toons": toons } }
+            }))
+        };
+        let admin = signed_scope("admin", true, &[]);
+        let creator = signed_scope("creator", false, &["first", "second"]);
+        let owner = signed_scope("member", false, &["first"]);
+        for (token, may_read_both) in [(&admin, true), (&creator, true), (&owner, false)] {
+            let facts = proof(Some(SECRET), token, "A7K2", 1000).unwrap();
+            assert!(facts.may_read_hosted_draft(&["first"], 1000));
+            assert_eq!(facts.may_read_hosted_draft(&["first", "second"], 1000), may_read_both);
+            assert!(!facts.may_read_hosted_draft(&[], 1000));
+            assert!(!facts.may_read_hosted_draft(&["first"], 2000), "expiry while connected");
+        }
+        assert!(!Facts::default().may_read_hosted_draft(&["first"], 1000));
+        let old_proof = sign(SECRET, &Proof { session: "A7K2".into(), facts: Facts { account: vec![Account::Admin], ..Facts::default() }, exp: 2000 });
+        assert!(!proof(Some(SECRET), &old_proof, "A7K2", 1000).unwrap().may_read_hosted_draft(&["first"], 1000));
+        assert!(!proof(None, &admin, "A7K2", 1000).unwrap().may_read_hosted_draft(&["first"], 1000));
+        assert_eq!(proof(Some(b"other key"), &admin, "A7K2", 1000), Err("bad signature"));
     }
 }

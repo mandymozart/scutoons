@@ -5,13 +5,17 @@ namespace Scutoons\Tests\Http;
 
 use ParagonIE_Sodium_Compat;
 use Psr\Http\Message\ResponseInterface;
+use Scutoons\Domain\Access\ToonGrants;
 use Scutoons\Domain\Auth\ApiTokens;
 use Scutoons\Domain\Auth\Sessions;
+use Scutoons\Domain\Content\EntityKey;
+use Scutoons\Domain\Content\EntityStore;
 use Scutoons\Domain\Decks\Decks;
 use Scutoons\Domain\Live\LiveSessions;
 use Scutoons\Domain\Roles\Roles;
 use Scutoons\Infrastructure\Clock\Clock;
 use Scutoons\Infrastructure\Config\Settings;
+use Scutoons\Infrastructure\Database\MigrationRunner;
 use Scutoons\Kernel;
 use Scutoons\Tests\TestCase;
 use Slim\Psr7\Factory\ServerRequestFactory;
@@ -88,6 +92,93 @@ final class LiveProofApiTest extends TestCase
         self::assertSame($v['facts'], self::claims($v['proof'], $v['secret'])['facts']);
     }
 
+    public function testDraftReadsAndLiveProofUseTheSameToonGrants(): void
+    {
+        $store = $this->get(EntityStore::class);
+        foreach (['lane-first', 'lane-second', 'lane-third'] as $toon) {
+            $store->insert(EntityKey::parse("toon:$toon"), '{}', null, 'draft', null);
+            $version = $store->insert(EntityKey::parse("chapter:$toon:1"), '{"title":"Synthetic draft"}', null, 'draft', null);
+        }
+        [$admin] = $this->session([Roles::ADMIN], 'admin@scutoons.test');
+        [$creator, $creatorUser] = $this->session([Roles::CREATOR], 'creator@scutoons.test');
+        [$member, $memberUser] = $this->session([Roles::LIVE], 'member@scutoons.test');
+        $creatorId = (string) $creatorUser['id'];
+        $memberId = (string) $memberUser['id'];
+        $grants = [
+            ['toon' => 'lane-first', 'access' => 'owner'],
+            ['toon' => 'lane-second', 'access' => 'use'],
+        ];
+        foreach ([$creatorId, $memberId] as $id) {
+            $r = $this->request('PUT', "/api/admin/users/$id/toon-grants", $admin, body: ['grants' => $grants]);
+            self::assertSame(200, $r->getStatusCode(), (string) $r->getBody());
+            self::assertSame($grants, self::json($r)['grants']);
+        }
+        $grantPath = "/api/admin/users/$creatorId/toon-grants";
+        self::assertSame(403, $this->request('PUT', $grantPath, $creator, body: ['grants' => []])->getStatusCode());
+        self::assertSame(400, $this->request('PUT', $grantPath, $admin, body: ['grants' => (object) []])->getStatusCode());
+        self::assertSame(422, $this->request('PUT', $grantPath, $admin, body: ['grants' => [['toon' => 'absent', 'access' => 'use']]])->getStatusCode());
+        self::assertSame($grants, self::json($this->request('GET', $grantPath, $admin))['grants']);
+
+        $draft = fn(string $toon): string => "/api/entities/chapter:$toon:1?draft=1";
+        self::assertSame(401, $this->request('GET', $draft('lane-first'))->getStatusCode());
+        self::assertSame(200, $this->request('GET', $draft('lane-third'), $admin)->getStatusCode());
+        $deck = $this->deck($creator);
+        foreach ([$creator, $deck] as $auth) {
+            self::assertSame(200, $this->request('GET', $draft('lane-second'), $auth)->getStatusCode());
+            self::assertSame(403, $this->request('GET', $draft('lane-third'), $auth)->getStatusCode());
+        }
+        self::assertSame(200, $this->request('GET', $draft('lane-first'), $member)->getStatusCode());
+        self::assertSame(403, $this->request('GET', $draft('lane-second'), $member)->getStatusCode());
+        foreach (["?version=$version", '?only=version', '/versions'] as $suffix) {
+            self::assertSame(403, $this->request('GET', '/api/entities/chapter:lane-third:1' . $suffix, $creator)->getStatusCode());
+        }
+        foreach (['?kinds=chapter', '?toon=lane-third'] as $query) {
+            $r = $this->request('GET', '/api/entities' . $query, $creator);
+            self::assertSame(200, $r->getStatusCode());
+            self::assertNotContains('chapter:lane-third:1', array_column(self::json($r)['entities'], 'key'));
+        }
+
+        $scope = $this->get(ToonGrants::class)->scope($creatorId);
+        self::assertTrue($scope->allows(['lane-first', 'lane-second']));
+        self::assertFalse($scope->allows(['lane-first', 'lane-third']));
+        $facts = function (array $auth): array {
+            $r = $this->request('GET', '/api/live/proof?session=A7K2', $auth);
+            self::assertSame(200, $r->getStatusCode());
+            return self::claims(self::json($r)['proof'], 'proof-test-secret')['facts'];
+        };
+        self::assertSame(['all' => true, 'toons' => []], $facts($admin)['draft_toons']);
+        self::assertSame(['all' => false, 'toons' => ['lane-first', 'lane-second']], $facts($creator)['draft_toons']);
+        self::assertSame($facts($creator)['draft_toons'], $facts($deck)['draft_toons']);
+        self::assertSame(['all' => false, 'toons' => ['lane-first']], $facts($member)['draft_toons']);
+
+        self::assertSame(200, $this->request('PUT', $grantPath, $admin, body: ['grants' => []])->getStatusCode());
+        self::assertSame(403, $this->request('GET', $draft('lane-second'), $deck)->getStatusCode());
+        self::assertArrayNotHasKey('draft_toons', $facts($creator));
+    }
+
+    public function testToonGrantMigrationPlansAndReplays(): void
+    {
+        $file = '2026-12-13-toon-grants.mysql.sql';
+        $runner = new MigrationRunner($this->db, self::root() . '/migrations');
+        $this->db->exec('DROP TABLE user_toon_grants');
+        $this->db->run('DELETE FROM schema_migrations WHERE name = ?', [$file]);
+        $plans = $runner->plan();
+        self::assertCount(1, $plans);
+        self::assertSame([$file, 'ddl', false, null], [$plans[0]['name'], $plans[0]['kind'], $plans[0]['dry_run'], $plans[0]['error']]);
+        self::assertCount(1, $plans[0]['statements']);
+        [$creator] = $this->session([Roles::CREATOR], 'creator@scutoons.test');
+        self::assertSame(403, $this->request('GET', '/api/entities/chapter:lane-first:1?draft=1', $creator)->getStatusCode());
+
+        $log = static fn(string $line) => null;
+        $runner->applyFile($file, $log);
+        $user = $this->user('owner@scutoons.test');
+        $this->db->run("INSERT INTO user_toon_grants (user_id, toon_id, access) VALUES (?, 'lane-first', 'owner')", [$user['id']]);
+        self::assertSame(1, $runner->applyFile($file, $log)['statements']);
+        self::assertSame('owner', $this->db->value('SELECT access FROM user_toon_grants WHERE user_id = ?', [$user['id']]));
+        $this->db->run('DELETE FROM users WHERE id = ?', [$user['id']]);
+        self::assertNull($this->db->value('SELECT access FROM user_toon_grants WHERE user_id = ?', [$user['id']]));
+    }
+
     /**
      * The claims of a signed proof, its signature checked
      * @return array<string, mixed>
@@ -102,11 +193,17 @@ final class LiveProofApiTest extends TestCase
     /**
      * @param array<string, string> $headers
      * @param array<string, string> $settings
+     * @param array<string, mixed>|null $body
      */
-    private function request(string $method, string $uri, array $headers = [], array $settings = []): ResponseInterface
+    private function request(string $method, string $uri, array $headers = [], array $settings = [], ?array $body = null): ResponseInterface
     {
         $request = (new ServerRequestFactory())->createServerRequest($method, "http://localhost$uri", ['REMOTE_ADDR' => '127.0.0.1']);
         foreach ($headers as $name => $value) $request = $request->withHeader($name, $value);
+        if ($body !== null) {
+            $request = $request->withHeader('Content-Type', 'application/json');
+            $request->getBody()->write((string) json_encode($body));
+            $request->getBody()->rewind();
+        }
         $container = Kernel::container(Settings::fixed(self::root(), $settings + $this->settings()));
         $container->set(Clock::class, $this->clock);
         return Kernel::app($container)->handle($request);

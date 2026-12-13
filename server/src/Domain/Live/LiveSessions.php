@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Scutoons\Domain\Live;
 
+use Scutoons\Domain\Access\ToonScope;
 use Scutoons\Domain\Roles\Roles;
 use Scutoons\Infrastructure\Clock\Clock;
 use Scutoons\Infrastructure\Config\Settings;
@@ -52,9 +53,11 @@ final class LiveSessions
      * @param list<string> $account
      * @return array{proof: string, expires_in: int, dev: bool}
      */
-    public function proof(string $code, array $account, bool $approved): array
+    public function proof(string $code, array $account, bool $approved, ToonScope $toonScope): array
     {
-        $claims = ['session' => $code, 'facts' => ['account' => $account, 'approved' => $approved], 'exp' => $this->clock->time() + self::PROOF_SECONDS];
+        $facts = ['account' => $account, 'approved' => $approved];
+        if (($draftToons = $toonScope->proof()) !== null) $facts['draft_toons'] = $draftToons;
+        $claims = ['session' => $code, 'facts' => $facts, 'exp' => $this->clock->time() + self::PROOF_SECONDS];
         return ['proof' => self::sign($this->settings->get('LIVE_TOKEN_SECRET'), $claims), 'expires_in' => self::PROOF_SECONDS, 'dev' => $this->dev()];
     }
 

@@ -62,7 +62,7 @@ final class NewestVersionApiTest extends TestCase
         $no = $this->request('GET', $path, $reader);
         self::assertSame([403, 'forbidden'], [$no->getStatusCode(), self::json($no)['error'] ?? null]);
         [$creator] = $this->session([Roles::CREATOR], 'creator@scutoons.test');
-        $missing = $this->request('GET', '/api/entities/chapter:catpope:99?only=version', $creator);
+        $missing = $this->request('GET', '/api/entities/character:unlisted?only=version', $creator);
         self::assertSame([404, 'not_found'], [$missing->getStatusCode(), self::json($missing)['error'] ?? null]);
         self::assertSame(400, $this->request('GET', '/api/entities/bogus:thing?only=version', $creator)->getStatusCode());
         self::assertSame(403, $this->request('GET', '/api/entities/show:gala?only=version', $creator)->getStatusCode(), 'a show goes through /api/shows');

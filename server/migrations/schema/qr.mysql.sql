@@ -80,6 +80,14 @@ CREATE TABLE IF NOT EXISTS `users` (
   UNIQUE KEY `users_email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+CREATE TABLE IF NOT EXISTS `user_toon_grants` (
+  `user_id` CHAR(36) NOT NULL,
+  `toon_id` VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `access` ENUM('use', 'owner') NOT NULL,
+  PRIMARY KEY (`user_id`, `toon_id`),
+  CONSTRAINT `user_toon_grants_user_fk` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 -- One per "send me a login email": magic-link token and 6-digit code, stored as hashes only.
 -- claim_* = a code (and the chosen item/variant) to claim when the login is confirmed.
 CREATE TABLE IF NOT EXISTS `login_requests` (

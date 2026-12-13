@@ -700,7 +700,7 @@ async fn a_vote_with_a_filter_reaches_counts_and_takes_only_who_passes_over_the_
     let config = relay::Config { token_secret: Some(secret.clone()), ..relay::Config::default() };
     tokio::spawn(relay::serve(listener, Arc::new(Relay::with_config(config))));
     let exp = now_ms() / 1000 + 600;
-    let proof = |key: &[u8]| Some(sign(key, &Proof { session: "WHERE".into(), facts: Facts { account: vec![Account::Member], approved: false }, exp }));
+    let proof = |key: &[u8]| Some(sign(key, &Proof { session: "WHERE".into(), facts: Facts { account: vec![Account::Member], ..Facts::default() }, exp }));
     let hello = |role: Role, group: Option<&str>, device: Option<&str>, proof: Option<String>| Hello {
         code: "WHERE".into(),
         role,

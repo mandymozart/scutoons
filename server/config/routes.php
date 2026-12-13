@@ -571,6 +571,8 @@ return static function (App $app): void {
         $admin->get('/reading', [ReadingController::class, 'stats']);
         $admin->put('/users/{id}/roles/{role}', [UsersController::class, 'grant']);
         $admin->delete('/users/{id}/roles/{role}', [UsersController::class, 'revoke']);
+        $admin->get('/users/{id}/toon-grants', [UsersController::class, 'toonGrants']);
+        $admin->put('/users/{id}/toon-grants', [UsersController::class, 'setToonGrants']);
         $admin->get('/review-rules', [UsersController::class, 'reviewRules']);
         $admin->put('/users/{id}/review-rules/{toon}/{rule}', [UsersController::class, 'addReviewRule']);
         $admin->delete('/users/{id}/review-rules/{toon}/{rule}', [UsersController::class, 'removeReviewRule']);

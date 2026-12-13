@@ -643,6 +643,16 @@ save is a new version; per key at most **one** version is `published`, the newes
 library (below); everything here needs a content editor: role `creator` – or, **for now** (owner 2026-10-01), `admin`
 (`Roles::CONTENT_EDITORS`, see "Roles"); otherwise `401` / `403 forbidden { role: "creator" }`.
 
+Hosted chapter drafts (#301) use the signed-in account's toon scope, including for a paired deck. `draft=1`, an
+explicit version and the newest-version check require access to the chapter's toon. The creator's chapter index and
+bulk reads include only chapters in that scope. Wrapped reads and history also require the content editor role.
+Library chapter previews use the same toon scope. Public chapter reads use the library's publication rules.
+
+Admins can read or replace an account's list with `GET` or `PUT /api/admin/users/{id}/toon-grants`. The request to
+replace it is `{ "grants": [{ "toon": "<id>", "access": "use" }] }`. `access` is `use` or `owner`, and an empty
+list revokes all entries. Admins can read every toon. Creators can read both kinds of entry on their list. Other
+signed-in accounts can read their `owner` entries. A request outside the scope returns `403 toon_access_required`.
+
 - **Validation** (minimal, the creator checks the TypeScript types): a valid key (`400 invalid_key`), body JSON object
   or array, `CONTENT_MAX_BYTES` (default 2 MB). JSON is decoded as objects and stored re-encoded (unescaped
   unicode/slashes), so `{}` stays `{}`.
@@ -919,6 +929,11 @@ Handshake, then approval, then data (agents/research/CYBERDECKS.md §9). Code: `
   dev mode takes the facts as stated; a relay with a secret refuses them – the client is a guest). `401` nobody signed in (a
   guest needs no proof) · `403 not_for_ai` · `400 invalid_session` (letters, digits, `-`, `_`; 1–64). The shared test vector
   with the relay: `deck/protocol/fixtures/live-proof.json`.
+- A proof can also carry `facts.draft_toons` with `all` (boolean) and `toons` (list of ids). The API resolves these
+  rights using the chapter draft policy before signing. Before forwarding hosted draft canvas metadata, the relay
+  must check the receiver's verified scope against every involved toon. Missing, expired or development-mode proofs
+  grant no draft discovery. Updates to grants affect API reads and new proofs immediately. A proof already accepted by
+  the relay can authorize reads of metadata until it expires or the client supplies a replacement.
 
 ## Scenes (2026-11-11, #243; format 2 2026-11-12, #489 – migration 2026-11-12-scene-format-2)
 
