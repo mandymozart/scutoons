@@ -94,7 +94,26 @@ const promo = (() => {
 })();
 const world = Object.fromEntries(await Promise.all(['de', 'en'].map(async (l) => [l, await (await fetch(`${api}/library/map?locale=${l}&toon=catpope`)).json()])));
 const bundle = Object.fromEntries(await Promise.all(['de', 'en'].map(async (l) => [l, await (await fetch(`${api}/library/toons/catpope?locale=${l}`)).json()])));
-const mapEntity = await (await fetch(`${api}/entities/map?draft=1&wrap=1`, { headers: auth })).json();
+// The world map is stored as a collection (`map` + one document per place / route / region, agents/MAP-DOCUMENTS.md).
+// The check composes it exactly as the builder does and restores the documents it touched, never one monolithic `map`.
+const MAP_KINDS = 'map,place,route,region';
+async function mapRows(content = 'draft') {
+	const res = await fetch(`${api}/entities?kinds=${MAP_KINDS}&content=${content}`, { headers: auth });
+	const body = await res.json().catch(() => null);
+	if (!res.ok || !Array.isArray(body?.entities)) throw new Error(`map collection ${res.status}: ${JSON.stringify(body)?.slice(0, 200)}`);
+	return body.entities;
+}
+const withoutEntryMeta = (doc) => Object.fromEntries(Object.entries(doc ?? {}).filter(([k]) => !['id', 'removed', 'accepted_warnings'].includes(k)));
+function composeMap(rows) {
+	const settings = rows.find((e) => e.key === 'map')?.content;
+	if (!settings || typeof settings !== 'object') return null;
+	const part = (kind) => rows.filter((e) => e.kind === kind && e.content && typeof e.content === 'object' && !e.content.removed).map((e) => ({ id: e.key.slice(kind.length + 1), ...withoutEntryMeta(e.content) }));
+	const out = { ...settings, locations: part('place'), routes: part('route'), regions: part('region') };
+	if (!out.regions.length) delete out.regions;
+	return out;
+}
+const initialMapRows = await mapRows();
+const initialMap = composeMap(initialMapRows);
 
 /** a #rrggbb / #rgb colour as the browser reports it */
 function rgb(hex) {
@@ -497,7 +516,11 @@ async function member() {
 // ── builder ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 async function builder() {
 	console.log('builder (creator /map)');
-	const content = mapEntity.content; // the newest version: what the builder shows
+	const content = initialMap; // the newest versions, composed as the builder shows them
+	if (!content || !Array.isArray(content.locations)) {
+		report('the stored world map collection composes (map + place/route/region documents)', [JSON.stringify({ rows: initialMapRows.length, settings: !!initialMapRows.find((e) => e.key === 'map')?.content })]);
+		return;
+	}
 	const unlocks = (await (await fetch(`${api}/creator/flow-index`, { headers: auth })).json())?.placeUnlocks ?? {};
 	// 17. every hidden place is unlocked by some unlockLocation event (in any toon's documents – the flow index the builder
 	//     reads), and every event names a place of the map (an unknown place fizzles in the reader, §8.5a) – read only.
@@ -610,8 +633,9 @@ async function builder() {
 		}
 	}
 
-	if (mapEntity?.published?.id !== mapEntity?.version?.id) {
-		report('the map has no unpublished draft (the check never touches work in progress)', [`newest version ${mapEntity?.version?.id} ≠ published ${mapEntity?.published?.id} – publish or discard it first`]);
+	const unpublishedMap = initialMapRows.filter((e) => e.published !== e.latest && !e.same_as_published).map((e) => e.key);
+	if (unpublishedMap.length) {
+		report('the map has no unpublished draft (the check never touches work in progress)', [`unpublished map documents: ${unpublishedMap.join(', ')} – publish or discard them first`]);
 		return;
 	}
 	const entryBefore = await (await fetch(`${api}/entities/toon:catpope?draft=1&wrap=1`, { headers: auth })).json();
@@ -619,10 +643,32 @@ async function builder() {
 		report('the toon entry toon:catpope has no unpublished draft', [`newest ${entryBefore?.version?.id} ≠ published ${entryBefore?.published?.id}`]);
 		return;
 	}
-	const original = mapEntity.content;
+	const original = initialMap;
+	const rowsBefore = new Map(initialMapRows.map((e) => [e.key, e]));
 	restoreMap = async () => {
-		const put = await fetch(`${api}/entities/map`, { method: 'PUT', headers: auth, body: JSON.stringify({ content: original, message: 'check-map: restore' }) });
-		if (put.ok) await fetch(`${api}/entities/map/publish`, { method: 'POST', headers: auth, body: '{}' });
+		const nowRows = await mapRows();
+		const nowByKey = new Map(nowRows.map((e) => [e.key, e]));
+		const saves = [];
+		const deletes = [];
+		// entries the check added: deleted when never published (the batch endpoint's rule), tombstoned otherwise
+		for (const row of nowRows) {
+			if (rowsBefore.has(row.key)) continue;
+			if (row.published === null) deletes.push(row.key);
+			else if (row.content && typeof row.content === 'object') saves.push({ key: row.key, content: { ...row.content, removed: true }, message: 'check-map: restore' });
+		}
+		// every original document whose newest version moved goes back to exactly what it was
+		for (const row of initialMapRows) {
+			const now = nowByKey.get(row.key);
+			if (row.content && typeof row.content === 'object' && (!now || now.latest !== row.latest)) saves.push({ key: row.key, content: row.content, message: 'check-map: restore' });
+		}
+		if (saves.length || deletes.length) {
+			const batch = await fetch(`${api}/entities/batch`, { method: 'POST', headers: auth, body: JSON.stringify({ saves, deletes, message: 'check-map: restore' }) });
+			if (!batch.ok) console.log(`  could not restore the map documents: batch ${batch.status} ${(await batch.text()).slice(0, 160)}`);
+			else if (saves.length) {
+				const publish = await fetch(`${api}/entities/publish`, { method: 'POST', headers: auth, body: JSON.stringify({ versions: saves.map((s) => ({ key: s.key })), partial: true }) });
+				if (!publish.ok) console.log(`  could not publish the restored map documents: ${publish.status} ${(await publish.text()).slice(0, 160)}`);
+			}
+		}
 		const now = await (await fetch(`${api}/entities/toon:catpope?draft=1&wrap=1`, { headers: auth })).json();
 		if (now?.version?.id !== entryBefore.version.id) {
 			const back = await fetch(`${api}/entities/toon:catpope`, { method: 'PUT', headers: auth, body: JSON.stringify({ content: entryBefore.content, message: 'check-map: restore' }) });
@@ -686,12 +732,12 @@ async function builder() {
 	await saveDraft();
 	let stored = null;
 	for (let i = 0; i < 20; i++) {
-		stored = await (await fetch(`${api}/entities/map?draft=1&wrap=1`, { headers: auth })).json();
-		if (stored?.version?.id !== mapEntity.version.id) break;
+		stored = composeMap(await mapRows());
+		if (stored?.locations?.some((p) => p.id === placeId) && stored?.routes?.some((r) => r.id === routeId)) break;
 		await sleep(400);
 	}
-	const place = stored?.content?.locations?.find((p) => p.id === placeId);
-	const route = stored?.content?.routes?.find((r) => r.id === routeId);
+	const place = stored?.locations?.find((p) => p.id === placeId);
+	const route = stored?.routes?.find((r) => r.id === routeId);
 	report('Save draft stores the place (name, moved position) and the route (place + free waypoint)',
 		place && place.name?.de === name && place.x === pos1?.x && route && route.waypoints.length === 2 && route.waypoints[0].location === placeId && typeof route.waypoints[1].x === 'number'
 			? [] : [JSON.stringify({ place, route })]);
