@@ -131,7 +131,7 @@ final class SceneContentTest extends TestCase
     {
         $views = fn(string $id) => ['neutral' => ['portrait' => "characters/$id/{$id}_portrait-neutral.webp", 'full' => "characters/$id/{$id}_full-neutral.webp"]];
         $registry = ['characters' => [
-            ['id' => 'catpope', 'personas' => [['id' => 'regular', 'model' => 'characters/catpope/catpope.glb', 'animations' => ['idle' => ['animation' => 'characters/animations/catpope-idle.glb']], 'looks' => [
+            ['id' => 'catpope', 'personas' => [['id' => 'regular', 'model' => 'characters/catpope/catpope-regular.v2.glb', 'animations' => ['idle' => ['animation' => 'characters/animations/catpope-idle.glb']], 'looks' => [
                 ['id' => 'default', 'default' => true, 'form' => 'card', 'model' => 'characters/catpope/catpope-robe.glb', 'images' => $views('catpope')],
             ]]]],
             ['id' => 'toptoy', 'personas' => [['id' => 'regular', 'model' => ' characters/toptoy/toptoy.glb ', 'body' => 'wings', 'animations' => ['idle' => ['clip' => 'walk']], 'looks' => [['id' => 'default', 'form' => 'cube', 'images' => $views('toptoy')]]]]],

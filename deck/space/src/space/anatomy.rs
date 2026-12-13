@@ -388,18 +388,22 @@ mod tests {
         }
     }
 
+    /// #1243: the production Cat Pope (tests/fixtures/catpope.glb = characters/catpope/catpope-regular.v2.glb, and
+    /// catpope-human.glb = catpope-human.v2.glb): Tripo meshes on the Mixamo rig, 65 joints from the hips
     #[test]
-    fn catpope_loads_with_its_joint_names_when_present() {
-        let Some(file) = bones::media("characters/catpope/catpope-regular.glb") else { return };
-        let model = glb::parse_with(&file, 1, &[], &mut |_, _| Ok(image::RgbaImage::new(1, 1))).unwrap();
-        let a = &model.anatomy;
-        let names = ["root", "pelvis", "spine", "chest", "neck", "head", "robe", "shL", "elL", "wrL", "hipL", "knL", "anL", "shR", "elR", "wrR", "hipR", "knR", "anR"];
-        assert_eq!(a.bones().collect::<Vec<_>>(), names);
-        let skinned: Vec<&Part> = a.parts.iter().filter(|p| p.skin == Some(0)).collect();
-        assert!(!skinned.is_empty() && skinned.iter().all(|p| p.influences.len() == p.vertices.len()), "every vertex of the body is weighted");
-        assert_eq!(a.parts.iter().map(|p| p.indices.len()).sum::<usize>(), model.indices.len(), "the parts cover the draw list");
-        let head = a.bone_world("head", None, 0.0).unwrap().w_axis.truncate();
-        assert!(head.y > a.bone_world("pelvis", None, 0.0).unwrap().w_axis.y && model.min.y <= head.y && head.y <= model.max.y, "the head is over the pelvis, inside the model: {head}");
+    fn catpope_loads_with_its_mixamo_joint_names() {
+        for name in ["catpope.glb", "catpope-human.glb"] {
+            let file = std::fs::read(format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            let model = glb::parse_with(&file, 1, &[], &mut |_, _| Ok(image::RgbaImage::new(1, 1))).unwrap();
+            let a = &model.anatomy;
+            let bones: Vec<&str> = a.bones().collect();
+            assert_eq!((bones.len(), &bones[..4]), (65, &["mixamorig:Hips", "mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot"][..]), "{name}");
+            let skinned: Vec<&Part> = a.parts.iter().filter(|p| p.skin == Some(0)).collect();
+            assert!(!skinned.is_empty() && skinned.iter().all(|p| p.influences.len() == p.vertices.len()), "{name}: every vertex of the body is weighted");
+            assert_eq!(a.parts.iter().map(|p| p.indices.len()).sum::<usize>(), model.indices.len(), "{name}: the parts cover the draw list");
+            let head = a.bone_world("mixamorig:Head", None, 0.0).unwrap().w_axis.truncate();
+            assert!(head.y > a.bone_world("mixamorig:Hips", None, 0.0).unwrap().w_axis.y && model.min.y <= head.y && head.y <= model.max.y, "{name}: the head is over the hips, inside the model: {head}");
+        }
     }
 
     #[test]

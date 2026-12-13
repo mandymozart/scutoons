@@ -86,7 +86,8 @@ fn block() -> Vec<u8> {
 fn figure_model() -> (Vec<u8>, &'static str, f32) {
     match bones::media("scutoons/3d/mannequin.glb") {
         Some(bytes) => (bytes, "mannequin", 1.0),
-        None => (include_bytes!("fixtures/catpope.glb").to_vec(), "catpope", 1.0),
+        // #1243: the production Cat Pope is 1 m tall; at 1.8 it stands as tall as the blocking figures
+        None => (include_bytes!("fixtures/catpope.glb").to_vec(), "catpope", 1.8),
     }
 }
 

@@ -325,8 +325,8 @@ mod tests {
         );
     }
 
-    /// The Cat Pope idle in the library (tests/fixtures/catpope-idle.glb, made by `extract-animation` from catpope.glb):
-    /// the Mixamo skeleton, 65 turned joints, 15.38 s; on the two-bone model nothing fits, on itself everything does.
+    /// The Cat Pope idle in the library (tests/fixtures/catpope-idle.glb, made by `extract-animation` from catpope.glb,
+    /// the production regular model since #1243): the Mixamo skeleton, 65 turned joints, 15.38 s; on the two-bone model nothing fits, on itself everything does.
     #[test]
     fn the_catpope_idle_is_a_mixamo_animation_of_65_joints() {
         let file = std::fs::read(concat!(

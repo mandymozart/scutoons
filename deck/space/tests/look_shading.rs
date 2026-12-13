@@ -19,7 +19,9 @@ use std::path::Path;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const SIZE: (u32, u32) = (384, 448);
 const TOON: &str = include_str!("../../modules/toon/look.wgsl");
+/// #1243: the production Cat Pope (characters/catpope/catpope-regular.v2.glb), 1 m tall; its human persona beside it
 const MODEL: &str = "fixtures/catpope.glb";
+const HUMAN: &str = "fixtures/catpope-human.glb";
 
 /// the toon module's defaults (deck/modules/toon/src/lib.rs, OSCT's `toon` defaults): shade #6a5f9e, edge 0.05, soft
 /// 0.03, amount 1, bright 1, outline on, line #1b1226, width 0.004 – the line made wider so a small picture shows it
@@ -31,36 +33,40 @@ fn toon_knobs(width: f32) -> [f32; LOOK_KNOBS] {
 
 /// the poster's overlay as a part: a group naming the module node `toon` in `shading` (or not), the model on it, the
 /// key light front upper left (OSCT's: position -0.3 0.4 0.9, rotation -25 -20 0)
-fn parts(shading: bool) -> Vec<ScenePart> {
+fn parts(shading: bool, model: &str) -> Vec<ScenePart> {
     let mut group = serde_json::json!({ "id": "overlay", "kind": "group" });
     if shading {
         group["shading"] = "toon".into();
     }
     serde_json::from_value(serde_json::json!([
         group,
-        { "id": "figure", "kind": "model", "ref": format!("model:{MODEL}"), "parent": "overlay" },
+        { "id": "figure", "kind": "model", "ref": format!("model:{model}"), "parent": "overlay" },
         { "id": "key", "kind": "light", "turn": [-25, -20, 0], "colour": [1.0, 0.957, 0.902], "intensity": 1 }
     ]))
     .unwrap()
 }
 
 fn space(shading: bool, look: Option<&str>, width: f32) -> Space {
+    space_of(MODEL, shading, look, width)
+}
+
+fn space_of(model: &str, shading: bool, look: Option<&str>, width: f32) -> Space {
     let scene = Scene::parse("[[node]]\nid = \"space\"\nkind = \"space\"\n").unwrap();
     let graph = Graph::build(&scene).unwrap();
     let mut space = Space::new(&graph, graph.first(Kind::Space).unwrap(), &scene.being, Path::new(""), Portraits::manual());
     space.set_scene(&scene);
-    space.set_parts(&parts(shading));
-    let slot = space.figures.requests().into_iter().find(|(_, ask)| ask.id() == MODEL).expect("the model asked for").0;
-    let bytes = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join(MODEL)).unwrap();
+    space.set_parts(&parts(shading, model));
+    let slot = space.figures.requests().into_iter().find(|(_, ask)| ask.id() == model).expect("the model asked for").0;
+    let bytes = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join(model)).unwrap();
     space.figures.deliver(slot, Ok(Figure::of(glb::figure(&bytes, 128).unwrap()).unwrap()));
     assert!(space.figures.poll() && space.figures.ready(slot));
     if let Some(text) = look {
         space.set_tables(vec![Instances::with_looks("toon", 0, Vec::new(), vec![Look { slot: 0, text: text.into(), knobs: toon_knobs(width) }])]);
     }
     let c = &mut space.camera;
-    c.goal = Vec3::new(0.0, 0.85, 0.0);
+    c.goal = Vec3::new(0.0, 0.5, 0.0);
     c.target = c.goal;
-    (c.yaw, c.pitch, c.distance, c.want) = (0.35, 0.08, 2.6, 2.6);
+    (c.yaw, c.pitch, c.distance, c.want) = (0.35, 0.08, 1.5, 1.5);
     c.auto = false;
     space.camera.land();
     space.scene_look = SceneLook::Detail;
@@ -172,4 +178,18 @@ fn a_refused_or_broken_look_leaves_the_core_s_shading() {
     let (drawn, refused) = draw_refused(&device, &queue, &mut space(true, Some(broken), 0.0));
     println!("broken: {refused:?}");
     assert!(drawn == plain && refused[0].contains("does not compile"), "a look that does not compile is not used: {refused:?}");
+}
+
+/// #1243: both production models of the test fixtures drawn by the core's shading – the regular Cat Pope (Tripo, its
+/// textures) and the human persona; each fills a good part of the picture
+#[test]
+fn the_cat_pope_fixtures_draw_the_regular_and_the_human_model() {
+    let (device, queue) = device();
+    for (model, name) in [(MODEL, "1243-catpope-regular.png"), (HUMAN, "1243-catpope-human.png")] {
+        let picture = draw(&device, &queue, &mut space_of(model, true, None, 0.0));
+        capture(name, &picture);
+        let px = drawn(&picture);
+        println!("{model}: {} pixels drawn", px.len());
+        assert!(px.len() > 8_000, "{model} is in the picture: {} pixels", px.len());
+    }
 }
