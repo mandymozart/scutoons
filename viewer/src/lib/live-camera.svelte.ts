@@ -20,6 +20,8 @@ export class CameraSession {
 	tracking = $state(true);
 	xr = $state(false);
 	denied = $state(false);
+	/** #1251: the sensor gave nothing a second after the start (a browser that blocks it, as Brave's Shields do) */
+	silent = $state(false);
 	/** the phone asked the editor to record its take (Record / Stop; the editor records and keeps it) */
 	recording = $state(false);
 
@@ -53,7 +55,7 @@ export class CameraSession {
 			onFlash: (_, settings) => (this.flash = settings)
 		});
 		this.relay = this.link.link;
-		this.hand = new Handheld(this.link.link, () => ([this.mode, this.tracking, this.xr, this.denied] = [this.hand.mode, this.hand.tracking, this.hand.xr, this.hand.error === 'denied']));
+		this.hand = new Handheld(this.link.link, () => ([this.mode, this.tracking, this.xr, this.denied, this.silent] = [this.hand.mode, this.hand.tracking, this.hand.xr, this.hand.error === 'denied', this.hand.error === 'silent']));
 		this.hand.probe();
 		const was = camera ? heldBefore(s, camera) : null;
 		if (camera && was) this.link.resume(camera, was);

@@ -44,20 +44,32 @@
 		big: string;
 		/** a line over the stage (connecting, refused …); '' = none */
 		status?: string;
+		/** what the phone does now, one word in a chip (holding, starting, steering, recording, why not); '' = none */
+		state?: string;
+		/** the state's tone: a chip in the stop colour (recording, a sensor that gives nothing) */
+		alert?: boolean;
 		onrecenter?: () => void;
 		top?: Snippet;
 		actions?: Snippet;
 		/** more under the stage's words (a question, a warning) */
 		children?: Snippet;
 	}
-	const { words: w, hand, mode, tracking, xr, live, big, status = '', onrecenter, top, actions, children }: Props = $props();
+	const { words: w, hand, mode, tracking, xr, live, big, status = '', state = '', alert = false, onrecenter, top, actions, children }: Props = $props();
 	let root = $state<HTMLElement>();
+	/** #1251: one tap on the stage starts the motion while nothing runs yet (AR where the phone has it, as Start) */
+	const begin = () => {
+		if (mode !== 'none' || !live || !root) return;
+		if (xr) hand.startXR(root);
+		else hand.startOrientation();
+	};
 	const tracked = $derived(mode === 'xr' ? (tracking ? w.modeXr : w.trackingLost) : mode === 'orientation' ? w.modeOrientation : '');
 </script>
 
-<main class="phone sc-tool" bind:this={root} data-testid="handheld-phone">
-	<div class="stage" role="application" aria-label={w.stage} onpointerdown={hand.down} onpointermove={hand.move} onpointerup={hand.up} onpointercancel={hand.up}>
+<!-- the stage is always night (#1251): a phone held up in the dark, whatever the reader's look -->
+<main class="phone sc-tool" data-theme="night" bind:this={root} data-testid="handheld-phone">
+	<div class="stage" class:startable={mode === 'none' && live} role="application" aria-label={w.stage} onpointerdown={hand.down} onpointermove={hand.move} onpointerup={hand.up} onpointercancel={hand.up} onclick={begin} onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && begin()}>
 		<p class="big" data-testid="handheld-big">{big}</p>
+		{#if state}<p class="state" class:alert role="status" aria-live="polite" data-testid="phone-state">{state}</p>{/if}
 		{#if tracked}<p class="small">{tracked}</p>{/if}
 		{#if mode === 'orientation'}<p class="small">{w.dragHint}</p>{/if}
 		{#if mode === 'none' && live}<p class="small">{w.startHint}</p>{/if}
@@ -84,15 +96,17 @@
 <style>
 	:global(body) {
 		margin: 0;
-		background: var(--ink);
+		background: var(--tool-ground);
 	}
-	/* over an app's chrome (the reader's menu 1003 and logo 1004) */
+	/* over an app's chrome (the reader's menu 1003 and logo 1004); the tool colours of the night look (data-theme), never
+	   --ink / --paper (the tools turn those round: a paper ground with paper buttons, #1251) */
 	.phone {
 		position: fixed;
 		inset: 0;
 		z-index: 1005;
-		background: var(--ink);
-		color: var(--paper);
+		background: var(--tool-ground);
+		color: var(--tool-text);
+		text-shadow: none;
 		overflow: hidden;
 		touch-action: none;
 		user-select: none;
@@ -117,7 +131,22 @@
 	}
 	.small {
 		font-size: var(--type-caption-size);
-		opacity: 0.8;
+		color: var(--tool-muted);
+	}
+	.startable {
+		cursor: pointer;
+	}
+	/* the phone's state: a round chip with a line, the stop colour when it records or a sensor gives nothing */
+	.state {
+		max-width: 22rem;
+		padding: var(--space-025) var(--space-1);
+		border: var(--border-width, 1px) solid var(--tool-line);
+		border-radius: 999px;
+		font-size: var(--type-body-size);
+	}
+	.state.alert {
+		border-color: var(--tool-stop);
+		color: var(--tool-stop);
 	}
 	.bar {
 		position: absolute;
@@ -139,23 +168,25 @@
 		padding-bottom: calc(var(--space-1) + env(safe-area-inset-bottom));
 		pointer-events: auto;
 	}
-	/* on ink: the primary is paper, the secondary an outline */
+	/* the primary is the pressed fill, the secondary a line; round pills at the touch height */
 	.bottom :global(button) {
 		flex: 1 1 0;
 		max-width: 12rem;
-		background: var(--paper);
-		color: var(--ink);
-		border-color: var(--paper);
+		min-height: max(44px, var(--control-height));
+		border-radius: 999px;
+		background: var(--tool-pressed);
+		color: var(--tool-pressed-text);
+		border: var(--border-width, 1px) solid var(--tool-pressed);
 	}
 	.bottom :global(button.secondary) {
-		background: var(--ink);
-		color: var(--paper);
-		border: var(--border-width, 1px) solid var(--paper);
+		background: transparent;
+		color: var(--tool-text);
+		border-color: var(--tool-text);
 	}
 	.bottom :global(button.rec-on) {
-		background: var(--state-error);
-		border-color: var(--state-error);
-		color: var(--paper);
+		background: var(--tool-stop);
+		border-color: var(--tool-stop);
+		color: var(--tool-text);
 	}
 	.status {
 		position: absolute;

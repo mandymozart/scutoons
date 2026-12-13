@@ -940,15 +940,20 @@
 		"start": "Starten",
 		"start_ar": "Starten (AR)",
 		"rotation_only": "Nur Drehung",
-		"start_hint": "Das Handy wie die Kamera halten, dann starten.",
+		"start_hint": "Irgendwo tippen zum Starten: das Handy wie die Kamera halten.",
 		"recenter": "Neu ausrichten",
 		"recenter_hint": "Die Lage des Handys jetzt = das Bild der Kamera jetzt",
 		"mode_xr": "Position + Drehung",
-		"mode_orientation": "Drehung · ziehen zum Bewegen",
+		"mode_orientation": "Drehung, ziehen zum Bewegen",
 		"tracking_lost": "Tracking verloren",
 		"no_sensor": "Dieser Browser gibt der Seite keinen Lagesensor.",
 		"drag_hint": "Ziehen: ein Finger bewegt, zwei Finger heben / senken.",
-		"stage": "Die Kamera – ziehen zum Bewegen"
+		"stage": "Die Kamera – ziehen zum Bewegen",
+		"starting": "Starte den Lagesensor …",
+		"steering": "Du führst {name}",
+		"sensor_silent": "Keine Bewegung von den Sensoren: dieser Browser sperrt sie (Brave: Shields für diese Seite aus) oder das Handy hat keine.",
+		"sensor_denied": "Der Lagesensor wurde verweigert: Bewegung für diese Seite erlauben, dann noch einmal tippen.",
+		"stopped": "Gestoppt: der Editor behält die Aufnahme"
 	},
 	"live_deck": {
 		"title": "Deck",

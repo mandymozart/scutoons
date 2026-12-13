@@ -40,19 +40,36 @@
 		motion?.close();
 		s?.close();
 	});
-	// the one handheld's screen, with the tap that starts both sensors
+	/** #1251: the start was tapped (the page says so at once, before the sensor answers) */
+	let tapped = $state(false);
+	/** #1251: Stop pressed: the page says the take went to the editor, for a moment */
+	let stopped = $state(false);
+	let stoppedTimer: ReturnType<typeof setTimeout> | undefined;
+	// the one handheld's screen, with the tap that starts both sensors (the Start buttons or one tap on the stage)
 	const hand = {
 		down: (e: PointerEvent) => s?.hand.down(e),
 		move: (e: PointerEvent) => s?.hand.move(e),
 		up: (e: PointerEvent) => s?.hand.up(e),
 		startXR: (root: HTMLElement) => {
+			tapped = true;
 			void (s && s.hand.startXR(root).finally(start));
 		},
 		startOrientation: () => {
+			tapped = true;
 			void s?.hand.startOrientation();
 			start();
 		}
 	};
+	/** Record / Stop (#1251 finding 7: only once the motion runs, so a take never records a phone that sends nothing) */
+	const record = () => {
+		if (!s) return;
+		const was = s.recording;
+		s.record();
+		clearTimeout(stoppedTimer);
+		stopped = was;
+		if (was) stoppedTimer = setTimeout(() => (stopped = false), 3000);
+	};
+	onDestroy(() => clearTimeout(stoppedTimer));
 
 	const w = {
 		title: m['live_cameras.camera'](),
@@ -72,7 +89,20 @@
 	const shown = $derived(s?.holding.hold === 'held' && s.holding.camera ? s.holding.camera : id);
 	const cam = $derived(s?.cameras.find((c) => c.id === shown));
 	const held = $derived(s?.holding.hold === 'held');
-	const status = $derived(!s ? m['live_cameras.no_session']() : s.status === 'joining' ? m['live_cameras.connecting']() : s.status === 'offline' ? m['live_cameras.offline']() : held && motionState === 'denied' ? m['live_deck.motion_denied']() : held && motionState === 'unavailable' ? m['live_deck.motion_unavailable']() : held && s.denied ? m['live_cameras.no_sensor']() : '');
+	const status = $derived(!s ? m['live_cameras.no_session']() : s.status === 'joining' ? m['live_cameras.connecting']() : s.status === 'offline' ? m['live_cameras.offline']() : held && s.mode !== 'none' && motionState === 'denied' ? m['live_deck.motion_denied']() : held && s.mode !== 'none' && motionState === 'unavailable' ? m['live_deck.motion_unavailable']() : '');
+	const camName = $derived(cam ? cameraName(cam) : shown);
+	/** #1251: what the phone does now, in one chip: holding (the start hint), starting, steering, recording, stopped, or why not */
+	const phoneState = $derived.by((): { text: string; alert: boolean } => {
+		if (!s || !held || s.status !== 'connected') return { text: '', alert: false };
+		if (s.recording) return { text: m['live_cameras.recording'](), alert: true };
+		if (s.mode === 'none') {
+			if (s.denied) return { text: m['live_cameras.sensor_denied'](), alert: true };
+			return { text: tapped ? m['live_cameras.starting']() : '', alert: false };
+		}
+		if (s.silent) return { text: m['live_cameras.sensor_silent'](), alert: true };
+		if (stopped) return { text: m['live_cameras.stopped'](), alert: false };
+		return { text: m['live_cameras.steering']({ name: camName }), alert: false };
+	});
 	const flashed = $derived(typeof s?.flash?.['label'] === 'string' ? (s.flash['label'] as string) : null);
 	$effect(() => {
 		if (shown !== id) history.replaceState(history.state, '', cameraHref(shown, page.url.searchParams));
@@ -82,17 +112,16 @@
 <svelte:head><title>{m['live_cameras.camera']()} · {cam ? cameraName(cam) : id}</title><meta name="theme-color" content="#000000" /></svelte:head>
 
 {#if s}
-	<HandheldStage words={w} hand={hand} mode={held ? s.mode : 'none'} tracking={s.tracking} xr={s.xr} live={held && s.status === 'connected'} big={flashed ?? (cam ? cameraName(cam) : shown)} {status} onrecenter={s.recenter}>
+	<HandheldStage words={w} hand={hand} mode={held ? s.mode : 'none'} tracking={s.tracking} xr={s.xr} live={held && s.status === 'connected'} big={flashed ?? camName} {status} state={phoneState.text} alert={phoneState.alert} onrecenter={s.recenter}>
 		{#snippet top()}
 			<a class="all" href={listHref(page.url.searchParams)} data-testid="camera-all">{m['live_cameras.all']()}</a>
 		{/snippet}
 		{#snippet actions()}
-			{#if held}
-				<button type="button" class:rec-on={s.recording} onclick={s.record} data-testid="camera-record">{s.recording ? m['live_cameras.stop']() : m['live_cameras.record']()}</button>
+			{#if held && (s.mode !== 'none' || s.recording)}
+				<button type="button" class:rec-on={s.recording} onclick={record} data-testid="camera-record">{s.recording ? m['live_cameras.stop']() : m['live_cameras.record']()}</button>
 			{/if}
 			<button type="button" class="secondary" onclick={s.leave} data-testid="camera-leave">{m['live_cameras.leave']()}</button>
 		{/snippet}
-		{#if s.recording}<span class="rec" data-testid="camera-rec">{m['live_cameras.recording']()}</span>{/if}
 		{#if s.status === 'connected'}
 			<CameraAsk hold={s.holding.hold} other={s.holding.other ?? (cam?.holder ? (cam.nick ?? cam.holder) : undefined)} refused={s.holding.refused} ontake={() => s.claim(shown)} onleave={s.leave} />
 		{/if}
@@ -102,18 +131,9 @@
 {/if}
 
 <style>
-	.rec {
-		padding: 0 var(--space-05);
-		background: var(--state-error);
-		color: var(--paper);
-		pointer-events: none;
-	}
-	.rec-on {
-		background: var(--state-error);
-	}
 	.all {
 		margin-left: auto;
-		color: var(--paper);
+		color: var(--tool-text);
 		pointer-events: auto;
 	}
 </style>

@@ -149,4 +149,14 @@ test('the one handheld (a phone\'s motion as a pose stream): the orientation sen
 	const denied = new Handheld({ pose: () => undefined, state: () => undefined }, undefined, { ...env, askMotion: async () => 'denied' });
 	await denied.startOrientation();
 	assert.deepEqual([denied.mode, denied.error], ['none', 'denied']);
+	// #1251: a browser that blocks the sensors (Brave's Shields) asks nothing and sends nothing: named after a second
+	let check: (() => void) | null = null;
+	let heard: typeof listener = null;
+	const silent = new Handheld({ pose: () => undefined, state: () => undefined }, undefined, { ...env, addEventListener: (_, fn) => (heard = fn), later: (_, fn) => (check = fn) });
+	await silent.startOrientation();
+	assert.equal(silent.error, '', 'not before the second');
+	check!();
+	assert.deepEqual([silent.mode, silent.error], ['orientation', 'silent']);
+	heard!({ alpha: 10, beta: 90, gamma: 0 });
+	assert.equal(silent.error, '', 'a late reading clears it');
 });

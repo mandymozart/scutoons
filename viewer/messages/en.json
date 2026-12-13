@@ -940,15 +940,20 @@
 		"start": "Start",
 		"start_ar": "Start (AR)",
 		"rotation_only": "Rotation only",
-		"start_hint": "Hold the phone like the camera, then start.",
+		"start_hint": "Tap anywhere to start: hold the phone like the camera.",
 		"recenter": "Recenter",
 		"recenter_hint": "The phone's pose now = the camera's view now",
 		"mode_xr": "position + rotation",
-		"mode_orientation": "rotation · drag to move",
+		"mode_orientation": "rotation, drag to move",
 		"tracking_lost": "tracking lost",
 		"no_sensor": "This browser gives the page no motion sensor.",
 		"drag_hint": "Drag: one finger moves, two fingers lift / lower.",
-		"stage": "The camera – drag to move"
+		"stage": "The camera – drag to move",
+		"starting": "Starting the motion sensor …",
+		"steering": "Steering {name}",
+		"sensor_silent": "No motion from the sensors: this browser blocks them (Brave: Shields off for this site) or the phone has none.",
+		"sensor_denied": "The motion sensor was refused: allow motion for this site, then tap again.",
+		"stopped": "Stopped: the editor keeps the take"
 	},
 	"live_deck": {
 		"title": "Deck",
