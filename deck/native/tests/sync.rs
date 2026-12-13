@@ -146,7 +146,7 @@ fn a_character_wanted_later_is_asked_for_then() {
 #[test]
 fn full_views_and_models_land_beside_the_portraits() {
     let stub = stub_with_files();
-    let (full, model, mantis) = ("characters/catpope/catpope_full-neutral.png", "characters/catpope/catpope.glb", "characters/mellowmantis/mellowmantis_full-neutral.png");
+    let (full, model, mantis) = ("characters/catpope/catpope_full-neutral.png", "characters/catpope/catpope-regular.v2.glb", "characters/mellowmantis/mellowmantis_full-neutral.png");
     {
         let mut files = stub.files.lock().unwrap();
         files.insert(full.into(), png());
