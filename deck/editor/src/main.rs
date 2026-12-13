@@ -3739,6 +3739,7 @@ impl App {
         self.follow_nodes();
         let story_fixture_seconds = self.story_fixture_seconds();
         let tree_add = self.tree_add_available();
+        self.story_far_frame();
         if self.workspace == show::Workspace::Story {
             self.open_story_add_menu();
         }
@@ -3875,7 +3876,6 @@ impl App {
             ui.stage(stage_x, top, stage_w, stage_h);
         }
         self.show.frame();
-        self.story_far_frame();
         self.panel.hits.clear();
         self.rig_spores.clear_area();
         self.pore_hits.clear();

@@ -142,10 +142,13 @@ impl App {
         let current = sources.as_deref().and_then(Option::as_ref)
             .filter(|(at, _)| at.elapsed() < RESPONSE_LIFETIME).map_or(&[][..], |(_, uses)| uses.as_slice());
         if story.canvas.far_sources != current {
-            if !story.canvas.far_sources.is_empty() && self.menu.as_ref().is_some_and(|menu| menu.add.iter().any(|choice| matches!(
-                choice, crate::adding::Choice::StorySpore { .. } | crate::adding::Choice::ShowAll { at: crate::adding::AddAt::Story { .. }, .. }
-            ))) {
-                self.menu = None;
+            if !story.canvas.far_sources.is_empty() {
+                story.canvas.take_add();
+                if self.menu.as_ref().is_some_and(|menu| menu.add.iter().any(|choice| matches!(
+                    choice, crate::adding::Choice::StorySpore { .. } | crate::adding::Choice::ShowAll { at: crate::adding::AddAt::Story { .. }, .. }
+                ))) {
+                    self.menu = None;
+                }
             }
             story.canvas.far_sources = current.to_vec();
         }
