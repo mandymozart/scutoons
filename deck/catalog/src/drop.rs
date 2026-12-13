@@ -31,6 +31,8 @@ pub enum Preview {
 pub enum Outcome {
     /// a cell's piece on the outlet column under the pointer, or a new cell in a free column
     Piece,
+    /// #1211: the canvas the cell under the pointer holds (a cell is a slot): an instance of it, played by what it picks
+    CellCanvas,
     /// an editor-only node in the row's canvas, never played
     Reference(Preview),
     /// a track playing the module or instrument
@@ -67,7 +69,7 @@ impl Outcome {
         // TODO(#717) Reference; TODO(#445) Body; TODO(#335) Sketch; the other rig nodes have no ticket yet
         matches!(
             self,
-            Outcome::Piece | Outcome::Track | Outcome::Slot | Outcome::Layer | Outcome::Modules
+            Outcome::Piece | Outcome::CellCanvas | Outcome::Track | Outcome::Slot | Outcome::Layer | Outcome::Modules
                 | Outcome::FreePart | Outcome::MakeSlot { .. } | Outcome::ExperienceScene
         )
     }
@@ -76,6 +78,7 @@ impl Outcome {
     pub fn words(self) -> &'static str {
         match self {
             Outcome::Piece => "a cell's piece",
+            Outcome::CellCanvas => "the canvas a cell holds",
             Outcome::Reference(_) => "a reference node",
             Outcome::Track => "a track",
             Outcome::NestedRig => "a nested rig",
@@ -110,6 +113,7 @@ pub fn plan(view: View, kind: Kind) -> Result<Outcome, String> {
     use Kind::*;
     use Outcome::*;
     let why = match (view, kind) {
+        (View::ShowRow, Generator) => return Ok(CellCanvas),
         (_, Toon | Experience | Show | Generator | Kanon | Person) => "a drop of one does nothing yet: a double click opens it",
         (_, Preset) => "a preset goes on a PRESET line in the inspector",
         (View::ShowRow, Scene | Character | Item | Place) => return Ok(Piece),
@@ -191,7 +195,8 @@ mod tests {
         assert_eq!(ok(Kind::Module), Err("modules cannot be dropped in a Show row: a row holds pieces: scenes, characters, items and places".into()));
         assert_eq!(ok(Kind::Instrument), Err("instruments cannot be dropped in a Show row: a row holds pieces: scenes, characters, items and places".into()));
         assert_eq!(ok(Kind::Rig), Err("rigs cannot be dropped in a Show row: a row holds pieces: scenes, characters, items and places".into()));
-        assert_eq!(table(View::ShowRow).iter().filter(|(_, r)| r.is_err()).count(), 10);
+        assert_eq!(table(View::ShowRow).iter().filter(|(_, r)| r.is_err()).count(), 9);
+        assert_eq!(ok(Kind::Generator), Ok(Outcome::CellCanvas), "#1211: a cell is a slot and holds a canvas");
         assert_eq!(ok(Kind::Show), Err("shows cannot be dropped in a Show row: a drop of one does nothing yet: a double click opens it".into()));
     }
 

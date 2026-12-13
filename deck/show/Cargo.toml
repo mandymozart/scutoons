@@ -26,6 +26,9 @@ deck-sequence = { path = "../sequence" }
 deck-kit = { path = "../kit", features = ["live"] }
 # #478: `role: name`, said once for the deck's Live page and the conductor (deck-ui live.rs)
 deck-ui = { path = "../ui" }
+# #1211: a canvas cell plays what its canvas picked – the results document's one reader (results/show.rs `picked_work`),
+# the canvas's rules alone, without the editor's widget
+deck-spores = { path = "../spores", default-features = false }
 # #1214: the one sensor vocabulary and its states (layout.rs, ctx.rs) – a deck's report names what it lacks of them
 deck-module = { path = "../module" }
 

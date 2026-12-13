@@ -155,6 +155,10 @@ pub enum Playing {
     /// #1106: a pick that plays no piece – the text layer of a script representation; `of` is the story-scene piece
     /// the cell named
     Text { of: String, cell: protocol::Cell },
+    /// #1211: a picture on the outlet – the still a cell's canvas picked (`of` = the cell's `generator:<id>`) or the
+    /// Library file the cell names itself (`of` = `media`); `media` is its `image:<path>`, the preload's id and the
+    /// image layer's medium
+    Picture { of: String, media: String },
     Mirror { of: String },
     Black,
     /// a device outlet that was sent its messages
@@ -244,6 +248,9 @@ pub enum Logged {
     /// #1106: a cell's pick could not resolve (the chapter is not fed, no such story scene, the pick names nothing a
     /// deck plays): the cell's piece plays as it stands
     PickMissed { row: String, column: String, piece: String, why: String },
+    /// #1211: a canvas cell fired with nothing it can play – nothing picked yet, or a pick no show plays: the outlet goes
+    /// black (no run is started at a fire)
+    CanvasMissed { row: String, column: String, canvas: String, why: String },
     Panicked,
     Resumed,
 }
@@ -269,6 +276,9 @@ pub struct Conductor {
     log: VecDeque<Entry>,
     /// #1106: the chapters the cells' picks resolve against, fed by the host (`chapter`), by chapter number
     chapters: BTreeMap<u32, deck_space::story::StoryChapter>,
+    /// #1211: the Library's CDN base a picture's preload names its file under, fed by the host (`media_cdn`); empty:
+    /// the file's path as it stands
+    cdn: String,
 }
 
 fn full_cell(piece: &str, values: &Values, background: Option<&deck_space::Background>, pick: Option<protocol::StoryPick>) -> protocol::Cell {
@@ -288,6 +298,25 @@ fn text_cell(text: std::collections::BTreeMap<String, String>) -> protocol::Cell
     let src = LayerSrc::Text(protocol::TextSrc { text, size: None, colour: None });
     let layer = Layer { id: "text".into(), src, r#box: None, fit: None, opacity: None, r#loop: None, enter: None, exit: None };
     protocol::Cell { mode: CellMode::Own, layers: Some(vec![layer]), of: None, send: None }
+}
+
+/// #1211: a picture's full cell – one image layer whose medium is the preload's id (`image:<path>`)
+fn picture_cell(media: &str) -> protocol::Cell {
+    let src = LayerSrc::Image(protocol::MediaSrc { media: media.to_string() });
+    let layer = Layer { id: PIECE_LAYER.into(), src, r#box: None, fit: None, opacity: None, r#loop: None, enter: None, exit: None };
+    protocol::Cell { mode: CellMode::Own, layers: Some(vec![layer]), of: None, send: None }
+}
+
+/// #1211: a picture's Library file (`image:<path>`), its path; none for any other address
+fn picture_path(address: &str) -> Option<&str> {
+    address.strip_prefix("image:").filter(|path| !path.is_empty() && !path.contains(char::is_whitespace))
+}
+
+/// `resolve_canvas`'s answer (#1211): the scene a canvas picked, its picked still, or why it plays nothing.
+enum CanvasPlays {
+    Scene(String),
+    Picture(String),
+    Missed(String),
 }
 
 /// `resolve_pick`'s answer (#1106): the pick's scene and its drawing for the wire, a script's text cell, or a miss.
@@ -364,7 +393,7 @@ impl Pass {
 
 impl Conductor {
     pub fn new(show: Show) -> Conductor {
-        Conductor { seq: sequence(&show, &[]), show, stage: BTreeMap::new(), sent: BTreeMap::new(), current: None, standing: Vec::new(), suggestion: None, log: VecDeque::new(), chapters: BTreeMap::new() }
+        Conductor { seq: sequence(&show, &[]), show, stage: BTreeMap::new(), sent: BTreeMap::new(), current: None, standing: Vec::new(), suggestion: None, log: VecDeque::new(), chapters: BTreeMap::new(), cdn: String::new() }
     }
 
     /// #1106: a chapter document (`chapter:<toon>:<n>`'s story part) the cells' picks resolve against, kept by its
@@ -375,6 +404,18 @@ impl Conductor {
         let n = chapter.number.ok_or("a show's pick reads chapters by number – this one has none")?;
         self.chapters.insert(n, chapter);
         Ok(())
+    }
+
+    /// #1211: the Library's CDN base a fired picture's preload names its file under (the host's, from its asset list)
+    pub fn media_cdn(&mut self, cdn: &str) {
+        if self.cdn != cdn {
+            self.cdn = cdn.to_string();
+        }
+    }
+
+    /// the CDN base fed (empty: none yet)
+    pub fn cdn(&self) -> &str {
+        &self.cdn
     }
 
     pub fn show(&self) -> &Show {
@@ -691,6 +732,19 @@ impl Conductor {
                 self.send_device(column, &msgs, at, out);
                 Playing::Sent
             }
+            // #1211: a canvas cell plays what its canvas picked, read when the row fires (no run starts here)
+            Cell::Play { piece: Some(canvas), canvas: Some(slot), values, .. } if canvas.starts_with("generator:") => {
+                match self.resolve_canvas(canvas, &slot.slot) {
+                    CanvasPlays::Scene(piece) => Playing::Piece { piece, values: values.clone(), pick: None },
+                    CanvasPlays::Picture(media) => Playing::Picture { of: canvas.clone(), media },
+                    CanvasPlays::Missed(why) => {
+                        self.record(ms, Logged::CanvasMissed { row: row.to_string(), column: column.to_string(), canvas: canvas.clone(), why });
+                        Playing::Black
+                    }
+                }
+            }
+            // #1211: a cell naming a Library picture itself plays it as a picture
+            Cell::Play { piece: Some(file), .. } if picture_path(file).is_some() => Playing::Picture { of: file.clone(), media: file.clone() },
             Cell::Play { piece, values, pick, .. } => match (piece.as_deref(), pick.as_deref()) {
                 // #1106: the cell picks a story scene's representation on a storyfront; missed: the piece plays as it is
                 (Some(place), Some(front)) => match self.resolve_pick(ms, row, column, place, front) {
@@ -710,6 +764,7 @@ impl Conductor {
                     let found = found.map(|p| match p {
                         Playing::Piece { piece, .. } => piece.clone(),
                         Playing::Text { of, .. } => format!("text of {of}"),
+                        Playing::Picture { media, .. } => format!("picture {media}"),
                         Playing::Mirror { of } => format!("mirror of {of}"),
                         Playing::Black => "black".to_string(),
                         Playing::Sent => "device".to_string(),
@@ -725,6 +780,10 @@ impl Conductor {
         match &playing {
             Playing::Piece { piece, values, pick } => self.send_cell(column, full_cell(piece, values, self.show.background.as_ref(), pick.clone()), at, out),
             Playing::Text { cell, .. } => self.send_cell(column, cell.clone(), at, out),
+            Playing::Picture { media, .. } => {
+                self.send_preload(column, media, out);
+                self.send_cell(column, picture_cell(media), at, out);
+            }
             Playing::Black => self.send_cell(column, black_cell(), at, out),
             Playing::Mirror { .. } | Playing::Sent => {}
         }
@@ -774,6 +833,28 @@ impl Conductor {
             Ok(deck_space::pick_play::Front::Other(id)) => missed(self, format!("{by} picks {id}, a representation a show cannot play yet")),
             Err(why) => missed(self, why),
         }
+    }
+
+    /// #1211: what a canvas cell's canvas picked, from the show's own stored results (`spore_results[<slot>]`, deck-spores
+    /// `picked_work`): a scene plays as a piece, a Library still as a picture; nothing picked, or a pick of another kind,
+    /// plays nothing and says why.
+    fn resolve_canvas(&self, canvas: &str, slot: &str) -> CanvasPlays {
+        match self.show.picked(slot) {
+            Ok(None) => CanvasPlays::Missed(format!("{canvas} has picked nothing for this cell yet")),
+            Ok(Some(work)) if picture_path(&work).is_some() => CanvasPlays::Picture(work),
+            Ok(Some(work)) if work.starts_with("scene:") => CanvasPlays::Scene(work),
+            Ok(Some(work)) => CanvasPlays::Missed(format!("{canvas} picked {work}, which a show cannot play yet")),
+            Err(why) => CanvasPlays::Missed(format!("{canvas}: {why}")),
+        }
+    }
+
+    /// #1211: the outlet's decks fetch a picture before its cell shows it (`media.preload`, at once – the cell may wait
+    /// for its row's moment); the file under the fed CDN base
+    fn send_preload(&mut self, outlet: &str, media: &str, out: &mut Vec<Out>) {
+        let path = picture_path(media).unwrap_or(media);
+        let url = if self.cdn.is_empty() { path.to_string() } else { deck_space::push::cdn_url(&self.cdn, path) };
+        let item = protocol::MediaItem { id: media.to_string(), url: Some(url), set: None, spot: None, mode: None, bytes: None };
+        out.push(envelope(Message::MediaPreload(protocol::MediaPreload { outlet: outlet.to_string(), items: vec![item] }), None));
     }
 
     /// the row whose cell plays on `column` at relay time `ms` (one still waiting for its moment does not yet)
@@ -830,6 +911,7 @@ impl Conductor {
                 Some(Playing::Mirror { of }) => at = of,
                 Some(Playing::Piece { piece, values, pick }) => return full_cell(piece, values, self.show.background.as_ref(), pick.clone()),
                 Some(Playing::Text { cell, .. }) => return cell.clone(),
+                Some(Playing::Picture { media, .. }) => return picture_cell(media),
                 _ => return black_cell(),
             }
         }
@@ -842,6 +924,11 @@ impl Conductor {
         for outlet in mirrors {
             let cell = self.resolved(&outlet);
             if self.sent.get(&outlet) != Some(&cell) {
+                // #1211: a mirrored picture is fetched by the mirror's decks too
+                if let Some(LayerSrc::Image(m)) = cell.layers.as_deref().and_then(|l| l.first()).map(|l| &l.src) {
+                    let media = m.media.clone();
+                    self.send_preload(&outlet, &media, out);
+                }
                 self.send_cell(&outlet, cell, at, out);
             }
         }

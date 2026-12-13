@@ -303,6 +303,11 @@ impl Subtree {
         self.conductor.chapter(doc)
     }
 
+    /// #1211: the Library's CDN base a fired picture's preload names its file under (conductor `media_cdn`)
+    pub fn media_cdn(&mut self, cdn: &str) {
+        self.conductor.media_cdn(cdn);
+    }
+
     pub fn log(&self) -> impl Iterator<Item = &Entry> {
         self.conductor.log()
     }
