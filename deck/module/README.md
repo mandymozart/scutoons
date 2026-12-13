@@ -142,6 +142,15 @@ while the set is empty – the node rings). A slot named like a param or port ge
 asset against the CDN once per load – library.rs `load_fresh`; offline its cached copy). The browser
 deck draws tables once it runs modules (#290).
 
+A module brings a **look** (#1140; owner 2026-12-08: a module may add shading code to the core's drawing pass) with a
+`shader` slot (`#[asset(name = "look", kind = "shader", max_bytes = …)]`, a .wgsl file the node names in `assets`): the
+engine loads it like a model and hands it with the node's table (`Table::looks`, a table of no rows when the module draws
+nothing itself), with the module's first sixteen parameters as its knobs. A scene part that names the node in `shading`
+(and what stands on it) is drawn with it: the text defines `fn look_shade(i: LookIn) -> vec3<f32>` and may define
+`fn look_outline(knobs) -> vec4<f32>` (an outline's colour and width). It has no entry points, bindings or globals of its
+own, and its only loops are `for` loops counting to at most 64; a look refused by that check or that does not compile
+leaves the core's shading (deck-space `space/look_shading.rs`). The poster's toon is `modules/toon`.
+
 ## DSP units (`deck_module::dsp`)
 
 One copy for every module and the engine's built-in kinds (`src/dsp/`): build a unit in `init` (the ones with a buffer or a

@@ -32,6 +32,7 @@ pub mod glb;
 pub mod gpu;
 pub mod label;
 pub mod layers;
+pub mod look_shading;
 pub mod meshopt;
 pub mod model_facts;
 pub mod motion;
@@ -394,6 +395,8 @@ pub struct Space {
     pub backdrop: backdrop::Backdrop,
     pub layers: layers::Layers,
     parts: Vec<parts::Placed>,
+    /// #1140: the looks the scene's modules bring (look_shading.rs), by their node
+    pub shading: look_shading::Looks,
     /// the scene's primary camera playing: its shots and moves
     pub dop: dop::Dop,
     /// a camera word for a scene not (yet) on this stage: tried once more when the next scene's camera arrives
@@ -583,6 +586,7 @@ impl Space {
             backdrop: backdrop::Backdrop::default(),
             layers: layers::Layers::default(),
             parts: Vec::new(),
+            shading: Default::default(),
             dop: dop::Dop::default(),
             camera_pending: None,
             motions: motion::Motions::default(),
@@ -974,7 +978,7 @@ impl Space {
                 let feet = self.being.anchor - Vec3::Y * self.lift;
                 let toward = eye - feet;
                 let world = figure::placed(figure, feet, toward.x.atan2(toward.z), body.height.unwrap_or(1.6), Vec3::ONE);
-                out.push(figure::FigureDraw { slot: *slot, clip: figure.clip, world, glow: self.being.glow, hue: self.being.hue, pulse: self.being.pulse, object: self.being.object });
+                out.push(figure::FigureDraw { slot: *slot, clip: figure.clip, world, glow: self.being.glow, hue: self.being.hue, pulse: self.being.pulse, object: self.being.object, look: 0 });
             }
         }
         for c in self.cast.iter().filter(|c| self.stands_as_figure(c)) {
@@ -990,7 +994,7 @@ impl Space {
             let height = c.height.unwrap_or_else(|| cast::card_height(&c.who));
             let feet = at + Vec3::Y * c.being.bounce * CARD_HOP * height;
             // TODO(#491): the look's `mouth` opens the mouth once a model carries blend shapes
-            out.push(figure::FigureDraw { slot, clip: c.played.unwrap_or(f.clip), world: figure::placed(f, feet, yaw, height, scale), glow: c.being.glow, hue: c.being.hue, pulse: c.being.pulse, object: c.being.object });
+            out.push(figure::FigureDraw { slot, clip: c.played.unwrap_or(f.clip), world: figure::placed(f, feet, yaw, height, scale), glow: c.being.glow, hue: c.being.hue, pulse: c.being.pulse, object: c.being.object, look: 0 });
         }
     }
 

@@ -76,6 +76,14 @@ struct FigureUniform {
     joints: [[f32; 16]; MAX_JOINTS],
     look: [f32; 4],
     object: [u32; 4],
+    /// a module's look's knobs (look_shading.rs)
+    knobs: [[f32; 4]; 4],
+}
+
+/// a module's look compiled (#1140, look_shading.rs): its figure pipeline, and its outline's when it brings one
+struct LookPipes {
+    shade: wgpu::RenderPipeline,
+    hull: Option<wgpu::RenderPipeline>,
 }
 
 /// a figure's mesh on the GPU: its vertices and indices, a draw per texture
@@ -211,6 +219,14 @@ pub struct SpaceGpu {
     figure_draws: Vec<FigureDraw>,
     figure_nodes: Vec<glam::Mat4>,
     figure_uniform: Box<FigureUniform>,
+    /// #1140: the scene's modules' looks compiled (None: refused or failed – the core's own shading), the version of
+    /// `Space::shading` they are of, what a look's pipelines are made with
+    looks: Vec<Option<LookPipes>>,
+    looks_version: u64,
+    /// why a look is not used, per look (empty: it is)
+    looks_refused: Vec<String>,
+    look_layout: wgpu::PipelineLayout,
+    look_color: wgpu::TextureFormat,
     /// what modules draw (drawn.rs)
     drawn: super::drawn::DrawnGpu,
     /// a tracked phone's camera picture behind the space (way_b/picture.rs)
@@ -533,6 +549,11 @@ impl SpaceGpu {
             figure_draws: Vec::new(),
             figure_nodes: Vec::new(),
             figure_uniform: Box::new(bytemuck::Zeroable::zeroed()),
+            looks: Vec::new(),
+            looks_version: 0,
+            looks_refused: Vec::new(),
+            look_layout: figure_pipe_layout.clone(),
+            look_color: color,
             drawn,
             #[cfg(any(feature = "way-b", test))]
             camera_picture: None,
@@ -692,6 +713,7 @@ impl SpaceGpu {
                 self.upload_figure(device, queue, slot, f);
             }
         }
+        self.compile_looks(device, space);
         for (slot, img) in space.portraits.take() {
             let view = texture(device, queue, &img);
             if self.sprites.len() <= slot {
@@ -757,6 +779,10 @@ impl SpaceGpu {
             f.pose_clip(d.clip, time, d.world, &mut self.figure_nodes[..n], &mut u.joints);
             u.look = [d.glow, d.hue, d.pulse, 0.0];
             u.object = [d.object.0, 0, 0, 0];
+            u.knobs = match usize::from(d.look).checked_sub(1).and_then(|k| space.shading.list.get(k)) {
+                Some((_, look)) => super::look_shading::knob_rows(&look.knobs),
+                None => [[0.0; 4]; 4],
+            };
             queue.write_buffer(buf, 0, bytemuck::bytes_of(u));
         }
     }
@@ -986,7 +1012,7 @@ impl SpaceGpu {
                 rp.draw_indexed(first..first + count, 0, 0..1);
             }
         }
-        self.draw_figures(rp, &self.figure_pipe);
+        self.draw_figures_looked(rp);
         self.drawn.draw(rp);
         rp.set_pipeline(&self.solid_pipe);
         rp.set_vertex_buffer(0, self.unit_vb.slice(..));
@@ -1029,6 +1055,104 @@ impl SpaceGpu {
             Some(slot) => self.sprites.get(slot).and_then(Option::as_ref),
             None => draw.passes.then_some(&self.blank),
         }
+    }
+
+    /// #1140: the figures in the forward pass, each with its look's pipeline (the core's own without one), then the
+    /// outlines of those whose look brings one
+    fn draw_figures_looked(&self, rp: &mut wgpu::RenderPass<'_>) {
+        if self.looks.iter().all(Option::is_none) {
+            return self.draw_figures(rp, &self.figure_pipe);
+        }
+        let pipes = |d: &FigureDraw| usize::from(d.look).checked_sub(1).and_then(|k| self.looks.get(k)?.as_ref());
+        for hull in [false, true] {
+            for (d, (_, inst)) in self.figure_draws.iter().zip(&self.figure_insts) {
+                let Some(Some(mesh)) = self.figure_meshes.get(d.slot) else { continue };
+                let pipe = match (hull, pipes(d)) {
+                    (false, Some(p)) => &p.shade,
+                    (false, None) => &self.figure_pipe,
+                    (true, Some(LookPipes { hull: Some(h), .. })) => h,
+                    (true, _) => continue,
+                };
+                rp.set_pipeline(pipe);
+                rp.set_bind_group(2, inst, &[]);
+                rp.set_vertex_buffer(0, mesh.vb.slice(..));
+                rp.set_index_buffer(mesh.ib.slice(..), wgpu::IndexFormat::Uint32);
+                for &(first, count, bind) in &mesh.draws {
+                    rp.set_bind_group(1, &mesh.binds[bind], &[]);
+                    rp.draw_indexed(first..first + count, 0, 0..1);
+                }
+            }
+        }
+    }
+
+    /// #1140: the scene's looks compiled anew when they changed; one the check refuses or that does not compile stays
+    /// None (the core's own shading), said once in the log
+    fn compile_looks(&mut self, device: &wgpu::Device, space: &Space) {
+        if space.shading.version == self.looks_version {
+            return;
+        }
+        self.looks_version = space.shading.version;
+        self.looks_refused.clear();
+        self.looks = space.shading.list.iter().map(|(node, look)| match self.compile_look(device, &look.text) {
+            Ok(p) => Some(p),
+            Err(why) => {
+                tracing::warn!("node '{node}': its look is not used ({why}) – the parts keep the core's shading");
+                self.looks_refused.push(format!("{node}: {why}"));
+                None
+            }
+        }).collect();
+    }
+
+    /// #1140: the scene's looks that are not used and why (`<node>: <reason>`), for the HUD and the tests
+    pub fn looks_refused(&self) -> &[String] {
+        &self.looks_refused
+    }
+
+    fn compile_look(&self, device: &wgpu::Device, text: &str) -> Result<LookPipes, String> {
+        use std::future::Future;
+        use std::task::{Context, Poll, Waker};
+        if let Some(why) = super::look_shading::problem(text) {
+            return Err(why);
+        }
+        let hull = super::look_shading::has_outline(text);
+        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("space look"), source: wgpu::ShaderSource::Wgsl(super::look_shading::composed(SHADER, text).into()) });
+        let figure_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Uint8x4, 4 => Unorm8x4, 5 => Unorm8x4];
+        let figure_vbl = [Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<FigureVertex>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &figure_attrs })];
+        let pipe = |label: &str, vs: &str, fs: &str, cull: Option<wgpu::Face>| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&self.look_layout),
+                vertex: wgpu::VertexState { module: &module, entry_point: Some(vs), compilation_options: Default::default(), buffers: &figure_vbl },
+                primitive: wgpu::PrimitiveState { cull_mode: cull, ..Default::default() },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: DEPTH,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(wgpu::CompareFunction::Less),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some(fs),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState { format: self.look_color, blend: None, write_mask: wgpu::ColorWrites::COLOR })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let shade = pipe("space look", "vs_figure", "fs_figure_look", None);
+        // the outline: the model pushed out, its sides facing away only (the fragment keeps those by their normal – a
+        // model's winding may be mirrored); the model itself hides the rest
+        let hull = hull.then(|| pipe("space look outline", "vs_figure_hull", "fs_figure_hull", None));
+        // the native and WebGL devices answer at once; a browser's WebGPU later (then the pipeline is used as made)
+        let mut popped = std::pin::pin!(scope.pop());
+        if let Poll::Ready(Some(e)) = popped.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+            return Err(format!("it does not compile: {e}"));
+        }
+        Ok(LookPipes { shade, hull })
     }
 
     fn draw_figures(&self, rp: &mut wgpu::RenderPass<'_>, pipe: &wgpu::RenderPipeline) {

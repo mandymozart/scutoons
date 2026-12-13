@@ -1554,6 +1554,13 @@
           "minItems": 3,
           "type": "array"
         },
+        "shading": {
+          "description": "the module node whose look shades this part and what stands on it (#1140: a module's `shader` slot; space\nlook_shading.rs); none: its parent's, else the core's own",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "turn": {
           "items": {
             "format": "float",

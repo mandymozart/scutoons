@@ -531,6 +531,8 @@ pub struct FigureDraw {
     pub pulse: f32,
     /// who it is (object.rs); a deforming body is one thing, its dots on `world`
     pub object: super::object::ObjectId,
+    /// the module's look it is shaded with: its index in `Space::shading` + 1, 0 the core's own (#1140)
+    pub look: u16,
 }
 
 /// a figure's model → world: its feet on `feet`, turned `yaw` about the vertical (its +z toward the eye at 0), its rest

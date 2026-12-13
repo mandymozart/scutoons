@@ -343,6 +343,8 @@ export type ScenePart = {
 	label?: string | null;
 	parent?: string | null;
 	scale?: [number, number, number];
+	/** the module node whose look shades this part and what stands on it (#1140: a module's `shader` slot; space look_shading.rs); none: its parent's, else the core's own */
+	shading?: string | null;
 	turn?: [number, number, number];
 	kind: 'model';
 	ref: string;
@@ -353,6 +355,8 @@ export type ScenePart = {
 	label?: string | null;
 	parent?: string | null;
 	scale?: [number, number, number];
+	/** the module node whose look shades this part and what stands on it (#1140: a module's `shader` slot; space look_shading.rs); none: its parent's, else the core's own */
+	shading?: string | null;
 	turn?: [number, number, number];
 	kind: 'image';
 	ref: string;
@@ -363,6 +367,8 @@ export type ScenePart = {
 	label?: string | null;
 	parent?: string | null;
 	scale?: [number, number, number];
+	/** the module node whose look shades this part and what stands on it (#1140: a module's `shader` slot; space look_shading.rs); none: its parent's, else the core's own */
+	shading?: string | null;
 	turn?: [number, number, number];
 	kind: 'video';
 	ref: string;
@@ -373,6 +379,8 @@ export type ScenePart = {
 	label?: string | null;
 	parent?: string | null;
 	scale?: [number, number, number];
+	/** the module node whose look shades this part and what stands on it (#1140: a module's `shader` slot; space look_shading.rs); none: its parent's, else the core's own */
+	shading?: string | null;
 	turn?: [number, number, number];
 	colour: [number, number, number];
 	intensity: number;
@@ -388,6 +396,8 @@ export type ScenePart = {
 	label?: string | null;
 	parent?: string | null;
 	scale?: [number, number, number];
+	/** the module node whose look shades this part and what stands on it (#1140: a module's `shader` slot; space look_shading.rs); none: its parent's, else the core's own */
+	shading?: string | null;
 	turn?: [number, number, number];
 	kind: 'group';
 	[key: string]: unknown;
@@ -397,6 +407,8 @@ export type ScenePart = {
 	label?: string | null;
 	parent?: string | null;
 	scale?: [number, number, number];
+	/** the module node whose look shades this part and what stands on it (#1140: a module's `shader` slot; space look_shading.rs); none: its parent's, else the core's own */
+	shading?: string | null;
 	turn?: [number, number, number];
 	height: number;
 	kind: 'surface';
@@ -408,6 +420,8 @@ export type ScenePart = {
 	label?: string | null;
 	parent?: string | null;
 	scale?: [number, number, number];
+	/** the module node whose look shades this part and what stands on it (#1140: a module's `shader` slot; space look_shading.rs); none: its parent's, else the core's own */
+	shading?: string | null;
 	turn?: [number, number, number];
 	corner?: [number, number] | null;
 	enabled?: boolean;
@@ -424,6 +438,8 @@ export type ScenePart = {
 	label?: string | null;
 	parent?: string | null;
 	scale?: [number, number, number];
+	/** the module node whose look shades this part and what stands on it (#1140: a module's `shader` slot; space look_shading.rs); none: its parent's, else the core's own */
+	shading?: string | null;
 	turn?: [number, number, number];
 	facing?: number | null;
 	height?: number | null;

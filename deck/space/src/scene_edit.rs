@@ -322,7 +322,7 @@ impl SceneEdit {
         let id = (1..).map(|n| format!("{stem}-{n}")).find(|id| !used.contains(id.as_str())).unwrap();
         let index = self.doc.parts.len();
         self.change(|doc| {
-            doc.parts.push(ScenePart { id, parent, label: None, transform: PartTransform { position, ..Default::default() }, content });
+            doc.parts.push(ScenePart { id, parent, label: None, shading: None, transform: PartTransform { position, ..Default::default() }, content });
             Ok(())
         })?;
         Ok(index)

@@ -351,6 +351,9 @@ fn read_model(bytes: &[u8], max_texture: u32, hide: &[String], decode: &mut dyn 
             check_bounds(&doc.accessors[pos], &positions)?;
             let n_verts = positions.len();
             let colors = match prim.attributes.get("COLOR_0") {
+                // a VEC3 colour is opaque (glTF 2.0 §3.7.2.1): its alpha is 1, not the reader's 0 (#1140: such a
+                // model was left out whole by the figures' alpha test)
+                Some(&a) if doc.accessors.get(a).is_some_and(|acc| acc.ty == "VEC3") => read(&doc, bin, &mut views, a)?.into_iter().map(|[r, g, b, _]| [r, g, b, 1.0]).collect(),
                 Some(&a) => read(&doc, bin, &mut views, a)?,
                 None => vec![[1.0; 4]; n_verts],
             };
