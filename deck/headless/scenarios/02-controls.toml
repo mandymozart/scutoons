@@ -1,46 +1,77 @@
 name = "a knob turns an input through the wire, the core hears it"
-about = "live-core's wire records (lc_apply) as the panel, the sticks and MIDI learn send them: a forced value, a base under a link; the analysis frame reports the heard block's value"
+about = "live-core's wire records (lc_apply) force a value and move a base under a link; the analysis frame reports the heard block's value"
 
 [[step]]
 do = "load"
-scene = "native/scenes/sandbox/cathedral.toml"
+# Keep the control test independent of the Cathedral's FFT feedback (#381).
+toml = '''
+[[node]]
+id = "tone"
+kind = "osc"
+freq = 55.0
+
+[[node]]
+id = "modulation"
+kind = "lfo"
+rate = 0.0
+depth = 1.0
+phase = 0.25
+
+[[node]]
+id = "out"
+kind = "audio_out"
+
+[[link]]
+from = "modulation"
+to = "tone.gain"
+scale = 0.125
+offset = 0.125
+
+[[link]]
+from = "tone"
+to = "out.in"
+'''
 
 [[step]]
 do = "run"
 ms = 500
+expect = { sound = true }
 
 [[step]]
 do = "send"
-path = "drone.freq"
+path = "tone.freq"
 value = 110.0
 expect = { applied = 1 }
 
 [[step]]
 do = "run"
 ms = 500
+expect = { sound = true }
 
 [[step]]
 do = "heard"
-path = "drone.freq"
+path = "tone.freq"
 expect = { value = { near = 110.0, tol = 0.01 } }
 
 [[step]]
 do = "send"
-path = "voice.ratio"
-value = 3.0
+path = "tone.gain"
+value = 0.25
 mode = "base"
+expect = { applied = 1 }
 
 [[step]]
 do = "run"
 ms = 300
+expect = { sound = true }
 
 [[step]]
 do = "heard"
-path = "voice.ratio"
-expect = { value = { near = 3.0, tol = 0.01 } }
+path = "tone.gain"
+expect = { value = { near = 0.375, tol = 0.0001 } }
 
 [[step]]
 do = "send"
-path = "voice.nonsense"
+path = "tone.nonsense"
 value = 1.0
 expect = { error = { contains = "no input 'nonsense'" } }
