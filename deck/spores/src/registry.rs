@@ -20,6 +20,16 @@ pub struct Sources<'a> {
     pub library: &'a [LibraryItem],
     /// the canvas uses of other decks the host knows (#1194): every event of each is offered as a far listener
     pub far: &'a [FarUse],
+    /// the deck scenes the host knows with their enabled targets (#1212): a rig and a show row hear their found,
+    /// lost and tap by the deck scene's own address (`deck_space::scene_targets::target_event_address`)
+    pub scenes: &'a [SceneTargets],
+}
+
+/// A deck scene and its enabled targets (`story::scene_targets`), in authored order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SceneTargets {
+    pub scene: String,
+    pub targets: Vec<String>,
 }
 
 /// A canvas use of another deck: where its events are exposed. Every canvas event is exposed by default (owner,
@@ -120,7 +130,7 @@ struct Provider {
     fits: fn(&Place, &Candidate) -> bool,
 }
 
-const PROVIDERS: [Provider; 16] = [
+const PROVIDERS: [Provider; 17] = [
     Provider { offers: |_| vec![event(HAND, "By hand")], fits: |place, _| !matches!(place, Place::Rig { track: false }) },
     Provider { offers: own_events, fits: |place, candidate| place.makes_versions() || (matches!(place, Place::Row) && candidate.id.starts_with(canvas_events::KIND)) },
     Provider { offers: midi, fits: |place, _| place.plays_sound() },
@@ -141,6 +151,8 @@ const PROVIDERS: [Provider; 16] = [
     // another deck's canvas events (#1194): every event of every use the host knows is exposed
     Provider { offers: far_events, fits: |place, _| matches!(place, Place::Slot { .. }) },
     Provider { offers: target_events, fits: |place, _| matches!(place, Place::Slot { .. }) },
+    // the same targets by the deck scene's address (#1212): a rig track and a show row hear them where they run
+    Provider { offers: scene_target_events, fits: |place, _| matches!(place, Place::Rig { track: true } | Place::Row) },
     // a Library source from another toon: relevant where a canvas can hear a far source (slot, rig track, row)
     Provider { offers: library_sources, fits: |place, _| matches!(place, Place::Slot { .. } | Place::Rig { track: true } | Place::Row) },
 ];
@@ -164,7 +176,12 @@ pub fn on_rig(checks: &SporeWireChecks, from: Option<&sp::End>) -> Vec<Candidate
 
 /// The list on a rig's canvas with the Library items its host holds.
 pub fn on_rig_with_library(checks: &SporeWireChecks, from: Option<&sp::End>, library: &[LibraryItem]) -> Vec<Candidate> {
-    let sources = Sources { rig: Some(checks.bundle()), library, ..Sources::default() };
+    on_rig_with(checks, from, library, &[])
+}
+
+/// The list on a rig's canvas with the Library items and the deck scenes' targets its host holds (#1212).
+pub fn on_rig_with(checks: &SporeWireChecks, from: Option<&sp::End>, library: &[LibraryItem], scenes: &[SceneTargets]) -> Vec<Candidate> {
+    let sources = Sources { rig: Some(checks.bundle()), library, scenes, ..Sources::default() };
     let mut all = candidates(&sources, &Place::Rig { track: checks.add_track().is_some() });
     if from.is_some_and(|from| !checks.starts_patch(from)) {
         for patch in all.iter_mut().filter(|candidate| candidate.id == Kind::Events.name()) {
@@ -269,6 +286,19 @@ fn target_events(sources: &Sources) -> Vec<Candidate> {
     sources.chapter.map(|chapter| story::target_events(chapter.doc, chapter.address, chapter.targets)).unwrap_or_default()
 }
 
+/// Every enabled target of every deck scene the host knows, its found, lost and tap each an `event:address` candidate
+/// under the deck scene's own address – the one a rig's world node compiles (`TargetListener::from_rig_address`) and a
+/// show row's conductor hears by.
+fn scene_target_events(sources: &Sources) -> Vec<Candidate> {
+    use deck_space::scene_targets::{target_event_address, TargetEventKind};
+    sources.scenes.iter().flat_map(|scene| scene.targets.iter().flat_map(move |target| {
+        [TargetEventKind::Found, TargetEventKind::Lost, TargetEventKind::Tap].map(|kind| builtin::address_candidate(
+            &target_event_address(&scene.scene, target, kind),
+            &format!("{} \u{2014} {target} \u{2014} {}", scene.scene, kind.event_name()),
+        ))
+    })).collect()
+}
+
 /// The other toons' Library items, one source candidate each: `library:<toon>/<item>` cannot collide with the
 /// canvas's own things, which never carry the `library` word (A14: places and sources never share a word).
 fn library_sources(sources: &Sources) -> Vec<Candidate> {
@@ -317,7 +347,7 @@ mod tests {
     fn a_slot_a_rig_and_a_row_are_given_the_same_ids() {
         let (doc, rig) = (doc(), rig());
         let targets = |_: &str| vec!["catpope".to_string()];
-        let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig), library: &[], far: &[] };
+        let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig), library: &[], far: &[], scenes: &[] };
         let ids = |place: Place| candidates(&sources, &place).into_iter().map(|c| c.id).collect::<Vec<_>>();
         let slot = ids(SLOT);
         for place in [Place::Master, Place::Rig { track: true }, Place::Rig { track: false }, Place::Row] {
@@ -337,6 +367,30 @@ mod tests {
         assert_eq!(unique.len(), slot.len(), "an id names one entry");
     }
 
+    /// #1212: the deck scenes' targets the host knows are on every list, under the deck scene's own address; a rig
+    /// track and a show row hear them where they run, a slot keeps the chapter's name for the same target
+    #[test]
+    fn a_rig_track_and_a_row_offer_the_targets_of_the_deck_scenes() {
+        let scenes = [SceneTargets { scene: "poster-wall".into(), targets: vec!["catpope".into()] }];
+        let sources = Sources { scenes: &scenes, ..Sources::default() };
+        let found = "event:address:scene:poster-wall/targets/catpope#target.found";
+        for place in [Place::Rig { track: true }, Place::Row] {
+            let list = candidates(&sources, &place);
+            let here = here(&list);
+            for name in story::TARGET_EVENTS {
+                let id = format!("event:address:scene:poster-wall/targets/catpope#{name}");
+                assert!(here.contains(&id.as_str()), "{id} in {place:?}: {here:?}");
+            }
+            assert!(list.iter().find(|c| c.id == found).unwrap().runs_here, "{place:?} runs it");
+        }
+        for place in [SLOT, Place::Master, Place::Rig { track: false }] {
+            let list = candidates(&sources, &place);
+            assert_eq!(list.iter().find(|c| c.id == found).map(|c| c.relevance), Some(Relevance::Elsewhere), "{place:?}");
+        }
+        assert!(deck_space::scene_targets::TargetListener::from_rig_address(found.strip_prefix(ADDRESSED).unwrap()).is_ok(),
+            "the rig compiles what the list offers");
+    }
+
     #[test]
     fn the_shipped_render_declares_an_optional_sketch_input() {
         let render = shipped().into_iter().find(|candidate| candidate.id == "render").unwrap();
@@ -352,7 +406,7 @@ mod tests {
     fn the_place_says_what_is_relevant() {
         let (doc, rig) = (doc(), rig());
         let targets = |_: &str| vec!["catpope".to_string()];
-        let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig), library: &[], far: &[] };
+        let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &targets }), rig: Some(&rig), library: &[], far: &[], scenes: &[] };
         let mut shipped = vec![
             "event:hand", "event:changed", "event:canvas:started", "event:canvas:succeeded", "event:canvas:failed",
             "event:canvas:refused", "event:canvas:picked", "render", "driver", "instructions", "frame", "driver:still", "instructions:still", "pick",

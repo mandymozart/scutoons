@@ -64,6 +64,19 @@ pub struct TargetEvent {
     pub kind: TargetEventKind,
 }
 
+/// The one name a target's event wears outside a chapter (#1212): `scene:<deck scene>/targets/<target>#target.found`.
+/// A rig's world node and a show row's listener store it; `TargetListener::from_rig_address` reads it back.
+pub fn target_event_address(scene: &str, target: &str, kind: TargetEventKind) -> String {
+    format!("scene:{scene}/targets/{target}#{}", kind.event_name())
+}
+
+impl TargetEvent {
+    /// The address a rig or a show row listening to this event stores (`target_event_address`).
+    pub fn address(&self) -> String {
+        target_event_address(&self.scene, &self.target, self.kind)
+    }
+}
+
 /// One subscription to a named target event in a named scene.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -88,6 +101,11 @@ impl TargetListener {
         crate::rig::address::word(target, "target id")?;
         let on = TargetEventKind::from_event_name(name).ok_or_else(invalid)?;
         Ok(Self { scene: scene.into(), target: target.into(), on })
+    }
+
+    /// The address this listener is stored under (`target_event_address`).
+    pub fn address(&self) -> String {
+        target_event_address(&self.scene, &self.target, self.on)
     }
 }
 
@@ -175,5 +193,20 @@ fn hit_target<'a>(doc: &'a SceneDocument, hit: &TargetHit) -> Option<&'a str> {
             return Some(&part.id);
         }
         id = part.parent.as_deref()?;
+    }
+}
+
+#[cfg(test)]
+mod address_tests {
+    use super::*;
+
+    /// #1212: the address a rig or a row stores reads back as the listener that hears the event it was made from
+    #[test]
+    fn a_target_event_address_reads_back_as_its_listener() {
+        let event = TargetEvent { scene: "poster-wall".into(), target: "catpope".into(), kind: TargetEventKind::Tap };
+        assert_eq!(event.address(), "scene:poster-wall/targets/catpope#target.tap");
+        let listener = TargetListener::from_rig_address(&event.address()).unwrap();
+        assert!(listener.hears(&event));
+        assert_eq!(listener.address(), event.address());
     }
 }

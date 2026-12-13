@@ -531,6 +531,29 @@ impl crate::App {
         self.note(if on { "through the phone: a found target carries what stands on it".into() } else { "the editor view".into() });
     }
 
+    /// #1212: the deck scenes whose targets a rig's list offers: the scene open on the stage, then those the open
+    /// chapter shows (its held drafts), each once with its enabled targets
+    pub(crate) fn target_scenes(&self) -> Vec<deck_spores::registry::SceneTargets> {
+        use deck_spores::results::story as result_story;
+        let mut scenes: Vec<deck_spores::registry::SceneTargets> = Vec::new();
+        if let Some(view) = self.scene.as_ref() {
+            scenes.push(deck_spores::registry::SceneTargets { scene: view.edit.doc.id.clone(), targets: result_story::scene_targets(&view.edit.doc) });
+        }
+        let story = &self.story_editor.story;
+        for id in story.canvas_doc().map(result_story::shown_scenes).unwrap_or_default() {
+            if scenes.iter().any(|known| known.scene == id) {
+                continue;
+            }
+            let targets = story.scene_draft(&id)
+                .and_then(|draft| deck_space::scene_document::SceneDocument::from_value(draft.clone()).ok())
+                .map(|scene| result_story::scene_targets(&scene))
+                .unwrap_or_default();
+            scenes.push(deck_spores::registry::SceneTargets { scene: id, targets });
+        }
+        scenes.retain(|scene| !scene.targets.is_empty());
+        scenes
+    }
+
     /// the selected target found or lost by hand – the same `apply` the phone adapter feeds (deck-space scene_targets.rs)
     pub(crate) fn scene_found_by_hand(&mut self) {
         let (x, y) = self.cursor;
@@ -551,12 +574,27 @@ impl crate::App {
                 // the open chapter's weaves listening to this target's event play (#1140): the same chapter
                 // draft save as every canvas edit; a chapter that does not show the scene stays untouched
                 let story = &mut self.story_editor.story;
+                let heard_in_chapter = event.clone();
                 let played = story.chapter_key().map(|key| key.address()).is_some_and(|chapter| {
                     story.edit_chapter("Hear a target", move |doc| {
-                        deck_spores::results::story::hear_target(doc, &chapter, &event).ok().filter(|heard| *heard).map(|_| ())
+                        deck_spores::results::story::hear_target(doc, &chapter, &heard_in_chapter).ok().filter(|heard| *heard).map(|_| ())
                     })
                 });
-                self.note(if played { format!("{said} \u{2014} the chapter's weave played") } else { said });
+                // the same event on the rig's and the show's canvases (#1212): the playing rig's target world nodes
+                // start their patches, the show's rows whose canvas listens to it fire on the next frame
+                let rig = self.stage.target_input(&event).unwrap_or(0);
+                let rows = self.show.sub.hear_target(&event);
+                let mut heard = Vec::new();
+                if played {
+                    heard.push("the chapter's weave played".to_string());
+                }
+                if rig > 0 {
+                    heard.push(format!("the rig started {rig} patch(es)"));
+                }
+                if !rows.is_empty() {
+                    heard.push(format!("the show fires {}", rows.join(", ")));
+                }
+                self.note(if heard.is_empty() { said } else { format!("{said} \u{2014} {}", heard.join(", ")) });
             }
             None => self.note(if found { format!("{id}: already lost") } else { format!("{id}: stays silent (off or unknown)") }),
         }

@@ -2308,7 +2308,7 @@ fn a_far_listener_is_unreachable_even_when_switched_on() {
 /// the add list on story-26's render, with the chapter open
 fn on_story_26(doc: &serde_json::Value, chapter: &str, targets: &dyn Fn(&str) -> Vec<String>) -> Vec<protocol::spore_checks::Candidate> {
     use crate::registry::{candidates, Chapter, Place, Sources};
-    let sources = Sources { chapter: Some(Chapter { doc, address: chapter, targets }), rig: None, library: &[], far: &[] };
+    let sources = Sources { chapter: Some(Chapter { doc, address: chapter, targets }), rig: None, library: &[], far: &[], scenes: &[] };
     candidates(&sources, &Place::Slot { chapter, scene: "story-26", representation: "render" })
 }
 

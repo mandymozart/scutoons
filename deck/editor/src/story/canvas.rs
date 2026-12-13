@@ -691,7 +691,7 @@ impl StoryCanvas {
             scene: &slot.scene,
             representation: &slot.representation,
         });
-        registry::candidates(&registry::Sources { chapter, rig: None, library, far: &[] }, &place)
+        registry::candidates(&registry::Sources { chapter, rig: None, library, far: &[], scenes: &[] }, &place)
     }
 
     /// The base's draft version bump heard (#1151, TRANSFORMS §4): every canvas use of the open

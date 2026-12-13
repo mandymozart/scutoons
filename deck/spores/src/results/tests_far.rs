@@ -129,7 +129,7 @@ fn every_event_of_a_far_use_is_offered_as_a_listener() {
     use crate::registry::{candidates, Chapter, FarUse, Place, Sources};
     let doc = deck(&[]);
     let uses = [FarUse { deck: "left".into(), chapter: CHAPTER.into(), scene: "story-25".into(), representation: "render".into() }];
-    let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &|_| Vec::new() }), rig: None, library: &[], far: &uses };
+    let sources = Sources { chapter: Some(Chapter { doc: &doc, address: CHAPTER, targets: &|_| Vec::new() }), rig: None, library: &[], far: &uses, scenes: &[] };
     let all = candidates(&sources, &Place::Slot { chapter: CHAPTER, scene: "story-26", representation: "render" });
     let far_ones: Vec<_> = all.iter().filter(|c| c.id.starts_with("event:address:deck:left/")).collect();
     assert_eq!(far_ones.len(), protocol::canvas_events::ALL.len(), "no setting says which events: every one is there");

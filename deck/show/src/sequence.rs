@@ -18,12 +18,28 @@ pub fn sequence(show: &Show, chapters: &[StoryChapter]) -> Sequence {
             Step {
             scene: picked.as_ref().map(|(scene, _)| scene.clone()),
             picture: picked.and_then(|(_, picture)| picture),
-            fire: row.fire.event.as_slice().to_vec(),
+            fire: fired_by(row),
             ..Step::new(&row.id)
             }
         })
         .collect();
     Sequence::new(by, steps)
+}
+
+/// What fires a row: the events its fire names, and the target events its canvas's listener spores hear (#1212). A
+/// target listener stands on the row's canvas as an `event:address` spore whose address is the deck scene's own
+/// (`deck_space::scene_targets::target_event_address`); the conductor hears that address as it hears a story event's id.
+fn fired_by(row: &Row) -> Vec<String> {
+    let mut fire = row.fire.event.as_slice().to_vec();
+    // the one add stores an addressed listener as kind `event:address`, the listened address as its address
+    for address in row.weave.spores.iter().filter(|spore| spore.kind == "event:address").map(|spore| spore.address.as_str()) {
+        let Ok(listener) = deck_space::scene_targets::TargetListener::from_rig_address(address) else { continue };
+        let address = listener.address();
+        if !fire.contains(&address) {
+            fire.push(address);
+        }
+    }
+    fire
 }
 
 /// The row GO fires after `current` (none: the show has not started): what the core's `next()` names; none when nothing
