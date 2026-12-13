@@ -143,11 +143,14 @@ mod tests {
         assert_eq!((v["ok"].as_bool(), v["bones"][1]["parent"].as_str(), v["clips"][0]["seconds"].as_f64()), (Some(true), Some("upper"), Some(2.0)));
     }
 
+    /// #1243: the production Cat Pope's two models (tests/fixtures), the Mixamo rig of 65 bones with its idle
     #[test]
-    fn catpope_has_its_nineteen_bones_when_present() {
-        let Some(file) = bones::media("characters/catpope/catpope-regular.glb") else { return };
-        let f = facts(&file).unwrap();
-        assert_eq!(f.bones.len(), 19);
-        assert_eq!(f.bones.iter().find(|b| b.name == "head").and_then(|b| b.parent.as_deref()), Some("neck"));
+    fn catpope_has_its_sixty_five_mixamo_bones() {
+        for name in ["catpope.glb", "catpope-human.glb"] {
+            let file = std::fs::read(format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            let f = facts(&file).unwrap();
+            assert_eq!(f.bones.len(), 65, "{name}");
+            assert_eq!(f.bones.iter().find(|b| b.name == "mixamorig:Head").and_then(|b| b.parent.as_deref()), Some("mixamorig:Neck"), "{name}");
+        }
     }
 }

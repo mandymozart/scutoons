@@ -264,7 +264,7 @@ mod tests {
         json!({
             "label": { "en": "Cat Pope" },
             "personas": [
-                { "id": "regular", "model": "characters/catpope/catpope.glb", "looks": [{ "id": "default", "images": {} }] },
+                { "id": "regular", "model": "characters/catpope/catpope-regular.v2.glb", "looks": [{ "id": "default", "images": {} }] },
                 { "id": "dj", "body": "wings", "animations": { "idle": { "clip": "walk" } }, "looks": [
                     { "id": "robe", "default": true, "images": {}, "apose": { "path": "characters/catpope/apose.webp" } },
                     { "id": "hat", "images": {} }
@@ -344,7 +344,7 @@ mod tests {
     fn the_view_reads_back_what_is_stored() {
         let p = personas(&catpope());
         assert_eq!(p.len(), 2);
-        assert_eq!((p[0].id.as_str(), p[0].model.as_deref(), p[0].body.as_str()), ("regular", Some("characters/catpope/catpope.glb"), "two-legs"));
+        assert_eq!((p[0].id.as_str(), p[0].model.as_deref(), p[0].body.as_str()), ("regular", Some("characters/catpope/catpope-regular.v2.glb"), "two-legs"));
         assert_eq!(p[1].idle, "clip:walk");
         assert_eq!((p[1].looks[0].id.as_str(), p[1].looks[0].apose.as_deref(), p[1].looks[0].default), ("robe", Some("characters/catpope/apose.webp"), true));
         assert_eq!(persona_of("character.catpope.human"), "human");
