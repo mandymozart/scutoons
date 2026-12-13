@@ -16,6 +16,13 @@ The owner's remarks while deck-unification ran. One planning session turns them 
 - The workspace positions in the top bar move around. They should stay in one fixed order; the owner thinks it is
   **Story, Scene, Rigging, Show**.
 
+## Phone camera take-over: a design round (owner 2026-12-13, after the #1108 phone run)
+
+- How a phone takes a camera needs a redesign: no QR on the phone's path, a lot of text that is long and not human
+  readable, a take-over box whose button could not be seen.
+- Design first (a design round), then tickets. This order only gives the camera page the reader's styles so the
+  #1108 run can finish (#1251).
+
 ## Already filed for the next order
 
 - #1245 Library Refactor, with OSCT's library as the example.
