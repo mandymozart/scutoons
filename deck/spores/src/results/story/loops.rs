@@ -67,7 +67,7 @@ impl Walk<'_> {
         let by = Slot::new(self.chapter, scene, representation);
         let mut nodes: Vec<Step> = Vec::new();
         for name in canvas_events::ALL {
-            let event = Published { by: by.clone(), name, trail: StoryTrail::new() };
+            let event = Published { by: by.clone(), name: name.into(), trail: StoryTrail::new() };
             for target in targets(self.doc, &event, true)? {
                 let node = (target.slot.scene.clone(), target.slot.representation.clone(), target.to.clone());
                 let wire = target.wire.clone().unwrap_or_default();

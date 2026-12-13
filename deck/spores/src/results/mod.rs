@@ -243,6 +243,8 @@ pub struct Results {
     /// what each loop spore (#1198) on the canvas has done for this use: its round, and whether it still runs
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     loops: Vec<LoopRun>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    deferred_events: Vec<story::Deferred>,
     /// what each condition spore (#1199) on the canvas decided on this use's last run
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     conditions: Vec<ConditionRun>,
@@ -279,6 +281,7 @@ impl Results {
             heard: None,
             event_stops: Vec::new(),
             loops: Vec::new(),
+            deferred_events: Vec::new(),
             conditions: Vec::new(),
             switched: Default::default(),
             over: None,

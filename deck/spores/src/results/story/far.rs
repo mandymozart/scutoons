@@ -7,12 +7,13 @@
 //! deck that fired an end can tell its own id when the chain comes back, so a loop through several decks stops where it
 //! closes, and says it went "a loop through <the far address>". Who may read a far toon's names is the server's later
 //! (rights are not checked here).
-use super::{addressed, deliver, fire_targets, listener_on, slots, canvas, authored, StoryTrail};
+use super::{addressed, advance_loops, authored, canvas, deliver, fire_targets, listener_on, loops_due, slots, StoryTrail, LOOP_TURN_INTERVAL};
 use protocol::DeckEvent;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 #[derive(Default)]
 struct Link {
@@ -158,6 +159,7 @@ pub struct Host {
     shared: Hosted,
     /// `listens` of the document as the last edit or arrival left it (read on every link step, so not recomputed each time)
     asked: Vec<String>,
+    next_loop_turn: Instant,
 }
 
 impl Host {
@@ -165,7 +167,7 @@ impl Host {
     pub fn new(deck: &str, chapter: &str, doc: Value) -> (Host, Hosted) {
         let shared = Hosted { doc: Arc::new(Mutex::new(doc)), queue: Arc::new(Mutex::new(Vec::new())) };
         let asked = listens(&shared.doc(), chapter).unwrap_or_default();
-        (Host { deck: deck.to_string(), chapter: chapter.to_string(), shared: shared.clone(), asked }, shared)
+        (Host { deck: deck.to_string(), chapter: chapter.to_string(), shared: shared.clone(), asked, next_loop_turn: Instant::now() }, shared)
     }
 }
 
@@ -189,6 +191,20 @@ impl deck_space::far::Chapter for Host {
             let mut doc = self.shared.doc.lock().unwrap_or_else(|e| e.into_inner());
             out.extend(linked(&self.deck, || edit(&mut doc)).1);
             self.asked = listens(&doc, &self.chapter).unwrap_or_default();
+        }
+        let now = Instant::now();
+        if now >= self.next_loop_turn {
+            self.next_loop_turn = now + LOOP_TURN_INTERVAL;
+            let mut doc = self.shared.doc.lock().unwrap_or_else(|e| e.into_inner());
+            if loops_due(&doc) {
+                let mut next = doc.clone();
+                let (advanced, published) = linked(&self.deck, || advance_loops(&mut next, &self.chapter));
+                if advanced == Ok(true) {
+                    *doc = next;
+                    out.extend(published);
+                    self.asked = listens(&doc, &self.chapter).unwrap_or_default();
+                }
+            }
         }
         out
     }

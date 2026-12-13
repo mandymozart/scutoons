@@ -46,6 +46,7 @@ pub struct Native {
     /// the slot canvas's widget state (canvas.rs, #1114) and the serial it last reopened the float for
     canvas: canvas::StoryCanvas,
     canvas_seen: u64,
+    next_loop_turn: std::time::Instant,
     /// the masters and bundles of the catalog, the review of a newer version (masters.rs)
     masters: masters::Masters,
     linked_scene: Option<(ChapterKey, String)>,
@@ -81,7 +82,7 @@ impl Native {
                 story.status = Some(format!("Story fixture: {why}"));
             }
         }
-        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, canvas: canvas::StoryCanvas::default(), canvas_seen: 0, masters, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
+        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, canvas: canvas::StoryCanvas::default(), canvas_seen: 0, next_loop_turn: std::time::Instant::now(), masters, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
     }
 
     pub(crate) fn cancel_scene_link(&mut self) {
@@ -216,6 +217,30 @@ impl Native {
         });
     }
 
+    fn poll_loops(&mut self) {
+        use deck_spores::results::story::{advance_loops, loops_due, LOOP_TURN_INTERVAL};
+        let now = std::time::Instant::now();
+        if now < self.next_loop_turn {
+            return;
+        }
+        self.next_loop_turn = now + LOOP_TURN_INTERVAL;
+        let Some(chapter) = self.story.chapter_key() else { return };
+        if !self.story.canvas_doc().is_some_and(loops_due) {
+            return;
+        }
+        let mut problem = None;
+        self.story.edit_chapter("Run the next loop round", |doc| match advance_loops(doc, &chapter.address()) {
+            Ok(changed) => changed.then_some(()),
+            Err(error) => {
+                problem = Some(error);
+                None
+            }
+        });
+        if problem.is_some() {
+            self.story.status = problem;
+        }
+    }
+
     pub fn draw(&mut self, d: &mut crate::ui::Ui, t: &Tokens, (w, h): (f32, f32), top: f32, paint: Paint<'_>) {
         if self.awaiting_login.is_some() && crate::sign_in::current().token().is_some() {
             if let Some(key) = self.awaiting_login.take() {
@@ -229,6 +254,7 @@ impl Native {
             self.controls.script.clear();
         }
         self.poll();
+        self.poll_loops();
         self.poll_scripts();
         self.poll_make(paint.api);
         self.poll_timeline(paint.api);

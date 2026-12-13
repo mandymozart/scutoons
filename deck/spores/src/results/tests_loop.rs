@@ -184,18 +184,26 @@ fn a_running_loop_offers_its_stop_on_the_card_until_it_is_stopped() {
 }
 
 #[test]
-fn a_loop_without_an_end_runs_until_the_cap_and_is_stopped_by_hand() {
+fn a_loop_without_an_end_runs_past_the_hop_cap_and_stops_by_hand() {
     let mut doc = looped(Some(""), None);
     run(&mut doc);
+    assert_eq!(versions(&doc), 1, "the first repeat yields to the host");
+    for round in 2..=protocol::event_rules::MAX_HOPS + 4 {
+        assert!(story::loops_due(&doc));
+        assert_eq!(story::advance_loops(&mut doc, CHAPTER), Ok(true));
+        assert_eq!(phase(&doc), Some((round, super::LoopPhase::Running)));
+        assert_eq!(versions(&doc), round as usize, "one run per round");
+    }
     let (round, running) = phase(&doc).unwrap();
     assert_eq!(running, super::LoopPhase::Running);
-    assert!(round > 3, "it ran past what a finite loop would: {round}");
     let before = versions(&doc);
     assert_eq!(story::stop_loop(&mut doc, CHAPTER, "story-26", "film", "around"), Ok(true));
     assert_eq!(story::stop_loop(&mut doc, CHAPTER, "story-26", "film", "around"), Ok(false), "already stopped");
     assert_eq!(phase(&doc), Some((round, super::LoopPhase::Stopped)));
-    story::hear_failed(&mut doc, CHAPTER, "story-26", "film").unwrap();
-    assert_eq!(versions(&doc), before, "the next arrival is kept out");
+    assert_eq!(story::advance_loops(&mut doc, CHAPTER), Ok(true));
+    assert_eq!(versions(&doc), before, "the deferred arrival is kept out");
+    assert_eq!(story::advance_loops(&mut doc, CHAPTER), Ok(false));
+    assert!(!story::loops_due(&doc));
     assert_eq!(stops(&doc), vec!["stopped, around was stopped by hand".to_string()]);
     run(&mut doc);
     assert_eq!(phase(&doc).unwrap().1, super::LoopPhase::Running, "a play by hand starts it again");
@@ -206,10 +214,39 @@ fn a_condition_ends_a_running_loop() {
     let mut doc = looped(Some(""), Some("go == \"yes\""));
     story::set_own(&mut doc, "story-26", "film", "go", None, "yes").unwrap();
     run(&mut doc);
+    assert_eq!(story::advance_loops(&mut doc, CHAPTER), Ok(true));
+    assert_eq!(versions(&doc), 2);
     assert_eq!(phase(&doc).unwrap().1, super::LoopPhase::Running);
     story::set_own(&mut doc, "story-26", "film", "go", None, "no").unwrap();
-    story::hear_failed(&mut doc, CHAPTER, "story-26", "film").unwrap();
-    assert_eq!(phase(&doc).unwrap().1, super::LoopPhase::Done);
+    assert_eq!(story::advance_loops(&mut doc, CHAPTER), Ok(true));
+    assert_eq!(phase(&doc), Some((2, super::LoopPhase::Done)));
+    assert_eq!(versions(&doc), 2);
+    assert!(!story::loops_due(&doc));
+}
+
+#[test]
+fn a_condition_before_the_loop_ends_the_waiting_round() {
+    let mut doc = looped(Some(""), Some("go == \"yes\""));
+    let mut master = authoring::read(&doc, MASTER).unwrap().unwrap();
+    let loop_in = end("around", builtin::LOOP_IN);
+    for thread in &mut master.threads {
+        thread.to = match thread.id.as_str() {
+            "round" => start(),
+            "passed" => loop_in.clone(),
+            _ if thread.to == loop_in => end("when", builtin::CONDITION_IN),
+            _ => continue,
+        };
+    }
+    authoring::store(&mut doc, &master).unwrap();
+    story::set_own(&mut doc, "story-26", "film", "go", None, "yes").unwrap();
+    run(&mut doc);
+    assert_eq!(phase(&doc), Some((1, super::LoopPhase::Running)));
+    assert!(story::loops_due(&doc));
+    story::set_own(&mut doc, "story-26", "film", "go", None, "no").unwrap();
+    assert_eq!(story::advance_loops(&mut doc, CHAPTER), Ok(true));
+    assert_eq!(phase(&doc), Some((1, super::LoopPhase::Done)));
+    assert_eq!(versions(&doc), 1);
+    assert!(!story::loops_due(&doc));
 }
 
 // ---- unit 4: the exact path a condition ends, and the paid spore a loop refuses ----
@@ -261,28 +298,28 @@ fn run_of(doc: &serde_json::Value, id: &str) -> Option<(u32, super::LoopPhase)> 
 }
 
 /// Unit 4: a condition that keeps an event out ends the running loops on the event's exact path, not every loop its
-/// canvas holds. "around-a" is on the path to the refusing condition, "around-b" is not and keeps running. Both
-/// loops are without an end, so one delivery runs each on to the delivery's hop cap; a loop's round is per delivery
-/// chain (it starts a new chain at 1), so the test reads the phase, not the round across deliveries.
+/// canvas holds. "around-a" is on the path to the refusing condition and "around-b" keeps running.
 #[test]
 fn a_condition_ends_only_the_running_loop_on_its_exact_path() {
     let mut doc = two_chains("go == \"yes\"");
     story::set_own(&mut doc, "story-26", "film", "go", None, "yes").unwrap();
     story::hear_failed(&mut doc, CHAPTER, "story-26", "film").unwrap();
+    assert_eq!(story::advance_loops(&mut doc, CHAPTER), Ok(true));
     let (a_round, a_phase) = run_of(&doc, "around-a").unwrap();
     let (b_round, b_phase) = run_of(&doc, "around-b").unwrap();
     assert_eq!(a_phase, super::LoopPhase::Running, "the first arrival runs both loops");
     assert_eq!(b_phase, super::LoopPhase::Running);
+    assert_eq!((a_round, b_round), (2, 2), "each route keeps its own round");
     story::set_own(&mut doc, "story-26", "film", "go", None, "no").unwrap();
-    story::hear_failed(&mut doc, CHAPTER, "story-26", "film").unwrap();
+    assert_eq!(story::advance_loops(&mut doc, CHAPTER), Ok(true));
     assert_eq!(
         run_of(&doc, "around-a"),
         Some((a_round, super::LoopPhase::Done)),
         "the condition on its own path ended it where it stood"
     );
     assert_eq!(
-        run_of(&doc, "around-b").unwrap().1,
-        super::LoopPhase::Running,
+        run_of(&doc, "around-b"),
+        Some((b_round + 1, super::LoopPhase::Running)),
         "the canvas's other loop keeps running (unit 2 ended every loop the canvas held): it was round {b_round} before"
     );
 }
