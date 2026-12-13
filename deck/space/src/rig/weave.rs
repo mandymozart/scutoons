@@ -1,6 +1,8 @@
 //! Read-only projection of the core's rig wiring as one level of the Spores contract.
 use super::{address::Address, bundle::{Knob, Played}, wiring::{Level, View, Wiring}};
 use crate::graph::{Kind, PortType};
+use crate::world::{camera_sensor, CAMERA_EVENTS, CAMERA_SENSOR};
+use deck_module::Sensor;
 use protocol::spore_checks::{self, Socket, SporeAddition, WireRefusal};
 use protocol::spore_network as sp;
 use protocol::spore_text::Language;
@@ -45,6 +47,16 @@ pub fn kind_items(kind: Kind) -> Vec<sp::InterfaceItem> {
 
 pub(super) fn add_interfaces(played: &Played, wiring: &Wiring, level: &Level, view: &mut View) {
     for node in &mut view.nodes {
+        if let Some(world) = node.world.as_mut().filter(|world| world.source == "camera") {
+            let id = match level {
+                Level::Rig => node.id.clone(),
+                Level::Track(track) => format!("{track}_{}", node.id),
+                Level::Node(id) => id.clone(),
+            };
+            world.address = played.nodes.iter().find(|source| source.id == id)
+                .and_then(|source| source.params.get(CAMERA_SENSOR)?.as_str())
+                .map(str::to_owned);
+        }
         let track = match level {
             Level::Rig if node.kind == "track" => node.id.as_str(),
             Level::Track(track) => track,
@@ -117,14 +129,21 @@ pub(super) fn rig_weave_with_language(view: &View, language: Language) -> sp::We
         } else { None };
         let address = enter.clone().unwrap_or_else(|| format!("{context}/{}", node.id));
         let mut interface = node.interface.clone();
+        let camera = node.world.as_ref().filter(|world| world.source == "camera")
+            .and_then(|world| world.address.as_deref()).and_then(camera_sensor);
         let mut ports = Vec::new();
         for (dir, pins) in [(sp::Direction::In, &node.inputs), (sp::Direction::Out, &node.outputs)] {
             for pin in pins {
                 let Some(ty) = PortType::from_wiring_name(pin.ty) else { continue };
+                // The engine fills the generic World value outlet only for far and DMX sources.
+                if camera.is_some() && dir == sp::Direction::Out && pin.name == "value" { continue; }
                 let socket = ty.socket(dir);
                 let threshold_port = dir == sp::Direction::Out && pin.name == "events"
                     && node.world.as_ref().is_some_and(|world| world.source == "dmx");
-                let label = if threshold_port { "threshold".into() } else { pin.name.clone() };
+                let label = if threshold_port { "threshold".into() }
+                    else if camera.is_some() && dir == sp::Direction::Out && pin.name == "events" {
+                        language_word(language, "Blink", "Blinzeln").into()
+                    } else { pin.name.clone() };
                 ports.push(sp::Port { id: pin.name.clone(), label, signal: socket.signal, dir,
                     hidden: None, matter: None, many: (socket.accepts == sp::InterfaceAccepts::Many).then_some(true) });
                 if !socket.kinds.is_empty() {
@@ -148,6 +167,11 @@ pub(super) fn rig_weave_with_language(view: &View, language: Language) -> sp::We
             "hand" => language_word(language, "By hand", "Von Hand").to_string(),
             "canvas" => format!("{} · {}", world.address.as_deref().unwrap_or(""), world.listen.join(", ")),
             "far" | "target" => world.address.clone().unwrap_or_else(|| node.id.clone()),
+            "camera" => match camera {
+                Some(Sensor::CameraFace) => language_word(language, "Camera · face", "Kamera · Gesicht").into(),
+                Some(Sensor::CameraMotion) => language_word(language, "Camera · movement", "Kamera · Bewegung").into(),
+                _ => format!("{} · {}", world.source, world.listen.join(", ")),
+            },
             "midi" => world.channel.map_or_else(|| world.listen.join(", "), |channel|
                 format!("{} · {} {channel}", world.listen.join(", "), language_word(language, "channel", "Kanal"))),
             "dmx" => {
@@ -539,6 +563,14 @@ impl super::Bundle {
             params.insert("listen".into(), toml::Value::Array(vec![listener.on.event_name().into()]));
             return self.spore_node_added(track, "target", Kind::World, params);
         }
+        if let Some(name) = kind.strip_prefix("event:camera:") {
+            let sensor = camera_sensor(&format!("camera.{name}")).ok_or("Select a camera sensor.")?;
+            let mut params = toml::Table::new();
+            params.insert("source".into(), "camera".into());
+            params.insert(CAMERA_SENSOR.into(), sensor.name().into());
+            params.insert("listen".into(), toml::Value::Array(vec![CAMERA_EVENTS[0].into()]));
+            return self.spore_node_added(track, &format!("camera-{name}"), Kind::World, params);
+        }
         if let Some((source, name)) = match kind {
             "event:hand" => Some(("hand", crate::world::HAND_START)),
             "event:midi" => Some(("midi", "midi.note")),
@@ -811,6 +843,33 @@ mod tests {
         let after = bundle.add_and_connect_spore("drone", &from, "mixer", "in1").unwrap().spores("drone").unwrap();
         let added = after.spores.iter().find(|spore| !before.spores.iter().any(|prior| prior.id == spore.id)).unwrap();
         assert!(after.threads.iter().any(|thread| thread.from == from && thread.to == end(&added.id, "in1")));
+    }
+
+    #[test]
+    fn camera_candidates_add_distinct_blink_sources_to_a_rig_track() {
+        let bundle = Bundle::core("character.catpope").unwrap().unwrap();
+        let (bundle, patch) = bundle.add_spore_node("drone", "events").unwrap();
+        let start = end(&patch, "start");
+        for (kind, sensor, label) in [
+            ("event:camera:face", Sensor::CameraFace, "Camera · face"),
+            ("event:camera:motion", Sensor::CameraMotion, "Camera · movement"),
+        ] {
+            let added = bundle.add_spore("drone", &SporeAddition { spore_kind: kind.into(), wire: None }).unwrap();
+            let weave = added.spores("drone").unwrap();
+            let camera = weave.spores.iter().find(|spore| spore.label == label).unwrap();
+            let camera_port = camera.ports.iter().find(|port| port.id == "events").unwrap();
+            assert_eq!((camera_port.label.as_str(), camera_port.signal), ("Blink", sp::Signal::Event));
+            assert_eq!(camera.ports.len(), 1);
+
+            let blink = end(&camera.id, "events");
+            let wired = added.connect_spore_wire("drone", &blink, &start).unwrap();
+            assert!(wired.spores("drone").unwrap().threads.iter().any(|wire| wire.from == blink && wire.to == start));
+            let played = wired.play(None, None).unwrap();
+            let camera_id = format!("drone_{}", camera.id);
+            let authored = played.nodes.iter().find(|node| node.id == camera_id).unwrap();
+            assert_eq!(authored.params[CAMERA_SENSOR].as_str(), Some(sensor.name()));
+            assert_eq!(crate::world::sound_events(&authored.kind, &authored.params), CAMERA_EVENTS);
+        }
     }
 
     #[test]
