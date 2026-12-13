@@ -88,6 +88,7 @@ let imageTargetState = 'not prepared yet';
 let imageFinds = 0;
 let imageUpdates = 0;
 let imageLosses = 0;
+let imagePoseWrittenAt = 0;
 let frames = 0;
 let lastFrame = 0;
 let fps = 0;
@@ -216,12 +217,16 @@ function noteImageTarget(kind: 'scanning' | 'found' | 'updated' | 'lost', detail
 	if (kind === 'found') imageFinds += 1;
 	if (kind === 'updated') imageUpdates += 1;
 	if (kind === 'lost') imageLosses += 1;
+	const now = performance.now();
+	// imageupdated can arrive once per camera frame; the one-second report interval carries those poses
+	if (kind === 'updated' && now - imagePoseWrittenAt < 500) return;
+	imagePoseWrittenAt = now;
 	const counts = `finds ${imageFinds}, updates ${imageUpdates}, losses ${imageLosses}`;
 	imageTargetState =
 		kind === 'scanning'
 			? `features extracted; scan the printed or second-screen target (${counts})`
 			: `${kind} — ${counts}${detail ? `; pose ${imagePose(detail)}` : ''}`;
-	report();
+	if (kind !== 'updated') report();
 }
 
 function makeCube(): THREE.Group {
