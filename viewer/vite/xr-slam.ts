@@ -58,6 +58,11 @@ export function xrSlam(): Plugin {
 							(await readFile(new URL('index.html', PAGE), 'utf8')).replace('%main%', main)
 						);
 					}
+					if (path === '/xr-slam-target.svg') {
+						res.setHeader('Content-Type', 'image/svg+xml');
+						res.setHeader('Cache-Control', 'no-store');
+						return res.end(await readFile(new URL('target.svg', PAGE), 'utf8'));
+					}
 					if (path === '/xr-slam-binary-status') {
 						res.setHeader('Content-Type', 'application/json; charset=utf-8');
 						return res.end(JSON.stringify({ present: binaryFile('xr-slam.js') !== null }));
