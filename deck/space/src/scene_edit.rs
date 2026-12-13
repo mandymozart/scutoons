@@ -76,6 +76,9 @@ pub struct SceneEdit {
     pub members: Vec<Member>,
     /// what plays less than written (a rig not at hand)
     pub notes: Vec<String>,
+    /// the toon's address book, where the editor has one (#680): a change's camera targets in another scene are checked
+    /// against that scene's entry
+    pub book: Option<std::sync::Arc<crate::rig::book::Book>>,
     saved: SceneDocument,
 }
 
@@ -83,7 +86,7 @@ impl SceneEdit {
     /// `doc` (read at version `base`) resolved with `rigs` and `sets`, its slots playing their previews: its members and
     /// the scene the stage plays. Err: the core's reasons it does not play.
     pub fn open(doc: SceneDocument, base: Option<u64>, rigs: Rigs, sets: Sets) -> Result<(SceneEdit, Resolved), Vec<String>> {
-        let mut edit = SceneEdit { saved: doc.clone(), doc, base, members: Vec::new(), notes: Vec::new() };
+        let mut edit = SceneEdit { saved: doc.clone(), doc, base, members: Vec::new(), notes: Vec::new(), book: None };
         let resolved = edit.refresh(rigs, sets)?;
         Ok((edit, resolved))
     }
@@ -118,9 +121,19 @@ impl SceneEdit {
     }
 
     /// `f` made on a copy of the document; refused with the core's words when the copy has a problem the document did not
-    /// have – its checks, and whether it still resolves (no rigs needed for that)
+    /// have – its checks, and whether it still resolves (no rigs needed for that); with the book at hand its camera
+    /// targets in other scenes too (#680)
     pub(crate) fn change(&mut self, f: impl FnOnce(&mut SceneDocument) -> Result<(), String>) -> Result<(), String> {
-        let problems = |d: &SceneDocument| resolve(d, &BTreeMap::new(), true, &no_rigs, &no_sets).err().unwrap_or_default();
+        let book = self.book.as_deref();
+        let problems = |d: &SceneDocument| {
+            let mut out = resolve(d, &BTreeMap::new(), true, &no_rigs, &no_sets).err().unwrap_or_default();
+            for p in book.map(|b| d.camera_problems(Some(b))).unwrap_or_default() {
+                if !out.contains(&p) {
+                    out.push(p);
+                }
+            }
+            out
+        };
         let before = problems(&self.doc);
         let mut next = self.doc.clone();
         f(&mut next)?;

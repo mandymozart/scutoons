@@ -1,6 +1,7 @@
 {
   "cases": [
     {
+      "aims": [],
       "file": "templates/place.json",
       "name": "scene:place",
       "placeholders": [
@@ -20,6 +21,9 @@
       "template": true
     },
     {
+      "aims": [
+        "who"
+      ],
       "file": "templates/solo.json",
       "name": "scene:solo",
       "placeholders": [
@@ -52,6 +56,16 @@
       "template": true
     },
     {
+      "aims": [
+        "left",
+        "centre",
+        "right",
+        "back",
+        "spot:spot_centre",
+        "spot:spot_left",
+        "spot:spot_right",
+        "spot:spot_back"
+      ],
       "file": "templates/stage.json",
       "name": "scene:stage",
       "placeholders": [
@@ -119,6 +133,10 @@
       "template": true
     },
     {
+      "aims": [
+        "who",
+        "spot:spot_home"
+      ],
       "file": "templates/avatar-home.json",
       "name": "scene:avatar-home",
       "placeholders": [
@@ -150,7 +168,15 @@
       "template": true
     },
     {
-      "name": "a toon's scene: an authored filler is no placeholder, a named location none, a spawn zone previews a list",
+      "aims": [
+        "pope",
+        "character:catpope",
+        "crows",
+        "guest",
+        "spot:spot_altar",
+        "spot:spot_left"
+      ],
+      "name": "a toon's scene: an authored filler is no placeholder, a named location none, a spawn zone previews a list; its aims: holders, the authored filler, the spots it names",
       "placeholders": [
         {
           "fill": {
@@ -189,7 +215,8 @@
         "holder": [
           {
             "id": "pope",
-            "ref": "character:catpope"
+            "ref": "character:catpope",
+            "spot": "spot_left"
           },
           {
             "arrange": {
@@ -232,7 +259,8 @@
         "node": [
           {
             "id": "space",
-            "kind": "space"
+            "kind": "space",
+            "spot": "spot_altar"
           }
         ],
         "toons": [
@@ -243,6 +271,7 @@
       "template": false
     },
     {
+      "aims": [],
       "name": "no toon and no placeholder: still a template (the core's one definition)",
       "placeholders": [],
       "scene": {

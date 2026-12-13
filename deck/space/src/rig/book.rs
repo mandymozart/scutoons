@@ -179,6 +179,24 @@ impl Book {
     }
 }
 
+/// #680: what a "points at" control may pick, in one list for its one typeahead – the things `here` (the stage's own
+/// scene, as it has them: `Space::aim_choices`) first, then every other published scene's things from the book (its
+/// `aims`) as target addresses `scene:<id> > <thing>`, scenes in the book's order. `spots: false` leaves the spots out (a
+/// focus or a follow is on someone, not a place). No book: only `here`.
+pub fn targets(book: Option<&Book>, own: Option<&str>, here: &[String], spots: bool) -> Vec<String> {
+    let spot = |t: &str| t.starts_with(&format!("{}:", super::address::SPOT));
+    let mut out: Vec<String> = here.iter().filter(|t| spots || !spot(t)).cloned().collect();
+    for e in book.map_or(&[][..], Book::entries).iter().filter(|e| e.kind == AddressKind::Scene && Some(e.name.as_str()) != own) {
+        for t in e.aims.iter().flatten().filter(|t| spots || !spot(t)) {
+            let aim = format!("{}:{} {} {t}", AddressKind::Scene.as_str(), e.name, super::address::WITHIN);
+            if !out.contains(&aim) {
+                out.push(aim);
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,7 +216,7 @@ mod tests {
             { "ref": "chapter:3.intro", "kind": "group", "name": "intro", "parent": "chapter:3", "labels": {}, "origin": { "key": "chapter:catpope:3", "state": "draft" } },
             { "ref": "event:e1enters", "kind": "event", "name": "e1enters", "parent": "chapter:3.intro", "labels": {}, "origin": { "key": "chapter:catpope:3", "state": "draft" }, "type": "joinScene", "characters": ["character:catpope"], "excerpt": "Here I am" },
             { "ref": "event:e2pick", "kind": "event", "name": "e2pick", "parent": "chapter:3", "labels": {}, "origin": { "key": "chapter:catpope:3", "state": "draft" }, "type": "showChoices", "options": [{ "id": "e3left", "label": { "en": "Left" } }, { "label": {} }] },
-            { "ref": "scene:nave", "address": "scene:nave", "kind": "scene", "name": "nave", "labels": { "de": "Kirchenschiff" }, "origin": { "key": "scene:nave", "state": "published" }, "set": "cathedral", "spot": "spot_altar", "version": 2 }
+            { "ref": "scene:nave", "address": "scene:nave", "kind": "scene", "name": "nave", "labels": { "de": "Kirchenschiff" }, "origin": { "key": "scene:nave", "state": "published" }, "set": "cathedral", "spot": "spot_altar", "version": 2, "aims": ["left", "character:catpope", "spot:spot_altar"] }
         ]
     }"#;
 
@@ -251,6 +269,23 @@ mod tests {
         assert_eq!((row.kind, row.draft, row.chain.as_str(), row.address.as_deref()), (Scene, false, "Kirchenschiff", Some("scene:nave")));
         let e = &b.entries()[at];
         assert_eq!((e.set.as_deref(), e.spot.as_deref(), e.version), (Some("cathedral"), Some("spot_altar"), Some(2)));
+    }
+
+    /// #680 unit 2: one list per "points at" control – the stage's own things, then the other scenes' from the book
+    #[test]
+    fn a_target_list_is_the_stage_s_own_then_the_book_s_other_scenes() {
+        let b = book();
+        let here = vec!["character:catpope".to_string(), "spot:spot_door".to_string()];
+        assert_eq!(
+            targets(Some(&b), Some("duet"), &here, true),
+            ["character:catpope", "spot:spot_door", "scene:nave > left", "scene:nave > character:catpope", "scene:nave > spot:spot_altar"]
+        );
+        assert_eq!(targets(Some(&b), Some("duet"), &here, false), ["character:catpope", "scene:nave > left", "scene:nave > character:catpope"], "a focus or follow: no spots");
+        assert_eq!(targets(Some(&b), Some("nave"), &here, true), here, "its own scene only as the stage has it");
+        assert_eq!(targets(None, None, &here, true), here, "no book: the stage's own");
+        for t in targets(Some(&b), None, &here, true) {
+            assert_eq!(crate::rig::address::aim_problem(&t, crate::rig::address::AimHere { scene: None, holders: &[], book: Some(&b) }), None, "{t}: what is offered passes the check");
+        }
     }
 
     /// #707: a story event or a choice question is `event:<id>` – a reference the core resolves, never offered as an address
