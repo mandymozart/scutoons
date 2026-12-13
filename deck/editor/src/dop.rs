@@ -76,6 +76,27 @@ impl Num {
     }
 }
 
+/// A "points at" control (#680): each picks one target address from one typeahead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Points {
+    /// the selected shot's aim
+    Aim,
+    /// the selected shot's focus subject
+    Focus,
+    /// the move being made follows
+    Follow,
+}
+
+impl Points {
+    /// a focus or a follow is on someone, an aim may be a spot too
+    fn spots(self) -> bool {
+        self == Points::Aim
+    }
+}
+
+/// the pill that opens a control's typeahead, and the picked target when the chips above do not show it
+const PICK: &str = "pick a target";
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Field {
     Source(Source),
@@ -103,6 +124,8 @@ pub enum Field {
     Turn(Turn),
     Side(Side),
     Follow(usize),
+    /// #680: the "points at" control's one typeahead – this scene's things and the other scenes' from the book
+    Pick(Points),
     /// what the selected shot aims at: none = its own point, else `Sel::aims`'s
     Aim(Option<usize>),
     /// the focus at the aim (no distance, no subject)
@@ -476,6 +499,10 @@ fn focus_body(d: &mut DrawList, t: &Tokens, a: Rect, y: &mut f32, view: &SceneVi
             lit.push(on == Some(s.as_str()));
             fields.push(Field::FocusOn(k));
         }
+        let (name, off_list) = pick_chip(on, &sel.aims);
+        names.push(name);
+        lit.push(off_list);
+        fields.push(Field::Pick(Points::Focus));
     }
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     chips_row(d, t, a, y, &names, &lit, fields, out);
@@ -550,10 +577,22 @@ fn shots_body(d: &mut DrawList, t: &Tokens, a: Rect, y: &mut f32, view: &SceneVi
     pills_row(d, t, a, y, &names, usize::MAX, &fields, out);
     if let Some(s) = sel.shot.and_then(|i| cam.shots.get(i)) {
         label(d, t, a, y, &format!("{} aims at", s.id));
+        let (pick, off_list) = pick_chip(s.aim.as_deref(), &sel.aims);
         let mut names = vec!["its point"];
         names.extend(sel.aims.iter().map(String::as_str));
-        let lit: Vec<bool> = std::iter::once(s.aim.is_none()).chain(sel.aims.iter().map(|x| s.aim.as_deref() == Some(x.as_str()))).collect();
-        chips_row(d, t, a, y, &names, &lit, (0..names.len()).map(|i| Field::Aim(i.checked_sub(1))), out);
+        names.push(&pick);
+        let lit: Vec<bool> = std::iter::once(s.aim.is_none()).chain(sel.aims.iter().map(|x| s.aim.as_deref() == Some(x.as_str()))).chain([off_list]).collect();
+        let fields = (0..=sel.aims.len()).map(|i| Field::Aim(i.checked_sub(1))).chain([Field::Pick(Points::Aim)]);
+        chips_row(d, t, a, y, &names, &lit, fields, out);
+    }
+}
+
+/// The chip that opens a "points at" control's typeahead (#680): its picked target when the chips before it do not show
+/// it (another scene's), lit; else "pick a target".
+fn pick_chip(picked: Option<&str>, chips: &[String]) -> (String, bool) {
+    match picked.filter(|p| !chips.iter().any(|c| c == p)) {
+        Some(p) => (p.to_string(), true),
+        None => (PICK.to_string(), false),
     }
 }
 
@@ -608,14 +647,13 @@ fn move_body(d: &mut DrawList, t: &Tokens, a: Rect, y: &mut f32, view: &SceneVie
         MoveKind::CraneDown | MoveKind::CraneUp => metres_scrub(d, t, a, y, Num::Height, "height", s.height, us.distance, hot, out),
         MoveKind::Shake => scrub(d, t, a, y, Num::Amount, "unrest", s.amount, &format!("{}°", crate::number(s.amount)), hot, out),
         MoveKind::Follow => {
-            let holders: Vec<&str> = view.edit.doc.holders.iter().map(|h| h.id.as_str()).collect();
-            if holders.is_empty() {
-                caption(d, t, a, y, "the scene has no holder to follow");
-            } else {
-                let on = s.follow.as_deref().and_then(|f| holders.iter().position(|h| *h == f)).unwrap_or(usize::MAX);
-                let fields: Vec<Field> = (0..holders.len()).map(Field::Follow).collect();
-                pills_row(d, t, a, y, &holders, on, &fields, out);
-            }
+            let ids: Vec<String> = view.edit.doc.holders.iter().map(|h| h.id.clone()).collect();
+            let (pick, off_list) = pick_chip(s.follow.as_deref(), &ids);
+            let mut names: Vec<&str> = ids.iter().map(String::as_str).collect();
+            names.push(&pick);
+            let on = if off_list { ids.len() } else { s.follow.as_deref().and_then(|f| ids.iter().position(|h| h == f)).unwrap_or(usize::MAX) };
+            let fields: Vec<Field> = (0..ids.len()).map(Field::Follow).chain([Field::Pick(Points::Follow)]).collect();
+            pills_row(d, t, a, y, &names, on, &fields, out);
         }
         MoveKind::Fly if cam.track.is_none() => caption(d, t, a, y, "runs along the trolley track: add one under Track"),
         _ => {}
@@ -794,6 +832,48 @@ impl crate::App {
         }
     }
 
+    /// #680: a "points at" control's one typeahead – what this scene's stage and document hold, then every other published
+    /// scene's things from the toon's book (deck-space `rig::book::targets`); a pick writes its target address
+    fn dop_open_pick(&mut self, p: Points, x: f32, y: f32) {
+        let Some(view) = self.scene.as_ref() else { return };
+        let mut here = self.stage.space.aim_choices();
+        for t in view.edit.doc.aims() {
+            if !here.contains(&t) {
+                here.push(t);
+            }
+        }
+        let list = deck_space::rig::book::targets(self.book.book.as_deref(), Some(&view.edit.doc.id), &here, p.spots());
+        let items = list.iter().enumerate().map(|(id, t)| {
+            let at = deck_space::rig::address::Aim::parse(t).ok().and_then(|a| a.scene);
+            deck_kit::editor::typeahead::Item { id, label: t.clone(), detail: at.map_or_else(|| "this scene".to_string(), |s| format!("scene {s}")) }
+        });
+        let ta = deck_kit::editor::typeahead::Typeahead::new(items.collect(), x, y);
+        self.menu = Some(crate::Menu { ta, from: None, far: None, rigs: false, add: Vec::new(), far_new: None, scene: Some(crate::scene_parts::Pick::Points(p, list)), preset: None });
+    }
+
+    /// #680: the target picked in a "points at" control's typeahead, set through the core (which checks it, with the book)
+    pub(crate) fn dop_pointed(&mut self, p: Points, to: String, x: f32, y: f32) {
+        let Some(view) = self.scene.as_mut() else { return };
+        view.edit.book.clone_from(&self.book.book);
+        let shot = view.dop.shot;
+        match (p, shot) {
+            (Points::Aim, Some(i)) => {
+                let done = view.edit.set_aim(i, Some(&to));
+                self.dop_done(done, format!("the shot aims at {to}"), x, y);
+                self.dop_relook(shot);
+            }
+            (Points::Focus, Some(i)) => {
+                let done = view.edit.set_focus_on(i, Some(&to));
+                self.dop_done(done, format!("focus on {to}"), x, y);
+            }
+            (Points::Follow, _) => {
+                view.dop.draft.follow = Some(to.clone());
+                self.note(format!("the move follows {to}"));
+            }
+            _ => {}
+        }
+    }
+
     /// the stage's camera takes the scene's camera as edited (what plays keeps playing)
     pub(crate) fn sync_dop(&mut self) {
         if let Some(view) = self.scene.as_ref() {
@@ -803,14 +883,21 @@ impl crate::App {
 
     /// a field of the DOP panel pressed
     pub(crate) fn dop_field(&mut self, f: Field, x: f32, y: f32) {
+        if let Field::Pick(p) = f {
+            return self.dop_open_pick(p, x, y);
+        }
         let now = View::of(&self.stage.space.camera);
         let tempo = self.tempo();
         let Some(view) = self.scene.as_mut() else { return };
+        // #680: a change's targets in another scene are checked against the toon's book
+        view.edit.book.clone_from(&self.book.book);
         let cam = view.edit.camera();
         let sel = &mut view.dop;
         let lens = lens_of(&cam, sel);
         let shot = sel.shot;
         match f {
+            // answered above: it opens the typeahead
+            Field::Pick(_) => {}
             Field::Fold(p) => {
                 let open = sel.open & p.bit() != 0;
                 sel.open = match (self.mods.alt_key(), open) {
@@ -1383,6 +1470,34 @@ mod tests {
         view.dop.draft = MoveSpec::of(MoveKind::Cut);
         assert!(!fields(&mut d, &view).contains(&Field::Repeat(Repeat::Loop)), "a cut does not repeat");
         assert!(height(&t, &view) > t.size.row * 10.0);
+    }
+
+    /// #680 unit 2: aim, focus and follow each end in one typeahead's chip; another scene's pick shows there, lit
+    #[test]
+    fn each_points_at_control_ends_in_its_typeahead_and_shows_another_scene_s_pick() {
+        let mut doc = SceneDocument::new("duet", "Duet", vec!["catpope".into()]);
+        doc.recast(&["character:catpope".into()]);
+        let (mut view, _, _) = SceneView::open(SceneOpen { doc, base: Some(1), kept: None, note: None, save: None }, None).expect("it plays");
+        let (mut d, t) = (DrawList::new(0.6), Tokens::default());
+        let area = Rect { x: 0.0, y: 0.0, w: WIDTH, h: 4000.0 };
+        let fields = |d: &mut DrawList, view: &SceneView| draw(d, &t, area, view, None, Units::default(), None).into_iter().map(|(_, f)| f).collect::<Vec<_>>();
+        view.dop.open = Part::all();
+        let now = View { target: glam::Vec3::new(0.0, 1.0, 0.0), yaw: 0.3, pitch: 0.1, distance: 3.0, lens: Lens::focal(50.0) };
+        let i = view.edit.add_shot(now.shot("")).unwrap();
+        view.dop.shot = Some(i);
+        view.dop.draft = MoveSpec::of(MoveKind::Follow);
+        view.dop.aims = vec!["character:catpope".into()];
+        let f = fields(&mut d, &view);
+        assert!([Points::Aim, Points::Focus, Points::Follow].iter().all(|p| f.contains(&Field::Pick(*p))), "one typeahead per control");
+        assert!(d.texts().iter().filter(|s| s.contains(PICK)).count() >= 3, "nothing off the chips picked: {:?}", d.texts());
+        view.edit.set_aim(i, Some("scene:nave > spot:spot_altar")).unwrap();
+        view.edit.set_focus_on(i, Some("scene:nave > character:catpope")).unwrap();
+        view.dop.draft.follow = Some("scene:nave > left".into());
+        fields(&mut d, &view);
+        for picked in ["scene:nave > spot:spot_altar", "scene:nave > character:catpope", "scene:nave > left"] {
+            assert!(d.texts().iter().any(|s| s.contains(picked)), "{picked}: {:?}", d.texts());
+        }
+        assert_eq!(pick_chip(Some("character:catpope"), &view.dop.aims), (PICK.to_string(), false), "on the chips: the chip is lit, not the pick");
     }
 
     /// every distance reads in the unit chosen for distances, with its switch, and a point's time keeps to the clock's units

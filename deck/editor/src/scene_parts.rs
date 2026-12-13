@@ -32,6 +32,8 @@ pub enum Pick {
     SurfacePreset(usize),
     PlacementList(Vec<deck_space::placement_edit::Update>),
     PlacementDiff(Box<deck_space::placement_edit::Update>),
+    /// #680: a DOP "points at" control's typeahead (dop.rs): the target addresses offered
+    Points(crate::dop::Points, Vec<String>),
 }
 
 /// what a slot asks the book for
@@ -840,6 +842,12 @@ impl crate::App {
 
     /// a row of the scene's typeahead chosen
     pub(crate) fn scene_pick(&mut self, pick: Pick, id: usize, x: f32, y: f32) {
+        if let Pick::Points(p, list) = pick {
+            if let Some(to) = list.into_iter().nth(id) {
+                self.dop_pointed(p, to, x, y);
+            }
+            return;
+        }
         let Some(view) = self.scene.as_mut() else {
             return;
         };
@@ -936,6 +944,8 @@ impl crate::App {
                 };
                 (view.edit.play_at(v, target), format!("plays at {target}"))
             }
+            // answered above, before the scene is borrowed
+            Pick::Points(..) => return,
         };
         self.scene_changed(done, said, x, y);
     }
