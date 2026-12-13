@@ -390,3 +390,52 @@ fn ink_set_on_a_frame_instance_is_its_text_overwrite_and_taken_back_to_the_maste
     assert!(story::canvas_edit(&mut doc, CHAPTER, SCENE, &slot, &blocking).unwrap());
     assert!(story::overwrites(&doc, CHAPTER, SCENE, &slot).unwrap().is_empty(), "the master's look again takes the overwrite back");
 }
+
+/// #1114: a webtoon slice's picture takes the shot's canvas as an instance and is framed through the shot it lies
+/// under – the same canvas makes a shot's still and a slice's picture; a slice under no shot refuses with why.
+#[test]
+fn a_slice_picture_under_a_shot_is_framed_on_the_same_canvas_as_the_shots() {
+    let mut doc = blocked();
+    let shot_slot = frame_alone(&mut doc, "sb-25-5");
+    let canvas = story::canvas(&doc, SCENE, &shot_slot).unwrap().to_string();
+    doc["scenes"][0]["representations"].as_array_mut().unwrap().push(json!({
+        "kind": "webtoon", "id": "pages", "based": { "on": "blocking", "seen": 1 },
+        "slices": [ { "shot": "sb-25-5", "image": "image:cat/p1.png" }, { "image": "image:cat/p2.png" } ]
+    }));
+    let under = "pages/slices/0/image";
+    let bare = "pages/slices/1/image";
+    assert_eq!(story::slot_shot(&doc, SCENE, under).as_deref(), Some("sb-25-5"));
+    assert_eq!(story::slot_shot(&doc, SCENE, &shot_slot).as_deref(), Some("sb-25-5"));
+    assert_eq!(story::slot_shot(&doc, SCENE, bare), None);
+    for slice in [under, bare] {
+        assert!(story::use_as_instance(&mut doc, SCENE, slice, &canvas).unwrap());
+        assert_eq!(story::canvas(&doc, SCENE, slice), Some(canvas.as_str()), "the one canvas at both slots");
+    }
+
+    // This shot on the slice's canvas is the shot the slice lies under, through its camera
+    let weave = story::project(&doc, CHAPTER, SCENE, under, "Slice 1").unwrap();
+    let shot = weave.spores.iter().find(|s| s.id == "shot").unwrap();
+    assert_eq!(shot.address, format!("{BLOCKED} > shot:sb-25-5"));
+
+    // pressed, the slice's Frame waits for its still like the shot's, and the still lands as the slice's version
+    let press = |slot: &str| serde_json::from_value(json!({ "op": "press", "scene": SCENE, "representation": slot })).unwrap();
+    let pressed = driver::request(&mut doc, CHAPTER, press(under)).unwrap();
+    assert_eq!(pressed["refusals"], json!([]));
+    let wanted = story::frame::wanted(&doc, CHAPTER, SCENE, under).unwrap().expect("the slice's run waits for its still");
+    assert_eq!((wanted.run, wanted.scene.as_str(), wanted.camera.as_str(), wanted.shot.as_deref()), (1, BLOCKED, "sb-25-5", Some("sb-25-5")));
+    assert_eq!(story::frame::file_name(under, wanted.run), "pages-slices-0-image-frame-1.png");
+    let still = "image:catpope/3/pages-slices-0-image-frame-1.png";
+    assert!(story::frame::land(&mut doc, CHAPTER, SCENE, under, 1, Ok(still.into())).unwrap());
+    assert_eq!(story::shown(&doc, CHAPTER, SCENE, under).unwrap().as_deref(), Some(still));
+    assert!(story::results(&doc, CHAPTER, SCENE, &shot_slot).unwrap().is_none_or(|r| r.items().is_empty()), "the shot's own slot is untouched");
+
+    // the shot's own slot runs on the same canvas and waits for its own still
+    driver::request(&mut doc, CHAPTER, press(&shot_slot)).unwrap();
+    assert_eq!(story::frame::wanted(&doc, CHAPTER, SCENE, &shot_slot).unwrap().map(|w| w.camera), Some("sb-25-5".into()));
+
+    // a slice under no shot has no camera to look through: refused, no version
+    let pressed = driver::request(&mut doc, CHAPTER, press(bare)).unwrap();
+    assert_eq!(pressed["refusals"], json!(["shot: The slot is for no shot."]));
+    assert_eq!(story::frame::wanted(&doc, CHAPTER, SCENE, bare).unwrap(), None);
+    assert!(story::results(&doc, CHAPTER, SCENE, bare).unwrap().is_none_or(|r| r.items().is_empty()));
+}

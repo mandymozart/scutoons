@@ -84,8 +84,8 @@ pub(crate) fn made(doc: &Value, chapter: &str, scene: &str, representation: &str
     Some(match fed {
         None => Err("Frame: nothing feeds its scene.".into()),
         Some(address) if address.contains(" > shot:") => Ok(address),
-        Some(address) if address.starts_with("scene:") => match super::shot_slot(representation) {
-            Some(shot) => framed(doc, chapter, scene, shot).map(|f| through(&address, &f.camera)),
+        Some(address) if address.starts_with("scene:") => match super::slot_shot(doc, scene, representation) {
+            Some(shot) => framed(doc, chapter, scene, &shot).map(|f| through(&address, &f.camera)),
             None => Err("Frame: the slot is for no shot, so there is no camera to look through.".into()),
         },
         Some(address) => Err(format!("Frame: {address} is no scene to look through.")),
@@ -141,7 +141,7 @@ pub fn wanted(doc: &Value, chapter: &str, scene: &str, representation: &str) -> 
         camera: camera.to_string(),
         look,
         controls: builtin::ink_controls(spore),
-        shot: super::shot_slot(representation).map(str::to_string),
+        shot: super::slot_shot(doc, scene, representation),
     }))
 }
 

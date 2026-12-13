@@ -103,6 +103,22 @@ pub(crate) fn shot_slot(representation: &str) -> Option<&str> {
     representation.strip_prefix("shots/")?.strip_suffix("/asset").filter(|id| !id.is_empty() && !id.contains('/'))
 }
 
+/// The story shot a slot stands on (#1114): a shot's picture its own shot, a webtoon slice's picture
+/// (`<representation>/slices/<i>/image`) the shot the slice lies under (`shot`). The same canvas then frames either
+/// through that shot's camera. `None`: a slot for no shot, a slice that names none.
+pub fn slot_shot(doc: &Value, scene: &str, representation: &str) -> Option<String> {
+    if let Some(shot) = shot_slot(representation) {
+        return Some(shot.to_string());
+    }
+    let (_, path) = representation.split_once("/slices/")?;
+    let index = path.strip_suffix("/image")?.parse::<usize>().ok()?;
+    let rep = rep_of(doc, scene, representation)?;
+    if rep.get("kind").and_then(Value::as_str) != Some("webtoon") {
+        return None;
+    }
+    rep.get("slices")?.as_array()?.get(index)?.get("shot")?.as_str().filter(|shot| !shot.is_empty()).map(str::to_string)
+}
+
 /// The value a slot's path stands on: a representation (a slice's parent), or a story shot for `shots/<id>/asset`.
 fn rep_of<'a>(doc: &'a Value, scene: &str, id: &str) -> Option<&'a Value> {
     let (list, id) = match shot_slot(id) {
