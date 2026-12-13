@@ -109,7 +109,21 @@ fn starts_run(weave: &Weave, spore: &Spore) -> bool {
 /// `shot` counts when the event is "by hand"; any other runs whole, and one wired to "Pick now" runs nothing.
 pub fn refusals(doc: &Value, chapter: &str, scene: &str, representation: &str, fire: &End, shot: Option<&str>) -> Result<Vec<String>, String> {
     let Some((shot, false)) = started(doc, chapter, scene, representation, fire, shot)? else { return Ok(Vec::new()) };
-    Ok(driver::inputs_for(doc, chapter, scene, representation, Some(fire), shot, false)?.refusals)
+    let mut refusals = driver::inputs_for(doc, chapter, scene, representation, Some(fire), shot, false)?.refusals;
+    refusals.extend(uncleared(doc, chapter, scene, representation, fire)?);
+    Ok(refusals)
+}
+
+/// The paid spores `fire`'s run would start that the member is not cleared for (#1247), each its one line.
+fn uncleared(doc: &Value, chapter: &str, scene: &str, representation: &str, fire: &End) -> Result<Vec<String>, String> {
+    let Some(canvas) = canvas(doc, scene, representation) else { return Ok(Vec::new()) };
+    let weave = authored(doc, chapter, scene, representation, canvas, representation)?;
+    let roots: Vec<String> = event_rules::ends_reached(&weave, fire).into_iter().filter(|end| end.port != pick::EVENT).map(|end| end.spore).collect();
+    Ok(super::run_order(&weave, &roots)
+        .iter()
+        .filter_map(|id| weave.spores.iter().find(|spore| &spore.id == id))
+        .filter_map(crate::clearance::refusal)
+        .collect())
 }
 
 /// the shot `fire`'s play runs for, and whether it starts a pick instead of a run; `None` = the slot has no canvas

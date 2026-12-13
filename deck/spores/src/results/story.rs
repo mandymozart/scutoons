@@ -1004,6 +1004,9 @@ fn fire_pick(
     Ok(Some(Vec::new()))
 }
 
+/// The stop key a clearance refusal keeps on the producer's card (#1247): no port of a spore, so it never meets a wire's.
+const CLEARANCE_STOP: &str = "#clearance";
+
 /// The canvas use one event firing runs on, with the trail that caused it.
 #[derive(Clone, Copy)]
 struct Firing<'a> {
@@ -1075,6 +1078,14 @@ fn run_once(
 ) -> Result<Vec<&'static str>, String> {
     let Firing { slot, canvas, weave, trail } = firing;
     let level = slot.level();
+    // a paid spore runs only for a member an admin cleared (#1247): without the rule it does not start and its card
+    // says why; with it an older refusal there goes
+    let cleared_at = End { spore: producer.clone(), port: CLEARANCE_STOP.into() };
+    if let Some(why) = weave.spores.iter().find(|spore| spore.id == producer).and_then(crate::clearance::refusal) {
+        record_stop(doc, slot, &cleared_at, why)?;
+        return Ok(vec![canvas_events::REFUSED]);
+    }
+    clear_stop(doc, slot, &cleared_at)?;
     let mut results = read(doc, &slot.chapter, &level)?
         .unwrap_or_else(|| Results::new(owner(&slot.chapter, &level)));
     // a wildcard that stands for nothing in this slot refuses the run before it starts (#1176)

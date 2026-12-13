@@ -5,6 +5,7 @@
 pub mod add;
 pub mod authoring;
 pub mod builtin;
+pub mod clearance;
 #[cfg(feature = "widget")]
 pub mod card;
 #[cfg(feature = "widget")]
