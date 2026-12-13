@@ -62,6 +62,9 @@ export type Message =
 	| { kind: 'deck.midi'; p: DeckMidi }
 	| { kind: 'deck.listen'; p: DeckListen }
 	| { kind: 'deck.events'; p: DeckEvents }
+	| { kind: 'deck.draft'; p: DeckDraft }
+	| { kind: 'deck.draft.query'; p: DeckDraftQuery }
+	| { kind: 'deck.draft.sources'; p: DeckDraftSources }
 	| { kind: 'deck.story'; p: Empty }
 	| { kind: 'reader.drive'; p: ReaderDrive }
 	| { kind: 'scene.sync'; p: SceneSync }
@@ -805,6 +808,29 @@ export interface DeckListen {
 /** #442: a deck → relay → one subscriber (`to.client`): what left the event outputs it asked for, in order, as deck-events events by name – the world node's `listen` filters them on arrival. Ordered, never merged or replayed (a value stream, not state). */
 export interface DeckEvents {
 	events: DeckEvent[];
+}
+
+/** A deck's current hosted draft canvas addresses, sent only to its relay. An empty canvas list withdraws the offer. */
+export interface DeckDraft {
+	deck: string;
+	chapter: string;
+	canvases: DeckDraftCanvas[];
+}
+
+export interface DeckDraftCanvas {
+	scene: string;
+	representation: string;
+}
+
+/** Ask for hosted drafts available from the destination chapter's toon. */
+export interface DeckDraftQuery {
+	chapter: string;
+}
+
+/** The relay's private response to a draft query. Each returned draft passed the signed toon grant for both chapter toons. This response is never in the session snapshot or replay. */
+export interface DeckDraftSources {
+	chapter: string;
+	drafts: DeckDraft[];
 }
 
 export interface DeckEvent {

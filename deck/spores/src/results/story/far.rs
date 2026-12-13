@@ -5,10 +5,10 @@
 //!
 //! The chain's trail crosses as opaque ids (`event_rules::opaque`): no canvas, scene or spore name leaves a deck. The
 //! deck that fired an end can tell its own id when the chain comes back, so a loop through several decks stops where it
-//! closes, and says it went "a loop through <the far address>". Who may read a far toon's names is the server's later
-//! (rights are not checked here).
+//! closes, and says it went "a loop through <the far address>". The relay checks toon grants before it shares the hosted
+//! canvas list.
 use super::{addressed, advance_loops, authored, canvas, deliver, fire_targets, listener_on, loops_due, slots, StoryTrail, LOOP_TURN_INTERVAL};
-use protocol::DeckEvent;
+use protocol::{DeckDraft, DeckDraftCanvas, DeckEvent};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -157,6 +157,7 @@ pub struct Host {
     deck: String,
     chapter: String,
     shared: Hosted,
+    draft: DeckDraft,
     /// `listens` of the document as the last edit or arrival left it (read on every link step, so not recomputed each time)
     asked: Vec<String>,
     next_loop_turn: Instant,
@@ -165,15 +166,24 @@ pub struct Host {
 impl Host {
     /// `doc` is the chapter `chapter` (its address in the document) of the deck named `deck`
     pub fn new(deck: &str, chapter: &str, doc: Value) -> (Host, Hosted) {
+        let asked = listens(&doc, chapter).unwrap_or_default();
+        let draft = DeckDraft { deck: deck.into(), chapter: chapter.into(), canvases: draft_canvases(&doc) };
         let shared = Hosted { doc: Arc::new(Mutex::new(doc)), queue: Arc::new(Mutex::new(Vec::new())) };
-        let asked = listens(&shared.doc(), chapter).unwrap_or_default();
-        (Host { deck: deck.to_string(), chapter: chapter.to_string(), shared: shared.clone(), asked, next_loop_turn: Instant::now() }, shared)
+        (Host { deck: deck.to_string(), chapter: chapter.to_string(), shared: shared.clone(), draft, asked, next_loop_turn: Instant::now() }, shared)
     }
+}
+
+fn draft_canvases(doc: &Value) -> Vec<DeckDraftCanvas> {
+    slots(doc).into_iter().map(|(scene, representation)| DeckDraftCanvas { scene, representation }).collect()
 }
 
 impl deck_space::far::Chapter for Host {
     fn deck(&self) -> String {
         self.deck.clone()
+    }
+
+    fn draft(&self) -> &DeckDraft {
+        &self.draft
     }
 
     fn listens(&self) -> Vec<String> {
@@ -191,6 +201,7 @@ impl deck_space::far::Chapter for Host {
             let mut doc = self.shared.doc.lock().unwrap_or_else(|e| e.into_inner());
             out.extend(linked(&self.deck, || edit(&mut doc)).1);
             self.asked = listens(&doc, &self.chapter).unwrap_or_default();
+            self.draft.canvases = draft_canvases(&doc);
         }
         let now = Instant::now();
         if now >= self.next_loop_turn {

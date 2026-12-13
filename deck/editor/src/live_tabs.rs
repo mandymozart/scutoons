@@ -87,7 +87,7 @@ impl crate::App {
     }
 
     /// the live show: the one in front, else one behind
-    fn live_host(&self) -> Option<&crate::show::Host> {
+    pub(crate) fn live_host(&self) -> Option<&crate::show::Host> {
         if self.show.live() {
             return Some(&self.show);
         }

@@ -45,6 +45,7 @@ pub struct Native {
     script_seen: u64,
     /// the slot canvas's widget state (canvas.rs, #1114) and the serial it last reopened the float for
     canvas: canvas::StoryCanvas,
+    far_sources: Option<far::Discovery>,
     canvas_seen: u64,
     next_loop_turn: std::time::Instant,
     /// the masters and bundles of the catalog, the review of a newer version (masters.rs)
@@ -82,7 +83,7 @@ impl Native {
                 story.status = Some(format!("Story fixture: {why}"));
             }
         }
-        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, canvas: canvas::StoryCanvas::default(), canvas_seen: 0, next_loop_turn: std::time::Instant::now(), masters, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
+        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, canvas: canvas::StoryCanvas::default(), far_sources: None, canvas_seen: 0, next_loop_turn: std::time::Instant::now(), masters, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
     }
 
     pub(crate) fn cancel_scene_link(&mut self) {

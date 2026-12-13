@@ -18,6 +18,9 @@ pub mod vote;
 pub mod filter;
 /// #478: a client's proof for its live session (`GET /api/live/proof`): where it is asked, what the answer means, when again
 pub mod proof;
+
+/// A Story connection that only queries the relay's hosted draft list.
+pub const DRAFT_DISCOVERY_DEVICE: &str = "story-discovery";
 /// #1193: the event rules every canvas shares
 pub mod event_rules;
 /// what a canvas says about its own runs, and the kind of the spore that hears it

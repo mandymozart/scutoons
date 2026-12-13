@@ -152,6 +152,12 @@ pub enum Message {
 	DeckListen(DeckListen),
 	#[serde(rename = "deck.events")]
 	DeckEvents(DeckEvents),
+	#[serde(rename = "deck.draft")]
+	DeckDraft(DeckDraft),
+	#[serde(rename = "deck.draft.query")]
+	DeckDraftQuery(DeckDraftQuery),
+	#[serde(rename = "deck.draft.sources")]
+	DeckDraftSources(DeckDraftSources),
 	#[serde(rename = "deck.story")]
 	DeckStory(Empty),
 	#[serde(rename = "reader.drive")]
@@ -247,6 +253,9 @@ impl Message {
 			Message::DeckMidi(_) => "deck.midi",
 			Message::DeckListen(_) => "deck.listen",
 			Message::DeckEvents(_) => "deck.events",
+			Message::DeckDraft(_) => "deck.draft",
+			Message::DeckDraftQuery(_) => "deck.draft.query",
+			Message::DeckDraftSources(_) => "deck.draft.sources",
 			Message::DeckStory(_) => "deck.story",
 			Message::ReaderDrive(_) => "reader.drive",
 			Message::SceneSync(_) => "scene.sync",
@@ -1427,6 +1436,33 @@ pub struct DeckListen {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DeckEvents {
 	pub events: Vec<DeckEvent>,
+}
+
+/// A deck's current hosted draft canvas addresses, sent only to its relay. An empty canvas list withdraws the offer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeckDraft {
+	pub deck: String,
+	pub chapter: String,
+	pub canvases: Vec<DeckDraftCanvas>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeckDraftCanvas {
+	pub scene: String,
+	pub representation: String,
+}
+
+/// Ask for hosted drafts available from the destination chapter's toon.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeckDraftQuery {
+	pub chapter: String,
+}
+
+/// The relay's private response to a draft query. Each returned draft passed the signed toon grant for both chapter toons. This response is never in the session snapshot or replay.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeckDraftSources {
+	pub chapter: String,
+	pub drafts: Vec<DeckDraft>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

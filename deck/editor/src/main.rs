@@ -3875,6 +3875,7 @@ impl App {
             ui.stage(stage_x, top, stage_w, stage_h);
         }
         self.show.frame();
+        self.story_far_frame();
         self.panel.hits.clear();
         self.rig_spores.clear_area();
         self.pore_hits.clear();

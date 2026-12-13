@@ -194,6 +194,7 @@ impl Marker {
 pub(crate) struct StoryCanvas {
     /// the widget's state, the weave drawn, its hits and the wire in the hand (deck-spores' one host)
     pub(crate) host: Host,
+    pub(super) far_sources: Vec<registry::FarUse>,
     /// the loops the last change would close, marked on this canvas (#1197)
     marker: Marker,
     source: Option<String>,
@@ -673,7 +674,7 @@ impl StoryCanvas {
     }
 
     /// The one add list (`registry`), with the open chapter's canvases and the targets of its held scene drafts.
-    fn candidates(story: &Story, library: &[registry::LibraryItem]) -> Vec<spore_checks::Candidate> {
+    fn candidates(&self, story: &Story, library: &[registry::LibraryItem]) -> Vec<spore_checks::Candidate> {
         let targets = |id: &str| {
             story
                 .scene_draft(id)
@@ -691,7 +692,7 @@ impl StoryCanvas {
             scene: &slot.scene,
             representation: &slot.representation,
         });
-        registry::candidates(&registry::Sources { chapter, rig: None, library, far: &[], scenes: &[] }, &place)
+        registry::candidates(&registry::Sources { chapter, rig: None, library, far: &self.far_sources, scenes: &[] }, &place)
     }
 
     /// The base's draft version bump heard (#1151, TRANSFORMS §4): every canvas use of the open
@@ -745,7 +746,7 @@ impl StoryCanvas {
     /// The add menu at `at`: the rows the canvas's candidates give – wired to `from`'s outlet when a let-go
     /// wire asked for them (§7: "a wire let go on the empty canvas offers what can be made and wired to it").
     fn offer_add(&mut self, story: &Story, from: Option<End>, at: (f32, f32), library: &[registry::LibraryItem]) -> bool {
-        let candidates = Self::candidates(story, library);
+        let candidates = self.candidates(story, library);
         let Some(Ok(offer)) = self.host.offer_add(from.as_ref(), at, &candidates, Language::English) else {
             return false;
         };
