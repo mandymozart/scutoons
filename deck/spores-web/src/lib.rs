@@ -709,6 +709,7 @@ mod tests {
     fn weave(scope: protocol::spore_network::Scope) -> Weave {
         Weave {
             scope,
+            toons: None,
             context: "test".into(),
             levels: Vec::new(),
             spores: Vec::new(),

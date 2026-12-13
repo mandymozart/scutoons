@@ -10,16 +10,24 @@ use std::sync::RwLock;
 /// The clearance a paid spore carries: may run paid driver services (`user_clearances.clearance = 'paid'`).
 pub const PAID: &str = "paid";
 
-static HELD: RwLock<Vec<String>> = RwLock::new(Vec::new());
+static HELD: RwLock<Option<crate::menu::Access>> = RwLock::new(None);
+
+pub fn access() -> crate::menu::Access {
+    HELD.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone().unwrap_or_default()
+}
+
+pub fn hold_access(access: crate::menu::Access) {
+    *HELD.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(access);
+}
 
 /// What the server answered for the member running here (replaces what was held; empty = none, also signed out).
 pub fn hold(cleared: Vec<String>) {
-    *HELD.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = cleared;
+    hold_access(crate::menu::Access { cleared, ..Default::default() });
 }
 
 /// The clearances held now.
 pub fn held() -> Vec<String> {
-    HELD.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    access().cleared
 }
 
 /// Why `spore` may not run for the member now, as the one line its card shows; `None` = it needs no clearance or the

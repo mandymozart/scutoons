@@ -117,13 +117,6 @@ impl Place<'_> {
     }
 }
 
-/// Whether `spore` runs on the canvas scope it is drawn in. The scope is what a stored weave carries of
-/// its place; a rig's sound nodes are compiled into the rig, a sound spore stored on any other canvas
-/// only stands there until the ticket that makes it run.
-pub fn spore_runs_in_scope(scope: sp::Scope, spore: &sp::Spore) -> bool {
-    protocol::spore_checks::spore_runs_in_scope(scope, spore)
-}
-
 /// A family of spores. `offers` does not see the place: a place cannot take an entry away.
 struct Provider {
     offers: fn(&Sources) -> Vec<Candidate>,
@@ -449,6 +442,7 @@ mod tests {
     fn empty_weave(scope: sp::Scope) -> sp::Weave {
         sp::Weave {
             scope,
+            toons: None,
             context: "test".into(),
             levels: Vec::new(),
             spores: Vec::new(),
@@ -653,8 +647,14 @@ mod tests {
             assert_eq!(candidate.relevance, Relevance::Here, "the source may stand there");
             assert!(!candidate.runs_here, "the place has no server driver");
             assert!(!protocol::spore_checks::spore_runs_in_scope(scope, &spore));
+            let mut weave = empty_weave(scope);
+            weave.toons = Some(vec!["other".into()]);
+            let access = Access {
+                toon_scope: protocol::proof::ToonScope { all: false, toons: vec!["catpope".into(), "other".into()] },
+                ..Access::default()
+            };
             for (language, words) in [(Language::English, "not running here"), (Language::German, "läuft hier nicht")] {
-                let rows = add_rows(&empty_weave(scope), None, &list, language, &Access::default()).unwrap();
+                let rows = add_rows(&weave, None, &list, language, &access).unwrap();
                 let row = rows.rows.iter().find(|row| row.addition.spore_kind == candidate.id).expect("the Library source row");
                 assert!(row.addable(), "the note does not disable the add");
                 assert_eq!(row.chip.as_deref(), Some(words));

@@ -152,6 +152,7 @@ fn a_loop_shows_its_round_and_ends_done_at_its_rounds() {
 fn projected(doc: &serde_json::Value, rounds: &str) -> sp::Weave {
     let mut weave = sp::Weave {
         scope: sp::Scope::Creator,
+        toons: None,
         context: MASTER.into(),
         levels: Vec::new(),
         spores: vec![builtin::loop_spore("around", MASTER, rounds)],
@@ -376,4 +377,75 @@ fn a_paid_spore_runs_only_while_the_member_is_cleared() {
     let mut free = looped(None, None);
     run(&mut free);
     assert_eq!(versions(&free), 1, "a spore with no clearance needs none");
+}
+
+#[test]
+fn live_and_story_event_delivery_rules() {
+    use deck_core::tempo::TempoMap;
+    use deck_events::{Event, Generator, Inbox, Outbox, Span, generator::Ports, graph::{EventGraph, GraphError}, names::Names};
+
+    struct Echo;
+    impl Generator for Echo {
+        fn ports(&self) -> Ports { Ports { ins: &["in"], outs: &["out"], params: &[] } }
+        fn query(&mut self, _: &Span, input: &Inbox, output: &mut Outbox) {
+            for event in input.port(0) {
+                output.push(0, event.clone());
+            }
+        }
+    }
+
+    struct Case {
+        name: &'static str,
+        repeat: bool,
+        allowed: bool,
+        live_total: usize,
+        story_rounds: Option<&'static str>,
+        story_total: usize,
+        stopped: bool,
+    }
+
+    let cases = [
+        Case { name: "one delivery", repeat: false, allowed: true, live_total: 1, story_rounds: None, story_total: 1, stopped: false },
+        Case { name: "unmarked return", repeat: true, allowed: false, live_total: 0, story_rounds: None, story_total: 1, stopped: true },
+        Case { name: "explicit repeat stays bounded", repeat: true, allowed: true,
+            live_total: usize::from(deck_events::graph::MAX_HOPS) / 2, story_rounds: Some("3"), story_total: 3, stopped: true },
+    ];
+
+    for case in cases {
+        let mut graph = EventGraph::new();
+        let receiver = graph.add(Echo);
+        let source = graph.add(Echo);
+        graph.connect((source, "out"), (receiver, "in"), false).unwrap();
+        if case.repeat {
+            graph.connect((receiver, "out"), (source, "in"), case.allowed).unwrap();
+        }
+        let built = graph.build();
+        if case.allowed {
+            built.unwrap();
+            let name = Names::new().event("test.ping").unwrap();
+            graph.inject(source, "in", Event::now(name)).unwrap();
+            let tempo = TempoMap::new(120.0, 4, 48_000.0);
+            let mut total = 0;
+            for step in 0..=deck_events::graph::MAX_HOPS {
+                let frame = f64::from(step) * 256.0;
+                graph.run(&Span::frames(&tempo, frame, frame + 256.0)).unwrap();
+                let expected = usize::from(usize::from(step) < case.live_total);
+                let actual = graph.outputs(receiver, "out").unwrap().len();
+                assert_eq!(actual, expected, "{} window {step}", case.name);
+                total += actual;
+            }
+            assert_eq!(total, case.live_total, "{}", case.name);
+            assert_eq!(graph.take_stats().hops, u64::from(case.repeat), "{}", case.name);
+        } else {
+            assert!(matches!(built, Err(GraphError::Cycle(_))), "{}", case.name);
+        }
+
+        let mut doc = looped(case.story_rounds, None);
+        if !case.repeat {
+            story::switch_listener(&mut doc, CHAPTER, "story-26", "film", "again").unwrap();
+        }
+        run(&mut doc);
+        assert_eq!(versions(&doc), case.story_total, "{}", case.name);
+        assert_eq!(!stops(&doc).is_empty(), case.stopped, "{}", case.name);
+    }
 }

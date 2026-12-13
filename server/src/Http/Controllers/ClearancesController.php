@@ -6,6 +6,7 @@ namespace Scutoons\Http\Controllers;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Scutoons\Domain\Access\Clearances;
+use Scutoons\Domain\Access\ToonGrants;
 use Scutoons\Http\CurrentSession;
 use Scutoons\Http\Json;
 
@@ -16,7 +17,7 @@ use Scutoons\Http\Json;
  */
 final class ClearancesController
 {
-    public function __construct(private readonly Clearances $clearances)
+    public function __construct(private readonly Clearances $clearances, private readonly ToonGrants $toonGrants)
     {
     }
 
@@ -24,6 +25,11 @@ final class ClearancesController
     {
         $user = CurrentSession::of($request)->requireUser();
         $id = (string) $user['id'];
-        return Json::response($response, 200, ['status' => 'success', 'clearances' => $this->clearances->of($id), 'paid' => $this->clearances->allows($id, Clearances::PAID)]);
+        return Json::response($response, 200, [
+            'status' => 'success',
+            'clearances' => $this->clearances->of($id),
+            'paid' => $this->clearances->allows($id, Clearances::PAID),
+            'toon_scope' => $this->toonGrants->scope($id)->proof(),
+        ], ['Cache-Control' => 'no-store']);
     }
 }

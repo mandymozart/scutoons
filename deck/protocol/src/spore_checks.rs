@@ -17,10 +17,15 @@ pub const LIBRARY_SOURCE: &str = "event:library";
 /// server's source and a story canvas is the scope that has that driver. Other families keep the
 /// driver's present meaning on their canvas.
 pub fn spore_runs_in_scope(scope: Scope, spore: &Spore) -> bool {
+    spore_runs_with(spore, |driver| matches!((scope, driver),
+        (Scope::Story, Driver::Server) | (Scope::Rig, Driver::Deck)))
+}
+
+pub fn spore_runs_with(spore: &Spore, runs: impl Fn(Driver) -> bool) -> bool {
     if spore.kind == LIBRARY_SOURCE {
-        return spore.driver == Driver::Server && scope == Scope::Story;
+        return spore.driver == Driver::Server && runs(Driver::Server);
     }
-    spore.family != Family::Sound || (spore.driver == Driver::Deck && scope == Scope::Rig)
+    spore.family != Family::Sound || (spore.driver == Driver::Deck && runs(Driver::Deck))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,6 +59,7 @@ pub enum WireRefusal {
     Direction,
     InvalidDeclaration,
     Mismatch { output: WireKind, input: Vec<WireKind> },
+    Duplicate,
     Occupied,
     Cycle,
 }
@@ -216,6 +222,9 @@ pub fn check_wire(
 ) -> Result<(), WireRefusal> {
     let input = endpoint(weave, to, Direction::In)?;
     check_pair(endpoint(weave, from, Direction::Out)?, input)?;
+    if weave.threads.iter().any(|thread| &thread.from == from && &thread.to == to && !excluded(&thread.id)) {
+        return Err(WireRefusal::Duplicate);
+    }
     let occupied = || weave.threads.iter().any(|thread| &thread.to == to && !excluded(&thread.id))
         || weave.stubs.iter().any(|stub| stub.side == Direction::In && stub.local.as_ref() == Some(to)
             && !excluded(&stub.thread));

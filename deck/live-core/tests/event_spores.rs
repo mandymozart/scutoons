@@ -108,6 +108,9 @@ fn sound_lifecycle_is_local_and_tracks_actual_admission() {
         ("canvas.refused", "pulse_hand2.events", true),
         ("canvas.refused", "pulse_hand.events", false),
         ("canvas.refused", "unknown.events", false),
+        ("canvas.succeeded", "pulse_hand.events", false),
+        ("canvas.failed", "pulse_hand.events", false),
+        ("canvas.picked", "pulse_hand.events", false),
     ] {
         let bundle: Bundle = serde_json::from_str(&source.replace("canvas.started", name)).unwrap();
         let scene = bundle.play(None, None).unwrap().engine.scene;
@@ -123,9 +126,7 @@ fn sound_lifecycle_is_local_and_tracks_actual_admission() {
         ("track:pulse", "track:echo"),
         ("track:pulse", "/deck:other/track:pulse"),
         ("track:pulse", "track:missing"),
-        ("canvas.started", "canvas.succeeded"),
-        ("canvas.started", "canvas.failed"),
-        ("canvas.started", "canvas.picked"),
+        ("canvas.started", "canvas.unknown"),
     ] {
         let bundle: Bundle = serde_json::from_str(&source.replace(old, new)).unwrap();
         assert!(bundle.play(None, None).is_err(), "{new}");

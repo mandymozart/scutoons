@@ -28,3 +28,6 @@ deck-core = { path = "../core", default-features = false }
 deck-space = { path = "../space", default-features = false }
 
 serde_json.workspace = true
+
+[dev-dependencies]
+deck-events = { path = "../events" }

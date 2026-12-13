@@ -101,6 +101,7 @@ pub fn open(doc: &Value, key: &str) -> Result<Master, String> {
     };
     let mut weave = Weave {
         scope: Scope::Story,
+        toons: None,
         context: canvas.into(),
         levels: vec![Level { address: canvas.into(), label: stored.name.clone() }],
         spores: Vec::new(),

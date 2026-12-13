@@ -38,6 +38,20 @@ pub fn read_only(weave: &sp::Weave) -> sp::Startup {
     }
 }
 
+/// Resolve the runtime from the opening address and its document.
+pub fn runtime(startup: &sp::Startup) -> Option<sp::Driver> {
+    let on = startup.on.as_str();
+    if startup.home.doc.starts_with("chapter:") || on.starts_with("generator:") {
+        Some(sp::Driver::Server)
+    } else if on == "rig" || on.starts_with("rig/") || on.starts_with("rig:") {
+        Some(sp::Driver::Deck)
+    } else if on.starts_with("show:") {
+        Some(sp::Driver::Conductor)
+    } else {
+        None
+    }
+}
+
 /// Whether the member may change what `weave` shows here: the startup's home stores it and the rights allow it.
 pub fn edits(startup: &sp::Startup, weave: &sp::Weave) -> bool {
     startup.who.edit && weave.home.as_ref().is_some_and(|home| home.doc == startup.home.doc)

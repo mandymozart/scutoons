@@ -441,6 +441,7 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         }
     }
     let groups = doc.groups.as_deref().unwrap_or_default();
+    let runtime = lent.weave.and_then(|weave| crate::startup::runtime(&crate::startup::read_only(weave)));
     for (i, (node, p)) in g.nodes.iter().zip(placed).enumerate() {
         let tint = node.id.strip_prefix(graph::PILL).and_then(|id| groups.iter().find(|grp| grp.id == id)).and_then(|grp| grp.colour.as_deref().and_then(colour::rgb));
         let spore = lent.weave.and_then(|w| w.spores.iter().find(|spore| spore.id == node.id));
@@ -450,7 +451,7 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         let has_footer = hidden_counts[i] > 0 && !node.collapsed;
         let playable = spore.and_then(weave::event_outlet).is_some();
         let worded = spore.is_some_and(|spore| crate::wildcard::Wildcard::of(spore).is_some() || ((spore.kind == crate::builtin::CONDITION || spore.kind == crate::builtin::LOOP) && spore.detail.is_some()));
-        let not_running = spore.filter(|spore| lent.weave.is_some_and(|weave| !crate::registry::spore_runs_in_scope(weave.scope, spore))).map(|_| {
+        let not_running = spore.filter(|spore| !protocol::spore_checks::spore_runs_with(spore, |driver| runtime == Some(driver))).map(|_| {
             if lent.german { protocol::spore_text::Language::German } else { protocol::spore_text::Language::English }.text().not_running_here
         });
         let stacked = if node.collapsed { 0 } else { problems[i].len() + usize::from(expressions[i].is_some()) };

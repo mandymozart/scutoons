@@ -554,6 +554,9 @@ pub struct Weave {
 	pub scope: Scope,
 	/// The level's address.
 	pub context: String,
+	/// The toons this canvas is opened on.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub toons: Option<Vec<String>>,
 	pub levels: Vec<Level>,
 	pub spores: Vec<Spore>,
 	pub threads: Vec<Thread>,

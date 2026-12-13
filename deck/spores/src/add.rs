@@ -32,7 +32,7 @@ impl Offer {
 /// The add menu at the screen place `at` (`near` in canvas rems) over `weave`: every candidate a row, wired to `from`'s
 /// outlet when a let-go wire asked for them. The one place the rows are asked for.
 pub fn offer(weave: &sp::Weave, from: Option<&sp::End>, candidates: &[Candidate], language: Language, at: (f32, f32), near: sp::Point) -> Result<Offer, WireRefusal> {
-    let list = menu::add_rows(weave, from, candidates, language, &menu::Access { cleared: crate::clearance::held(), ..menu::Access::default() })?;
+    let list = menu::add_rows(weave, from, candidates, language, &crate::clearance::access())?;
     Ok(Offer { at, near, list: Rc::new(list) })
 }
 
@@ -176,6 +176,7 @@ mod tests {
         ];
         let weave = protocol::spore_network::Weave {
             scope: protocol::spore_network::Scope::Story,
+            toons: None,
             context: "test".into(),
             levels: Vec::new(),
             spores: Vec::new(),

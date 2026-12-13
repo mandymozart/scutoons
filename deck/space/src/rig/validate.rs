@@ -271,6 +271,7 @@ impl Request {
         let weave = (|| -> Result<sp::Weave, serde_json::Error> {
             Ok(sp::Weave {
                 scope: sp::Scope::Story,
+                toons: None,
                 context: format!("{}:{}", masters::KIND, self.id),
                 levels: Vec::new(),
                 spores: serde_json::from_value(part("spores"))?,

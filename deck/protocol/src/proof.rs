@@ -4,6 +4,20 @@
 //! each. Without a proof a client joins as a guest.
 use serde_json::Value;
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub struct ToonScope {
+    pub all: bool,
+    pub toons: Vec<String>,
+}
+
+impl ToonScope {
+    pub fn allows(&self, required: &[&str]) -> bool {
+        !required.is_empty() && (self.all || required.iter().all(|toon| {
+            self.toons.iter().any(|allowed| allowed.as_str() == *toon)
+        }))
+    }
+}
+
 /// how long after an answer without a proof the deck asks again (a reader may sign in, a deck be paired), seconds
 pub const RETRY: f64 = 600.0;
 /// a proof is asked again at half its life, never sooner than this, seconds

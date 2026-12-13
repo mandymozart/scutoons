@@ -17,6 +17,7 @@ impl WireRefusal {
             Self::MissingPort => if german { "Dieser Anschluss fehlt." } else { "This port is missing." }.into(),
             Self::Direction => if german { "Ein Kabel verbindet einen Ausgang mit einem Eingang." } else { "A wire connects an outlet to an inlet." }.into(),
             Self::InvalidDeclaration => if german { "Dieser Anschluss hat eine ungültige Typangabe." } else { "This port has an invalid type declaration." }.into(),
+            Self::Duplicate => if german { "Diese Verbindung besteht bereits." } else { "These ports are wired already." }.into(),
             Self::Occupied => if german { "Dieser Eingang ist bereits belegt." } else { "This inlet already has a wire." }.into(),
             Self::Cycle => if german { "Dieses Kabel würde auf dieser Fläche einen Kreis schließen." } else { "This wire would close a loop on this canvas." }.into(),
             Self::Mismatch { output, input } => {

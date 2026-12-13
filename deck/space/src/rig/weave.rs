@@ -231,7 +231,7 @@ pub(super) fn rig_weave_with_language(view: &View, language: Language) -> sp::We
         }
         Some(sp::Stub { thread, side, far, label: stub.port.clone(), signal, bus: stub.bus.clone(), local: Some(local), crosses })
     }).collect();
-    sp::Weave { scope: sp::Scope::Rig, context, levels, spores, threads, stubs, problems, canvas: None, home: None }
+    sp::Weave { scope: sp::Scope::Rig, toons: None, context, levels, spores, threads, stubs, problems, canvas: None, home: None }
 }
 
 /// One of a carried rig's ports as its card names it: the played node without its spot's prefix and the port

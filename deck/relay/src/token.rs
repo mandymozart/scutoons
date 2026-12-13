@@ -41,8 +41,8 @@ pub struct Facts {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DraftToons {
-    all: bool,
-    toons: Vec<String>,
+    #[serde(flatten)]
+    scope: protocol::proof::ToonScope,
     #[serde(skip)]
     verified_until: Option<i64>,
 }
@@ -50,11 +50,9 @@ pub struct DraftToons {
 impl Facts {
     /// Check every toon involved before sharing hosted draft canvas metadata. `now` is Unix seconds.
     pub fn may_read_hosted_draft(&self, required: &[&str], now: i64) -> bool {
-        !required.is_empty()
-            && self.draft_toons.as_ref().is_some_and(|scope| {
-                scope.verified_until.is_some_and(|exp| now < exp)
-                    && (scope.all || required.iter().all(|toon| scope.toons.iter().any(|allowed| allowed.as_str() == *toon)))
-            })
+        self.draft_toons.as_ref().is_some_and(|proof| {
+            proof.verified_until.is_some_and(|exp| now < exp) && proof.scope.allows(required)
+        })
     }
 }
 

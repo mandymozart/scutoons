@@ -396,6 +396,7 @@ mod tests {
         let c = end("C", "in");
         Weave {
             scope: Scope::Story,
+            toons: None,
             context: "chapter:test/1".into(),
             levels: vec![],
             spores: vec![
@@ -430,6 +431,7 @@ mod tests {
     fn weave_through(threads: Vec<Thread>) -> Weave {
         Weave {
             scope: Scope::Story,
+            toons: None,
             context: "chapter:test/1".into(),
             levels: vec![],
             spores: vec![
@@ -506,6 +508,7 @@ mod tests {
     fn weave_loop_through() -> Weave {
         Weave {
             scope: Scope::Story,
+            toons: None,
             context: "chapter:test/1".into(),
             levels: vec![],
             spores: vec![

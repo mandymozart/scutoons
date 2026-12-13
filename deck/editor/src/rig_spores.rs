@@ -115,6 +115,7 @@ pub struct RigSpores {
     face_scroll: usize,
     face_hits: Vec<(Rect, FacePress)>,
     face_change: Option<(String, Option<AuthoredFaces>)>,
+    pub toon: Option<String>,
     /// #1212: the deck scenes the host knows and their enabled targets, offered on a track's list
     pub target_scenes: Vec<deck_spores::registry::SceneTargets>,
 }
@@ -627,6 +628,9 @@ impl RigSpores {
     fn offer_add(&mut self, at: (f32, f32), from: Option<&End>, bundle: &Bundle, library: &[deck_spores::registry::LibraryItem]) -> Result<(), String> {
         if self.basis.as_ref() != Some(bundle) { return Err("The rig changed.".into()); }
         let candidates = deck_spores::registry::on_rig_with(&bundle.spore_wire_checks(&self.context)?, from, library, &self.target_scenes);
+        if let Some(drawn) = &mut self.host.drawn {
+            drawn.weave.toons = self.toon.as_ref().map(|toon| vec![toon.clone()]);
+        }
         let Some(offer) = self.host.offer_add(from, at, &candidates, self.language) else { return Ok(()) };
         self.add = Some(offer.map_err(|why| why.sentence(self.language))?);
         Ok(())
@@ -1048,7 +1052,7 @@ mod tests {
     #[test]
     fn a_library_item_is_in_the_rig_add_rows() {
         let bundle = Bundle::core("character.catpope").unwrap().unwrap();
-        let mut panel = RigSpores { context: "fft".into(), ..RigSpores::default() };
+        let mut panel = RigSpores { context: "fft".into(), toon: Some("catpope".into()), ..RigSpores::default() };
         panel.draw(
             &mut DrawList::new(0.6), &Tokens::default(), &bundle, &std::collections::BTreeMap::new(),
             Frame { area: Rect { x: 0., y: 0., w: 960., h: 720. }, cursor: (-1., -1.), secs: 0. },

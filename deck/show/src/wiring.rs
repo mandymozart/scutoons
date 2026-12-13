@@ -51,6 +51,7 @@ pub fn says(w: &sp::Weave, t: &sp::Thread, why: WireRefusal) -> String {
             output.as_str(),
             input.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(" or ")
         ),
+        WireRefusal::Duplicate => format!("{words} is wired already"),
         WireRefusal::Occupied => format!("{words}: its inlet is wired already"),
         WireRefusal::Cycle => {
             if t.from.spore == t.to.spore {

@@ -7,14 +7,13 @@ use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
 /// payload, survive no scene swap, and cannot be filled by the relay dispatcher.
 #[derive(Default)]
 pub(super) struct CanvasSignals {
-    started: Vec<Arc<AtomicUsize>>,
-    refused: Vec<Arc<AtomicUsize>>,
+    listeners: HashMap<String, Vec<Arc<AtomicUsize>>>,
 }
 
 impl CanvasSignals {
-    pub(super) fn emit(&self, started: bool, count: usize, counters: &Counters) {
+    pub(super) fn emit(&self, name: &str, count: usize, counters: &Counters) {
         if count == 0 { return; }
-        for pending in if started { &self.started } else { &self.refused } {
+        for pending in self.listeners.get(name).into_iter().flatten() {
             let cap = deck_events::graph::INJECT_CAP;
             // fetch_update is the stable spelling on the workspace MSRV.
             #[allow(deprecated)]
@@ -41,7 +40,7 @@ impl CanvasInlet {
 
 impl Events {
     pub(super) fn canvas_listeners(&mut self, graph: &deck_space::graph::Graph) -> anyhow::Result<HashMap<usize, CanvasInlet>> {
-        use deck_space::world::{canvas_events, Source, World, CANVAS_TRACK};
+        use deck_space::world::{Source, World, CANVAS_TRACK};
         use deck_space::graph::{Kind, PortType};
         let mut signals = HashMap::<String, CanvasSignals>::new();
         let mut listeners = HashMap::new();
@@ -62,8 +61,7 @@ impl Events {
                     "No active {} publisher at track:{origin}.", world.listen[0]);
                 let signal = signals.entry(origin).or_default();
                 let pending = Arc::new(AtomicUsize::new(0));
-                if world.listen[0] == canvas_events::STARTED { signal.started.push(pending.clone()); }
-                else { signal.refused.push(pending.clone()); }
+                signal.listeners.entry(world.listen[0].clone()).or_default().push(pending.clone());
                 let start = self.button_event(deck_space::world::HAND_START)?;
                 listeners.insert(index, CanvasInlet { pending, start });
             }

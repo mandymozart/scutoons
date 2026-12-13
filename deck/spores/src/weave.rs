@@ -333,6 +333,8 @@ pub fn graph_with_hidden(w: &Weave, opened: &HashSet<String>) -> Drawn {
 }
 
 pub fn graph_with_language(w: &Weave, opened: &HashSet<String>, language: Language) -> Drawn {
+    let startup = crate::startup::read_only(w);
+    let runtime = crate::startup::runtime(&startup);
     let stub_threads: HashSet<_> = w.stubs.iter().map(|stub| stub.thread.as_str()).collect();
     let mut used = HashSet::new();
     let mut outside = HashSet::new();
@@ -362,7 +364,7 @@ pub fn graph_with_language(w: &Weave, opened: &HashSet<String>, language: Langua
                 id: s.id.clone(),
                 title: s.label.clone(),
                 kind: family(s.family),
-                detail: if crate::registry::spore_runs_in_scope(w.scope, s) {
+                detail: if spore_checks::spore_runs_with(s, |driver| runtime == Some(driver)) {
                     crate::wildcard::word(s).or_else(|| s.detail.clone()).unwrap_or_else(|| s.kind.clone())
                 } else {
                     language.text().not_running_here.into()
@@ -467,7 +469,7 @@ mod tests {
         assert_eq!(graph_with_language(&w, &opened, Language::English).graph.nodes[0].detail, "not running here");
         assert_eq!(graph_with_language(&w, &opened, Language::German).graph.nodes[0].detail, "läuft hier nicht");
         let mut rig = w.clone();
-        rig.scope = sp::Scope::Rig;
+        rig.context = "rig/track:test".into();
         assert_eq!(graph_with_language(&rig, &opened, Language::English).graph.nodes[0].detail, "mixer", "the rig runs its deck-driven sound");
     }
 
@@ -486,7 +488,7 @@ mod tests {
         assert_eq!(graph_with_language(&w, &opened, Language::English).graph.nodes[0].detail, "not running here");
         assert_eq!(graph_with_language(&w, &opened, Language::German).graph.nodes[0].detail, "läuft hier nicht");
         let mut story = w.clone();
-        story.scope = sp::Scope::Story;
+        story.home = Some(sp::Home { doc: "chapter:test:1".into(), path: String::new() });
         assert_eq!(graph_with_language(&story, &opened, Language::English).graph.nodes[0].detail,
             "fires when the other toon's Library item says so", "the story canvas has the server driver");
     }

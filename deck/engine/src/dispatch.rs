@@ -126,8 +126,8 @@ impl PatchStart {
 
     pub fn report(&self, started: usize, refused: usize, counters: &Counters) {
         if let Some(publisher) = &self.publisher {
-            publisher.emit(true, started, counters);
-            publisher.emit(false, refused, counters);
+            publisher.emit(deck_space::world::canvas_events::STARTED, started, counters);
+            publisher.emit(deck_space::world::canvas_events::REFUSED, refused, counters);
         }
     }
 }
@@ -250,7 +250,7 @@ impl Events {
     pub fn fire_spore(&mut self, slot: &str) -> Result<usize, &'static str> {
         let refuse = |why| {
             if let Some(signals) = self.local_cards.get(slot).and_then(|track| self.canvas.get(track)) {
-                signals.emit(false, 1, &self.counters);
+                signals.emit(deck_space::world::canvas_events::REFUSED, 1, &self.counters);
             }
             Err(why)
         };

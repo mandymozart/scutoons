@@ -204,6 +204,8 @@ export interface Weave {
 	scope: Scope;
 	/** The level's address. */
 	context: string;
+	/** The toons this canvas is opened on. */
+	toons?: string[];
 	levels: Level[];
 	spores: Spore[];
 	threads: Thread[];
