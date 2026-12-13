@@ -88,6 +88,15 @@ CREATE TABLE IF NOT EXISTS `user_toon_grants` (
   CONSTRAINT `user_toon_grants_user_fk` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+CREATE TABLE IF NOT EXISTS `user_clearances` (
+  `user_id` CHAR(36) NOT NULL,
+  `clearance` ENUM('paid') NOT NULL,
+  `granted_at` DATETIME NOT NULL,
+  `granted_by` VARCHAR(255) NOT NULL DEFAULT '',
+  PRIMARY KEY (`user_id`, `clearance`),
+  CONSTRAINT `user_clearances_user_fk` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 -- One per "send me a login email": magic-link token and 6-digit code, stored as hashes only.
 -- claim_* = a code (and the chosen item/variant) to claim when the login is confirmed.
 CREATE TABLE IF NOT EXISTS `login_requests` (

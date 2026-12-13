@@ -64,11 +64,28 @@
 		working = role;
 		try {
 			const result = on ? await admin.grantRole(user.id, role) : await admin.revokeRole(user.id, role);
-			user = result.user;
+			user = { ...result.user, clearances: user.clearances };
 			toaster.addToast({
 				message: on ? m['users.granted']({ role, email: user.email }) : m['users.revoked']({ role, email: user.email }),
 				type: 'success'
 			});
+		} catch (e) {
+			toaster.addToast({ message: errorText(e), type: 'error' });
+			user = { ...user };
+		} finally {
+			working = null;
+		}
+	}
+
+	// ── Clearance (#1247): "may run paid services" at the user – paid spores registered through a driver run for the
+	// account while the rule is on; the spore runner asks the server (GET /api/me/clearances) ──
+	async function setClearance(on: boolean) {
+		if (!user) return;
+		working = 'clearance';
+		try {
+			const result = await admin.setClearance(user.id, 'paid', on);
+			user = { ...user, clearances: result.clearances };
+			toaster.addToast({ message: on ? m['users.clearance_on']({ email: user.email }) : m['users.clearance_off']({ email: user.email }), type: 'success' });
 		} catch (e) {
 			toaster.addToast({ message: errorText(e), type: 'error' });
 			user = { ...user };
@@ -211,6 +228,17 @@
 				{/each}
 			</div>
 			<p class="current">{#each user.roles as r (r)}<Badge tone={r === 'admin' ? 'ink' : 'neutral'}>{r}</Badge> {/each}</p>
+		</Section>
+		<Section title={m['users.section_clearance']()}>
+			<div class="roles" data-testid="clearance">
+				<Toggle
+					label={m['users.clearance_paid']()}
+					hint={m['users.clearance_paid_hint']()}
+					checked={(user.clearances ?? []).includes('paid')}
+					disabled={working !== null}
+					onchange={(on) => setClearance(on)}
+				/>
+			</div>
 		</Section>
 		{#if crafts.length}
 			<Section title={m['users.section_crafts']()}>

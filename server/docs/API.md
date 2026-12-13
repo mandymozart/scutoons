@@ -653,6 +653,15 @@ replace it is `{ "grants": [{ "toon": "<id>", "access": "use" }] }`. `access` is
 list revokes all entries. Admins can read every toon. Creators can read both kinds of entry on their list. Other
 signed-in accounts can read their `owner` entries. A request outside the scope returns `403 toon_access_required`.
 
+**Clearance (#1247, epic #1147).** A clearance rule on the account lets paid spores run: `paid` = may run paid services
+registered through a driver (gen-AI services, a rented GPU). An admin switches it on at the user with
+`PUT /api/admin/users/{id}/clearances/paid` and off with `DELETE` (both answer `{ changed, clearances }`; `400
+unknown_clearance`, `404` unknown account, `403 not_for_ai` for a token). `GET /api/admin/users/{id}` carries
+`clearances`. The one check is `GET /api/me/clearances` → `{ clearances: ["paid"], paid: true }` for the signed-in
+member (a session, a paired deck or editor, a token; `401` signed out). The rule holds while it is on; nobody holds it
+by role, admins included. The spore runner (deck-spores `clearance`) asks it: without `paid` a paid spore does not run
+and its card says why; free and local spores need none. No budget yet (#1147).
+
 - **Validation** (minimal, the creator checks the TypeScript types): a valid key (`400 invalid_key`), body JSON object
   or array, `CONTENT_MAX_BYTES` (default 2 MB). JSON is decoded as objects and stored re-encoded (unescaped
   unicode/slashes), so `{}` stays `{}`.

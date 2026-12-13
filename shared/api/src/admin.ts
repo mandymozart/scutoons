@@ -242,7 +242,12 @@ export interface AdminUserDetail extends Omit<AdminUserRow, 'codes'> {
 	reading?: AdminUserReading | null;
 	/** what the member does (crafts, docs/API.md "Crafts") and where each came from */
 	crafts?: MemberCraft[];
+	/** the clearance rules switched on at the user (#1247): `paid` = may run paid driver services */
+	clearances?: AdminClearance[];
 }
+
+/** A clearance rule an admin switches on at the user (#1247): `paid` = may run paid services registered through a driver */
+export type AdminClearance = 'paid';
 
 /** One chapter checkpoint of a member's save game (BACKLOG 10.69, DATA.md "The save game") */
 export interface AdminReadingChapter {
@@ -1076,6 +1081,12 @@ export function createAdminApi(api: ApiClient) {
 			api.delete<{ status: string; changed: boolean; user: AdminUserDetail }>(
 				`/admin/users/${seg(id)}/roles/${seg(role)}`
 			),
+		/** switch a clearance rule on or off at the user (#1247) */
+		setClearance: (id: string, clearance: AdminClearance, on: boolean) => {
+			const path = `/admin/users/${seg(id)}/clearances/${seg(clearance)}`;
+			type Result = { status: string; changed: boolean; clearances: AdminClearance[] };
+			return on ? api.put<Result>(path) : api.delete<Result>(path);
+		},
 		roles: () => api.get<{ status: string; items: RoleInfo[] }>('/admin/roles'),
 		setUserCrafts: (id: string, crafts: string[]) => api.put<{ status: string; crafts: MemberCraft[] }>(`/admin/users/${seg(id)}/crafts`, { crafts }),
 		/** team invites with crafts (given when the address's account comes; an invite signs no one up) */

@@ -404,7 +404,12 @@
 		"rule_reviewer_hint": "Gets a mail for every request in this toon and publishes it or sends it back (physical changes excepted).",
 		"rule_needs_review_hint": "May not publish in this toon, only submit for review.",
 		"col_segments": "Segments",
-		"section_crafts": "Crafts"
+		"section_crafts": "Crafts",
+		"section_clearance": "Clearance",
+		"clearance_paid": "May run paid services",
+		"clearance_paid_hint": "Paid spores registered through a driver (gen-AI services, a rented GPU) run for this account while the switch is on.",
+		"clearance_on": "{email} may run paid services.",
+		"clearance_off": "{email} may no longer run paid services."
 	},
 	"reading": {
 		"title": "Reading",
