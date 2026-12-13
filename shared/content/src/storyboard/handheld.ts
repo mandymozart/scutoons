@@ -55,6 +55,9 @@ export function orientationQuat(alpha: number, beta: number, gamma: number, scre
 	return qMul(q, qAxisAngle([0, 0, 1], -screen * D));
 }
 
+/** how long the orientation sensor may stay silent after the start before the page names it (ms, #1251) */
+export const SILENCE_MS = 1000;
+
 /** metres per CSS px of a drag on the phone (rotation-only mode) */
 export const DRAG_M_PER_PX = 0.01;
 /**
@@ -112,6 +115,8 @@ export interface HandheldEnv {
 	/** iOS: the motion sensor's question (asked on a tap) */
 	askMotion?: () => Promise<string>;
 	wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> };
+	/** runs `fn` after `ms` (the sensor's silence check, #1251); none: no check */
+	later?: (ms: number, fn: () => void) => void;
 }
 
 function browserEnv(): HandheldEnv {
@@ -126,7 +131,8 @@ function browserEnv(): HandheldEnv {
 		ua: nav.userAgent ?? '',
 		xr: nav.xr,
 		askMotion: typeof ask === 'function' ? () => ask.call(g.DeviceOrientationEvent) : undefined,
-		wakeLock: nav.wakeLock
+		wakeLock: nav.wakeLock,
+		later: (ms, fn) => void setTimeout(fn, ms)
 	};
 }
 
@@ -136,7 +142,8 @@ export class Handheld {
 	tracking = true;
 	/** WebXR immersive-ar is there */
 	xr = false;
-	/** '' · 'denied' (the motion sensor's question was answered no) */
+	/** '' · 'denied' (the motion sensor's question was answered no) · 'silent' (no sensor reading a second after the start:
+	 *  the browser blocks the sensors, as Brave's Shields do, or the phone has none; #1251) */
 	error = '';
 
 	private drag: Vec3 = [0, 0, 0];
@@ -174,6 +181,10 @@ export class Handheld {
 
 	private readonly onOrient = (e: { alpha: number | null; beta: number | null; gamma: number | null }) => {
 		if (e.alpha == null) return;
+		if (this.error === 'silent') {
+			this.error = '';
+			this.changed();
+		}
 		this.orient = orientationQuat(e.alpha, e.beta ?? 0, e.gamma ?? 0, this.env.screenAngle());
 		this.pose([...this.drag], this.orient);
 	};
@@ -195,6 +206,11 @@ export class Handheld {
 		this.sendState();
 		this.changed();
 		void this.keepAwake();
+		this.env.later?.(SILENCE_MS, () => {
+			if (this.closed || this.mode !== 'orientation' || this.orient) return;
+			this.error = 'silent';
+			this.changed();
+		});
 	}
 
 	/** rotation only: a drag moves the position (one finger on the ground, two up and down) */

@@ -36,7 +36,9 @@
 {/if}
 
 <style>
-	.ask {
+	/* on the handheld's night stage (#1251): the tool colours, a line round the box, no ink ring on its words (the tools
+	   give a dialog one, which blurred them) */
+	:global(.sc-tool) .ask {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-05);
@@ -45,14 +47,18 @@
 		box-sizing: border-box;
 		margin: var(--space-1) 0 0;
 		padding: var(--space-1);
-		border: var(--border-width, 1px) solid var(--paper);
+		border: var(--border-width, 1px) solid var(--tool-line);
+		border-radius: var(--editor-radius);
+		background: var(--tool-ground);
+		color: var(--tool-text);
+		text-shadow: none;
 		pointer-events: auto;
 	}
 	.ask p {
 		margin: 0;
 	}
 	.warn {
-		color: var(--state-warning, var(--paper));
+		color: var(--tool-warn);
 	}
 	.buttons {
 		display: flex;
@@ -62,15 +68,17 @@
 	.buttons button {
 		flex: 1 1 0;
 		min-width: 0;
+		min-height: max(44px, var(--control-height));
 		margin: 0;
 		padding-inline: var(--space-05);
-		background: var(--paper);
-		color: var(--ink);
-		border-color: var(--paper);
+		border-radius: 999px;
+		background: var(--tool-pressed);
+		color: var(--tool-pressed-text);
+		border: var(--border-width, 1px) solid var(--tool-pressed);
 	}
 	.buttons button.secondary {
-		background: var(--ink);
-		color: var(--paper);
-		border: var(--border-width, 1px) solid var(--paper);
+		background: transparent;
+		color: var(--tool-text);
+		border-color: var(--tool-text);
 	}
 </style>
