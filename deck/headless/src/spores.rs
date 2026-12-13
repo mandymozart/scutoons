@@ -22,7 +22,7 @@ pub fn answer(input: &[u8]) -> Result<String, String> {
     let graph = &drawn.graph;
     let mut hits = view::head(&mut draw, &tokens, &state, (graph, &weave.levels), area, cursor);
     let laid = view::lay(&tokens, &mut state, (graph, &drawn.frames, doc, Some(&weave)), cursor, canvas);
-    let lent = view::Lent { weave: Some(&weave), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+    let lent = view::Lent { weave: Some(&weave), runtime: drawn.runtime, german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
     hits.extend(view::paint(&mut draw, &tokens, &mut state, (graph, &laid, doc), lent, cursor));
     let hit_rects: Vec<_> = hits.iter().map(|(r, hit)| {
         let point = (r.x + r.w / 2.0, r.y + r.h / 2.0);
