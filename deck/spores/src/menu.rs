@@ -109,15 +109,28 @@ fn refusal(candidate: &Candidate, access: &Access, toons: &[String], german: boo
         return Some((word("no rights", "keine Rechte"), word("You may not change this canvas.", "Du darfst diesen Canvas nicht ändern.")));
     }
     if let Some(address) = candidate.id.strip_prefix(crate::builtin::LIBRARY) {
+        let known_toons = || toons.iter().filter(|toon| !toon.is_empty());
+        let unknown = known_toons().next().is_none();
         let granted = address.split_once('/').is_some_and(|(source, _)| {
-            !source.is_empty() && !toons.is_empty()
-                && toons.iter().all(|toon| !toon.is_empty() && (toon == source || access.toon_scope.allows(&[toon, source])))
+            !source.is_empty() && if unknown {
+                access.toon_scope.allows(&[source])
+            } else {
+                known_toons().all(|toon| toon == source || access.toon_scope.allows(&[toon, source]))
+            }
         });
         if !granted {
-            return Some((word("no rights", "keine Rechte"), word(
-                "You need access to the Library item's toon and every toon on this canvas.",
-                "Du brauchst Zugriff auf den Toon des Bibliothekseintrags und alle Toons dieses Canvas.",
-            )));
+            let reason = if unknown {
+                word(
+                    "This canvas has no known toon. You need access to the Library item's toon.",
+                    "Für diesen Canvas ist kein Toon bekannt. Du brauchst Zugriff auf den Toon des Bibliothekseintrags.",
+                )
+            } else {
+                word(
+                    "You need access to the Library item's toon and every toon on this canvas.",
+                    "Du brauchst Zugriff auf den Toon des Bibliothekseintrags und alle Toons dieses Canvas.",
+                )
+            };
+            return Some((word("no rights", "keine Rechte"), reason));
         }
     }
     let needed = candidate.clearance.as_ref().filter(|needed| !access.cleared.contains(*needed))?;
@@ -675,6 +688,17 @@ mod tests {
                 let rows = add_rows(&weave, None, &list, protocol::spore_text::Language::English, &access).unwrap();
                 let row = rows.rows.iter().find(|row| row.candidate.id == "library:source/scene:nave").unwrap();
                 assert_eq!(row.addable(), allowed, "{place:?} {grants:?} {all}");
+                for toons in [None, Some(Vec::new())] {
+                    let mut unknown = weave.clone();
+                    unknown.toons = toons;
+                    let rows = add_rows(&unknown, None, &list, protocol::spore_text::Language::English, &access).unwrap();
+                    let row = rows.rows.iter().find(|row| row.candidate.id == "library:source/scene:nave").unwrap();
+                    let allowed = all || grants.contains(&"source");
+                    assert_eq!(row.addable(), allowed, "{place:?} {grants:?} {all}");
+                    if !allowed {
+                        assert!(row.shown_detail().contains("no known toon"));
+                    }
+                }
             }
         }
     }

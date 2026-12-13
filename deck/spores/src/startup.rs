@@ -41,7 +41,9 @@ pub fn read_only(weave: &sp::Weave) -> sp::Startup {
 /// Resolve the runtime from the opening address and its document.
 pub fn runtime(startup: &sp::Startup) -> Option<sp::Driver> {
     let on = startup.on.as_str();
-    if startup.home.doc.starts_with("chapter:") || on.starts_with("generator:") {
+    if on.starts_with("generator:") {
+        None
+    } else if startup.home.doc.starts_with("chapter:") {
         Some(sp::Driver::Server)
     } else if on == "rig" || on.starts_with("rig/") || on.starts_with("rig:") {
         Some(sp::Driver::Deck)

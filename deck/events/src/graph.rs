@@ -240,7 +240,7 @@ impl EventGraph {
             for (ei, e) in self.edges.iter().enumerate().filter(|(_, e)| e.from.0 == n) {
                 let mut sent = 0;
                 for ev in self.outboxes[n].port(e.from.1) {
-                    if ev.hops >= MAX_HOPS {
+                    if !event_rules::can_deliver(u32::from(ev.hops)) {
                         self.stats.hops += 1;
                         continue;
                     }

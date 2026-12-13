@@ -245,7 +245,8 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, (g, frames, w): (&Gra
         Some((Typing::Note(x), field)) if x == id => Some(field.text.clone()),
         _ => None,
     };
-    let lent = deck_spores::view::Lent { weave: Some(w), german: false, flow, lifted, marked: &marked, editing: &editing };
+    let runtime = host.nodes.weave.as_ref().and_then(|drawn| drawn.runtime);
+    let lent = deck_spores::view::Lent { weave: Some(w), runtime, german: false, flow, lifted, marked: &marked, editing: &editing };
     let hits = deck_spores::view::paint(d, t, &mut host.nodes, (g, &laid, doc), lent, cursor);
     host.hits.extend(hits.into_iter().map(|(r, h)| (r, Hit::Nodes(h))));
     node_wire::draw(d, t, host, &laid.cam, canvas);

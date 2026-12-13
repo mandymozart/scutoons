@@ -49,7 +49,8 @@ impl Hands {
 /// The weave drawn as the host's hand reads it: the row's graph as shown, its groups, the thread behind each link.
 pub fn drawn(g: &Graph, frames: &deck_spores::state::Frames, w: &Weave) -> Drawn {
     let thread_ids = (0..g.links.len()).map(|i| wire_ops::link_thread(g, i).map(|t| t.id).unwrap_or_default()).collect();
-    Drawn { graph: g.clone(), frames: frames.to_vec(), thread_ids, weave: w.clone() }
+    let runtime = deck_spores::startup::runtime(&deck_spores::startup::read_only(w));
+    Drawn { graph: g.clone(), frames: frames.to_vec(), thread_ids, weave: w.clone(), runtime }
 }
 
 /// a check run's stroke: from, to, the press that starts it (none: a cut)

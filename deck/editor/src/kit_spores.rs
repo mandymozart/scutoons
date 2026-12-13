@@ -180,7 +180,7 @@ fn cathedral(d: &mut DrawList, t: &Tokens, a: Rect) {
     view::head(d, t, &state, (&drawn.graph, &w.levels), a, pointer);
     let canvas = Rect { y: a.y + t.size.row, h: a.h - t.size.row, ..a };
     let laid = view::lay(t, &mut state, (&drawn.graph, &drawn.frames, doc, Some(&w)), pointer, canvas);
-    let lent = view::Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+    let lent = view::Lent { weave: Some(&w), runtime: drawn.runtime, german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
     view::paint(d, t, &mut state, (&drawn.graph, &laid, doc), lent, pointer);
     d.clip(None);
 }

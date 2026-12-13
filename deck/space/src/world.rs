@@ -140,10 +140,10 @@ pub const CANVAS_TRACK: &str = "_canvas_track";
 /// The event names available on this node's track.
 pub fn sound_events(kind: &str, params: &toml::Table) -> &'static [&'static str] {
     let source = params.get("source").and_then(|v| v.as_str());
-    if (kind == "events" && params.get("start").and_then(|v| v.as_str()).is_some())
-        || (kind == "world" && matches!(source, Some("hand" | "midi" | "canvas")))
-    {
-        &canvas_events::ALL
+    if kind == "events" && params.get("start").and_then(|v| v.as_str()).is_some() {
+        SOUND_LIFECYCLE
+    } else if kind == "world" && matches!(source, Some("hand" | "midi" | "canvas")) {
+        &[canvas_events::REFUSED]
     } else if kind == "world" && source == Some("motion") {
         &MOTION_EVENTS
     } else if kind == "world" && source == Some("camera") {
@@ -152,6 +152,8 @@ pub fn sound_events(kind: &str, params: &toml::Table) -> &'static [&'static str]
         &[]
     }
 }
+
+const SOUND_LIFECYCLE: &[&str] = &[canvas_events::STARTED, canvas_events::REFUSED];
 
 impl World {
     pub fn local_note_start(&self) -> bool {
@@ -237,8 +239,8 @@ impl World {
         }
         match source {
             Source::Canvas(_) => {
-                if listen.len() != 1 || !canvas_events::ALL.contains(&listen[0].as_str()) {
-                    bail!("world node '{id}': a canvas listener needs one of {}", canvas_events::ALL.join(", "));
+                if listen.len() != 1 || !SOUND_LIFECYCLE.contains(&listen[0].as_str()) {
+                    bail!("world node '{id}': a canvas listener needs one of {}", SOUND_LIFECYCLE.join(", "));
                 }
             }
             Source::Hand => {

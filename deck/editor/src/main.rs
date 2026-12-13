@@ -1205,7 +1205,9 @@ fn run() -> Result<i32> {
     if stage.bundle != stage.base {
         rigs.auto.edit(Instant::now());
     }
-    let rig_toon = if args.story_fixture.is_none() && args.book.is_none() { toon::RigToon::new(&args.api, &subject, &cache) } else { toon::RigToon::none() };
+    let rig_toon = if args.story_fixture.is_none() && args.toon.is_none() && args.book.is_none() { toon::RigToon::new(&args.api, &subject, &cache) } else { toon::RigToon::none() };
+    let mut rig_spores = rig_spores::RigSpores::with_language(args.spores_language);
+    rig_spores.toon.clone_from(&args.toon);
     let mut app_show = show::Host::new(args.show_file.clone(), args.show_id.clone(), args.relay.clone(), args.api.clone());
     app_show.toon.clone_from(&args.toon);
     app_show.nodes.direction = args.nodes.unwrap_or(app_settings.node_flow);
@@ -1286,7 +1288,7 @@ fn run() -> Result<i32> {
     let creator = args.creator_session.as_deref().map(creator_cards::Loader::from_file).unwrap_or_default();
     let scripted_tree_filter = args.tree_filter;
     let mut app = App {
-        rig_spores: rig_spores::RigSpores::with_language(args.spores_language),
+        rig_spores,
         pore_hits: Vec::new(),
         pore_view: None,
         pore_ports: None,
@@ -2921,7 +2923,7 @@ impl App {
             return;
         }
         self.rig_toon.poll();
-        self.rig_spores.toon = self.rig_toon.toon.clone();
+        self.rig_spores.toon = self.args.toon.clone().or_else(|| self.rig_toon.toon.clone());
         let build = self.workspace == show::Workspace::Stage;
         let toons = toon::wanted(self.args.toon.as_deref(), build, self.rig_toon.toon.as_deref(), &self.show.shown().toons);
         let token = self.auth.token();

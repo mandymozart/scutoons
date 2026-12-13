@@ -394,58 +394,49 @@ fn live_and_story_event_delivery_rules() {
         }
     }
 
-    struct Case {
-        name: &'static str,
-        repeat: bool,
-        allowed: bool,
-        live_total: usize,
-        story_rounds: Option<&'static str>,
-        story_total: usize,
-        stopped: bool,
+    let budget = protocol::event_rules::MAX_HOPS as usize;
+    enum Expected {
+        Forwarded(usize),
+        UnmarkedReturn { reason: &'static str },
     }
-
     let cases = [
-        Case { name: "one delivery", repeat: false, allowed: true, live_total: 1, story_rounds: None, story_total: 1, stopped: false },
-        Case { name: "unmarked return", repeat: true, allowed: false, live_total: 0, story_rounds: None, story_total: 1, stopped: true },
-        Case { name: "explicit repeat stays bounded", repeat: true, allowed: true,
-            live_total: usize::from(deck_events::graph::MAX_HOPS) / 2, story_rounds: Some("3"), story_total: 3, stopped: true },
+        ("one delivery", 1, Expected::Forwarded(1)),
+        ("last hop in the budget", budget, Expected::Forwarded(budget)),
+        ("one hop past the budget", budget + 1, Expected::Forwarded(budget)),
+        ("unmarked return", 1, Expected::UnmarkedReturn {
+            reason: "Live rejects zero-delay cycles at build time. Story records the first run and its trail stops the return.",
+        }),
     ];
 
-    for case in cases {
+    for (name, requested, expected) in cases {
         let mut graph = EventGraph::new();
-        let receiver = graph.add(Echo);
-        let source = graph.add(Echo);
-        graph.connect((source, "out"), (receiver, "in"), false).unwrap();
-        if case.repeat {
-            graph.connect((receiver, "out"), (source, "in"), case.allowed).unwrap();
+        let nodes: Vec<_> = (0..=requested).map(|_| graph.add(Echo)).collect();
+        for edge in nodes.windows(2) {
+            graph.connect((edge[0], "out"), (edge[1], "in"), false).unwrap();
         }
-        let built = graph.build();
-        if case.allowed {
-            built.unwrap();
-            let name = Names::new().event("test.ping").unwrap();
-            graph.inject(source, "in", Event::now(name)).unwrap();
-            let tempo = TempoMap::new(120.0, 4, 48_000.0);
-            let mut total = 0;
-            for step in 0..=deck_events::graph::MAX_HOPS {
-                let frame = f64::from(step) * 256.0;
-                graph.run(&Span::frames(&tempo, frame, frame + 256.0)).unwrap();
-                let expected = usize::from(usize::from(step) < case.live_total);
-                let actual = graph.outputs(receiver, "out").unwrap().len();
-                assert_eq!(actual, expected, "{} window {step}", case.name);
-                total += actual;
-            }
-            assert_eq!(total, case.live_total, "{}", case.name);
-            assert_eq!(graph.take_stats().hops, u64::from(case.repeat), "{}", case.name);
-        } else {
-            assert!(matches!(built, Err(GraphError::Cycle(_))), "{}", case.name);
-        }
+        let Expected::Forwarded(forwarded) = expected else {
+            let Expected::UnmarkedReturn { reason } = expected else { unreachable!() };
+            graph.connect((nodes[1], "out"), (nodes[0], "in"), false).unwrap();
+            assert!(matches!(graph.build(), Err(GraphError::Cycle(_))), "{name}: {reason}");
+            let mut doc = looped(None, None);
+            run(&mut doc);
+            assert_eq!(versions(&doc), 1, "{name}: {reason}");
+            assert!(stops(&doc)[0].starts_with("stopped, this would run render again"), "{name}: {reason}");
+            continue;
+        };
 
-        let mut doc = looped(case.story_rounds, None);
-        if !case.repeat {
-            story::switch_listener(&mut doc, CHAPTER, "story-26", "film", "again").unwrap();
-        }
+        graph.build().unwrap();
+        let event = Names::new().event("test.ping").unwrap();
+        graph.inject(nodes[0], "in", Event::now(event)).unwrap();
+        let tempo = TempoMap::new(120.0, 4, 48_000.0);
+        graph.run(&Span::frames(&tempo, 0.0, 256.0)).unwrap();
+        let live = nodes[1..].iter().map(|node| graph.outputs(*node, "out").unwrap().len()).sum::<usize>();
+
+        // The by-hand run seeds Story's event chain, like the injected source node in Live.
+        let rounds = (requested + 1).to_string();
+        let mut doc = looped(Some(&rounds), None);
         run(&mut doc);
-        assert_eq!(versions(&doc), case.story_total, "{}", case.name);
-        assert_eq!(!stops(&doc).is_empty(), case.stopped, "{}", case.name);
+        let story = versions(&doc).checked_sub(1).expect("the by-hand run starts the chain");
+        assert_eq!((live, story), (forwarded, forwarded), "{name}");
     }
 }

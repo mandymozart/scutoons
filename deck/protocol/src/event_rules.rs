@@ -12,6 +12,11 @@ use crate::spore_network::{Direction, End, Signal, Spore, Weave};
 /// loops before this; the cap only keeps a pathological or cross-canvas delivery finite.
 pub const MAX_HOPS: u32 = 16;
 
+/// Whether one more ordinary delivery fits within the current hop budget.
+pub fn can_deliver(hops: u32) -> bool {
+    hops < MAX_HOPS
+}
+
 /// The kind string of a condition spore (#1199): an expression — OSCT's `when` — that
 /// decides whether an event goes on. The story projector registers the spore (deck-spores
 /// `builtin`); the walker matches the string here, this crate's one copy.

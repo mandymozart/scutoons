@@ -286,7 +286,8 @@ impl RigSpores {
         self.face_hits.clear();
         self.host.drawn = self.level.as_ref().map(|level| {
             let weave = weave::with_unfolded(level, &self.host.state.unfolded);
-            weave::graph_with_language(&weave, &self.host.state.opened_ports, self.language)
+            let startup = deck_spores::startup::read_only(level);
+            weave::graph_with_language(&weave, &self.host.state.opened_ports, self.language, &startup)
         });
         let shown = |id: &str| self.host.drawn.as_ref().is_some_and(|drawn| drawn.graph.node(id).is_some());
         self.host.state.selected.retain(|id| shown(id));
@@ -298,7 +299,7 @@ impl RigSpores {
 
     fn refresh_ports(&mut self) {
         if let Some(drawn) = &mut self.host.drawn {
-            *drawn = weave::graph_with_language(&drawn.weave, &self.host.state.opened_ports, self.language);
+            *drawn = drawn.with_ports(&self.host.state.opened_ports, self.language);
         }
     }
 

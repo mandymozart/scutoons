@@ -258,6 +258,13 @@ pub struct Drawn {
     pub frames: Vec<(usize, Vec<usize>)>,
     pub thread_ids: Vec<String>,
     pub weave: Weave,
+    pub runtime: Option<sp::Driver>,
+}
+
+impl Drawn {
+    pub fn with_ports(&self, opened: &HashSet<String>, language: Language) -> Self {
+        graph_with_runtime(&self.weave, opened, language, self.runtime)
+    }
 }
 
 const DEFAULT_FACE_ROWS: usize = 6;
@@ -329,12 +336,14 @@ pub fn graph(w: &Weave) -> Drawn {
 }
 
 pub fn graph_with_hidden(w: &Weave, opened: &HashSet<String>) -> Drawn {
-    graph_with_language(w, opened, Language::English)
+    graph_with_language(w, opened, Language::English, &crate::startup::read_only(w))
 }
 
-pub fn graph_with_language(w: &Weave, opened: &HashSet<String>, language: Language) -> Drawn {
-    let startup = crate::startup::read_only(w);
-    let runtime = crate::startup::runtime(&startup);
+pub fn graph_with_language(w: &Weave, opened: &HashSet<String>, language: Language, startup: &sp::Startup) -> Drawn {
+    graph_with_runtime(w, opened, language, crate::startup::runtime(startup))
+}
+
+fn graph_with_runtime(w: &Weave, opened: &HashSet<String>, language: Language, runtime: Option<sp::Driver>) -> Drawn {
     let stub_threads: HashSet<_> = w.stubs.iter().map(|stub| stub.thread.as_str()).collect();
     let mut used = HashSet::new();
     let mut outside = HashSet::new();
@@ -412,7 +421,7 @@ pub fn graph_with_language(w: &Weave, opened: &HashSet<String>, language: Langua
             weave.problems.push(problem);
         }
     }
-    Drawn { graph: Graph { nodes, links }, frames, thread_ids, weave }
+    Drawn { graph: Graph { nodes, links }, frames, thread_ids, weave, runtime }
 }
 
 #[cfg(test)]
@@ -466,11 +475,13 @@ mod tests {
                 "interface": {"items": [item("in", "in"), item("out", "out")]}}]
         })).unwrap();
         let opened = HashSet::new();
-        assert_eq!(graph_with_language(&w, &opened, Language::English).graph.nodes[0].detail, "not running here");
-        assert_eq!(graph_with_language(&w, &opened, Language::German).graph.nodes[0].detail, "läuft hier nicht");
-        let mut rig = w.clone();
-        rig.context = "rig/track:test".into();
-        assert_eq!(graph_with_language(&rig, &opened, Language::English).graph.nodes[0].detail, "mixer", "the rig runs its deck-driven sound");
+        let mut startup = crate::startup::read_only(&w);
+        assert_eq!(graph_with_language(&w, &opened, Language::English, &startup).graph.nodes[0].detail, "not running here");
+        assert_eq!(graph_with_language(&w, &opened, Language::German, &startup).graph.nodes[0].detail, "läuft hier nicht");
+        startup.on = "rig/track:test".into();
+        let drawn = graph_with_language(&w, &opened, Language::English, &startup);
+        assert_eq!(drawn.graph.nodes[0].detail, "mixer", "the rig runs its deck-driven sound");
+        assert_eq!(drawn.with_ports(&opened, Language::English).graph.nodes[0].detail, "mixer");
     }
 
     #[test]
@@ -485,12 +496,15 @@ mod tests {
                 "ports": [port], "interface": {"items": [item]}}]
         })).unwrap();
         let opened = HashSet::new();
-        assert_eq!(graph_with_language(&w, &opened, Language::English).graph.nodes[0].detail, "not running here");
-        assert_eq!(graph_with_language(&w, &opened, Language::German).graph.nodes[0].detail, "läuft hier nicht");
-        let mut story = w.clone();
-        story.home = Some(sp::Home { doc: "chapter:test:1".into(), path: String::new() });
-        assert_eq!(graph_with_language(&story, &opened, Language::English).graph.nodes[0].detail,
+        let mut startup = crate::startup::read_only(&w);
+        assert_eq!(graph_with_language(&w, &opened, Language::English, &startup).graph.nodes[0].detail, "not running here");
+        assert_eq!(graph_with_language(&w, &opened, Language::German, &startup).graph.nodes[0].detail, "läuft hier nicht");
+        startup.home.doc = "chapter:test:1".into();
+        assert_eq!(graph_with_language(&w, &opened, Language::English, &startup).graph.nodes[0].detail,
             "fires when the other toon's Library item says so", "the story canvas has the server driver");
+        startup.on = "generator:test".into();
+        assert_eq!(graph_with_language(&w, &opened, Language::English, &startup).graph.nodes[0].detail,
+            "not running here", "a master has no slot to run in");
     }
 
     #[test]
@@ -500,15 +514,16 @@ mod tests {
         stub.local = Some(sp::End { spore: "missing".into(), port: "ghost".into() });
         let id = stub.thread.clone();
         let opened = HashSet::new();
+        let startup = crate::startup::read_only(&w);
         for (language, text) in [
             (Language::English, "Stub has no matching local port."),
             (Language::German, "Kein passender lokaler Anschluss für diese Verbindung."),
         ] {
-            let drawn = graph_with_language(&w, &opened, language);
+            let drawn = graph_with_language(&w, &opened, language, &startup);
             assert!(border_rows(&drawn.weave)[0].local.is_none());
             assert!(drawn.weave.problems.iter().any(|problem|
                 problem.at == id && problem.severity == sp::Severity::Error && problem.text == text));
-            assert_eq!(graph_with_language(&drawn.weave, &opened, language).weave.problems, drawn.weave.problems);
+            assert_eq!(drawn.with_ports(&opened, language).weave.problems, drawn.weave.problems);
         }
     }
 
