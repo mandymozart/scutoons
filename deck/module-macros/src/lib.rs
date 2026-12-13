@@ -435,7 +435,8 @@ fn parse_asset(a: &Attribute, spec: &mut Spec) -> Result<(), Error> {
                     "bytes" => "bytes",
                     "image" => "image",
                     "model" => "model",
-                    _ => return Err(Error::new(s.span(), "kind = \"pcm\", \"bytes\", \"image\" or \"model\"")),
+                    "shader" => "shader",
+                    _ => return Err(Error::new(s.span(), "kind = \"pcm\", \"bytes\", \"image\", \"model\" or \"shader\"")),
                 };
             }
             "max_bytes" => {
@@ -447,7 +448,7 @@ fn parse_asset(a: &Attribute, spec: &mut Spec) -> Result<(), Error> {
                 max_bytes = v as u64;
             }
             "doc" => doc = lit_str(&m)?.value(),
-            _ => return Err(m.error("asset(name = \"…\", kind = \"pcm\"|\"bytes\"|\"image\"|\"model\", max_bytes = n, doc = \"…\")")),
+            _ => return Err(m.error("asset(name = \"…\", kind = \"pcm\"|\"bytes\"|\"image\"|\"model\"|\"shader\", max_bytes = n, doc = \"…\")")),
         }
         Ok(())
     })?;
