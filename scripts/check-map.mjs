@@ -570,7 +570,7 @@ async function builder() {
 			}
 			const before = await waitFor(visible, 12000);
 			const beforeText = before ? await evaluate(`document.querySelector('[data-testid="start-view"]')?.textContent ?? ''`) : '';
-			const rightToon = beforeText.includes(t === 'catpope' ? 'Katzenpapst' : 'Sandkasten');
+			const rightToon = beforeText.includes(t === 'catpope' ? 'Katzenpapst' : 'Sandbox');
 			const cleanBefore = await evaluate(`new URL(location.href).searchParams.has('toon')`);
 			await shot(`builder-0-entry-${t}-night`);
 			await evaluate(`localStorage.setItem('sc-creator-settings', JSON.stringify({ theme: 'day' })), true`);
