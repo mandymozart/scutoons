@@ -90,8 +90,8 @@
 		untrack(() => void pickFirst.show(q));
 	});
 
-	function press(entry: LibraryEntry) {
-		note = pressEntry(entry);
+	async function press(entry: LibraryEntry) {
+		note = await pressEntry(entry);
 	}
 
 	async function upload(files: File[]) {
@@ -165,7 +165,7 @@
 					place={crumbPlace}
 					tile={library.tile}
 					onopen={() => undefined}
-					pick={{ depth: isThingPick(request) ? request.depth : undefined, thing: stepPickable ? pickStepped : undefined, entry: (e) => (note = pressEntry(e, true)), files: !things }}
+					pick={{ depth: isThingPick(request) ? request.depth : undefined, thing: stepPickable ? pickStepped : undefined, entry: async (e) => (note = await pressEntry(e, true)), files: !things }}
 				/>
 			{:else if shelf.status === 'error'}
 				<p class="sc-empty">{m['library.load_failed']({ reason: shelf.error })}</p>
