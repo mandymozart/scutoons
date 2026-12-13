@@ -16,6 +16,7 @@ use protocol::canvas_events;
 use protocol::event_rules;
 use protocol::spore_network as sp;
 use protocol::spore_network::{End, Level, Point, Scope, Weave};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::pick::{PickSpore, Rule};
@@ -27,6 +28,10 @@ use crate::wildcard;
 use deck_space::variables;
 
 pub mod by_hand;
+mod delivery;
+pub use delivery::{advance_loops, loops_due, LOOP_TURN_INTERVAL};
+pub(super) use delivery::Deferred;
+use delivery::deliver;
 /// canvas events between decks (#1194)
 pub mod far;
 /// the driver's seam over the MCP (#1186)
@@ -419,11 +424,6 @@ pub fn project(
     Ok(weave)
 }
 
-/// The most deliveries one chain of the canvas's own events may start on a use (#1151): as the event
-/// graph's hop cap ends loops (`deck_events::graph::MAX_HOPS`), a listener wired to an event every run
-/// of this canvas produces stops spinning here.
-const MAX_EVENT_HOPS: u32 = event_rules::MAX_HOPS;
-
 /// The base's change (§4, the wired rerun): the event `changed` publishes, heard by `event:changed`.
 pub(crate) const CHANGED: &str = "changed";
 
@@ -443,7 +443,7 @@ pub fn listen_address(chapter: &str, scene: &str, representation: &str, event: &
 /// The slot a canvas use's run and delivery belong to: the chapter address and the scene and
 /// representation naming the level. `from` is the base's version a run here is made from when the
 /// caller knows it (a change delivery); else the run takes `based.seen`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Slot {
     chapter: String,
     scene: String,
@@ -470,9 +470,10 @@ type StoryTrail = event_rules::Trail<TrailEntry>;
 
 /// One event published on the chapter: the use that published it, its name and the trail of
 /// slot-qualified wire ends its chain already fired.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Published {
     by: Slot,
-    name: &'static str,
+    name: String,
     trail: StoryTrail,
 }
 
@@ -690,7 +691,7 @@ pub fn part_problem(doc: &Value, chapter: &str, scene: &str, representation: &st
 fn published(by: &Slot, names: Vec<&'static str>, trail: &StoryTrail) -> Vec<Published> {
     names
         .into_iter()
-        .map(|name| Published { by: by.clone(), name, trail: trail.clone() })
+        .map(|name| Published { by: by.clone(), name: name.into(), trail: trail.clone() })
         .collect()
 }
 
@@ -736,10 +737,16 @@ fn restart_loops(doc: &mut Value, slot: &Slot, via: &[(End, Vec<String>)]) -> Re
             ids.push(id);
         }
     }
-    for id in ids {
-        note_loop(doc, slot, id, 1, LoopPhase::Running)?;
+    if ids.is_empty() {
+        return Ok(());
     }
-    Ok(())
+    let level = slot.level();
+    let mut results = read(doc, &slot.chapter, &level)?.unwrap_or_else(|| Results::new(owner(&slot.chapter, &level)));
+    results.deferred_events.retain(|event| !event.passes_any(&ids));
+    for id in ids {
+        results.set_loop(id, 1, LoopPhase::Running);
+    }
+    store(doc, &level, &results)
 }
 
 fn note_loop(doc: &mut Value, slot: &Slot, id: &str, round: u32, phase: LoopPhase) -> Result<(), String> {
@@ -1169,8 +1176,8 @@ fn wired(doc: &Value, slot: &Slot, weave: &Weave, opaque: bool, listens: impl Fn
 /// use and the event (`listen_address`).
 fn targets(doc: &Value, event: &Published, opaque: bool) -> Result<Vec<Target>, String> {
     let by = &event.by;
-    let kind = event_kind(event.name);
-    let address = listen_address(&by.chapter, &by.scene, &by.representation, event.name);
+    let kind = event_kind(&event.name);
+    let address = listen_address(&by.chapter, &by.scene, &by.representation, &event.name);
     let mut found = Vec::new();
     if let Some(canvas) = canvas(doc, &by.scene, &by.representation).map(str::to_string) {
         let weave = authored(doc, &by.chapter, &by.scene, &by.representation, &canvas, &by.representation)?;
@@ -1330,28 +1337,6 @@ fn fire_targets(doc: &mut Value, targets: Vec<Target>, source_trail: &StoryTrail
     Ok(events)
 }
 
-/// Published events delivered to their listeners in the chapter document (TRANSFORMS §7, #1151):
-/// every listener of an event (`targets`) fires its wires through `fire_targets`, and what those firings
-/// produce is published by the firing use and delivered the same way. A chain ends at
-/// `MAX_EVENT_HOPS`, across canvases as on one; `first` is what the caller's firing produced.
-fn deliver(doc: &mut Value, first: Vec<Published>) -> Result<(), String> {
-    let mut queue = first;
-    let mut hops = 0u32;
-    while let Some(event) = queue.pop() {
-        far::left(&event.by, event.name, &event.trail);
-        let targets = targets(doc, &event, false)?;
-        if targets.is_empty() {
-            continue;
-        }
-        hops += 1;
-        if hops > MAX_EVENT_HOPS {
-            break;
-        }
-        queue.extend(fire_targets(doc, targets, &event.trail)?);
-    }
-    Ok(())
-}
-
 /// The base's version a use's `event:changed` listeners need not hear again: the highest of what
 /// the use reviewed (`based.seen`), what its newest version was made from and what the listeners
 /// last heard (`Results::heard`).
@@ -1417,7 +1402,7 @@ pub fn changed(
         store(doc, &level, &results)?;
         let mut by = Slot::new(chapter, scene, representation);
         by.from = Some(*current);
-        deliver(doc, vec![Published { by, name: CHANGED, trail: StoryTrail::new() }])?;
+        deliver(doc, vec![Published { by, name: CHANGED.into(), trail: StoryTrail::new() }])?;
     }
     Ok(!due.is_empty())
 }
@@ -1464,7 +1449,7 @@ pub fn edit(
             doc,
             vec![Published {
                 by: Slot::new(chapter, scene, representation),
-                name: canvas_events::PICKED,
+                name: canvas_events::PICKED.into(),
                 trail: StoryTrail::new(),
             }],
         )?;
@@ -1759,6 +1744,7 @@ fn reset_use(doc: &mut Value, level: &str) -> Result<(), String> {
     if let Some(text) = doc.get_mut("spore_results").and_then(|map| map.get_mut(level)) {
         let mut results: Results = serde_json::from_str(text.as_str().ok_or("The results are not text.")?).map_err(|why| why.to_string())?;
         results.switched.clear();
+        results.deferred_events.clear();
         results.over = None;
         *text = Value::String(serde_json::to_string(&results).map_err(|why| why.to_string())?);
     }
