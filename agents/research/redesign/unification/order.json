@@ -13,6 +13,166 @@
   "holds": [
     {
       "tickets": [
+        1073,
+        1074,
+        1075,
+        1133,
+        1076,
+        1077,
+        1078,
+        1079,
+        1080,
+        1119,
+        1148,
+        1149,
+        1150,
+        1081,
+        1082,
+        1083,
+        1084,
+        1085,
+        1086,
+        1087,
+        1088,
+        1089,
+        1090,
+        1091,
+        1092,
+        1093,
+        1094,
+        1095,
+        1096,
+        1097,
+        1098,
+        1099,
+        1100,
+        1120,
+        1130,
+        1165,
+        1167,
+        1168,
+        1169,
+        1101,
+        1102,
+        1103,
+        1104,
+        1105,
+        1106,
+        1107,
+        1108,
+        1109,
+        1110,
+        1111,
+        1112,
+        1113,
+        1131,
+        1132,
+        1122,
+        1123,
+        1129,
+        1134,
+        1116,
+        1124,
+        1126,
+        1141,
+        1142,
+        1143,
+        1144,
+        1145,
+        1146,
+        1164,
+        1166,
+        1175,
+        1176,
+        1177,
+        1178,
+        1179,
+        1180,
+        1181,
+        1182,
+        1183,
+        1184,
+        1185,
+        1186,
+        1187,
+        1155,
+        1151,
+        1152,
+        1154,
+        1153,
+        1115,
+        1202,
+        1203,
+        1193,
+        1196,
+        1206,
+        1207,
+        1204,
+        1205,
+        1210,
+        1213,
+        1199,
+        1197,
+        703,
+        267,
+        241,
+        243,
+        489,
+        504,
+        512,
+        704,
+        462,
+        582,
+        952,
+        510,
+        488,
+        490,
+        793,
+        789,
+        815,
+        487,
+        246,
+        271,
+        513,
+        465,
+        463,
+        288,
+        186,
+        538,
+        798,
+        796,
+        427,
+        706,
+        711,
+        1040,
+        1041,
+        272,
+        273,
+        247,
+        515,
+        482,
+        248,
+        642,
+        686,
+        643,
+        774,
+        654,
+        655,
+        656,
+        664,
+        456,
+        485,
+        660,
+        661,
+        659,
+        672,
+        667,
+        665,
+        668,
+        104,
+        1029,
+        669,
+        625,
         1208,
         1209,
         1211,
@@ -21,6 +181,7 @@
         1215,
         1198,
         1194,
+        301,
         1201,
         1200,
         1114,
@@ -34,7 +195,10 @@
         1125,
         1049,
         848,
-        666
+        666,
+        1242,
+        1243,
+        1244
       ]
     }
   ],
@@ -72,6 +236,514 @@
     }
   ],
   "stages": [
+    {
+      "id": "u-A",
+      "name": "Curves",
+      "tickets": [
+        1073,
+        1074,
+        1075,
+        1133
+      ],
+      "lane": "free",
+      "epic": 1069,
+      "note": "Old order \"Deck Editor Unification\", stage A."
+    },
+    {
+      "id": "u-B",
+      "name": "Timeline",
+      "tickets": [
+        1076,
+        1077,
+        1078,
+        1079,
+        1080,
+        1119,
+        1148,
+        1149,
+        1150
+      ],
+      "needs": [
+        "u-A"
+      ],
+      "lane": "free",
+      "epic": 1069,
+      "note": "Old order \"Deck Editor Unification\", stage B."
+    },
+    {
+      "id": "u-C",
+      "name": "One model",
+      "tickets": [
+        1081,
+        1082,
+        1083,
+        1084,
+        1085,
+        1086,
+        1087,
+        1088
+      ],
+      "lane": "free",
+      "epic": 1069,
+      "note": "Old order \"Deck Editor Unification\", stage C."
+    },
+    {
+      "id": "u-C2",
+      "name": "Sequence core",
+      "tickets": [
+        1089,
+        1090,
+        1091,
+        1092,
+        1093
+      ],
+      "needs": [
+        "u-C"
+      ],
+      "lane": "free",
+      "epic": 1069,
+      "note": "Old order \"Deck Editor Unification\", stage C2."
+    },
+    {
+      "id": "u-D",
+      "name": "Story workspace",
+      "tickets": [
+        1094,
+        1095,
+        1096,
+        1097,
+        1098,
+        1099,
+        1100,
+        1120,
+        1130,
+        1165,
+        1167,
+        1168,
+        1169
+      ],
+      "needs": [
+        "u-B",
+        "u-C"
+      ],
+      "lane": "free",
+      "epic": 1069,
+      "note": "Old order \"Deck Editor Unification\", stage D."
+    },
+    {
+      "id": "u-E",
+      "name": "Bases and picks",
+      "tickets": [
+        1101,
+        1102,
+        1103,
+        1104,
+        1105,
+        1106
+      ],
+      "needs": [
+        "u-D"
+      ],
+      "lane": "free",
+      "epic": 1069,
+      "note": "Old order \"Deck Editor Unification\", stage E."
+    },
+    {
+      "id": "u-F",
+      "name": "Variants, camera, script",
+      "tickets": [
+        1107,
+        1108,
+        1109,
+        1110
+      ],
+      "needs": [
+        "u-E"
+      ],
+      "lane": "free",
+      "epic": 1069,
+      "note": "Old order \"Deck Editor Unification\", stage F."
+    },
+    {
+      "id": "u-G",
+      "name": "Webtoon pages",
+      "tickets": [
+        1111,
+        1112,
+        1113,
+        1131,
+        1132
+      ],
+      "needs": [
+        "u-F"
+      ],
+      "lane": "free",
+      "epic": 1069,
+      "note": "Old order \"Deck Editor Unification\", stage G."
+    },
+    {
+      "id": "u-K",
+      "name": "Kit trees",
+      "tickets": [
+        1122,
+        1123,
+        1129,
+        1134
+      ],
+      "lane": "free",
+      "epic": 1069,
+      "note": "Old order \"Deck Editor Unification\", stage K."
+    },
+    {
+      "id": "u-X",
+      "name": "Rewrites",
+      "tickets": [
+        1116,
+        1124,
+        1126
+      ],
+      "lane": "free",
+      "epic": 1069,
+      "note": "Old order \"Deck Editor Unification\", stage X. In today's stages: #1125."
+    },
+    {
+      "id": "u-M",
+      "name": "Modules",
+      "tickets": [
+        1141,
+        1142,
+        1143,
+        1144,
+        1145,
+        1146,
+        1164,
+        1166
+      ],
+      "lane": "free",
+      "epic": 1069,
+      "note": "Old order \"Deck Editor Unification\", stage M."
+    },
+    {
+      "id": "u-H",
+      "name": "Master canvases",
+      "tickets": [
+        1175,
+        1176,
+        1177,
+        1178,
+        1179,
+        1180,
+        1181,
+        1182,
+        1183,
+        1184,
+        1185,
+        1186,
+        1187
+      ],
+      "needs": [
+        "u-D"
+      ],
+      "lane": "free",
+      "epic": 1069,
+      "note": "Old order \"Deck Editor Unification\", stage H."
+    },
+    {
+      "id": "c-S2",
+      "name": "The canvas",
+      "tickets": [
+        1155,
+        1151,
+        1152
+      ],
+      "lane": "free",
+      "epic": 1156,
+      "note": "Old order \"The Spore canvas\", stage S2."
+    },
+    {
+      "id": "c-S3",
+      "name": "Based on",
+      "tickets": [
+        1154
+      ],
+      "lane": "free",
+      "epic": 1156,
+      "note": "Old order \"The Spore canvas\", stage S3."
+    },
+    {
+      "id": "c-S4",
+      "name": "The slot",
+      "tickets": [
+        1153,
+        1115
+      ],
+      "needs": [
+        "c-S2",
+        "c-S3"
+      ],
+      "lane": "free",
+      "epic": 1156,
+      "note": "Old order \"The Spore canvas\", stage S4. In today's stages: #1114."
+    },
+    {
+      "id": "c-O1",
+      "name": "One canvas: base",
+      "tickets": [
+        1202,
+        1203
+      ],
+      "lane": "free",
+      "epic": 1156,
+      "note": "Old order \"The Spore canvas\", stage O1."
+    },
+    {
+      "id": "c-O2",
+      "name": "Event rules",
+      "tickets": [
+        1193,
+        1196
+      ],
+      "lane": "free",
+      "epic": 1156,
+      "note": "Old order \"The Spore canvas\", stage O2."
+    },
+    {
+      "id": "c-O3",
+      "name": "Show row",
+      "tickets": [
+        1206,
+        1207
+      ],
+      "needs": [
+        "c-O1"
+      ],
+      "lane": "free",
+      "epic": 1156,
+      "note": "Old order \"The Spore canvas\", stage O3."
+    },
+    {
+      "id": "c-O4",
+      "name": "Context and menu",
+      "tickets": [
+        1204,
+        1205,
+        1210
+      ],
+      "needs": [
+        "c-O1"
+      ],
+      "lane": "free",
+      "epic": 1156,
+      "note": "Old order \"The Spore canvas\", stage O4."
+    },
+    {
+      "id": "c-O5",
+      "name": "Inputs: DMX, motion, XR",
+      "tickets": [
+        1213
+      ],
+      "needs": [
+        "c-O1",
+        "c-O2"
+      ],
+      "lane": "free",
+      "epic": 1156,
+      "note": "Old order \"The Spore canvas\", stage O5. In today's stages: #1212, #1214, #1215."
+    },
+    {
+      "id": "c-O7",
+      "name": "Loops, conditions, far",
+      "tickets": [
+        1199,
+        1197
+      ],
+      "needs": [
+        "c-O2"
+      ],
+      "lane": "free",
+      "epic": 1156,
+      "note": "Old order \"The Spore canvas\", stage O7. In today's stages: #1198, #1194."
+    },
+    {
+      "id": "s-F",
+      "name": "Format and concept",
+      "tickets": [
+        703,
+        267,
+        241,
+        243,
+        489,
+        504,
+        512,
+        704,
+        462,
+        582,
+        952,
+        510,
+        488
+      ],
+      "lane": "free",
+      "epic": 1016,
+      "note": "Old order \"Scenes\", stage F. In today's stages: #680."
+    },
+    {
+      "id": "s-P",
+      "name": "Publishing",
+      "tickets": [
+        490,
+        793,
+        789,
+        815,
+        487
+      ],
+      "needs": [
+        "s-F"
+      ],
+      "lane": "free",
+      "epic": 1016,
+      "note": "Old order \"Scenes\", stage P."
+    },
+    {
+      "id": "s-D",
+      "name": "Decks play scenes",
+      "tickets": [
+        246,
+        271,
+        513,
+        465,
+        463,
+        288,
+        186,
+        538,
+        798,
+        796,
+        427,
+        706,
+        711,
+        1040,
+        1041
+      ],
+      "needs": [
+        "s-F"
+      ],
+      "lane": "free",
+      "epic": 1016,
+      "note": "Old order \"Scenes\", stage D."
+    },
+    {
+      "id": "s-T",
+      "name": "Transitions (parked)",
+      "tickets": [
+        272,
+        273
+      ],
+      "needs": [
+        "s-D"
+      ],
+      "lane": "free",
+      "epic": 1016,
+      "note": "Old order \"Scenes\", stage T."
+    },
+    {
+      "id": "s-X",
+      "name": "XR and VR",
+      "tickets": [
+        247,
+        515,
+        482,
+        248
+      ],
+      "needs": [
+        "s-F"
+      ],
+      "lane": "free",
+      "epic": 1016,
+      "note": "Old order \"Scenes\", stage X. In today's stages: #848."
+    },
+    {
+      "id": "s-S",
+      "name": "Sandbox demos",
+      "tickets": [
+        642,
+        686,
+        643,
+        774
+      ],
+      "lane": "free",
+      "epic": 1016,
+      "note": "Old order \"Scenes\", stage S."
+    },
+    {
+      "id": "w-K",
+      "name": "Kit and shell",
+      "tickets": [
+        654,
+        655,
+        656,
+        664,
+        456,
+        485,
+        660,
+        661
+      ],
+      "lane": "free",
+      "epic": 626,
+      "note": "Old order \"Web backend redesign\", stage K."
+    },
+    {
+      "id": "w-R",
+      "name": "Removals",
+      "tickets": [
+        659,
+        672,
+        667
+      ],
+      "needs": [
+        "w-K"
+      ],
+      "lane": "free",
+      "epic": 626,
+      "note": "Old order \"Web backend redesign\", stage R."
+    },
+    {
+      "id": "w-A",
+      "name": "Audits on landed work",
+      "tickets": [
+        665,
+        668,
+        104,
+        1029
+      ],
+      "needs": [
+        "w-K"
+      ],
+      "lane": "free",
+      "epic": 626,
+      "note": "Old order \"Web backend redesign\", stage A."
+    },
+    {
+      "id": "w-M",
+      "name": "Map (waits on lap 3 F)",
+      "tickets": [
+        669
+      ],
+      "needs": [
+        "w-A"
+      ],
+      "lane": "free",
+      "epic": 626,
+      "note": "Old order \"Web backend redesign\", stage M."
+    },
+    {
+      "id": "w-Q",
+      "name": "Owner questions",
+      "tickets": [
+        625
+      ],
+      "lane": "free",
+      "epic": 626,
+      "note": "Old order \"Web backend redesign\", stage Q."
+    },
     {
       "id": "add-host",
       "name": "One add, one host, the show cell as a slot",
@@ -185,6 +857,44 @@
       "text": "A real render backend is there (#1147 clearance), so #1114 and #1121 can go on",
       "blocks": [
         "render-slot"
+      ]
+    },
+    {
+      "id": "old-open",
+      "text": "History of the old orders: nothing in these stages is handed to this run. Still open there: #1087, #1108, #488, #272, #273, #482, #774, #456, #485, #669 (hand them over in a new stage, or leave them parked)",
+      "blocks": [
+        "u-A",
+        "u-B",
+        "u-C",
+        "u-C2",
+        "u-D",
+        "u-E",
+        "u-F",
+        "u-G",
+        "u-K",
+        "u-X",
+        "u-M",
+        "u-H",
+        "c-S2",
+        "c-S3",
+        "c-S4",
+        "c-O1",
+        "c-O2",
+        "c-O3",
+        "c-O4",
+        "c-O5",
+        "c-O7",
+        "s-F",
+        "s-P",
+        "s-D",
+        "s-T",
+        "s-X",
+        "s-S",
+        "w-K",
+        "w-R",
+        "w-A",
+        "w-M",
+        "w-Q"
       ]
     }
   ]
