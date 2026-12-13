@@ -342,7 +342,10 @@ impl CanvasDoc {
                 true
             }
             Command::Connect { from, to } => {
-                spore_checks::check_wire(check, from, to, |_| false).map_err(refusal)?;
+                match spore_checks::check_wire(check, from, to, |_| false) {
+                    Err(spore_checks::WireRefusal::Duplicate) => return Ok(false),
+                    checked => checked.map_err(refusal)?,
+                }
                 if self
                     .threads
                     .iter()
