@@ -75,6 +75,9 @@
         { "type": "object", "properties": { "kind": { "const": "deck.midi" }, "p": { "$ref": "#/definitions/DeckMidi" } }, "required": ["kind", "p"] },
         { "type": "object", "properties": { "kind": { "const": "deck.listen" }, "p": { "$ref": "#/definitions/DeckListen" } }, "required": ["kind", "p"] },
         { "type": "object", "properties": { "kind": { "const": "deck.events" }, "p": { "$ref": "#/definitions/DeckEvents" } }, "required": ["kind", "p"] },
+        { "type": "object", "properties": { "kind": { "const": "deck.draft" }, "p": { "$ref": "#/definitions/DeckDraft" } }, "required": ["kind", "p"] },
+        { "type": "object", "properties": { "kind": { "const": "deck.draft.query" }, "p": { "$ref": "#/definitions/DeckDraftQuery" } }, "required": ["kind", "p"] },
+        { "type": "object", "properties": { "kind": { "const": "deck.draft.sources" }, "p": { "$ref": "#/definitions/DeckDraftSources" } }, "required": ["kind", "p"] },
         { "type": "object", "properties": { "kind": { "const": "deck.story" }, "p": { "$ref": "#/definitions/Empty" } }, "required": ["kind", "p"], "description": "#517: a deck → relay: its playing scene listens to story events (deck-space scene_play.rs) – it asks its session for the readers' `story` messages, on each welcome and again every 10 s (`LISTEN_MS`) while it listens; an ask not refreshed for 30 s (`LAPSE_MS`) lapses. Only a client of the group `decks` asks; the relay keeps the ask and sends nothing on, and a deck that never asked gets no story." },
         { "type": "object", "properties": { "kind": { "const": "reader.drive" }, "p": { "$ref": "#/definitions/ReaderDrive" } }, "required": ["kind", "p"] },
         { "type": "object", "properties": { "kind": { "const": "scene.sync" }, "p": { "$ref": "#/definitions/SceneSync" } }, "required": ["kind", "p"] },
@@ -946,6 +949,40 @@
       "type": "object",
       "properties": { "events": { "type": "array", "items": { "$ref": "#/definitions/DeckEvent" } } },
       "required": ["events"],
+      "additionalProperties": false
+    },
+    "DeckDraft": {
+      "description": "A deck's current hosted draft canvas addresses, sent only to its relay. An empty canvas list withdraws the offer.",
+      "type": "object",
+      "properties": {
+        "deck": { "type": "string" },
+        "chapter": { "type": "string" },
+        "canvases": { "type": "array", "items": { "$ref": "#/definitions/DeckDraftCanvas" } }
+      },
+      "required": ["deck", "chapter", "canvases"],
+      "additionalProperties": false
+    },
+    "DeckDraftCanvas": {
+      "type": "object",
+      "properties": { "scene": { "type": "string" }, "representation": { "type": "string" } },
+      "required": ["scene", "representation"],
+      "additionalProperties": false
+    },
+    "DeckDraftQuery": {
+      "description": "Ask for hosted drafts available from the destination chapter's toon.",
+      "type": "object",
+      "properties": { "chapter": { "type": "string" } },
+      "required": ["chapter"],
+      "additionalProperties": false
+    },
+    "DeckDraftSources": {
+      "description": "The relay's private response to a draft query. Each returned draft passed the signed toon grant for both chapter toons. This response is never in the session snapshot or replay.",
+      "type": "object",
+      "properties": {
+        "chapter": { "type": "string" },
+        "drafts": { "type": "array", "items": { "$ref": "#/definitions/DeckDraft" } }
+      },
+      "required": ["chapter", "drafts"],
       "additionalProperties": false
     },
     "DeckEvent": {

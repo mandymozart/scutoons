@@ -145,7 +145,7 @@ const PROVIDERS: [Provider; 17] = [
     // them (`runs_candidate`), so a slot and a row list them with the not-running words.
     Provider { offers: camera, fits: |place, _| matches!(place, Place::Slot { .. } | Place::Rig { track: true } | Place::Row) },
     Provider { offers: modules, fits: |place, _| place.plays_sound() || place.makes_versions() || matches!(place, Place::Row) },
-    // no far transport or grant exists yet (#1151's external remainder), so the wide scopes are listed but fit no canvas yet
+    // Generic toon and universe broadcasts have no transport (#1151). Hosted canvas events have their own addresses below.
     Provider { offers: wide_events, fits: |_, _| false },
     Provider { offers: chapter_events, fits: of_another_use },
     // another deck's canvas events (#1194): every event of every use the host knows is exposed

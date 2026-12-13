@@ -92,6 +92,10 @@ pub struct Client {
 }
 
 impl Client {
+    fn draft_discovery(&self) -> bool {
+        self.role == Role::Audience && self.device.as_deref() == Some(protocol::DRAFT_DISCOVERY_DEVICE)
+    }
+
     pub fn new(role: Role, group: Option<String>, nick: Option<String>, outbox: Arc<Outbox>, now: i64) -> Self {
         let bucket = Bucket { tokens: AUDIENCE_RATE, at: now, rate: AUDIENCE_RATE, burst: AUDIENCE_RATE };
         let values = match role {
@@ -261,6 +265,15 @@ fn outlet_of(p: &Loose) -> Option<String> {
     p.get("outlet").and_then(Value::as_str).map(str::to_owned)
 }
 
+fn chapter_toon(chapter: &str) -> Option<&str> {
+    let (toon, number) = chapter.strip_prefix("chapter:")?.split_once(':')?;
+    if toon.is_empty() || !toon.bytes().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == b'-') {
+        return None;
+    }
+    number.parse::<u32>().ok()?;
+    Some(toon)
+}
+
 /// What `handle` asks the caller to do besides delivering: start the vote timer.
 #[derive(Debug, PartialEq, Eq)]
 pub enum After {
@@ -286,6 +299,8 @@ pub struct Session {
     pub empty_since: Option<i64>,
     /// #188: every deck's being (its graph, its latest values) by client id
     decks: HashMap<String, DeckState>,
+    /// Hosted draft names are visible only through the per-client toon grant check.
+    draft_sources: HashMap<String, protocol::DeckDraft>,
     /// #188: who sent values to whom (sender, receiver)
     routes: BTreeSet<(String, String)>,
     /// `deck.values` dropped over the rate
@@ -429,6 +444,9 @@ impl Session {
 
     /// A client joins. #478: a group that is a role it may not take is not given (it joins in no role).
     pub fn join(&mut self, id: String, mut client: Client) {
+        if client.draft_discovery() {
+            client.group = None;
+        }
         if let Some(g) = client.group.clone() {
             if self.roles.iter().any(|r| r.id == g && !roles::admits(r.r#for.as_ref(), &client)) {
                 client.group = None;
@@ -449,6 +467,7 @@ impl Session {
         }
         // a deck that left takes its being and its routes along (it sends its graph again when it comes back)
         self.decks.remove(id);
+        self.draft_sources.remove(id);
         self.story_asks.remove(id);
         // #527: a driver that left frees the place (a resume claims again, relay.rs `Client::drive`)
         if self.driver.as_deref() == Some(id) {
@@ -527,6 +546,7 @@ impl Session {
     /// in a listed group (none listed: any) that passes it with the facts the relay holds (roles.rs `facts`). Without one:
     /// no groups – the audience; groups – audience, performers and musicians in them, never an output.
     fn is_voter(&self, c: &Client) -> bool {
+        if c.draft_discovery() { return false; }
         let Some(v) = &self.vote else { return false };
         let group = c.group.as_deref();
         match (&v.open.r#where, &v.open.groups) {
@@ -634,6 +654,7 @@ impl Session {
         let mut ready = vec![];
         let mut links = HashMap::new();
         for (id, c) in &self.clients {
+            if c.draft_discovery() { continue; }
             if !matches!(c.role, Role::Conductor | Role::Bridge | Role::Uplink | Role::Seat) {
                 *groups.entry(c.group.clone().unwrap_or_else(|| "-".into())).or_default() += 1;
             }
@@ -688,6 +709,37 @@ impl Session {
         let pose = matches!(e.message, Message::HandPose(_));
         if matches!(role, Role::Audience | Role::Reader) && !pose && !sender.bucket.take(now) {
             self.error(id, "rate", "5 messages per second");
+            return After::Nothing;
+        }
+        // Keep private draft messages inside this session, including if they carry a `to` or come from an uplink.
+        match e.message {
+            Message::DeckDraft(draft) => {
+                if matches!(role, Role::Musician | Role::Conductor) && sender.group.as_deref() == Some(DECKS) {
+                    if draft.canvases.is_empty() {
+                        self.draft_sources.remove(id);
+                    } else if chapter_toon(&draft.chapter).is_some() && !draft.deck.is_empty() {
+                        self.draft_sources.insert(id.to_owned(), draft);
+                    }
+                }
+                return After::Nothing;
+            }
+            Message::DeckDraftQuery(query) => {
+                let mut drafts = Vec::new();
+                if let Some(destination) = chapter_toon(&query.chapter) {
+                    drafts.extend(self.draft_sources.iter().filter_map(|(source, draft)| {
+                        let toon = chapter_toon(&draft.chapter)?;
+                        (source != id && sender.facts.may_read_hosted_draft(&[destination, toon], now / 1000)).then(|| draft.clone())
+                    }));
+                }
+                drafts.sort_by(|a, b| (&a.deck, &a.chapter).cmp(&(&b.deck, &b.chapter)));
+                drafts.dedup();
+                self.send_to(id, Message::DeckDraftSources(protocol::DeckDraftSources { chapter: query.chapter, drafts }));
+                return After::Nothing;
+            }
+            Message::DeckDraftSources(_) => return After::Nothing,
+            _ => {}
+        }
+        if sender.draft_discovery() && !matches!(e.message, Message::Ping(_)) {
             return After::Nothing;
         }
         if role == Role::Seat {
@@ -1578,6 +1630,71 @@ mod tests {
         r.add("a3", Role::Audience, Some("right"));
         r.add("bridge", Role::Bridge, None);
         r
+    }
+
+    #[test]
+    fn hosted_draft_names_go_only_to_the_requester_with_both_toon_grants() {
+        use protocol::{DeckDraft, DeckDraftCanvas, DeckDraftQuery, DeckDraftSources};
+
+        let mut r = room();
+        r.add("host", Role::Musician, Some(DECKS));
+        let secret = b"synthetic-draft-scope";
+        let signed = |role: &str, all: bool, toons: &[&str]| {
+            let token = crate::token::sign(secret, &serde_json::json!({
+                "session": "TEST", "exp": 20,
+                "facts": { "account": [role], "draft_toons": { "all": all, "toons": toons } }
+            }));
+            crate::token::proof(Some(secret), &token, "TEST", 0).unwrap()
+        };
+        r.s.clients.get_mut("a1").unwrap().facts = signed("creator", false, &["source", "destination"]);
+        r.s.clients.get_mut("a2").unwrap().facts = signed("member", false, &["source"]);
+        r.s.clients.get_mut("a3").unwrap().facts = signed("creator", false, &["destination"]);
+        r.add("admin", Role::Audience, None);
+        r.s.clients.get_mut("admin").unwrap().facts = signed("admin", true, &[]);
+        let groups = r.s.presence().groups;
+        r.add("picker", Role::Audience, None);
+        let picker = r.s.clients.get_mut("picker").unwrap();
+        picker.device = Some(protocol::DRAFT_DISCOVERY_DEVICE.into());
+        picker.facts = signed("creator", false, &["source", "destination"]);
+        assert_eq!(r.s.presence().groups, groups, "the picker is not a second live participant");
+        let draft = DeckDraft {
+            deck: "right".into(), chapter: "chapter:source:1".into(),
+            canvases: vec![DeckDraftCanvas { scene: "private-scene".into(), representation: "private-canvas".into() }],
+        };
+        let ask = |r: &mut Room, id: &str, chapter: &str, now| {
+            r.send(id, Message::DeckDraftQuery(DeckDraftQuery { chapter: chapter.into() }), now);
+            let replies = r.inbox(id);
+            let [reply] = replies.as_slice() else { panic!("expected one private reply: {replies:?}"); };
+            assert_eq!(reply.from, "relay");
+            let Message::DeckDraftSources(DeckDraftSources { chapter: echoed, drafts }) = &reply.message else { panic!("{reply:?}"); };
+            assert_eq!(echoed, chapter);
+            drafts.clone()
+        };
+
+        r.send("host", Message::DeckDraft(draft.clone()), 1_000);
+        assert!(r.inbox("cond").is_empty(), "the conductor hears no advertisement");
+        assert!(r.inbox("a1").is_empty(), "the advertisement is never broadcast, even to a member with grants");
+        assert!(r.s.log.is_empty());
+        assert!(!serde_json::to_string(&r.s.snapshot_of("cond")).unwrap().contains("private-canvas"));
+
+        let destination = "chapter:destination:2";
+        assert_eq!(ask(&mut r, "a1", destination, 2_000), [draft.clone()]);
+        assert_eq!(ask(&mut r, "picker", destination, 2_000), [draft.clone()]);
+        assert_eq!(ask(&mut r, "admin", destination, 2_000), [draft.clone()]);
+        assert!(ask(&mut r, "a2", destination, 2_000).is_empty(), "source grant alone");
+        assert!(ask(&mut r, "a3", destination, 2_000).is_empty(), "destination grant alone");
+        assert!(ask(&mut r, "cond", destination, 2_000).is_empty(), "a conductor without a proof");
+        assert!(ask(&mut r, "admin", "chapter::2", 3_000).is_empty(), "missing destination toon");
+        assert_eq!(ask(&mut r, "a2", "chapter:source:2", 3_000), [draft.clone()], "same-toon discovery with ownership");
+        assert!(ask(&mut r, "admin", destination, 20_000).is_empty(), "expired proof on an open connection");
+        assert!(r.s.log.is_empty(), "private replies cannot be replayed");
+
+        r.send("host", Message::DeckDraft(DeckDraft { canvases: vec![], ..draft.clone() }), 4_000);
+        assert!(ask(&mut r, "a1", destination, 4_000).is_empty(), "a withdrawn list disappears");
+        r.send("host", Message::DeckDraft(draft), 5_000);
+        r.s.leave("host", 6_000);
+        r.drain();
+        assert!(ask(&mut r, "a1", destination, 6_000).is_empty(), "a departed deck disappears");
     }
 
     /// a deck is told whether a conductor is in – when it joins, when the conductor leaves and comes back; the phones are not

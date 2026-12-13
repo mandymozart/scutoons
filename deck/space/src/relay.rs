@@ -497,6 +497,7 @@ pub struct Client {
     counts: BTreeMap<&'static str, u32>,
     // a deck: its being, everything it sent (the keyframe), its mood, render quality and sync answer
     graph: Option<DeckGraph>,
+    draft: Option<protocol::DeckDraft>,
     sent: BTreeMap<String, Vec<f64>>,
     mood: Option<String>,
     stream: Values,
@@ -576,6 +577,7 @@ impl Client {
             out: Vec::new(),
             counts: BTreeMap::new(),
             graph: None,
+            draft: None,
             sent: BTreeMap::new(),
             mood: None,
             stream: Values::default(),
@@ -1207,6 +1209,16 @@ impl Client {
         }
     }
 
+    /// Keep a hosted draft advertisement for this connection and every subsequent welcome.
+    pub fn set_draft(&mut self, draft: &protocol::DeckDraft) {
+        if self.draft.as_ref() != Some(draft) {
+            self.draft = Some(draft.clone());
+            if self.joined {
+                self.send(Message::DeckDraft(draft.clone()));
+            }
+        }
+    }
+
     /// a deck's changes: folded always (offline the latest wait for the keyframe), sent once welcomed
     pub fn values(&mut self, v: DeckValues) {
         for (k, x) in &v.values {
@@ -1737,6 +1749,9 @@ impl Client {
                 let all = DeckValues { values: self.sent.clone().into_iter().collect(), mood: self.mood.clone() };
                 self.send(Message::DeckValues(all));
             }
+        }
+        if let Some(draft) = self.draft.clone() {
+            self.send(Message::DeckDraft(draft));
         }
         // #469: a handheld's state, the editor's view: the other end may have joined since
         if let Some(s) = self.hand_state.clone() {

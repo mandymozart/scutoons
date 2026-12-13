@@ -274,6 +274,8 @@ pub fn is_story(address: &str) -> bool {
 pub trait Chapter: Send {
     /// this deck's name for its canvas events (deck.toml `name`)
     fn deck(&self) -> String;
+    /// The chapter's canvas addresses for the relay's private discovery list.
+    fn draft(&self) -> &protocol::DeckDraft;
     /// the far addresses the chapter listens to now
     fn listens(&self) -> Vec<String>;
     /// the relay is joined (or not): what the chapter's cards say about reachability
@@ -337,6 +339,7 @@ impl Side {
             // what the arrival switched on (a listener that was off) is asked for at once
             self.story_home(Some(chapter.deck()), chapter.listens(), c, now);
         }
+        c.set_draft(chapter.draft());
     }
 
     /// #1194: the canvas events the chapter published (deck-spores `story::far::linked`), sent at the next poll to whoever
