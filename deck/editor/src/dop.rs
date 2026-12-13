@@ -1323,6 +1323,27 @@ impl crate::App {
             }
             140 if spec.contains("take") => self.take_keep(x, y),
             142 if spec.contains("take") => self.dop_field(Field::PlayKept, x, y),
+            // #1244 `pick-aim`, `pick-focus`, `pick-follow`: the move a follow; `lit`: the selected shot aims at another
+            // scene's spot and focuses on its subject (from the book), so those chips show the pick, lit
+            88 if spec.contains("pick-") => {
+                let Some(view) = self.scene.as_mut() else { return };
+                view.dop.draft = MoveSpec::of(MoveKind::Follow);
+                if spec.contains("lit") {
+                    view.edit.book.clone_from(&self.book.book);
+                    let shot = view.dop.shot.unwrap_or(0);
+                    let done = view.edit.set_aim(shot, Some("scene:nave > spot:spot_altar")).and_then(|()| view.edit.set_focus_on(shot, Some("scene:nave > character:catpope")));
+                    self.dop_done(done, "the shot aims at the nave's altar, focus on its cat pope".into(), x, y);
+                }
+            }
+            // that control's typeahead opened under its chip, as a press on it does
+            92 if spec.contains("pick-") => {
+                let p = [("pick-aim", Points::Aim), ("pick-focus", Points::Focus), ("pick-follow", Points::Follow)].into_iter().find(|(w, _)| spec.contains(w)).map(|(_, p)| p);
+                let at = p.and_then(|p| self.panel.hits.iter().find(|(_, h)| *h == crate::Hit::Dop(Field::Pick(p))).map(|(r, _)| (p, *r)));
+                match at {
+                    Some((p, r)) => self.dop_open_pick(p, r.x, r.y + r.h),
+                    None => tracing::error!("--dop {spec}: the chip is not drawn"),
+                }
+            }
             84 if spec.contains("preview") => {
                 if let Some(view) = self.scene.as_mut() {
                     view.dop.shot = Some(1);
