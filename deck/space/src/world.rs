@@ -127,6 +127,15 @@ pub const SOUND_LIFECYCLE: [&str; 2] = [canvas_events::STARTED, canvas_events::R
 pub const MOTION_EVENTS: [&str; 1] = [deck_events::adapters::motion::SHAKE];
 /// the one event a camera world node sends
 pub const CAMERA_EVENTS: [&str; 1] = [deck_events::adapters::camera::BLINK];
+/// A camera spore's sensor. Older camera world nodes can listen to blink without choosing one.
+pub(crate) const CAMERA_SENSOR: &str = "sensor";
+
+pub(crate) fn camera_sensor(name: &str) -> Option<deck_module::Sensor> {
+    deck_module::Sensor::from_name(name).filter(|sensor| {
+        matches!(sensor, deck_module::Sensor::CameraFace | deck_module::Sensor::CameraMotion)
+    })
+}
+
 /// Set by the rig compiler from track membership, including tracks with underscores.
 pub const CANVAS_TRACK: &str = "_canvas_track";
 
@@ -249,6 +258,10 @@ impl World {
                 }
             }
             Source::Camera => {
+                if params.contains_key(CAMERA_SENSOR) && str(CAMERA_SENSOR).and_then(camera_sensor).is_none() {
+                    bail!("world node '{id}': the camera sensor must be {} or {}",
+                        deck_module::Sensor::CameraFace.name(), deck_module::Sensor::CameraMotion.name());
+                }
                 if listen != [deck_events::adapters::camera::BLINK] {
                     bail!("world node '{id}': the camera sends {}, not {}", deck_events::adapters::camera::BLINK, listen.join(", "));
                 }
@@ -345,6 +358,11 @@ mod tests {
             let bad = format!("[[node]]\nid=\"face\"\nkind=\"world\"\nsource=\"camera\"\nlisten=[\"{name}\"]\n");
             let e = build(&bad).unwrap_err().to_string();
             assert!(e.contains("the camera sends face.blink"), "{e}");
+        }
+        for sensor in ["\"motion\"", "\"face:jawOpen\"", "1"] {
+            let bad = format!("[[node]]\nid=\"face\"\nkind=\"world\"\nsource=\"camera\"\nlisten=[\"face.blink\"]\nsensor={sensor}\n");
+            let e = build(&bad).unwrap_err().to_string();
+            assert!(e.contains("the camera sensor must be camera.face or camera.motion"), "{e}");
         }
     }
 
