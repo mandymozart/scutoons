@@ -1519,6 +1519,13 @@ impl crate::App {
                 if self.workspace == Workspace::Story && self.auth.token().is_some() {
                     self.library.ask_assets(&self.args.api);
                 }
+                // the open chapter is where Frame's still and Render's video are uploaded (#1225): the same context a
+                // Library pick in Story sets, so the shelf names the chapter's folder outside a pick too
+                if self.workspace == Workspace::Story {
+                    let toon = self.story_editor.story.chapter_toon().map(str::to_string);
+                    let open = self.story_editor.story.chapter_key().map(|k| k.address());
+                    self.library.set_context(Context { toon, open, ..Context::default() });
+                }
                 self.show.carried = None;
                 return;
             }
