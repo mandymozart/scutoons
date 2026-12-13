@@ -4,10 +4,11 @@
 //! everything). A click selects a node (shift adds), Tab moves the focus as a browser does; selected nodes group
 //! (ctrl+G or Group), a note joins the focused node; groups, notes and folds are the row's (deck-show canvas.rs). A drag
 //! on the empty canvas selects by a box, a click on a wire pins its value (node_pick.rs). Pins are wired by dragging,
-//! wires cut, a node dropped on a wire (node_wire.rs). The painting is node_paint.rs.
+//! wires cut, a node dropped on a wire (node_wire.rs): the wire in the hand, its let-go and the carried node are the
+//! canvas host's (deck-spores hand.rs, host.rs), the row only says what they change. The painting is node_paint.rs.
 use super::node_drop;
 use super::node_paint;
-use super::node_wire::{self, Hand};
+use super::node_wire::{self, Hands};
 use super::roles::Typing;
 use super::{Hit, Host};
 use deck_kit::base::draw::DrawList;
@@ -26,12 +27,14 @@ pub use deck_spores::state::{Frames, Motion};
 /// a press in the node view: the Spores widget's
 pub use deck_spores::Hit as NodeHit;
 
-/// the view's state: the Spores widget's (zoom and pan, selection, focus, what was drawn), and what the show's hand
-/// holds – a wire, a cut or a node (node_wire.rs)
-#[derive(Debug, Clone, Default)]
+/// the view's state: the Spores widget's (zoom and pan, selection, focus, what was drawn), the weave drawn last as the
+/// canvas host reads it, and what the hand holds – the host's wire or carry, the row's cut stroke (node_wire.rs)
+#[derive(Default)]
 pub struct NodeView {
     pub state: deck_spores::State,
-    pub hand: Option<Hand>,
+    pub hand: Hands,
+    /// the row's graph and weave as drawn last, the one the host's hand reads its pins and threads from
+    pub weave: Option<deck_spores::weave::Drawn>,
     /// one canvas rem in logical pixels as drawn last (the stored places are rems)
     pub unit: f32,
 }
@@ -128,7 +131,7 @@ impl Host {
         let c = self.shown().rows.get(self.row).map(|r| r.weave.canvas.clone()).unwrap_or_default();
         match g {
             Gesture::OpenEditor(_) | Gesture::Level(_) | Gesture::Enter(_) | Gesture::Follow(_) | Gesture::Set { .. } | Gesture::Text { .. } | Gesture::Fire { .. } | Gesture::Menu { .. } | Gesture::Unfold { .. } | Gesture::Refused(_) => {}
-            Gesture::TakeSpore { id, from } => self.nodes.hand = Some(Hand::Node { node: id, from }),
+            Gesture::TakeSpore { id, from } => self.node_take(id, from),
             Gesture::TakePin(at) => self.pin_press(at),
             Gesture::Fold(node) => {
                 self.edit_canvas(&Edit::Fold { node });
@@ -227,6 +230,7 @@ impl Host {
 pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, (g, frames, w): (&Graph, &Frames, &Weave), a: Rect) {
     let (pad, small) = (t.size.pad, t.size.small);
     host.nodes.unit = t.size.rem(1.0);
+    host.nodes.weave = Some(node_wire::drawn(g, frames, w));
     let head = t.size.row;
     for (r, hit) in deck_spores::view::head(d, t, &host.nodes, (g, &w.levels), a, host.cursor) {
         host.hits.push((r, Hit::Nodes(hit)));
