@@ -281,7 +281,6 @@
         1084,
         1085,
         1086,
-        1087,
         1088
       ],
       "lane": "free",
@@ -354,7 +353,6 @@
       "name": "Variants, camera, script",
       "tickets": [
         1107,
-        1108,
         1109,
         1110
       ],
@@ -816,6 +814,16 @@
       "note": "Old stages S1 and S4, rest. Clearance is a rule on the user in admin (owner 2026-12-13, #1147); #1247 builds it first, then #1114 and #1121 go on it."
     },
     {
+      "id": "handed",
+      "name": "Handed over from the old orders",
+      "tickets": [
+        1087,
+        1108
+      ],
+      "lane": "free",
+      "note": "Owner 2026-12-13: #1087 is important for this order, #1108 is part of it. #1087's run on production stays the owner's step (dry-run counts first); #1108 is the handheld camera in the deck editor."
+    },
+    {
       "id": "default-scenes",
       "name": "Default scenes 3 to 5",
       "tickets": [
@@ -864,7 +872,7 @@
     },
     {
       "id": "old-open",
-      "text": "History of the old orders: nothing in these stages is handed to this run. Still open there: #1087, #1108, #488, #272, #273, #482, #774, #456, #485, #669 (hand them over in a new stage, or leave them parked)",
+      "text": "History of the old orders: nothing in these stages is handed to this run. Owner 2026-12-13: #1087 and #1108 handed over (stage handed); #488, #482, #774, #456, #485 closed; #272, #273, #669 go to the next order (epic Performance Ready)",
       "blocks": [
         "u-A",
         "u-B",

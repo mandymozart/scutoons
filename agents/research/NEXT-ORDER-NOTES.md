@@ -20,9 +20,12 @@ The owner's remarks while deck-unification ran. One planning session turns them 
 
 - #1245 Library Refactor, with OSCT's library as the example.
 - #1246 Default character rig rework: a replaceable default; Cat Pope, Yellow Bubu, Orange Bubu and Fox Crow rigged and built.
+- #1250 Epic: Performance Ready (owner 2026-12-13): #272 crossfade between scenes, #273 directed scene transitions,
+  #669 the world map builder as a Scene tab ("highly useful for the performance").
 
 ## After this order (owner: test first, then bug fixes and redesigns)
 
 - Device runs: #1214, #1215, #848 (phone and camera).
-- Production: #1087 (the one-model migration) and the `user_toon_grants` migration (#301) go with the deploy of main.
+- Production: the `user_toon_grants` migration (#301) goes with the deploy of main. #1087 (the one-model migration) is
+  now in this order (owner 2026-12-13, stage handed).
 - #672: the host cron entry goes with the next push of main, if nothing still needs it.
