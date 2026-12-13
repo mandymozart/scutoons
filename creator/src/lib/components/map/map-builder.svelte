@@ -79,8 +79,17 @@
 	const SVELTEKIT_STATES = 'sveltekit:states';
 	let historyEntry = $state((() => {
 		if (typeof history === 'undefined') return null;
-		const states = history.state?.[SVELTEKIT_STATES];
-		return states && typeof states === 'object' && typeof states.mapEntry === 'string' ? states.mapEntry : null;
+		const read = (states: unknown) =>
+			states && typeof states === 'object' && typeof (states as Record<string, unknown>).mapEntry === 'string'
+				? ((states as Record<string, unknown>).mapEntry as string)
+				: null;
+		// the live entry's states survive client-side navigation, but a reload boots this client-only app through
+		// SvelteKit's 'enter' navigation, which rewrites the entry with empty states before this init runs; the boot
+		// script in app.html captured them first. Consume the capture once: it belongs to the entry this instance
+		// opens on, never to a later client-side entry of the same document.
+		const boot = (window as { __scEntryStates?: unknown }).__scEntryStates;
+		delete (window as { __scEntryStates?: unknown }).__scEntryStates;
+		return read(history.state?.[SVELTEKIT_STATES]) ?? read(boot);
 	})());
 	// the reload fallback belongs to the history entry this instance opened on; a client-side navigation without a remount
 	// (for example the plain Map crumb) is a new entry and must not inherit it. Clear it before the navigation commits.
