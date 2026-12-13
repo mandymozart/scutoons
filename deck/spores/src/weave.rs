@@ -277,9 +277,14 @@ pub fn default_control(item: &sp::InterfaceItem) -> Option<sp::Control> {
     (item.dir == Direction::In && item.signal == sp::Signal::Control).then_some(sp::Control::Knob)
 }
 
-/// whether this item is Frame's or Render's look text: the one text a canvas card offers to set (#1224)
+/// whether this item is a text a canvas card offers to set: Frame's or Render's look (#1224), and Render's preset
+/// (#1225 unit 11 offers its names; without it drawn as a text no press reached that offer)
 pub fn look_text(spore: &sp::Spore, item: &sp::InterfaceItem) -> bool {
-    matches!(spore.kind.as_str(), crate::builtin::FRAME | crate::builtin::RENDER_SPORE) && item.id == crate::builtin::FRAME_LOOK
+    match spore.kind.as_str() {
+        crate::builtin::FRAME => item.id == crate::builtin::FRAME_LOOK,
+        crate::builtin::RENDER_SPORE => item.id == crate::builtin::FRAME_LOOK || item.id == crate::builtin::RENDER_PRESET,
+        _ => false,
+    }
 }
 
 fn unused_hidden(w: &Weave, spore: &sp::Spore, port: &sp::Port) -> bool {
@@ -418,6 +423,17 @@ mod tests {
         let file: serde_json::Value = serde_json::from_str(VECTORS).unwrap();
         let raw = file["weaves"].as_array().unwrap().iter().find(|w| w["scope"] == scope).unwrap().clone();
         serde_json::from_value(raw).unwrap()
+    }
+
+    #[test]
+    fn render_offers_its_look_and_preset_as_texts_and_frame_its_look() {
+        let shipped = crate::registry::shipped();
+        let spore = |kind: &str| crate::builtin::candidate_spore(shipped.iter().find(|c| c.id == kind).unwrap(), kind, "generator:x");
+        let texts = |spore: &sp::Spore| -> Vec<String> {
+            spore.interface.as_ref().unwrap().items.iter().filter(|item| look_text(spore, item)).map(|item| item.id.clone()).collect()
+        };
+        assert_eq!(texts(&spore(crate::builtin::RENDER_SPORE)), ["look", "preset"]);
+        assert_eq!(texts(&spore(crate::builtin::FRAME)), ["look"]);
     }
 
     #[test]

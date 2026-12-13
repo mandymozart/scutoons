@@ -12,6 +12,7 @@ mod timeline;
 mod animatic;
 mod bundles;
 mod proof;
+mod render_live;
 mod blocking;
 mod by_hand;
 mod condition;
