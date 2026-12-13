@@ -156,7 +156,10 @@ pub fn candidates(sources: &Sources, place: &Place) -> Vec<Candidate> {
         let mut offered = (provider.offers)(sources);
         for candidate in &mut offered {
             candidate.relevance = if (provider.fits)(place, candidate) { Relevance::Here } else { Relevance::Elsewhere };
-            candidate.runs_here = place.runs_candidate(candidate);
+            candidate.runs_here = match place {
+                Place::Rig { track } => *track && candidate.relevance == Relevance::Here && !candidate.id.starts_with(LIBRARY),
+                _ => place.runs_candidate(candidate),
+            };
         }
         offered
     }).collect()
@@ -176,6 +179,9 @@ pub fn on_rig_with_library(checks: &SporeWireChecks, from: Option<&sp::End>, lib
 pub fn on_rig_with(checks: &SporeWireChecks, from: Option<&sp::End>, library: &[LibraryItem], scenes: &[SceneTargets]) -> Vec<Candidate> {
     let sources = Sources { rig: Some(checks.bundle()), library, scenes, ..Sources::default() };
     let mut all = candidates(&sources, &Place::Rig { track: checks.add_track().is_some() });
+    if from.is_some() {
+        all.retain(|candidate| candidate.runs_here);
+    }
     if from.is_some_and(|from| !checks.starts_patch(from)) {
         for patch in all.iter_mut().filter(|candidate| candidate.id == Kind::Events.name()) {
             patch.items.retain(|item| item.id != "start");

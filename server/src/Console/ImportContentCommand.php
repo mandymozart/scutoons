@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Scutoons\Console;
 
+use Scutoons\Domain\Access\CanvasSourceAccess;
 use Scutoons\Domain\ApiError;
 use Scutoons\Domain\Content\EntityKey;
 use Scutoons\Domain\Content\CollectionDocs;
@@ -36,6 +37,7 @@ final class ImportContentCommand extends Command
         private readonly Clock $clock,
         private readonly Settings $settings,
         private readonly PlacementVersions $placements,
+        private readonly CanvasSourceAccess $canvasSources,
     ) {
         parent::__construct();
     }
@@ -80,7 +82,7 @@ final class ImportContentCommand extends Command
         $report = fn(string $line) => $sqlMode ? $errors->write($line) : $output->write($line);
 
         $db = $this->db;
-        $store = new EntityStore($db, $this->clock, $this->settings, $this->placements);
+        $store = new EntityStore($db, $this->clock, $this->settings, $this->placements, $this->canvasSources);
 
         if ($sqlMode) {
             $output->writeln('-- Content seed (bin/console import-content --sql, ' . gmdate('Y-m-d H:i') . ' UTC).');

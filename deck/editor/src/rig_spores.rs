@@ -727,21 +727,16 @@ impl RigSpores {
         Some((self.revision, self.add.take()?))
     }
 
-    /// A picked add row: first deck-spores' one landing (the same candidate, free id, place and join every canvas
-    /// uses), then the rig driver's compiled part. The compiled rig keeps its own node ids and placement rules, so the
-    /// landing's stored spore is not written into the rig document.
+    /// Apply a choice from the menu opened on this rig and level.
     pub fn apply_add(&self, bundle: &Bundle, revision: u64, candidate: &Candidate, near: Point, addition: &SporeAddition) -> Result<Bundle, String> {
         self.check_menu(bundle, revision)?;
-        let Some(drawn) = &self.host.drawn else { return Err("The rig canvas is no longer drawn.".into()) };
-        let taken: Vec<String> = drawn.weave.spores.iter().map(|spore| spore.id.clone()).collect();
+        if self.host.drawn.is_none() { return Err("The rig canvas is no longer drawn.".into()); }
         let canvas = if self.context.is_empty() {
             format!("rig:{}", bundle.rig.subject)
         } else {
             format!("rig:{}/{}", bundle.rig.subject, self.context)
         };
-        let place = deck_spores::add::Place { canvas: &canvas, spore_ids: &taken };
-        let landing = deck_spores::add::land(&place, candidate, near, addition.wire.clone());
-        bundle.add_spore(&self.context, &landing.compiled_addition())
+        deck_spores::add::land_on_rig(bundle, &self.context, &canvas, candidate, near, addition.wire.clone())
     }
 
     pub fn release(&mut self, cursor: (f32, f32), bundle: &Bundle, edit: bool) -> (bool, Option<Result<Bundle, String>>) {
@@ -1049,22 +1044,48 @@ mod tests {
         assert_eq!(hands(&next), before + 1, "the compiled rig gained one hand world node");
     }
 
-    /// #1208 U2: the rig host feeds the Library items it holds into the one add list; the fixture item is a row.
     #[test]
-    fn a_library_item_is_in_the_rig_add_rows() {
+    fn a_library_source_and_condition_reload_as_dormant_rig_spores() {
         let bundle = Bundle::core("character.catpope").unwrap().unwrap();
-        let mut panel = RigSpores { context: "fft".into(), toon: Some("catpope".into()), ..RigSpores::default() };
-        panel.draw(
-            &mut DrawList::new(0.6), &Tokens::default(), &bundle, &std::collections::BTreeMap::new(),
+        let mut panel = RigSpores { context: "voice".into(), toon: Some("catpope".into()), ..RigSpores::default() };
+        let draw = |panel: &mut RigSpores, bundle: &Bundle| panel.draw(
+            &mut DrawList::new(0.6), &Tokens::default(), bundle, &BTreeMap::new(),
             Frame { area: Rect { x: 0., y: 0., w: 960., h: 720. }, cursor: (-1., -1.), secs: 0. },
         );
+        draw(&mut panel, &bundle);
         let library = [deck_spores::registry::LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
-        panel.offer_add((12., 10.), None, &bundle, &library).unwrap();
-        let list = &panel.add.as_ref().expect("the add menu opens").list;
-        let row = list.rows.iter().find(|row| row.addition.spore_kind == "library:catpope/scene:nave")
-            .expect("the Library item is one of menu::add_rows' rows");
-        assert_eq!(row.label, "catpope · Nave");
-        assert!(row.addable(), "{}", row.shown_detail());
+        let mut next = bundle.clone();
+        let point = Point { x: 8., y: 4. };
+        for kind in ["library:catpope/scene:nave", "condition"] {
+            panel.offer_add((12., 10.), None, &next, &library).unwrap();
+            let (revision, offer) = panel.take_add_menu().unwrap();
+            let row = offer.list.rows.iter().find(|row| row.addition.spore_kind == kind).unwrap();
+            assert!(row.addable(), "{}", row.shown_detail());
+            assert_eq!(row.chip.as_deref(), Some("not running here"));
+            next = panel.apply_add(&next, revision, &row.candidate, point.clone(), &row.addition).unwrap();
+            draw(&mut panel, &next);
+        }
+        assert_eq!(bundle.instruments, next.instruments);
+        let path = std::env::temp_dir().join(format!("scutoons-rig-canvas-{}.toml", std::process::id()));
+        crate::wires::save_draft(&path, &bundle, &next, Some(41)).unwrap();
+        let reloaded = crate::wires::load_draft(&path, &bundle);
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(reloaded.rig, next.rig);
+        let json = serde_json::to_string(&next.rig).unwrap();
+        assert_eq!(serde_json::from_str::<deck_space::rig::Rig>(&json).unwrap(), next.rig);
+
+        panel.basis = None;
+        draw(&mut panel, &reloaded);
+        let drawn = panel.host.drawn.as_ref().unwrap();
+        let source = drawn.weave.spores.iter().find(|spore| spore.address == "library:catpope/scene:nave").unwrap();
+        let condition = drawn.weave.spores.iter().find(|spore| spore.kind == "condition").unwrap();
+        for spore in [source, condition] {
+            let node = drawn.graph.node(&spore.id).unwrap();
+            assert_eq!(drawn.graph.nodes[node].detail, "not running here");
+            assert_eq!(drawn.weave.canvas.as_ref().unwrap().placed.as_ref().unwrap().get(&spore.id), Some(&point));
+            assert!(weave::event_outlet(spore).is_none());
+            assert!(!reloaded.spores("").unwrap().spores.iter().any(|root| root.id == spore.id));
+        }
     }
 
     /// #1226 U9: the canvas shows each rig the open rig carries as one card at the spot it hangs at – named after the

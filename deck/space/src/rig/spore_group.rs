@@ -214,6 +214,7 @@ impl super::Bundle {
             let (view, base) = project(&group.context)?;
             let mut inside = group.inside(base, &view);
             inside.home = home(format!("/spore_groups/{at}"));
+            self.project_stored_canvas(context, &mut inside);
             return Ok(inside);
         }
         let (_, mut weave) = project(context)?;
@@ -231,7 +232,28 @@ impl super::Bundle {
             group.fold(&mut weave);
         }
         weave.home = home(String::new());
+        self.project_stored_canvas(context, &mut weave);
         Ok(weave)
+    }
+
+    fn project_stored_canvas(&self, context: &str, weave: &mut sp::Weave) {
+        let Some(stored) = self.rig.spore_canvas.get(context) else { return };
+        let doc = format!("rig:{}", self.rig.subject);
+        let key = context.replace('~', "~0").replace('/', "~1");
+        let placed = weave.canvas.get_or_insert_with(Default::default).placed.get_or_insert_with(Default::default);
+        for (index, spore) in stored.spores.iter().enumerate() {
+            let mut spore = spore.clone();
+            let point = stored.placed.get(&spore.id);
+            spore.id = format!("stored:{}", spore.id);
+            spore.home = Some(sp::Home {
+                doc: doc.clone(),
+                path: format!("{}/{key}/spores/{index}", protocol::spore_checks::RIG_CANVAS_PATH),
+            });
+            if let Some(point) = point {
+                placed.insert(spore.id.clone(), point.clone());
+            }
+            weave.spores.push(spore);
+        }
     }
 
     pub fn move_spore_in_group(&self, context: &str, group: &str, member: &str, point: sp::Point) -> Result<Self, String> {

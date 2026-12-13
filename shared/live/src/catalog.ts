@@ -350,6 +350,8 @@ export type Rig = {
 	rights?: Rights;
 	/** sends and modulation between tracks, and to the being's look (`being:hue`) – everything is audiovisual */
 	route?: Route[];
+	/** Spores authored per level that the rig's instrument does not compile. */
+	spore_canvas?: { [key: string]: StoredCanvas };
 	/** Faces chosen on this rig's canvas, keyed by the spore's stable rig-relative identity. */
 	spore_faces?: { [key: string]: AuthoredFaces };
 	spore_groups?: SporeGroup[];
@@ -428,6 +430,11 @@ export type Stored = {
 	parent?: Stored | null;
 	version: string;
 	wasm?: Wasm | null;
+};
+
+export type StoredCanvas = {
+	placed?: { [key: string]: unknown };
+	spores: unknown[];
 };
 
 /** One track: an instrument, its default preset, its mixer strip. */

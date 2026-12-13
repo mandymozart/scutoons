@@ -1305,6 +1305,13 @@
           },
           "type": "array"
         },
+        "spore_canvas": {
+          "additionalProperties": {
+            "$ref": "#/$defs/StoredCanvas"
+          },
+          "description": "Spores authored per level that the rig's instrument does not compile.",
+          "type": "object"
+        },
         "spore_faces": {
           "additionalProperties": {
             "$ref": "#/$defs/AuthoredFaces"
@@ -1632,6 +1639,22 @@
         "id",
         "version",
         "data"
+      ],
+      "type": "object"
+    },
+    "StoredCanvas": {
+      "properties": {
+        "placed": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "spores": {
+          "items": true,
+          "type": "array"
+        }
+      },
+      "required": [
+        "spores"
       ],
       "type": "object"
     },
