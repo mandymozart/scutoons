@@ -32,6 +32,6 @@ Report evidenced account allowance at takeover, material checkpoints and handoff
 
 Follow the shared [worktree and build cleanup policy](C:/Development/agents/AGENTS.md#worktree-and-build-cleanup--all-projects). Owner, 2026-12-06: "scutoons is our source of truth before we pushed" — the primary checkout is `C:\Development\scutoons`, including local work not yet pushed. During an order the shepherd pushes the order's branch after every merge, so a worker on another machine starts from origin's copy of it (`agents/RULES.md` D3).
 
-## Workflow outcomes
+## Usage and ticket records
 
-For project `scutoons` (`mandymozart/scutoons`), use the shared [workflow booking procedure](C:/Development/agents/skills/accounting/cost-booking/references/workflow-booking.md) when dispatching or reviewing a plan, implementation, creative unit or other gated work. Carry the versioned unit and item through each handoff, record evidenced clock boundaries, and verify the gate and usage readback.
+For project `scutoons` (`mandymozart/scutoons`), usage goes to the agents tool, one report at the end of a session, on the ticket and never on the epic: `python C:/Development/agents/costs/report_usage.py --issues <N> --note "billing_mode=..."` (C:/Development/agents/ORCHESTRATION.md §10, [cost-booking skill](C:/Development/agents/skills/accounting/cost-booking/SKILL.md)). A worker started with the Agent tool does not report; its orchestrator's report books it per ticket. Ticket history and estimates are the tool's (`/api/ticket-records`, `/api/estimate`); no workflow unit, item or outcome is booked any more (mandymozart/agents#209, #211).

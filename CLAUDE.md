@@ -18,4 +18,4 @@ Keep context small: grep and targeted reads, never whole files.
 
 For planned multi-agent work, follow the [order](C:/Development/agents/skills/coding/with-project-management/order/SKILL.md) and [shepherd](C:/Development/agents/skills/coding/with-project-management/shepherd/SKILL.md) cards.
 
-For a dispatched or reviewed workflow unit, follow the [workflow outcome booking instructions](AGENTS.md#workflow-outcomes).
+Usage: one report at the end of each session, on the ticket – see [Usage and ticket records](AGENTS.md#usage-and-ticket-records).
