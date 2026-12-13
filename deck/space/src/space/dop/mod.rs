@@ -533,6 +533,8 @@ pub struct Dop {
 pub struct Targets {
     last: BTreeMap<String, Vec3>,
     held: BTreeSet<String>,
+    /// #1242: why each target not found now is missing, in one sentence
+    why: BTreeMap<String, String>,
 }
 
 impl Targets {
@@ -542,10 +544,21 @@ impl Targets {
             Some(p) => {
                 self.last.insert(aim.to_string(), p);
                 self.held.remove(aim);
+                self.why.remove(aim);
                 false
             }
             None => self.last.contains_key(aim) && self.held.insert(aim.to_string()),
         }
+    }
+
+    /// `aim` is not found now because of `why`; whether that is news (it was found, or missing for another reason)
+    pub fn missing(&mut self, aim: &str, why: String) -> bool {
+        self.why.insert(aim.to_string(), why.clone()).is_none_or(|was| was != why)
+    }
+
+    /// why `aim` is not found now (none: found, or never looked at)
+    pub fn why(&self, aim: &str) -> Option<&str> {
+        self.why.get(aim).map(String::as_str)
     }
 
     /// where `aim` stood when last found

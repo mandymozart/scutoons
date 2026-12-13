@@ -936,3 +936,79 @@ fn a_move_from_an_orthographic_free_view_takes_its_lens_and_no_flight_writes_ove
     assert!(View::of(&last).gap(&wide) < 1e-3, "it ends on the shot: {:?} vs {wide:?}", View::of(&last));
     assert_eq!(last.proj(1.6).w_axis.w, 0.0, "a perspective shot ends perspective");
 }
+
+/// #1242: a target on another deck follows where that deck shows it, put into this stage through both decks'
+/// placements; with the relay down or no known placement the aim holds where it last stood and says why. What another
+/// deck asks of this one is said from this stage.
+#[test]
+fn a_target_on_another_deck_follows_it_and_holds_with_its_reason() {
+    use crate::far_poses::{Board, Placement, Poses, POSE_EVENT};
+    use crate::relay::{Client, Options, DECKS};
+    use protocol::Role;
+    use std::sync::Arc;
+    const AIM: &str = "deck:left > character:catpope";
+    let mut cam = camera();
+    cam.shots[1].aim = Some(AIM.into());
+    let mut s = cast_stage(cam);
+    let board = Arc::new(Board::default());
+    s.poses = board.clone();
+    let own = s.shot_view("close").unwrap().target;
+    s.see_targets();
+    assert!(s.dop.targets.why(AIM).unwrap().contains("the relay is down"), "never reached: it says why");
+    assert!(s.shot_view("close").unwrap().target.distance(own) < 1e-5, "and the shot keeps its own aim");
+    // the link: joined, this deck at the venue's origin turned a quarter by its manual offset
+    let mut c = Client::new(Options::new("ws://h:7700/live/CATH", Role::Musician, Some(DECKS))).unwrap();
+    c.start(0.0);
+    c.opened(0.0);
+    c.text(0.0, r#"{"v":1,"seq":1,"from":"relay","kind":"welcome","p":{"client":"c3","snapshot":{},"now":0}}"#);
+    let mut link = Poses::new(board.clone());
+    board.set_offset(Some(Placement { at: [0.0, 0.0, 0.0], yaw: 90.0 }));
+    let pose = |x: f64, placed: bool| {
+        let mut props = std::collections::HashMap::from([("x".to_string(), x), ("y".to_string(), 1.5), ("z".to_string(), 0.0)]);
+        if placed {
+            props.extend([("px".to_string(), 0.0), ("py".to_string(), 0.0), ("pz".to_string(), 5.0), ("pyaw".to_string(), 0.0)]);
+        }
+        protocol::DeckEvent { address: format!("/{AIM}"), name: POSE_EVENT.into(), props, dur_s: None, origin: None, trail: None, rounds: None }
+    };
+    link.take(vec![pose(1.0, false)], 0.0);
+    link.poll(&mut c, 0.0);
+    s.see_targets();
+    assert!(s.dop.targets.why(AIM).unwrap().contains("deck left has no known placement and no manual offset"));
+    link.take(vec![pose(1.0, true)], 50.0);
+    link.poll(&mut c, 50.0);
+    s.see_targets();
+    let at = s.shot_view("close").unwrap().target;
+    // left's (1, 1.5, 0) is the venue's (1, 1.5, 5); this deck, turned a quarter, sees it at (-5, 1.5, 1)
+    assert!(at.distance(Vec3::new(-5.0, 1.5, 1.0)) < 1e-4, "found through the placements: {at:?}");
+    assert_eq!(s.dop.targets.why(AIM), None);
+    link.take(vec![pose(2.0, true)], 100.0);
+    link.poll(&mut c, 100.0);
+    s.see_targets();
+    let moved = s.shot_view("close").unwrap().target;
+    assert!(moved.distance(Vec3::new(-5.0, 1.5, 2.0)) < 1e-4, "it follows: {moved:?}");
+    // the relay goes down: the aim holds where it last stood and says why
+    let mut down = Client::new(Options::new("ws://h:7700/live/CATH", Role::Musician, Some(DECKS))).unwrap();
+    link.poll(&mut down, 150.0);
+    s.see_targets();
+    assert!(s.shot_view("close").unwrap().target.distance(moved) < 1e-5, "it holds");
+    assert!(s.dop.targets.held().any(|a| a == AIM));
+    assert!(s.dop.targets.why(AIM).unwrap().contains("the relay is down"));
+    // this deck loses its offset: the reason changes, the aim still holds
+    link.poll(&mut c, 200.0);
+    board.set_offset(None);
+    s.see_targets();
+    assert!(s.dop.targets.why(AIM).unwrap().contains("this deck has no known placement and no manual offset"));
+    assert!(s.shot_view("close").unwrap().target.distance(moved) < 1e-5);
+    // another deck asks this one for its incense burner: the stage says where it stands
+    link.listen(Some("right"), "c7", &["/deck:right > item:incense_burner".into()], 200.0);
+    s.see_targets();
+    assert_eq!(board.asked(), ["item:incense_burner"]);
+    let burner = s.aim_point("item:incense_burner").unwrap();
+    c.take();
+    link.poll(&mut c, 400.0);
+    let sent: Vec<serde_json::Value> = c.take().into_iter().filter_map(|o| if let crate::relay::Out::Send(t) = o { serde_json::from_str(&t).ok() } else { None }).collect();
+    let event = sent.iter().find(|v| v["kind"] == "deck.events").map(|v| v["p"]["events"][0].clone()).expect("its position goes to c7");
+    assert_eq!((event["name"].as_str(), event["address"].as_str()), (Some(POSE_EVENT), Some("/deck:right > item:incense_burner")));
+    assert!((event["props"]["x"].as_f64().unwrap() as f32 - burner.x).abs() < 1e-4, "where it stands here");
+    assert!(event["props"].get("px").is_none(), "this deck is not placed: no placement goes with it");
+}

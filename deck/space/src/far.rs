@@ -242,6 +242,8 @@ pub struct Side {
     sending: Vec<(String, DeckEvent)>,
     /// canvas events of the open chapter (#1194)
     story: Story,
+    /// #1242: targets on other decks, asked for and answered (far_poses.rs)
+    poses: crate::far_poses::Poses,
 }
 
 /// A deck's canvas events (#1194): they come from and go to the chapter the host holds (deck-spores `story::far`), not
@@ -283,6 +285,16 @@ pub trait Chapter: Send {
 }
 
 impl Side {
+    /// #1242: a side whose targets meet the frame on `poses`' board (a test's own; `default` takes the process's one)
+    pub fn with_poses(poses: crate::far_poses::Poses) -> Side {
+        Side { poses, ..Side::default() }
+    }
+
+    /// this deck's name for what other decks ask of it: its rig table's, else its chapter's (deck.toml `name`)
+    fn name(&self) -> Option<&str> {
+        self.table.as_ref().and_then(|t| t.name.as_deref()).or(self.story.name.as_deref())
+    }
+
     /// the engine's side arrived from the frame: ask for its far addresses, forget who asked the old engine
     pub fn attach(&mut self, table: FarTable, c: &mut Client, now: f64) {
         self.table = Some(table);
@@ -293,9 +305,9 @@ impl Side {
     /// everything this deck asks the relay for: its rig's far addresses and the canvas events its chapter listens to
     fn asking(&self) -> Vec<String> {
         let mut all = self.table.as_ref().map(FarTable::addresses).unwrap_or_default();
-        for address in &self.story.listens {
-            if !all.contains(address) {
-                all.push(address.clone());
+        for address in self.story.listens.iter().cloned().chain(self.poses.addresses()) {
+            if !all.contains(&address) {
+                all.push(address);
             }
         }
         all
@@ -355,6 +367,10 @@ impl Side {
     /// each poll: this deck's event outputs to their subscribers (one message per client, in arrival order), lapsed
     /// subscriptions dropped
     pub fn poll(&mut self, c: &mut Client, now: f64) {
+        // #1242: the targets' positions out, the relay's state to the frame; what the camera points at now is asked for
+        if self.poses.poll(c, now) {
+            c.set_listen(now, self.asking());
+        }
         self.story.subs.retain(|_, (_, at)| now - *at < LAPSE_MS);
         for event in std::mem::take(&mut self.story.out) {
             let clients: Vec<String> = self.story.subs.iter().filter(|(_, (addresses, _))| addresses.contains(&event.address)).map(|(client, _)| client.clone()).collect();
@@ -380,6 +396,8 @@ impl Side {
         match out {
             Out::Listen { client, addresses } => {
                 self.story_asked(client, addresses, now);
+                let name = self.name().map(str::to_string);
+                self.poses.listen(name.as_deref(), client, addresses, now);
                 if let Some(t) = &self.table {
                     let offered = t.offers(addresses);
                     if !offered.is_empty() {
@@ -390,10 +408,11 @@ impl Side {
                 true
             }
             Out::Events { events, .. } => {
-                let (canvas, rig): (Vec<&DeckEvent>, Vec<&DeckEvent>) = events.iter().partition(|e| is_story(&e.address));
-                self.story.inbox.extend(canvas.into_iter().cloned());
+                let events = self.poses.take(events.clone(), now);
+                let (canvas, rig): (Vec<DeckEvent>, Vec<DeckEvent>) = events.into_iter().partition(|e| is_story(&e.address));
+                self.story.inbox.extend(canvas);
                 if let Some(t) = self.table.as_mut() {
-                    t.take(&rig.into_iter().cloned().collect::<Vec<_>>());
+                    t.take(&rig);
                 }
                 true
             }

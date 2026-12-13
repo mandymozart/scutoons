@@ -420,16 +420,18 @@ pub struct AimHere<'a> {
 }
 
 /// Why `aim` points at nothing from `here`, in one sentence: what is wrong with its text, a holder this scene lacks, a
-/// scene the book does not list or a holder or filler that scene's entry lacks, or another deck, which no placement
-/// reaches yet. Without a book, another scene's things are found where that scene plays. A spot of another scene is not
-/// refused: the book lists only the spots its document names, not every spot of its set.
+/// scene the book does not list or a holder or filler that scene's entry lacks. Without a book, another scene's things
+/// are found where that scene plays. A spot of another scene is not refused: the book lists only the spots its document
+/// names, not every spot of its set. Another deck's target is not refused here (#1242): whether it can be reached – the
+/// relay, both decks' known placements, that deck showing it – is a fact of the stage, said where it plays
+/// (far_poses.rs `Board::find`).
 pub fn aim_problem(aim: &str, here: AimHere) -> Option<String> {
     let a = match Aim::parse(aim) {
         Ok(a) => a,
         Err(e) => return Some(e),
     };
-    if let Some(d) = &a.deck {
-        return Some(format!("'{aim}': {DECK} {d} has no known placement, so nothing on it can be pointed at"));
+    if a.deck.is_some() {
+        return None;
     }
     match (a.here(here.scene), a.scene.as_deref(), here.book) {
         (Some(Thing::Holder(h)), _, _) if !here.holders.contains(&h.as_str()) => Some(format!("'{h}', which is no holder of the scene")),
@@ -961,17 +963,18 @@ mod tests {
         }
     }
 
-    /// the one sentence when a target does not resolve: its text, a holder this scene lacks, another deck
+    /// the one sentence when a target does not resolve: its text, a holder this scene lacks; another deck's is said where
+    /// it plays (#1242)
     #[test]
     fn a_target_that_does_not_resolve_says_why() {
         let here = AimHere { scene: Some("duet"), holders: &["duet_1"], book: None };
-        for ok in ["duet_1", "character:catpope", "spot:altar", "scene:duet > duet_1", "scene:nave > ghost", "scene:nave > spot:altar"] {
+        for ok in ["duet_1", "character:catpope", "spot:altar", "scene:duet > duet_1", "scene:nave > ghost", "scene:nave > spot:altar", "deck:left > scene:nave > spot:altar"] {
             assert_eq!(aim_problem(ok, here), None, "{ok}");
         }
         for (text, says) in [
             ("ghost", "'ghost', which is no holder of the scene"),
             ("scene:duet > ghost", "'ghost', which is no holder of the scene"),
-            ("deck:left > scene:nave > spot:altar", "deck left has no known placement"),
+            ("deck:left > item:", "id is missing"),
             ("scene:nave > item:", "id is missing"),
             ("light:key", "a camera aims at a holder"),
         ] {

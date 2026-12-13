@@ -367,7 +367,8 @@ mod tests {
         e.set_aim(0, Some("scene:nave>spot:altar")).unwrap();
         assert_eq!(e.camera().shots[0].aim.as_deref(), Some("scene:nave > spot:altar"), "another scene's spot, in its written form");
         assert!(e.set_aim(0, Some("scene:duet > ghost")).unwrap_err().contains("'ghost', which is no holder"), "its own scene by name");
-        assert!(e.set_focus_on(0, Some("deck:left > character:catpope")).unwrap_err().contains("no known placement"));
+        e.set_focus_on(0, Some("deck:left>character:catpope")).unwrap();
+        assert_eq!(e.camera().shots[0].focus_on.as_deref(), Some("deck:left > character:catpope"), "#1242: another deck's, said where it plays");
         e.set_aim(0, Some(" ")).unwrap();
         assert_eq!(e.camera().shots[0].aim, None);
         let rack = e.add_move(MoveSpec::of(MoveKind::Rack), "shot1").unwrap();

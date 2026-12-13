@@ -16,6 +16,7 @@ pub mod devices;
 pub mod edit_play;
 pub mod experience;
 pub mod far;
+pub mod far_poses;
 pub mod fetched;
 pub mod gamepad;
 pub mod gesture;

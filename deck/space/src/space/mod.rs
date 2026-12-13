@@ -399,6 +399,9 @@ pub struct Space {
     pub shading: look_shading::Looks,
     /// the scene's primary camera playing: its shots and moves
     pub dop: dop::Dop,
+    /// #1242: targets on other decks – what the camera asks for and where they stand, what other decks ask of this one
+    /// (far_poses.rs; the process's one board, the link's far side reads it)
+    pub poses: std::sync::Arc<crate::far_poses::Board>,
     /// a camera word for a scene not (yet) on this stage: tried once more when the next scene's camera arrives
     camera_pending: Option<(String, String, Option<f64>)>,
     /// the modules on the camera's and the members' slots
@@ -588,6 +591,7 @@ impl Space {
             parts: Vec::new(),
             shading: Default::default(),
             dop: dop::Dop::default(),
+            poses: crate::far_poses::board(),
             camera_pending: None,
             motions: motion::Motions::default(),
             row_from: None,
@@ -1255,12 +1259,17 @@ impl Space {
     }
 
     /// Where a target address (rig/address.rs `Aim`) stands now: a holder's or a filler's member at its middle, a set's
-    /// spot at an adult's eye above it. None: not on this stage – another scene's, another deck's, or gone.
+    /// spot at an adult's eye above it; another deck's where that deck shows it, through the relay and the decks'
+    /// placements (#1242). None: not on this stage – another scene's, another deck's not reached, or gone.
     pub fn aim_point(&self, aim: &str) -> Option<Vec3> {
         use crate::rig::address::{Aim, Thing};
         let member = |hit: &dyn Fn(&Cast) -> bool| self.cast.iter().find(|c| hit(c)).map(|c| self.member_sphere(c).0);
         let own = self.dop.scene.as_deref().and_then(|p| p.strip_prefix("scene:"));
-        match Aim::parse(aim).ok()?.here(own)? {
+        let aim = Aim::parse(aim).ok()?;
+        if aim.deck.is_some() {
+            return self.poses.find(&aim).ok().map(Vec3::from_array);
+        }
+        match aim.here(own)? {
             Thing::Holder(h) => member(&|c| c.holder == *h),
             Thing::Who(w) if self.cast.is_empty() => (self.alone_subject().as_deref() == Some(w.as_str())).then(|| self.being.focus().0),
             Thing::Who(w) => member(&|c| c.who.place() == *w),
@@ -1273,13 +1282,38 @@ impl Space {
         self.aim_point(aim).or_else(|| self.dop.targets.last(aim))
     }
 
-    /// this frame's look at the camera's targets: where each stands, and which are missing and held (said once)
+    /// This frame's look at the camera's targets: where each stands, and which are missing, held and why (said once
+    /// per reason). #1242: the other decks' targets are asked for, and what other decks ask of this one is said.
     pub(crate) fn see_targets(&mut self) {
-        for aim in self.dop.camera.targets() {
+        let aims = self.dop.camera.targets();
+        self.poses.ask(&aims);
+        let asked = self.poses.asked();
+        if !asked.is_empty() {
+            let shown: Vec<(String, Option<[f32; 3]>)> = asked.into_iter().map(|a| (a.clone(), self.aim_point(&a).map(|v| v.to_array()))).collect();
+            self.poses.show(shown);
+        }
+        for aim in aims {
             let at = self.aim_point(&aim);
-            if self.dop.targets.saw(&aim, at) {
-                tracing::info!("{aim}: not on this stage now – the camera holds where it last stood");
+            let why = at.is_none().then(|| self.missing_why(&aim));
+            let holds = self.dop.targets.saw(&aim, at);
+            let new_why = why.is_some_and(|w| self.dop.targets.missing(&aim, w));
+            if holds || new_why {
+                let why = self.dop.targets.why(&aim).unwrap_or_default();
+                let does = if self.dop.targets.last(&aim).is_some() { "the camera holds where it last stood" } else { "the shot keeps its own aim" };
+                tracing::info!("{aim}: {why} – {does}");
             }
+        }
+    }
+
+    /// why a target address is not found on this stage now, in one sentence
+    fn missing_why(&self, aim: &str) -> String {
+        use crate::rig::address::Aim;
+        let own = self.dop.scene.as_deref().and_then(|p| p.strip_prefix("scene:"));
+        match Aim::parse(aim) {
+            Err(e) => e,
+            Ok(a) if a.deck.is_some() => self.poses.find(&a).err().unwrap_or_default(),
+            Ok(a) if a.here(own).is_none() => format!("scene {} does not play here", a.scene.as_deref().unwrap_or_default()),
+            Ok(_) => "not on this stage now".to_string(),
         }
     }
 
