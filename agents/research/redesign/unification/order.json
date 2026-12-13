@@ -807,11 +807,12 @@
       "id": "render-slot",
       "name": "The one slot and a rendered video",
       "tickets": [
+        1247,
         1114,
         1121
       ],
       "lane": "free",
-      "note": "Old stages S1 and S4, rest. Wait on a real render backend (#1147 clearance)."
+      "note": "Old stages S1 and S4, rest. Clearance is a rule on the user in admin (owner 2026-12-13, #1147); #1247 builds it first, then #1114 and #1121 go on it."
     },
     {
       "id": "default-scenes",
