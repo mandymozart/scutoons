@@ -7,6 +7,8 @@ declare global {
 		// interface PageData {}
 		interface PageState {
 			seasonFromSpores?: boolean;
+			/** the explicit item path a scoped Map entry carries (`toon/catpope`, …); absent: Universe */
+			mapEntry?: string;
 		}
 		// interface Platform {}
 	}

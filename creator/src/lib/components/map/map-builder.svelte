@@ -1,13 +1,12 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { replaceState } from '$app/navigation';
+	import { onNavigate, replaceState } from '$app/navigation';
 	import {
 		MAP_MAX_ZOOM,
 		MAP_SOURCE_LANGUAGE,
 		PLACE_ZOOM,
 		zoomPercent,
-		characterImage,
 		checkWorldMap,
 		entities,
 		isPlaceWaypoint,
@@ -33,18 +32,16 @@
 	} from '@scutoons/content';
 	import { MapViewport } from '@scutoons/reader';
 	import { Divider, Icon, confirmDialog, liveRegion, panelWidth, region, choiceDialog } from '@scutoons/ui';
-	import { Menu, MenuItem, StageToolbar, Toggle, type StageToolGroup } from '@scutoons/ui/editor';
+	import { StageToolbar, Toggle, type StageToolGroup } from '@scutoons/ui/editor';
 	import { confirmDelete } from '$lib/editor/ask.ts';
 	import { loadPlaceUnlocks } from '$lib/editor/toon-facts.ts';
-	import { isKnownMissing } from '$lib/editor/characters.ts';
-	import { asset } from '$lib/utils/cdn.ts';
-	import scutoonsAvatar from '$lib/icons/scutoons-avatar.svg';
 	import { library } from '$lib/api.ts';
 	import { loadWorldMap } from '$lib/editor/world-map-doc.svelte.ts';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getCreatorNav, usePageNav } from '$lib/nav.svelte.ts';
 	import { useTabs } from '$lib/shell/shell.svelte.ts';
+	import { log } from '$lib/log/log.svelte.ts';
 	import { stageItemCell } from '$lib/shell/item-cell.svelte.ts';
 	import { addPlace, addRegion, addRoute, cdnHas, editMap, editPlace, editRegion, editRoute, connectWaypoint, ensureMap, insertWaypoint, mapDoc, mapOf, removePlace, removeRoute, routesThrough } from '$lib/editor/map.ts';
 	import { toonIndexDoc } from '$lib/editor/languages.ts';
@@ -61,7 +58,7 @@
 	 * Universe → Karte (agents/MAP.md §4): the builder of the one world map (entity `map`). Sidebar = layers, places
 	 * (A–Z, hidden ones marked), routes, each with its problems; canvas with the tools; properties of the selection (or the
 	 * validation table when nothing is selected). Selection in the URL: `/map?location=cathedral`, `?route=season1`,
-	 * `?layer=terrain`, `&toon=catpope` (the toon filter). Saved / published through the bottom bar like every entity.
+	 * `?layer=terrain`. A scoped entry carries its item path in the navigation state; a direct entry is the Universe. Saved / published through the bottom bar like every entity.
 	 */
 	const doc = mapDoc();
 	const nav = getCreatorNav();
@@ -75,7 +72,38 @@
 	$effect(() => {
 		doc.selectedKey = selection?.kind === 'place' ? `place:${selection.id}` : selection?.kind === 'route' ? `route:${selection.id}` : selection?.kind === 'region' ? `region:${selection.id}` : null;
 	});
-	let toonFilter = $state('');
+	/** the explicit entry context: the core resolves its path; only its Toon level scopes this Map (never Map's own address).
+	    A legacy `?toon=` address means the same context until the effect below drops the parameter. `page.state` itself is
+	    empty again when the entry is reloaded (SvelteKit hydrates it as `{}`), while the browser's history entry keeps the
+	    states SvelteKit wrote; read that one once so the scoped entry survives its reload. */
+	const SVELTEKIT_STATES = 'sveltekit:states';
+	let historyEntry = $state((() => {
+		if (typeof history === 'undefined') return null;
+		const read = (states: unknown) =>
+			states && typeof states === 'object' && typeof (states as Record<string, unknown>).mapEntry === 'string'
+				? ((states as Record<string, unknown>).mapEntry as string)
+				: null;
+		// the live entry's states survive client-side navigation, but a reload boots this client-only app through
+		// SvelteKit's 'enter' navigation, which rewrites the entry with empty states before this init runs; the boot
+		// script in app.html captured them first. Consume the capture once: it belongs to the entry this instance
+		// opens on, never to a later client-side entry of the same document.
+		const boot = (window as { __scEntryStates?: unknown }).__scEntryStates;
+		delete (window as { __scEntryStates?: unknown }).__scEntryStates;
+		return read(history.state?.[SVELTEKIT_STATES]) ?? read(boot);
+	})());
+	// the reload fallback belongs to the history entry this instance opened on; a client-side navigation without a remount
+	// (for example the plain Map crumb) is a new entry and must not inherit it. Clear it before the navigation commits.
+	onNavigate(() => {
+		historyEntry = null;
+	});
+	const legacyToon = $derived(page.url.searchParams.get('toon'));
+	const entryPath = $derived(legacyToon ? `toon/${legacyToon}` : typeof page.state.mapEntry === 'string' ? page.state.mapEntry : historyEntry);
+	const entryLevels = $derived(log.path(entryPath, null));
+	const entryToon = $derived(entryLevels.find((level) => level.level === 'Toon')?.prefix.match(/^toon\/([^/]+)$/)?.[1] ?? '');
+	// only a scoped entry needs the core (a direct one is the Universe without it)
+	$effect(() => {
+		if (entryPath) untrack(() => void log.load());
+	});
 	let readerView = $state(false);
 	let phoneFrame = $state(false);
 	let hiddenLayers = $state(new Set<string>());
@@ -90,7 +118,7 @@
 		regions: new Set((published?.regions ?? []).map((r) => r.id))
 	});
 
-	/** the reader view's sea = the filtered toon's colour (owner 2026-10-01: tile colour, else its star's); else the default neon green */
+	/** the reader view's sea = the entry toon's colour (owner 2026-10-01: tile colour, else its star's); else the default neon green */
 	let registry = $state<CharacterRegistry | null>(null);
 	/** the registry's characters by name (a region's representative) */
 	const characterOptions = $derived(
@@ -98,42 +126,35 @@
 	);
 	const NEUTRAL_SEA = '#00ff00';
 	const sea = $derived.by(() => {
-		if (!readerView || !toonFilter) return NEUTRAL_SEA;
-		const entry = nav.toons.find((t) => t.id === toonFilter);
-		return toonTileColor(registry, toonFilter, entry?.tile) ?? NEUTRAL_SEA;
+		if (!readerView || !entryToon) return NEUTRAL_SEA;
+		const entry = nav.toons.find((t) => t.id === entryToon);
+		return toonTileColor(registry, entryToon, entry?.tile) ?? NEUTRAL_SEA;
 	});
 
-	/** the toon chip's mini avatar (owner 2026-10-11): the toon's star (the registry character whose own toon it is) */
-	function toonAvatar(toon: string): { src: string; color: string } | null {
-		const star = registry?.characters?.find((c) => c?.own_toon === toon);
-		if (!star) return null;
-		const src = characterImage(star, {}, 'avatar', { isMissing: isKnownMissing });
-		return { src: src ? asset(src) : '', color: star.color ?? 'transparent' };
-	}
 
 	// ── the toon's start view (owner 2026-10-01): set here per toon, stored in the toon entry `toon:<toon>` (`map: { center,
 	//    zoom }`, language-neutral); the entry is saved / published with the map once set here ─────────────────────────
 	let entryDocs = $state<Record<string, ContentDoc>>({});
 	let touchedEntries = $state<string[]>([]);
 	$effect(() => {
-		const t = toonFilter;
+		const t = entryToon;
 		if (!t || entryDocs[t]) return;
 		const d = toonIndexDoc(t);
 		d.load().then(() => (entryDocs = { ...entryDocs, [t]: d }));
 	});
-	const entryDoc = $derived(toonFilter ? entryDocs[toonFilter] : undefined);
+	const entryDoc = $derived(entryToon ? entryDocs[entryToon] : undefined);
 	const startView = $derived.by(() => {
 		const v = entryDoc?.data['_']?.map as ToonMapView | undefined;
 		return v?.center ? { center: v.center, zoom: v.zoom ?? 1 } : null;
 	});
 	function setStartView() {
-		if (!entryDoc?.present.length || !toonFilter) return;
+		if (!entryDoc?.present.length || !entryToon) return;
 		const c = view.toWorld({ x: view.width / 2, y: view.height / 2 });
 		const zoom = Math.round(view.zoom * 100) / 100;
 		entryDoc.edit((entry) => {
 			entry.map = { center: { x: Math.round(c.x), y: Math.round(c.y) }, ...(zoom !== 1 ? { zoom } : {}) };
 		});
-		if (!touchedEntries.includes(toonFilter)) touchedEntries = [...touchedEntries, toonFilter];
+		if (!touchedEntries.includes(entryToon)) touchedEntries = [...touchedEntries, entryToon];
 		phoneFrame = true;
 	}
 	/** the selected place's reader view (zoom ≥ 200 %, centre + shift): the phone frame shows it */
@@ -151,6 +172,15 @@
 	/** place id → the documents whose unlockLocation events unlock it (all toons; null until / unless loaded) */
 	let placeUnlocks = $state<Record<string, string[]> | null>(null);
 	onMount(async () => {
+		// restore the reloaded entry's context into page.state once; after that the selection writer below carries it
+		// like the context of an entry that was never reloaded
+		if (historyEntry && typeof page.state.mapEntry !== 'string') {
+			try {
+				replaceState(new URL(location.href), { ...page.state, mapEntry: historyEntry });
+			} catch {
+				// the entryPath fallback above still scopes this instance
+			}
+		}
 		loadPlaceUnlocks().then((u) => (placeUnlocks = u));
 		library.fetchRegistry({ draft: true }).then((r) => (registry = r)).catch(() => {});
 		await doc.load();
@@ -201,23 +231,27 @@
 					: params.get('region')
 						? { kind: 'region', id: params.get('region')! }
 						: null;
-		const toon = params.get('toon') ?? '';
 		untrack(() => {
 			if (JSON.stringify(next) !== JSON.stringify(selection)) selection = next;
-			if (toon !== toonFilter) toonFilter = toon;
 		});
 	});
 	$effect(() => {
+		void page.url;
 		const s = selection;
-		const t = toonFilter;
 		try {
 			// the address bar, not page.url: replaceState (shallow routing) leaves page.url at the last navigation
 			const url = new URL(location.href);
-			for (const key of ['location', 'route', 'layer', 'region']) url.searchParams.delete(key);
+			const legacy = url.searchParams.get('toon');
+			for (const key of ['location', 'route', 'layer', 'region', 'toon']) url.searchParams.delete(key);
 			if (s) url.searchParams.set(s.kind === 'place' ? 'location' : s.kind, s.id);
-			if (t) url.searchParams.set('toon', t);
-			else url.searchParams.delete('toon');
-			if (url.href !== location.href) replaceState(url, {});
+			// one atomic replacement: a legacy link's context enters the same history state the selection keeps;
+			// new addresses never write the parameter again
+			const state = { ...page.state };
+			if (legacy !== null) {
+				if (legacy) state.mapEntry = `toon/${legacy}`;
+				else delete state.mapEntry;
+			}
+			if (url.href !== location.href || legacy !== null) replaceState(url, state);
 		} catch {
 			/* before the router is ready */
 		}
@@ -270,21 +304,21 @@
 			// remembered for this visit only
 		}
 	}
-	// the map's list is its Tree, the toon filter at its top
+	// the map's list is its Tree
 	useTabs(() => ({ tree: mapTree }));
 	usePageNav({
 		fill: true,
 		// the selection's own address (page.url lags behind: the selection is written with replaceState); the crumbs are the
 		// way up – "Map" clears the selection (owner 2026-10-11, BACKLOG 10.68)
-		extra: () => (selection ? [{ href: `${page.url.pathname}?${selection.kind === 'place' ? 'location' : selection.kind}=${encodeURIComponent(selection.id)}${toonFilter ? `&toon=${encodeURIComponent(toonFilter)}` : ''}`, label: selectionName }] : [])
+		extra: () => (selection ? [{ href: `${page.url.pathname}?${selection.kind === 'place' ? 'location' : selection.kind}=${encodeURIComponent(selection.id)}`, label: selectionName }] : [])
 	});
 
 	// ── edits from the canvas ────────────────────────────────────────────────────────────────────────────────
-	const filterToons = () => (toonFilter ? [toonFilter] : []);
+	const contextToons = () => (entryToon ? [entryToon] : []);
 	// places sit on the hex grid, one per cell (owner 2026-10-11, "wie in SimCity"): placing and dragging snap to the
 	// nearest spot where the place's whole footprint is free
 	function onAddPlace(at: Point) {
-		const id = addPlace(doc, map ? snapPlace(map, at) : at, filterToons());
+		const id = addPlace(doc, map ? snapPlace(map, at) : at, contextToons());
 		tool = 'select';
 		selection = { kind: 'place', id };
 		// the name first (the id follows from it until the first publish)
@@ -337,7 +371,7 @@
 	async function onEndpoint(at: Point, which: 'start' | 'end'): Promise<string | null> {
 		const near = [...(map?.locations ?? [])]
 			.map((p) => ({ p, d: Math.hypot(p.x - at.x, p.y - at.y) }))
-			.sort((a, b) => Number(!!toonFilter && !b.p.toons?.includes(toonFilter)) - Number(!!toonFilter && !a.p.toons?.includes(toonFilter)) || a.d - b.d)
+			.sort((a, b) => Number(!!entryToon && !b.p.toons?.includes(entryToon)) - Number(!!entryToon && !a.p.toons?.includes(entryToon)) || a.d - b.d)
 			.slice(0, 6);
 		const NEW = '__new__';
 		const picked = await choiceDialog({
@@ -351,10 +385,10 @@
 		});
 		if (!picked) return null;
 		if (picked !== NEW) return picked;
-		return addPlace(doc, at, filterToons());
+		return addPlace(doc, at, contextToons());
 	}
 	function onAddRoute(waypoints: Waypoint[]) {
-		const id = addRoute(doc, waypoints, filterToons());
+		const id = addRoute(doc, waypoints, contextToons());
 		tool = 'select';
 		selection = { kind: 'route', id };
 		setTimeout(() => document.querySelector<HTMLInputElement>(`[data-testid="route-name-${MAP_SOURCE_LANGUAGE}"]`)?.focus(), 50);
@@ -466,7 +500,7 @@
 	let builderEl = $state<HTMLElement>();
 	const sideSize = panelWidth('sc-panel-width:map-props', 16, () => builderEl?.getBoundingClientRect().right ?? window.innerWidth);
 	sideSize.room = () => (builderEl?.clientWidth ?? window.innerWidth) / 2;
-	const sideEmpty = $derived(!selection && !toonFilter);
+	const sideEmpty = $derived(!selection && !entryToon);
 	/** the selected place's reader view = the canvas's view now (as the place form's "Use the current view") */
 	function useViewFor(id: string) {
 		const place = map?.locations.find((p) => p.id === id);
@@ -661,7 +695,6 @@
 {/snippet}
 
 {#snippet mapTree()}
-	<div class="tree-filter">{@render toonChip()}</div>
 	{@render mapNav()}
 {/snippet}
 
@@ -693,7 +726,7 @@
 		<ul data-testid="map-nav-places">
 			{#each sortedPlaces as p (p.id)}
 				<li>
-					<button type="button" class="item" class:dim={!!toonFilter && !p.toons?.includes(toonFilter)} class:sc-selected={selection?.kind === 'place' && selection.id === p.id} onclick={() => select({ kind: 'place', id: p.id }, true)} data-testid="nav-place-{p.id}">
+					<button type="button" class="item" class:dim={!!entryToon && !p.toons?.includes(entryToon)} class:sc-selected={selection?.kind === 'place' && selection.id === p.id} onclick={() => select({ kind: 'place', id: p.id }, true)} data-testid="nav-place-{p.id}">
 						<span class="dot" class:hidden-dot={!!p.hidden} title={p.hidden ? m['creator.map_hidden']() : undefined}></span>
 						<span class="name">{mapName(p.name, locale) || p.id}</span>{@render mark(`place:${p.id}`)}
 					</button>
@@ -707,7 +740,7 @@
 		<ul data-testid="map-nav-routes">
 			{#each map?.routes ?? [] as r (r.id)}
 				<li>
-					<button type="button" class="item" class:dim={!!toonFilter && !r.toons?.includes(toonFilter)} class:sc-selected={selection?.kind === 'route' && selection.id === r.id} onclick={() => select({ kind: 'route', id: r.id }, true)} data-testid="nav-route-{r.id}">
+					<button type="button" class="item" class:dim={!!entryToon && !r.toons?.includes(entryToon)} class:sc-selected={selection?.kind === 'route' && selection.id === r.id} onclick={() => select({ kind: 'route', id: r.id }, true)} data-testid="nav-route-{r.id}">
 						<span class="name">{mapName(r.name, locale) || r.id}</span>{@render mark(`route:${r.id}`)}
 					</button>
 				</li>
@@ -733,41 +766,13 @@
 	</div>
 {/snippet}
 
-{#snippet avatar(toon: string)}
-	{@const a = toon ? toonAvatar(toon) : null}
-	<!-- all toons = the SCUTOONS avatar (the viewer's account face; owner 2026-10-11: no globe – it reads as the language switch) -->
-	<span class="mini" style:background={a?.color}>{#if a?.src}<img src={a.src} alt="" />{:else if !toon}<img src={scutoonsAvatar} alt="" />{/if}</span>
-{/snippet}
-
-{#snippet toonChip()}
-	<Menu label={m['creator.map_toon_filter']()} role="listbox" width="12rem" align="start">
-		{#snippet trigger(open, toggle)}
-			{@const name = toonFilter ? nav.toonName(toonFilter) : m['creator.map_all_toons']()}
-			<button type="button" class="chip-button" aria-haspopup="listbox" aria-expanded={open} aria-label="{m['creator.map_toon_filter']()}: {name}" title={name} onclick={toggle} data-testid="toon-filter">
-				{@render avatar(toonFilter)}<Icon name="chevron-down" size="1rem" />
-			</button>
-		{/snippet}
-		{#snippet children(close, focusTrigger)}
-			{#each [{ id: '', name: m['creator.map_all_toons']() }, ...toons] as t (t.id)}
-				<MenuItem role="option" aria-selected={toonFilter === t.id} on={toonFilter === t.id} data-testid="toon-{t.id || 'all'}" onclick={() => {
-					toonFilter = t.id;
-					close();
-					focusTrigger();
-				}}>
-					{@render avatar(t.id)}<span>{t.name}</span>
-				</MenuItem>
-			{/each}
-		{/snippet}
-	</Menu>
-{/snippet}
-
 <svelte:window onkeydown={onKeydown} />
 
 <MetaPage toon="" title={m['creator.map']()} docs={pageDocs} validate={() => problems} wide fill help="map">
 	{#if map}
 		<div class="builder" class:side-empty={sideEmpty} bind:this={builderEl} style:--map-side-width={sideSize.css} data-testid="map-builder" use:region={{ name: 'map', initial: true }}>
 			<!-- the tools are strips on the canvas at every width (owner 2026-10-11: "in Desktop platzeffizienter – Toons und
-			     Tools wie auf Mobile"); the toon filter is the pill in the header -->
+			     Tools wie auf Mobile") -->
 			<div class="stage">
 				<MapCanvas
 					bind:this={canvas}
@@ -777,7 +782,7 @@
 					{view}
 					bind:tool
 					{selection}
-					{toonFilter}
+					toonContext={entryToon}
 					{readerView}
 					{phoneFrame}
 					{startView}
@@ -818,13 +823,13 @@
 					<div class="group">
 						<MapProps {doc} {map} selection={null} {view} {toons} {languages} {publishedIds} onselect={(s) => select(s, true)} />
 					</div>
-					{#if toonFilter}
+					{#if entryToon}
 						<section class="start-tab" data-testid="start-view">
 							<h3>{m['creator.map_sheet_start']()}</h3>
 							<p class="hint">
 								{startView
-									? m['creator.map_start_view_value']({ toon: nav.toonName(toonFilter), x: Math.round(startView.center.x), y: Math.round(startView.center.y), zoom: zoomPercent(startView.zoom) })
-									: m['creator.map_start_view_none']({ toon: nav.toonName(toonFilter) })}
+									? m['creator.map_start_view_value']({ toon: nav.toonName(entryToon), x: Math.round(startView.center.x), y: Math.round(startView.center.y), zoom: zoomPercent(startView.zoom) })
+									: m['creator.map_start_view_none']({ toon: nav.toonName(entryToon) })}
 							</p>
 							<div class="start-row">
 								<button type="button" class="secondary" onclick={setStartView} disabled={!entryDoc} data-testid="start-view-set">{m['creator.map_start_view_set']()}</button>
@@ -839,10 +844,6 @@
 </MetaPage>
 
 <style>
-	.tree-filter {
-		position: relative;
-		padding: 0 var(--editor-pad) var(--editor-pad);
-	}
 	.builder {
 		position: relative;
 		display: grid;
@@ -904,39 +905,6 @@
 		display: contents;
 	}
 
-	.chip-button {
-		all: unset;
-		box-sizing: border-box;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.2rem;
-		min-height: 2.25rem;
-		padding: 0 0.4rem 0 0.15rem;
-		border: var(--border-width-regular) solid var(--tool-text);
-		border-radius: 999rem;
-		background: var(--tool-control);
-		color: var(--tool-text);
-		cursor: pointer;
-	}
-	.chip-button:focus-visible {
-		outline: var(--border-width-focus) solid currentColor;
-		outline-offset: var(--focus-offset);
-	}
-	.mini {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 1.75rem;
-		height: 1.75rem;
-		border-radius: 50%;
-		overflow: hidden;
-	}
-	.mini img {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-	}
 	/* the sidebar (rendered into the shell's left column) */
 	.map-nav .head {
 		margin: 0;

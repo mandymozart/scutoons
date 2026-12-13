@@ -3,7 +3,7 @@
 // the core's; this holds it (core-log-provider.svelte hands it in), queues what is posted before it is there, and
 // remembers who answers a standing line's accept and jump.
 import { untrack } from 'svelte';
-import type { LogCore, LogCounts, LogFilter, LogLegend, LogLine, LogScopePill, LogView } from '@scutoons/content';
+import type { LogCore, LogCounts, LogFilter, LogLegend, LogLine, LogPathLevel, LogScopePill, LogView } from '@scutoons/content';
 import { shared } from '$lib/utils/shared.ts';
 import { m } from '$lib/paraglide/messages.js';
 
@@ -132,6 +132,12 @@ class CreatorLog {
 	scopes(): LogScopePill[] {
 		void this.version;
 		return this.#core?.scopes(this.item, this.selection) ?? [];
+	}
+
+	/** the core's path levels for an explicit item path (never the page's own guess), Universe first */
+	path(item: string | null, selection: string | null = null): LogPathLevel[] {
+		void this.version;
+		return this.#core?.path(item, selection) ?? [];
 	}
 
 	legend(): LogLegend | null {

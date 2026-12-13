@@ -45,7 +45,7 @@
 	 * The builder's canvas (agents/MAP.md §4.2): the world at any zoom (25 %–800 %), the tools – select (click, drag places
 	 * and waypoints, click a route), + place, draw route (places snap within 12 px, the terrain gives free points); panning with the middle mouse button, Space + drag or a
 	 * drag on the empty terrain (no hand tool, DESIGN.md "Icons") –
-	 * the toon filter (others dimmed), the reader view (hidden things greyed) and the phone frame (a 375 × 812 reader
+	 * the entry context's toon (others dimmed), the reader view (hidden things greyed) and the phone frame (a 375 × 812 reader
 	 * screen at the reader's zoom, labels that would overlap there outlined red). Edits go out through callbacks.
 	 */
 	let {
@@ -53,7 +53,7 @@
 		view,
 		tool = $bindable('select'),
 		selection,
-		toonFilter,
+		toonContext,
 		readerView,
 		phoneFrame,
 		startView = null,
@@ -84,15 +84,15 @@
 		view: MapViewport;
 		tool?: MapTool;
 		selection: MapSelection;
-		toonFilter: string;
+		toonContext: string;
 		readerView: boolean;
 		phoneFrame: boolean;
-		/** the filtered toon's start view (the phone frame shows the reader's first screen there) */
+		/** the entry toon's start view (the phone frame shows the reader's first screen there) */
 		startView?: { center: Point; zoom: number } | null;
 		/** the selected place's reader view (`placeView`): the phone frame shows it instead of the start view */
 		placeFrame?: { center: Point; zoom: number } | null;
 		hiddenLayers: Set<string>;
-		/** the sea's colour (the reader view: the filtered toon's colour) */
+		/** the sea's colour (the reader view: the entry toon's colour) */
 		sea: string;
 		onselect: (selection: MapSelection) => void;
 		onaddplace: (at: Point) => void;
@@ -118,7 +118,7 @@
 	} = $props();
 
 	const locale = $derived(getLocale());
-	const inFilter = (toons: string[] | undefined) => !toonFilter || !!toons?.includes(toonFilter);
+	const inToonContext = (toons: string[] | undefined) => !toonContext || !!toons?.includes(toonContext);
 	const placeById = $derived(new Map(map.locations.map((p) => [p.id, p])));
 
 	// ── panning: the middle button, Space held, a drag on the empty terrain with Select, any drag with the route / place
@@ -452,7 +452,7 @@
 			waypoints: r.waypoints,
 			style: r.style,
 			network: r.network,
-			dimmed: !inFilter(r.toons) || (readerView && !!r.hidden),
+			dimmed: !inToonContext(r.toons) || (readerView && !!r.hidden),
 			selected: selection?.kind === 'route' && selection.id === r.id
 		}))
 	);
@@ -470,7 +470,7 @@
 	/** labels that would overlap at zoom 1 on a phone (only with the frame on): outlined red */
 	const collisions = $derived.by(() => {
 		if (!phoneFrame) return new Set<string>();
-		const items = map.locations.filter((p) => inFilter(p.toons) && !(readerView && p.hidden));
+		const items = map.locations.filter((p) => inToonContext(p.toons) && !(readerView && p.hidden));
 		const name = (p: MapPlace) => mapName(p.name, locale) || p.id;
 		const shown = visibleLabels(
 			// world units at the reader's zoom (phone: 14 px root, 0.75rem labels = 10.5 px, 1 rem markers)
@@ -485,7 +485,7 @@
 		const name = (p: MapPlace) => mapName(p.name, locale) || p.id;
 		const items = map.locations
 			.filter((p) => view.onScreen(p, 100))
-			.map((p) => ({ p, s: view.toScreen(p), rank: selection?.kind === 'place' && selection.id === p.id ? 0 : inFilter(p.toons) ? 1 : 2 }))
+			.map((p) => ({ p, s: view.toScreen(p), rank: selection?.kind === 'place' && selection.id === p.id ? 0 : inToonContext(p.toons) ? 1 : 2 }))
 			.sort((a, b) => a.rank - b.rank);
 		return visibleLabels(
 			items.map(({ p, s }) => ({ id: p.id, x: s.x, y: s.y - 12, width: name(p).length * 6.6 + 6, height: 13 })),
@@ -574,7 +574,7 @@
 	<div class="places">
 		{#each shownPlaces as p (p.id)}
 			{@const s = view.toScreen(p)}
-			{@const dim = !inFilter(p.toons) || (readerView && !!p.hidden)}
+			{@const dim = !inToonContext(p.toons) || (readerView && !!p.hidden)}
 			{@const active = selection?.kind === 'place' && selection.id === p.id}
 			<div class="place" class:has-image={!!p.image?.src} class:dim class:active class:collides={collisions.has(p.id)} class:hidden-place={!!p.hidden} class:connect-target={connectTarget === p.id} style:transform="translate({s.x}px, {s.y}px)">
 				{#if p.image?.src}

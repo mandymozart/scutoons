@@ -40,11 +40,14 @@ export function takesThing(entry: LibraryEntry): boolean {
 }
 
 /** a press on an entry: a file fills its slot (or says why not), a thing the slot takes is picked – or stepped into when the slot wants one of its levels –, any other thing is stepped into. → a note to show, or '' */
-export function pressEntry(entry: LibraryEntry, deeper = false): string {
+export async function pressEntry(entry: LibraryEntry, deeper = false): Promise<string> {
 	const request = library.pick;
 	if (!request) return '';
 	const path = filePath(entry);
 	if (path) {
+		// the picker's own load is still in flight for a fast press (a fresh session's first pick): a file the
+		// Library holds is not a misfit only because the core has not finished reading the registry yet
+		if (!library.core) await library.load();
 		const answer = library.pickFile(path);
 		return answer.ok ? '' : misfitWords(answer);
 	}

@@ -4,6 +4,14 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="robots" content="noindex" />
+		<script>
+			// #1049: a scoped Map entry carries its item in history.state['sveltekit:states'], and the browser does
+			// restore it on a reload — but this is a client-only app (ssr = false), so SvelteKit boots through its
+			// 'enter' navigation, which rewrites the entry with empty states before any component can read them.
+			// Capture the reloaded entry's states here, before the first module runs; the Map builder consumes the
+			// capture once (lib/components/map/map-builder.svelte).
+			window.__scEntryStates = history.state?.['sveltekit:states'] ?? null;
+		</script>
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" />
 		<!-- sc-boot:style (generated from shared/boot by `npm run boot:sync` – edit there) -->
 		<style>
