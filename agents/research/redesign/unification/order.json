@@ -146,8 +146,6 @@
         711,
         1040,
         1041,
-        272,
-        273,
         247,
         515,
         482,
@@ -171,7 +169,6 @@
         668,
         104,
         1029,
-        669,
         625,
         1208,
         1209,
@@ -630,20 +627,6 @@
       "note": "Old order \"Scenes\", stage D."
     },
     {
-      "id": "s-T",
-      "name": "Transitions (parked)",
-      "tickets": [
-        272,
-        273
-      ],
-      "needs": [
-        "s-D"
-      ],
-      "lane": "free",
-      "epic": 1016,
-      "note": "Old order \"Scenes\", stage T."
-    },
-    {
       "id": "s-X",
       "name": "XR and VR",
       "tickets": [
@@ -721,19 +704,6 @@
       "note": "Old order \"Web backend redesign\", stage A."
     },
     {
-      "id": "w-M",
-      "name": "Map (waits on lap 3 F)",
-      "tickets": [
-        669
-      ],
-      "needs": [
-        "w-A"
-      ],
-      "lane": "free",
-      "epic": 626,
-      "note": "Old order \"Web backend redesign\", stage M."
-    },
-    {
       "id": "w-Q",
       "name": "Owner questions",
       "tickets": [
@@ -784,11 +754,10 @@
       ],
       "needs": [
         "add-host",
-        "inputs",
         "far-loops"
       ],
       "lane": "free",
-      "note": "#1201 unit 12 ticks ONE-CANVAS.md."
+      "note": "#1201 unit 12 ticks ONE-CANVAS.md. Owner 2026-12-13: the device runs (#1214, #1215, #848) come after the order, so the close-out no longer waits for stage inputs."
     },
     {
       "id": "audit",
@@ -898,13 +867,11 @@
         "s-F",
         "s-P",
         "s-D",
-        "s-T",
         "s-X",
         "s-S",
         "w-K",
         "w-R",
         "w-A",
-        "w-M",
         "w-Q"
       ]
     }
