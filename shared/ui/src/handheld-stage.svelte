@@ -45,7 +45,7 @@
 		/** a line over the stage (connecting, refused …); '' = none */
 		status?: string;
 		/** what the phone does now, one word in a chip (holding, starting, steering, recording, why not); '' = none */
-		state?: string;
+		phase?: string;
 		/** the state's tone: a chip in the stop colour (recording, a sensor that gives nothing) */
 		alert?: boolean;
 		onrecenter?: () => void;
@@ -54,7 +54,7 @@
 		/** more under the stage's words (a question, a warning) */
 		children?: Snippet;
 	}
-	const { words: w, hand, mode, tracking, xr, live, big, status = '', state = '', alert = false, onrecenter, top, actions, children }: Props = $props();
+	const { words: w, hand, mode, tracking, xr, live, big, status = '', phase = '', alert = false, onrecenter, top, actions, children }: Props = $props();
 	let root = $state<HTMLElement>();
 	/** #1251: one tap on the stage starts the motion while nothing runs yet (AR where the phone has it, as Start) */
 	const begin = () => {
@@ -69,7 +69,7 @@
 <main class="phone sc-tool" data-theme="night" bind:this={root} data-testid="handheld-phone">
 	<div class="stage" class:startable={mode === 'none' && live} role="application" aria-label={w.stage} onpointerdown={hand.down} onpointermove={hand.move} onpointerup={hand.up} onpointercancel={hand.up} onclick={begin} onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && begin()}>
 		<p class="big" data-testid="handheld-big">{big}</p>
-		{#if state}<p class="state" class:alert role="status" aria-live="polite" data-testid="phone-state">{state}</p>{/if}
+		{#if phase}<p class="state" class:alert role="status" aria-live="polite" data-testid="phone-state">{phase}</p>{/if}
 		{#if tracked}<p class="small">{tracked}</p>{/if}
 		{#if mode === 'orientation'}<p class="small">{w.dragHint}</p>{/if}
 		{#if mode === 'none' && live}<p class="small">{w.startHint}</p>{/if}

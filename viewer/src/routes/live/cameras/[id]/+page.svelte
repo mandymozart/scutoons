@@ -112,7 +112,7 @@
 <svelte:head><title>{m['live_cameras.camera']()} · {cam ? cameraName(cam) : id}</title><meta name="theme-color" content="#000000" /></svelte:head>
 
 {#if s}
-	<HandheldStage words={w} hand={hand} mode={held ? s.mode : 'none'} tracking={s.tracking} xr={s.xr} live={held && s.status === 'connected'} big={flashed ?? camName} {status} state={phoneState.text} alert={phoneState.alert} onrecenter={s.recenter}>
+	<HandheldStage words={w} hand={hand} mode={held ? s.mode : 'none'} tracking={s.tracking} xr={s.xr} live={held && s.status === 'connected'} big={flashed ?? camName} {status} phase={phoneState.text} alert={phoneState.alert} onrecenter={s.recenter}>
 		{#snippet top()}
 			<a class="all" href={listHref(page.url.searchParams)} data-testid="camera-all">{m['live_cameras.all']()}</a>
 		{/snippet}
