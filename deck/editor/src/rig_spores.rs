@@ -115,6 +115,8 @@ pub struct RigSpores {
     face_scroll: usize,
     face_hits: Vec<(Rect, FacePress)>,
     face_change: Option<(String, Option<AuthoredFaces>)>,
+    /// #1212: the deck scenes the host knows and their enabled targets, offered on a track's list
+    pub target_scenes: Vec<deck_spores::registry::SceneTargets>,
 }
 
 impl RigSpores {
@@ -624,7 +626,7 @@ impl RigSpores {
 
     fn offer_add(&mut self, at: (f32, f32), from: Option<&End>, bundle: &Bundle, library: &[deck_spores::registry::LibraryItem]) -> Result<(), String> {
         if self.basis.as_ref() != Some(bundle) { return Err("The rig changed.".into()); }
-        let candidates = deck_spores::registry::on_rig_with_library(&bundle.spore_wire_checks(&self.context)?, from, library);
+        let candidates = deck_spores::registry::on_rig_with(&bundle.spore_wire_checks(&self.context)?, from, library, &self.target_scenes);
         let Some(offer) = self.host.offer_add(from, at, &candidates, self.language) else { return Ok(()) };
         self.add = Some(offer.map_err(|why| why.sentence(self.language))?);
         Ok(())

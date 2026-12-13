@@ -553,6 +553,18 @@ fn scene_uses(doc: &Value, id: Option<&str>) -> Vec<(String, String, String)> {
     found
 }
 
+/// The deck scenes a chapter shows (`ref: scene:<id>` on a scene representation), each once, in the chapter's order:
+/// where a host that is no chapter canvas (a rig, a show row) finds the scenes whose targets it offers (#1212).
+pub fn shown_scenes(doc: &Value) -> Vec<String> {
+    let mut shown: Vec<String> = Vec::new();
+    for (_, _, scene) in scene_uses(doc, None) {
+        if !shown.contains(&scene) {
+            shown.push(scene);
+        }
+    }
+    shown
+}
+
 /// The enabled targets of a deck scene document, in authored order – what `target_events` offers for it.
 pub fn scene_targets(scene: &deck_space::scene_document::SceneDocument) -> Vec<String> {
     use deck_space::scene_parts::PartContent;

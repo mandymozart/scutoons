@@ -96,6 +96,8 @@ pub struct Subtree {
     vote: crate::vote::Board,
     /// this conductor's own panic holds until `resume`
     panicked: bool,
+    /// #1212: target events heard since the last tick (their addresses); the next tick hands them to the conductor
+    heard: Vec<String>,
 }
 
 /// what reaches the stage below: held back while a panic holds
@@ -138,6 +140,7 @@ impl Subtree {
             moved: BTreeMap::new(),
             vote: crate::vote::Board::default(),
             panicked: false,
+            heard: Vec::new(),
         }
     }
 
@@ -460,9 +463,26 @@ impl Subtree {
         self.done(outs, ms)
     }
 
+    /// #1212: a target found, lost or tapped (the stage's found-by-hand, a reader's tracker): the rows whose canvas
+    /// listens to it (`sequence::fired_by`), in the show's order. The conductor hears it on the next `tick`, so its outs
+    /// leave with the frame's; none listening: nothing is held.
+    pub fn hear_target(&mut self, event: &deck_space::scene_targets::TargetEvent) -> Vec<String> {
+        let address = event.address();
+        let seq = crate::sequence::sequence(self.conductor.show(), &[]);
+        let rows: Vec<String> = crate::sequence::listening(&seq, &address).map(str::to_string).collect();
+        if !rows.is_empty() {
+            self.heard.push(address);
+        }
+        rows
+    }
+
     pub fn tick(&mut self, ms: u64) -> Vec<Envelope> {
         let now = self.now(ms);
-        let outs = self.conductor.tick(now);
+        let mut outs = Vec::new();
+        for address in std::mem::take(&mut self.heard) {
+            outs.extend(self.conductor.on_event(&address, now));
+        }
+        outs.extend(self.conductor.tick(now));
         let done: Vec<String> = self.asked.iter().filter(|(_, a)| ms >= a.since + ANSWER_MS).map(|(id, _)| id.clone()).collect();
         for id in done {
             if let Some(a) = self.asked.remove(&id) {

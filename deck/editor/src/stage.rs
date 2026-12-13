@@ -777,6 +777,11 @@ impl Stage {
             .fire_spore(slot).map_err(str::to_owned)
     }
 
+    /// #1212: a target's found, lost or tap into the playing rig's target world nodes; how many heard it
+    pub fn target_input(&mut self, event: &deck_space::scene_targets::TargetEvent) -> Result<usize, String> {
+        Ok(self.handles.as_mut().ok_or("The sound engine is stopped.")?.core_mut().events.target_input(event))
+    }
+
     /// far events into the far world nodes listening to their address; how many went in
     pub fn take_far(&mut self, events: &[protocol::DeckEvent]) -> usize {
         self.far.as_mut().map_or(0, |f| f.take(events))

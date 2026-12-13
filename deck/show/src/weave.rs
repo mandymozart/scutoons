@@ -739,6 +739,38 @@ mod tests {
         assert!(crate::validate::validate(&back).is_empty(), "not running here is no refusal: {:?}", crate::validate::validate(&back));
     }
 
+    /// #1212: a target's listener spore on a row's canvas makes the row hear that target: the stage's found starts it
+    /// on the next tick, as a story event would; another target, another scene or a lost stays silent
+    #[test]
+    fn a_target_listener_on_a_row_fires_the_row_when_the_target_is_found() {
+        use deck_space::scene_targets::{TargetEvent, TargetEventKind};
+        let mut s = parse(WIRED).unwrap();
+        s.rows[0].fire.how = crate::document::How::Auto;
+        let address = "scene:poster-wall/targets/catpope#target.found";
+        let mut listener = spore("poster-found", "event:address", sp::Family::Event, "poster-wall — catpope — target.found".into(),
+            "fires when the listened target is found".into(), sp::Driver::Editor, &[], &[Pin::new("events", Signal::Event)], "show:w/one", None);
+        listener.address = address.into();
+        let add = crate::rows::Edit::AddSpore { row: "one".into(), spore: Box::new(listener), at: sp::Point { x: 5.0, y: 2.0 }, join: None };
+        let show = crate::rows::edit(&s, &add).unwrap().show;
+        let seq = crate::sequence::sequence(&show, &[]);
+        assert_eq!(crate::sequence::listening(&seq, address).collect::<Vec<_>>(), ["one"]);
+
+        let mut sub = crate::subtree::Subtree::new(show, crate::subtree::ClockChoice::Parent);
+        let found = TargetEvent { scene: "poster-wall".into(), target: "catpope".into(), kind: TargetEventKind::Found };
+        for silent in [
+            TargetEvent { kind: TargetEventKind::Lost, ..found.clone() },
+            TargetEvent { target: "other".into(), ..found.clone() },
+            TargetEvent { scene: "elsewhere".into(), ..found.clone() },
+        ] {
+            assert!(sub.hear_target(&silent).is_empty(), "{silent:?}");
+        }
+        sub.tick(1_000);
+        assert!(!sub.log().any(|e| matches!(&e.what, crate::conductor::Logged::Fired { .. })), "nothing fired yet");
+        assert_eq!(sub.hear_target(&found), ["one"]);
+        sub.tick(1_100);
+        assert!(sub.log().any(|e| matches!(&e.what, crate::conductor::Logged::Fired { row, .. } if row == "one")), "the row fired: {:?}", sub.log().collect::<Vec<_>>());
+    }
+
     /// the one add's `join` wire stands in the stored threads and projects onto the added spore's inlet
     #[test]
     fn an_added_spore_can_be_joined_to_the_wire_it_grew_from() {

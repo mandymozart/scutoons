@@ -2440,6 +2440,7 @@ impl App {
             return;
         }
         let spore_library = self.library.spore_sources();
+        self.rig_spores.target_scenes = self.target_scenes();
         if button == MouseButton::Right
             && self.rig_spores.context_with_library(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none(), &spore_library)
         {
@@ -3326,6 +3327,7 @@ impl App {
             }
         }
         let spore_library = self.library.spore_sources();
+        self.rig_spores.target_scenes = self.target_scenes();
         let (_, change) = self.rig_spores.release_with_library(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none(), &spore_library);
         if let Some(change) = change {
             self.change_spores(change, "Edited rig in Spores".into(), self.cursor.0, self.cursor.1);
