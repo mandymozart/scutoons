@@ -101,6 +101,8 @@ impl Space {
     /// The tables of the modules that draw (the engine's `Handles::instances`), each placed by its node, its models read
     /// (not a frame's work: a scene's start).
     pub fn set_tables(&mut self, tables: Vec<Arc<Table>>) {
+        // #1140: the looks the modules bring, a node's first (look_shading.rs)
+        self.shading.set(tables.iter().filter_map(|t| Some((t.node.clone(), t.looks.first()?.clone()))).collect());
         let looks: Vec<&str> = self.graph.nodes.iter().filter(|n| n.kind == crate::graph::Kind::Look).map(|n| n.id.strip_suffix(crate::scene::look_id("").as_str()).unwrap_or_default()).collect();
         let owner = |id: &str| looks.iter().enumerate().filter(|(_, p)| !p.is_empty() && id.starts_with(*p)).max_by_key(|(_, p)| p.len()).map(|(k, _)| k).filter(|&k| k < self.cast.len());
         let mut models: Vec<Vec<ShapeVertex>> = Vec::new();

@@ -127,6 +127,8 @@ struct Figure {
     look: vec4<f32>,
     // x = its object id (object.rs)
     object: vec4<u32>,
+    // a module's look: its knobs (look_shading.rs, #1140)
+    knobs: array<vec4<f32>, 4>,
 };
 
 @group(2) @binding(0) var<uniform> figure: Figure;

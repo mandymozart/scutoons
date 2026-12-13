@@ -3,7 +3,8 @@
 //! variants = { low = "….96.mp3", high = "….320.mp3" } }`), paths CDN-root as the Library hands them. A `model` slot
 //! holds a set: a list of them (`puff = ["scutoons/3d/a.glb", "scutoons/3d/b.glb"]`; one file is a set of one, an empty
 //! list none) – each drawn shape picks one (space `drawn`). The check is here once: the slot is declared, every file is
-//! of the kind the slot holds (a `pcm` slot a sound, an `image` slot a picture, a `model` slot a .glb), the paths stay
+//! of the kind the slot holds (a `pcm` slot a sound, an `image` slot a picture, a `model` slot a .glb, a `shader` slot a
+//! .wgsl), the paths stay
 //! inside the CDN. Which file plays is the one pick rule's (deck-catalog `rendition`).
 use deck_catalog::library::{family::kind_of_ext, Kind as FileKind};
 use deck_catalog::rendition::Media;
@@ -108,10 +109,12 @@ fn path_problem(path: &str, kind: AssetKind) -> Option<String> {
         AssetKind::Image => kind_of_ext(ext) == FileKind::Image,
         AssetKind::Bytes => true,
         AssetKind::Model => ext.eq_ignore_ascii_case("glb"),
+        AssetKind::Shader => ext.eq_ignore_ascii_case("wgsl"),
     };
     let what = match kind {
         AssetKind::Pcm => "sound",
         AssetKind::Model => ".glb",
+        AssetKind::Shader => ".wgsl",
         _ => "picture",
     };
     (!fits).then(|| format!("'{path}' is no {what} file"))

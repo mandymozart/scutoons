@@ -218,7 +218,8 @@ pub struct PortDesc {
 
 /// what an asset slot holds once the host has filled it: planar f32 PCM, raw bytes, or a small RGBA8 image (ABI-V2 §1.5);
 /// a `model` slot (a .glb) is never handed to the module – the space draws the module's instances of the shape the slot is
-/// named after with it (`puff`, `segment`)
+/// named after with it (`puff`, `segment`); a `shader` slot (a .wgsl look, #1140) is never handed to the module either –
+/// the space shades the scene's parts that name the module's node with it (space/look_shading.rs)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
@@ -227,6 +228,7 @@ pub enum AssetKind {
     Bytes,
     Image,
     Model,
+    Shader,
 }
 
 /// a read-only data slot of a module; a node binds an asset id to it, the host fills it at instantiation (ABI-V2 §1.5)

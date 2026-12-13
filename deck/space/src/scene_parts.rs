@@ -169,6 +169,10 @@ pub struct ScenePart {
     pub transform: PartTransform,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// the module node whose look shades this part and what stands on it (#1140: a module's `shader` slot; space
+    /// look_shading.rs); none: its parent's, else the core's own
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shading: Option<String>,
     #[serde(flatten)]
     pub content: PartContent,
 }
@@ -180,6 +184,8 @@ impl<'de> Deserialize<'de> for ScenePart {
             id: String,
             parent: Option<String>,
             label: Option<String>,
+            #[serde(default)]
+            shading: Option<String>,
             #[serde(default, deserialize_with = "authored_coords")]
             at: Option<[f32; 3]>,
             #[serde(default, deserialize_with = "authored_coords")]
@@ -194,7 +200,7 @@ impl<'de> Deserialize<'de> for ScenePart {
             return Err(serde::de::Error::custom(format!("item {}: corner cannot be combined with at or turn", row.id)));
         }
         Ok(ScenePart {
-            id: row.id, parent: row.parent, label: row.label, content: row.content,
+            id: row.id, parent: row.parent, label: row.label, shading: row.shading, content: row.content,
             transform: PartTransform {
                 position: row.at.unwrap_or_default(),
                 rotation: row.turn.unwrap_or_default(),

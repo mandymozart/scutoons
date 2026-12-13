@@ -13,7 +13,22 @@ pub struct Table {
     rows: Mutex<Vec<Instance>>,
     /// the models its node's `model` slots name, loaded, each slot's set in its order
     pub models: Vec<Model>,
+    /// the looks its node's `shader` slots name, loaded (#1140): the scene's parts that name the node are shaded with
+    /// the first (space/look_shading.rs). A module that only brings a look has a table of no rows for it.
+    pub looks: Vec<Look>,
 }
+
+/// A look a module brings (#1140): a `shader` slot's WGSL text and the module's first parameters as the look's knobs
+/// (its node's values, else the defaults, in the descriptor's order; the rest 0).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Look {
+    pub slot: u32,
+    pub text: Arc<str>,
+    pub knobs: [f32; LOOK_KNOBS],
+}
+
+/// how many of a module's parameters reach its look (four vec4s in the figure's uniform)
+pub const LOOK_KNOBS: usize = 16;
 
 /// One model of a `model` slot's set: the slot's index in the module's descriptor, the shape the slot is named after
 /// (`shape::NAMES`; none: only instances whose `look` names the slot draw it), a .glb's bytes.
@@ -38,7 +53,12 @@ impl Table {
 
     /// … whose instances draw with its slots' models instead of the placeholder
     pub fn with_models(node: &str, capacity: usize, models: Vec<Model>) -> Arc<Table> {
-        Arc::new(Table { node: node.to_string(), capacity, rows: Mutex::new(Vec::with_capacity(capacity)), models })
+        Table::with_looks(node, capacity, models, Vec::new())
+    }
+
+    /// … and whose node brings looks (#1140)
+    pub fn with_looks(node: &str, capacity: usize, models: Vec<Model>, looks: Vec<Look>) -> Arc<Table> {
+        Arc::new(Table { node: node.to_string(), capacity, rows: Mutex::new(Vec::with_capacity(capacity)), models, looks })
     }
 
     pub fn capacity(&self) -> usize {

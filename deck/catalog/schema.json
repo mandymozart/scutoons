@@ -33,12 +33,13 @@
       "type": "object"
     },
     "AssetKind": {
-      "description": "what an asset slot holds once the host has filled it: planar f32 PCM, raw bytes, or a small RGBA8 image (ABI-V2 §1.5);\na `model` slot (a .glb) is never handed to the module – the space draws the module's instances of the shape the slot is\nnamed after with it (`puff`, `segment`)",
+      "description": "what an asset slot holds once the host has filled it: planar f32 PCM, raw bytes, or a small RGBA8 image (ABI-V2 §1.5);\na `model` slot (a .glb) is never handed to the module – the space draws the module's instances of the shape the slot is\nnamed after with it (`puff`, `segment`); a `shader` slot (a .wgsl look, #1140) is never handed to the module either –\nthe space shades the scene's parts that name the module's node with it (space/look_shading.rs)",
       "enum": [
         "pcm",
         "bytes",
         "image",
-        "model"
+        "model",
+        "shader"
       ],
       "type": "string"
     },

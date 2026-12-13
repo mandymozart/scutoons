@@ -31,6 +31,8 @@ pub(super) struct Placed {
     draw: Draw,
     /// phone view: what stands on a target hides until the target is found
     hidden: bool,
+    /// the module node whose look shades it: its own `shading`, else its nearest parent's (#1140)
+    shading: Option<String>,
 }
 
 pub(super) fn item_frame(parts: &[Placed], id: &str) -> Option<Mat4> {
@@ -65,6 +67,15 @@ impl Space {
             }
             false
         };
+        let shading = |mut i: usize| -> Option<String> {
+            for _ in 0..parts.len() {
+                if let Some(node) = &parts[i].shading {
+                    return Some(node.clone());
+                }
+                i = *ids.get(parts[i].parent.as_deref()?)?;
+            }
+            None
+        };
         let models = self.part_models();
         self.parts.clear();
         for (i, (part, (world, parent))) in parts.iter().zip(transforms).enumerate() {
@@ -86,7 +97,7 @@ impl Space {
                 PartContent::Group | PartContent::Geo { .. } => Draw::Group,
                 PartContent::Light { colour, intensity, soft, shots } => Draw::Light { rgb: colour.map(|c| c * intensity), soft: *soft, shots: shots.clone() },
             };
-            self.parts.push(Placed { id: part.id.clone(), object: ObjectId::of(Thing::Part(&part.id)), world, parent, draw, hidden: hidden(i) });
+            self.parts.push(Placed { id: part.id.clone(), object: ObjectId::of(Thing::Part(&part.id)), world, parent, draw, hidden: hidden(i), shading: shading(i) });
         }
         if self.cast.iter().any(|member| member.parent.is_some()) {
             self.place_cast();
@@ -123,7 +134,8 @@ impl Space {
         for p in self.parts.iter().filter(|p| !p.hidden) {
             if let Draw::Figure(slot) = p.draw {
                 if self.figures.ready(slot) {
-                    out.push(FigureDraw { slot, clip: None, world: p.world, glow: 0., hue: 0., pulse: 0., object: p.object });
+                    let look = self.shading.index(p.shading.as_deref());
+                    out.push(FigureDraw { slot, clip: None, world: p.world, glow: 0., hue: 0., pulse: 0., object: p.object, look });
                 }
             }
         }

@@ -236,6 +236,23 @@ pub trait AssetLoader: Send + Sync {
 pub(crate) struct NodeAssets {
     pub(crate) bound: Vec<AssetData>,
     pub(crate) models: Vec<deck_space::instances::Model>,
+    /// its `shader` slots' looks (#1140), with the node's knobs
+    pub(crate) looks: Vec<deck_space::instances::Look>,
+}
+
+/// A look's knobs (#1140): the module's parameters in the descriptor's order, the node's value or else the default, the
+/// first `LOOK_KNOBS` of them.
+fn look_knobs(node: &Node, kind: ModuleKind) -> [f32; deck_space::instances::LOOK_KNOBS] {
+    let mut knobs = [0.0; deck_space::instances::LOOK_KNOBS];
+    for (k, (name, default)) in knobs.iter_mut().zip(kind.spec().defaults) {
+        *k = match node.params.get(*name) {
+            Some(toml::Value::Float(f)) => *f as f32,
+            Some(toml::Value::Integer(i)) => *i as f32,
+            Some(toml::Value::Boolean(b)) => f32::from(u8::from(*b)),
+            _ => *default,
+        };
+    }
+    knobs
 }
 
 /// The assets a module node names (deck-space `node_assets`, checked by the graph), loaded; one that cannot be had is
@@ -248,6 +265,10 @@ fn node_assets(node: &Node, kind: ModuleKind, loader: Option<&Arc<dyn AssetLoade
         let shape = deck_module::instances::shape::NAMES.iter().position(|s| *s == a.name).map(|s| s as u32);
         match loader.load(a.slot, &a.media, a.kind) {
             Ok(data) if a.kind == deck_catalog::AssetKind::Model => out.models.push(deck_space::instances::Model { slot: a.slot as u32, shape, bytes: data.bytes }),
+            Ok(data) if a.kind == deck_catalog::AssetKind::Shader => match std::str::from_utf8(&data.bytes) {
+                Ok(text) => out.looks.push(deck_space::instances::Look { slot: a.slot as u32, text: text.into(), knobs: look_knobs(node, kind) }),
+                Err(_) => loader.log(&format!("node '{}': asset '{}' ({}) is no UTF-8 text – the parts keep the core's shading", node.id, a.name, a.media.src)),
+            },
             Ok(data) => out.bound.push(data),
             Err(e) => loader.log(&format!("node '{}': asset '{}' ({}): {e} – it plays without it", node.id, a.name, a.media.src)),
         }
@@ -294,6 +315,8 @@ pub(crate) struct Prepared {
     holds: Vec<(usize, f32)>,
     /// its `model` slots' files: the space draws its table's shapes with them
     models: Vec<deck_space::instances::Model>,
+    /// its `shader` slots' looks: the space shades the parts that name the node with them
+    looks: Vec<deck_space::instances::Look>,
     #[cfg(feature = "events")]
     pub(crate) ports: Option<super::evhost::Ports>,
 }
@@ -322,13 +345,14 @@ pub(crate) fn prepare(graph: &Graph, rate: f32, source: Option<&Arc<dyn ModuleSo
     for (i, node) in graph.nodes.iter().enumerate() {
         let Kind::Module(kind) = node.kind else { continue };
         let source = source.ok_or_else(|| anyhow!("node '{}': this engine has no module runtime", node.id))?;
-        let NodeAssets { bound, models } = node_assets(node, kind, seams.assets.as_ref());
+        let NodeAssets { bound, models, looks } = node_assets(node, kind, seams.assets.as_ref());
         let opened = source.open(kind, f64::from(rate), seed_of(node), bound).map_err(|e| anyhow!("node '{}': {e:#}", node.id))?;
         let holds = graph.holds.iter().filter(|((n, _), _)| *n == i).map(|&((_, o), v)| (o, v)).collect();
         out[i] = Some(Prepared {
             opened,
             holds,
             models,
+            looks,
             #[cfg(feature = "events")]
             ports: None,
         });
@@ -377,6 +401,7 @@ impl Core {
         let Opened { instance: mut inst, layout, params } = p.opened;
         let holds = p.holds;
         let models = p.models;
+        let looks = p.looks;
         let id = node.str("character").unwrap_or("").to_string();
         let moods = match node.kind {
             Kind::Module(k) => k.spec().moods,
@@ -407,7 +432,8 @@ impl Core {
         h.restarts.push(Restarts { node: node.id.clone(), jobs: rx, done: tx });
         // every sensor starts Unavailable, said once; the instance answers which it declares
         let declared = Sensor::ALL.into_iter().filter(|&s| inst.set_sensor(s, Status::Unavailable, &[])).map(|s| (s, 0)).collect();
-        let table = (layout.instances > 0).then(|| Table::with_models(&node.id, usize::from(layout.instances), models));
+        // a node that brings a look has a table even without instances: the look reaches the space on it (#1140)
+        let table = (layout.instances > 0 || !looks.is_empty()).then(|| Table::with_looks(&node.id, usize::from(layout.instances), models, looks));
         h.instances.extend(table.clone());
         let core = Core {
             inst,
