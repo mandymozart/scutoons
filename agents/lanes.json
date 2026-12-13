@@ -1,0 +1,6 @@
+{
+  "claude": {"cheap": {"model": "claude-haiku-5-5"}, "heavy": {"model": "claude-opus-5-5", "effort": "high"}},
+  "codex": {"cheap": {"model": "gpt-6.2-astra"}, "heavy": {"model": "gpt-6.2-sol", "effort": "high"}},
+  "devin": {"cheap": {"model": "swe-2-1"}, "heavy": {"model": "swe-2-1"}},
+  "deepseek": {"cheap": {"model": "deepseek-v4.1-flash", "effort": "high"}, "heavy": {"model": "deepseek-v4.1-flash", "effort": "high"}}
+}
