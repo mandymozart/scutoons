@@ -84,6 +84,7 @@ let sceneParts: XrSceneParts | null = null;
 let cube: THREE.Group | null = null;
 let placed = '';
 let imageTarget: PreparedImageTarget | null = null;
+let imageTargetLoading: Promise<PreparedImageTarget> | null = null;
 let imageTargetState = 'not prepared yet';
 let imageFinds = 0;
 let imageUpdates = 0;
@@ -199,13 +200,20 @@ function prepareSlam(): Promise<XR8SlamApi> {
 }
 
 /** one asymmetric test target, made with the reader engine's one image-target frame builder */
-async function prepareImageTarget(): Promise<PreparedImageTarget> {
-	if (imageTarget) return imageTarget;
-	imageTargetState = 'preparing the test target';
-	const prepared = await makeImageTarget('/xr-slam-target.svg');
-	imageTarget = prepared;
-	imageTargetState = 'prepared; waiting for the engine to extract its features';
-	return prepared;
+function prepareImageTarget(): Promise<PreparedImageTarget> {
+	if (imageTarget) return Promise.resolve(imageTarget);
+	imageTargetLoading ??= (async () => {
+		imageTargetState = 'preparing the test target';
+		const prepared = await makeImageTarget('/xr-slam-target.svg');
+		imageTarget = prepared;
+		imageTargetState = 'prepared; waiting for the engine to extract its features';
+		return prepared;
+	})().catch((error) => {
+		imageTargetLoading = null;
+		imageTargetState = `preparation failed: ${error instanceof Error ? error.message : String(error)}`;
+		throw error;
+	});
+	return imageTargetLoading;
 }
 
 function imagePose(detail: XrImageDetail): string {
@@ -423,6 +431,7 @@ void fetch('/xr-slam-binary-status', { cache: 'no-store' })
 		}
 		say('loading the open engine and the SLAM chunk');
 		try {
+			void prepareImageTarget().catch(() => undefined);
 			XR8 = await prepareSlam();
 			say('ready — tap Start camera');
 			startButton.disabled = false;
