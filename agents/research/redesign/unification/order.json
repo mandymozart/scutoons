@@ -170,7 +170,8 @@
         1049,
         848,
         666,
-        1242
+        1242,
+        1243
       ],
       "lane": "free",
       "note": "From the old orders s, u and w; their next units go back to those orders. #848 needs the owner's phones; #669 waits on #1049 and stays in order w."
