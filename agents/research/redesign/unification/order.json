@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "order": "deck-unification",
+  "title": "Deck unification: the Spore canvas and what the stopped run left",
+  "project": "scutoons",
+  "repo": "mandymozart/scutoons",
+  "board": {
+    "owner": "mandymozart",
+    "number": 3
+  },
+  "plan": "agents/research/redesign/unification/ONE-CANVAS.md",
+  "base": "order/deck-unification",
+  "holds": [
+    {
+      "tickets": [
+        1208,
+        1209,
+        1211,
+        1212,
+        1214,
+        1215,
+        1198,
+        1194,
+        1201,
+        1200,
+        1114,
+        1121,
+        1224,
+        1225,
+        1226,
+        1192,
+        680,
+        1140,
+        1125,
+        1049,
+        848,
+        666
+      ]
+    }
+  ],
+  "lanes": [
+    {
+      "id": "show",
+      "agent": "any",
+      "builders": 1,
+      "files": [
+        "deck/editor/src/show/"
+      ]
+    },
+    {
+      "id": "rig",
+      "agent": "any",
+      "builders": 1,
+      "files": [
+        "deck/space/src/rig/weave.rs",
+        "deck/space/src/world.rs"
+      ]
+    },
+    {
+      "id": "native",
+      "agent": "any",
+      "builders": 1,
+      "files": [
+        "deck/native/"
+      ]
+    },
+    {
+      "id": "free",
+      "agent": "any",
+      "builders": 3,
+      "files": []
+    }
+  ],
+  "stages": [
+    {
+      "id": "add-host",
+      "name": "One add, one host, the show cell as a slot",
+      "tickets": [
+        1208,
+        1209,
+        1211
+      ],
+      "lane": "show",
+      "note": "Old stage O6 without #1201. One lane at a time in deck/editor/src/show/: #1208 U5 and U6, #1209 U5 rest, #1211 U4 to U6, then #1208 U8. Owner: #1209 U7, #1208 U7 and U9."
+    },
+    {
+      "id": "inputs",
+      "name": "Inputs: XR, motion, the camera as a sensor",
+      "tickets": [
+        1212,
+        1214,
+        1215
+      ],
+      "lane": "rig",
+      "note": "Old stage O5 without #1213. #1212 U2, then U4 in weave.rs and world.rs; #1212 U1 and U3 touch deck/editor/src/show/. #1215 camera run and #1214 phone runs are the owner's hardware."
+    },
+    {
+      "id": "far-loops",
+      "name": "Loops and far spores",
+      "tickets": [
+        1198,
+        1194
+      ],
+      "lane": "free",
+      "note": "Old stage O7 without #1199 and #1197. Beside add-host: #1194 far-uses list in the add menu, #1198 loop card on the rig canvas. Owner: #1198 the spore's name."
+    },
+    {
+      "id": "close",
+      "name": "One description, one add list, one set of event rules: close-out",
+      "tickets": [
+        1201
+      ],
+      "needs": [
+        "add-host",
+        "inputs",
+        "far-loops"
+      ],
+      "lane": "free",
+      "note": "#1201 unit 12 ticks ONE-CANVAS.md."
+    },
+    {
+      "id": "audit",
+      "name": "Audit of running spores",
+      "tickets": [
+        1200
+      ],
+      "needs": [
+        "close"
+      ],
+      "lane": "free",
+      "note": "Fable, last."
+    },
+    {
+      "id": "render-slot",
+      "name": "The one slot and a rendered video",
+      "tickets": [
+        1114,
+        1121
+      ],
+      "lane": "free",
+      "note": "Old stages S1 and S4, rest. Wait on a real render backend (#1147 clearance)."
+    },
+    {
+      "id": "default-scenes",
+      "name": "Default scenes 3 to 5",
+      "tickets": [
+        1224,
+        1225,
+        1226
+      ],
+      "lane": "free",
+      "note": "#1225 u12 needs the signed-in editor. Owner: #1226 U11 ring body."
+    },
+    {
+      "id": "shots",
+      "name": "Shots as camera positions",
+      "tickets": [
+        1192
+      ],
+      "lane": "free",
+      "note": "Owner: #1192 u4 picture first."
+    },
+    {
+      "id": "carried",
+      "name": "Carried over from the other orders",
+      "tickets": [
+        680,
+        1140,
+        1125,
+        1049,
+        848,
+        666
+      ],
+      "lane": "free",
+      "note": "From the old orders s, u and w; their next units go back to those orders. #848 needs the owner's phones; #669 waits on #1049 and stays in order w."
+    }
+  ],
+  "gates": [
+    {
+      "id": "render-backend",
+      "text": "A real render backend is there (#1147 clearance), so #1114 and #1121 can go on",
+      "blocks": [
+        "render-slot"
+      ]
+    }
+  ]
+}
