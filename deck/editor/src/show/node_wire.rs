@@ -1,37 +1,56 @@
-//! Wiring in the node view, by the same edits as the rows band (deck-show wire_ops.rs decides, this file draws and
-//! forwards): a drag from an outlet to an inlet wires them, a new wire let go on the blank canvas opens the one add list
-//! for its outlet (the pick lands wired), a wired inlet dragged lifts its wire (onto another inlet: it moves, into
-//! nothing: it goes), ctrl + a right drag cuts the wires it crosses, a node dragged onto a wire stands between its ends
-//! in one step. While a wire is in the hand the inlets it may go into light; over one it may not, and
-//! where a drop was refused, the core's sentence stands at the pointer.
+//! Wiring in the node view, by the same edits as the rows band (deck-show wire_ops.rs decides, this file forwards and
+//! draws): the wire in the hand is the canvas host's (deck-spores hand.rs `WireDrag`) and its let-go the one `LetGo`
+//! every canvas reads – onto an inlet it wires or moves, on the empty canvas a new wire opens the one add list for its
+//! outlet (the pick lands wired) and a lifted one goes, refused it says the row's sentence. A node pressed is the host's
+//! `Carry`; let go on a wire it stands between its ends in one step. Ctrl + a right drag cuts the wires it crosses (the
+//! row's own stroke). While a wire is in the hand the inlets it may go into light; over one it may not, and where a
+//! drop was refused, the core's sentence stands at the pointer.
+use std::collections::HashSet;
+
 use super::node_paint::{faded, Cam};
-use super::node_pick::DRAG;
 use super::nodes::{NodeHit, NodeView};
 use super::{Hit, Host};
 use deck_kit::base::canvas;
 use deck_kit::base::draw::DrawList;
-use deck_kit::base::graph::Direction;
+use deck_kit::base::graph::{Direction, Graph};
 use deck_kit::base::signal::SignalTable;
 use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
 use deck_kit::editor::controls::{self, Rect};
 use deck_show::rows::Edit;
 use deck_show::wire_ops::{self, At, Held};
+use deck_spores::hand::{self, DropTarget, LetGo, WireDrag, WireIntent};
+use deck_spores::host::Carry;
+use deck_spores::weave::Drawn;
+use protocol::spore_network::{Point, Weave};
+use protocol::spore_text::Language;
 
 /// how near the pointer is to a wire to be on it, px
 const NEAR: f32 = 5.0;
 
-/// what the hand holds in the node view
-#[derive(Debug, Clone, PartialEq)]
-pub enum Hand {
-    /// a wire from an outlet, new or lifted off an inlet
-    Wire(Held),
+/// What the pointer holds on the row canvas: the host's wire and carry, and the row's cut stroke.
+#[derive(Default)]
+pub struct Hands {
+    /// a wire from an outlet, new or lifted off an inlet (the host's lifecycle: press, drag step, let-go)
+    pub wire: WireDrag,
+    /// a node pressed, carried once the pointer went the drag step away
+    pub carry: Option<Carry>,
     /// a cut: its path on screen
-    Cut(Vec<(f32, f32)>),
-    /// a node pressed at `from`; carried once the pointer went `DRAG` away
-    Node { node: String, from: (f32, f32) },
+    pub cut: Option<Vec<(f32, f32)>>,
 }
 
+impl Hands {
+    /// nothing is held
+    pub fn is_none(&self) -> bool {
+        self.wire.hand().is_none() && self.carry.is_none() && self.cut.is_none()
+    }
+}
+
+/// The weave drawn as the host's hand reads it: the row's graph as shown, its groups, the thread behind each link.
+pub fn drawn(g: &Graph, frames: &deck_spores::state::Frames, w: &Weave) -> Drawn {
+    let thread_ids = (0..g.links.len()).map(|i| wire_ops::link_thread(g, i).map(|t| t.id).unwrap_or_default()).collect();
+    Drawn { graph: g.clone(), frames: frames.to_vec(), thread_ids, weave: w.clone() }
+}
 
 /// a check run's stroke: from, to, the press that starts it (none: a cut)
 type Stroke = ((f32, f32), (f32, f32), Option<Hit>);
@@ -69,23 +88,39 @@ impl NodeView {
         self.wires.iter().filter(|(_, w)| canvas::crosses(path, &w.points())).map(|(i, _)| *i).collect()
     }
 
-    /// the node in `hand`, once it is carried: its place in the graph
-    fn carried(&self, hand: &Hand, cursor: (f32, f32)) -> Option<usize> {
-        match hand {
-            Hand::Node { node, from } if (cursor.0 - from.0).hypot(cursor.1 - from.1) >= DRAG => self.graph.node(node),
-            _ => None,
-        }
+    /// the node the carry holds, once it went the drag step away: its place in the graph
+    fn carried(&self, cursor: (f32, f32)) -> Option<usize> {
+        let carry = self.hand.carry.as_ref()?;
+        carry.moves(cursor, self.unit * self.view.zoom)?;
+        self.graph.node(&carry.bases.first()?.0)
+    }
+
+    /// the wire in the hand as the row's wiring reads it: from which cell's outlet, the stored wire it lifted
+    fn held(&self, row: &deck_show::document::Row, wire: hand::Hand) -> Option<Held> {
+        let g = &self.graph;
+        let node = g.nodes.get(wire.from.0)?;
+        let out = node.outs.get(wire.from.2)?.label.clone();
+        let lifted = wire.lifted.and_then(|i| wire_ops::link_thread(g, i)).map(|t| row.weave.threads.iter().find(|x| x.id == t.id).cloned().unwrap_or(t));
+        Some(Held { from: node.id.clone(), out, signal: wire.signal, lifted: lifted.map(Box::new) })
     }
 }
 
 impl Host {
-    /// a pin pressed: the core says what the hand takes; nothing: its sentence, and the press is the node's
+    /// a pin pressed: the core says whether a wire is taken there (the row's), the host's hand holds it; nothing: its
+    /// sentence, and the press is the node's
     pub(super) fn pin_press(&mut self, at: At) {
         let show = self.shown().clone();
         let Some(row) = show.rows.get(self.row) else { return };
         let w = deck_show::weave::show_weave(&show, self.row);
         match wire_ops::take_at(&w, row, &self.nodes.graph, at) {
-            Ok(held) => self.nodes.hand = Some(Hand::Wire(held)),
+            Ok(held) => {
+                let g = &self.nodes.graph;
+                let wire = match &held.lifted {
+                    None => hand::Hand::take(g, at),
+                    Some(t) => (0..g.links.len()).find(|&i| wire_ops::link_thread(g, i).is_some_and(|x| x.id == t.id)).and_then(|i| hand::Hand::lift(g, i)),
+                };
+                self.nodes.hand.wire.start(wire, self.cursor);
+            }
             Err(why) => {
                 self.press(Hit::Nodes(NodeHit::Node(at.0)));
                 self.status = why;
@@ -93,60 +128,112 @@ impl Host {
         }
     }
 
+    /// a node pressed at `from`: the host's carry holds it where it stands
+    pub(super) fn node_take(&mut self, id: String, from: (f32, f32)) {
+        let n = &self.nodes;
+        let place = n.weave.as_ref().and_then(|drawn| deck_spores::host::place_of(drawn, &n.state, n.unit, &id));
+        self.nodes.hand.carry = Some(Carry { from, bases: vec![(id, place.unwrap_or(Point { x: 0.0, y: 0.0 }))] });
+    }
+
     /// ctrl + the right button pressed on the canvas: a cut starts
     pub fn nodes_cut(&mut self, x: f32, y: f32) -> bool {
         if !self.nodes_free() || !self.nodes.shown || !self.nodes.canvas.has(x, y) {
             return false;
         }
-        self.nodes.hand = Some(Hand::Cut(vec![(x, y)]));
+        self.nodes.hand.cut = Some(vec![(x, y)]);
         true
     }
 
     /// the pointer moved with a cut in the hand: its path grows
     pub(super) fn hand_move(&mut self, at: (f32, f32)) {
-        if let Some(Hand::Cut(path)) = self.nodes.hand.as_mut() {
+        if let Some(path) = self.nodes.hand.cut.as_mut() {
             if path.last().is_none_or(|l| (l.0 - at.0).hypot(l.1 - at.1) >= 2.0) {
                 path.push(at);
             }
         }
     }
 
-    /// what letting the hand go here would change, as the core says: the edits (none: nothing), or why not
-    fn hand_edits(&self, hand: &Hand) -> Result<Vec<Edit>, String> {
+    /// what the cut stroke `path` would change, as the core says
+    fn cut_edits(&self, path: &[(f32, f32)]) -> Result<Vec<Edit>, String> {
+        let Some(row) = self.shown().rows.get(self.row) else { return Ok(Vec::new()) };
+        wire_ops::cut_at(row, &self.nodes.graph, &self.nodes.crossed(path))
+    }
+
+    /// what letting the carried node go here would change: stood on the wire under it, between its ends; else nothing
+    fn carry_edits(&self) -> Result<Vec<Edit>, String> {
         let (n, show) = (&self.nodes, self.shown());
         let Some(row) = show.rows.get(self.row) else { return Ok(Vec::new()) };
-        let w = deck_show::weave::show_weave(show, self.row);
-        match hand {
-            Hand::Wire(held) => wire_ops::let_go_at(row, &n.graph, held, n.pin_at(self.cursor)).map(|e| e.into_iter().collect()),
-            Hand::Cut(path) => wire_ops::cut_at(row, &n.graph, &n.crossed(path)),
-            Hand::Node { .. } => match (n.carried(hand, self.cursor), n.wire_at(self.cursor)) {
-                (Some(node), Some(link)) => wire_ops::insert_at(&w, row, &n.graph, node, link),
-                _ => Ok(Vec::new()),
-            },
+        match (n.carried(self.cursor), n.wire_at(self.cursor)) {
+            (Some(node), Some(link)) => wire_ops::insert_at(&deck_show::weave::show_weave(show, self.row), row, &n.graph, node, link),
+            _ => Ok(Vec::new()),
         }
     }
 
-    /// a new wire let go on the blank canvas: the outlet it hangs from, which the add list wires its pick to
-    fn let_go_on_blank(&self, hand: &Hand) -> Option<protocol::spore_network::End> {
-        let Hand::Wire(held) = hand else { return None };
-        let blank = matches!(self.hit(self.cursor.0, self.cursor.1), Some(Hit::Nodes(NodeHit::Canvas)));
-        (held.lifted.is_none() && blank && self.nodes.pin_at(self.cursor).is_none()).then(|| protocol::spore_network::End { spore: held.from.clone(), port: held.out.clone() })
+    /// The host's let-go of the wire in the hand at the pointer: the drop target under it, the row's check (the
+    /// shared one, in the row's words), the one `LetGo` out. None: nothing was held, or nothing changes.
+    fn wire_let_go(&mut self) -> Option<(LetGo, Held)> {
+        let wire = self.nodes.hand.wire.hand()?;
+        let show = self.shown().clone();
+        let Some(row) = show.rows.get(self.row) else {
+            self.nodes.hand.wire.cancel();
+            return None;
+        };
+        let Some(held) = self.nodes.held(row, wire) else {
+            self.nodes.hand.wire.cancel();
+            return None;
+        };
+        let at = self.cursor;
+        let target = match self.hit(at.0, at.1) {
+            Some(Hit::Nodes(hit)) => DropTarget::at(&[(Rect { x: at.0 - 1.0, y: at.1 - 1.0, w: 2.0, h: 2.0 }, hit)], &self.nodes.wires, at, wire.lifted),
+            _ => DropTarget::Elsewhere,
+        };
+        let w = deck_show::weave::show_weave(&show, self.row);
+        let n = &mut self.nodes;
+        let Some(drawn) = n.weave.as_ref() else {
+            n.hand.wire.cancel();
+            return None;
+        };
+        // every port of the row's spores is a pin of the graph shown: none is hidden for being unused
+        let opened: HashSet<String> = drawn.weave.spores.iter().map(|s| s.id.clone()).collect();
+        let g = &n.state.graph;
+        let check = |_: &protocol::spore_network::End, _: &protocol::spore_network::End, _: Option<&str>| match target {
+            DropTarget::Pin(pin) => wire_ops::lands_at(&w, row, g, &held, pin).map(|_| ()),
+            _ => Ok(()),
+        };
+        let let_go = n.hand.wire.finish_checked(drawn, &opened, target, at, Language::English, check)?;
+        Some((let_go, held))
     }
 
     /// The button let go with something in the hand: the core's edits are made as one step; refused, its sentence
     /// stays where the pointer is. A new wire let go on the blank canvas opens the add list there, wired to its outlet.
     pub(super) fn hand_release(&mut self, library: &[deck_spores::registry::LibraryItem]) {
-        let Some(hand) = self.nodes.hand.take() else { return };
-        if let Some(from) = self.let_go_on_blank(&hand) {
-            if self.locked {
-                self.refuse(super::live::LOCKED.to_string());
-                self.refused = Some(self.cursor);
-            } else if !self.open_row_spore_add(self.cursor, Some(&from), false, "", library) {
-                self.refused = Some(self.cursor);
+        let edits = if let Some(path) = self.nodes.hand.cut.take() {
+            self.cut_edits(&path)
+        } else if self.nodes.hand.carry.is_some() {
+            let edits = self.carry_edits();
+            self.nodes.hand.carry = None;
+            edits
+        } else {
+            let row = self.shown().rows.get(self.row).map(|r| r.id.clone()).unwrap_or_default();
+            match self.wire_let_go() {
+                None => return,
+                Some((LetGo::Add { from, at }, _)) => {
+                    if self.locked {
+                        self.refuse(super::live::LOCKED.to_string());
+                        self.refused = Some(at);
+                    } else if !self.open_row_spore_add(at, Some(&from), false, "", library) {
+                        self.refused = Some(at);
+                    }
+                    return;
+                }
+                Some((LetGo::Refused(why), _)) => Err(why),
+                Some((LetGo::Edit(intent), held)) => Ok(match intent {
+                    WireIntent::Connect { to, .. } | WireIntent::Reconnect { to, .. } => wire_ops::let_go(&row, &held, Some((&to.spore, &to.port))),
+                    WireIntent::Cut { .. } => wire_ops::let_go(&row, &held, None),
+                }.into_iter().collect()),
             }
-            return;
-        }
-        let done = match self.hand_edits(&hand) {
+        };
+        let done = match edits {
             Ok(edits) if edits.is_empty() => return,
             Ok(_) if self.locked => Err(super::live::LOCKED.to_string()),
             Ok(edits) => Ok(edits),
@@ -282,18 +369,18 @@ impl Host {
 /// here would take or stand on (lit)
 pub fn marks(host: &Host) -> (Option<usize>, Vec<usize>) {
     let n = &host.nodes;
-    let links = 0..n.graph.links.len();
-    let Some(hand) = &n.hand else { return (None, Vec::new()) };
-    let lifted = match hand {
-        Hand::Wire(Held { lifted: Some(t), .. }) => links.clone().find(|&i| wire_ops::link_thread(&n.graph, i).as_ref() == Some(t.as_ref())),
-        _ => None,
+    let lifted = n.hand.wire.hand().and_then(|wire| wire.lifted);
+    let edits = match (&n.hand.cut, &n.hand.carry) {
+        (Some(path), _) => host.cut_edits(path),
+        (None, Some(_)) => host.carry_edits(),
+        (None, None) => return (lifted, Vec::new()),
     };
-    let lit = match (hand, host.hand_edits(hand)) {
-        (Hand::Cut(_) | Hand::Node { .. }, Ok(edits)) => {
+    let lit = match edits {
+        Ok(edits) => {
             let gone = |i: &usize| edits.iter().any(|e| matches!(e, Edit::Unwire { thread, .. } if wire_ops::link_thread(&n.graph, *i).as_ref() == Some(thread)));
-            links.filter(gone).collect()
+            (0..n.graph.links.len()).filter(gone).collect()
         }
-        _ => Vec::new(),
+        Err(_) => Vec::new(),
     };
     (lifted, lit)
 }
@@ -304,7 +391,7 @@ pub fn marks(host: &Host) -> (Option<usize>, Vec<usize>) {
 pub fn draw(d: &mut DrawList, t: &Tokens, host: &Host, cam: &Cam, canvas: Rect) {
     let (n, cursor, z) = (&host.nodes, host.cursor, cam.view.zoom);
     let r = t.size.rem(0.32) * z;
-    let Some(hand) = &n.hand else {
+    if n.hand.is_none() {
         if let Some((at, p)) = n.pin_at(cursor).and_then(|at| Some((at, n.pin_place(at)?))) {
             let pin = n.graph.nodes.get(at.0).and_then(|x| if at.1 { x.outs.get(at.2) } else { x.ins.get(at.2) });
             if let Some(pin) = pin {
@@ -312,48 +399,46 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &Host, cam: &Cam, canvas: Rect) 
             }
         }
         return;
-    };
+    }
     let show = host.shown();
     let Some(row) = show.rows.get(host.row) else { return };
     let say = |d: &mut DrawList, why: &str| controls::chip(d, t, (cursor.0 + 12.0, cursor.1 + 10.0), canvas.x + canvas.w, why, true);
-    match hand {
-        Hand::Wire(held) => {
-            let c = t.color.signals.of(held.signal);
-            let w = deck_show::weave::show_weave(show, host.row);
-            for (i, k) in wire_ops::targets(&w, row, &n.graph, held) {
-                if let Some(p) = n.pin_place((i, false, k)) {
-                    d.disc(p.0, p.1, r * 2.2, faded(c, 0.25));
-                    d.ring(p.0, p.1, r * 1.7, faded(c, 0.9));
-                }
-            }
-            let from = n.graph.node(&held.from).and_then(|i| Some((i, true, n.graph.nodes[i].outs.iter().position(|p| p.label == held.out)?))).and_then(|at| n.pin_place(at));
-            if let Some(from) = from {
-                let step = cam.unit * z;
-                let w = if cam.dir == Direction::Lr { Wire::hang(from, cursor, step) } else { Wire::drop(from, cursor, step) };
-                d.wire(&w, 1.6 * z * held.signal.weight(), c, &[]);
-                d.disc(cursor.0, cursor.1, r * 0.8, c);
-            }
-            if let Some(Err(why)) = n.pin_at(cursor).filter(|at| !at.1).map(|at| wire_ops::lands_at(&w, row, &n.graph, held, at)) {
-                say(d, &why);
+    if let Some(held) = n.hand.wire.hand().and_then(|wire| n.held(row, wire)) {
+        let c = t.color.signals.of(held.signal);
+        let w = deck_show::weave::show_weave(show, host.row);
+        for (i, k) in wire_ops::targets(&w, row, &n.graph, &held) {
+            if let Some(p) = n.pin_place((i, false, k)) {
+                d.disc(p.0, p.1, r * 2.2, faded(c, 0.25));
+                d.ring(p.0, p.1, r * 1.7, faded(c, 0.9));
             }
         }
-        Hand::Cut(path) => {
-            for p in path.windows(2) {
-                d.segment(p[0], p[1], 1.5, t.color.danger);
-            }
-            if let Err(why) = host.hand_edits(hand) {
-                say(d, &why);
-            }
+        let from = n.graph.node(&held.from).and_then(|i| Some((i, true, n.graph.nodes[i].outs.iter().position(|p| p.label == held.out)?))).and_then(|at| n.pin_place(at));
+        if let Some(from) = from {
+            let step = cam.unit * z;
+            let w = if cam.dir == Direction::Lr { Wire::hang(from, cursor, step) } else { Wire::drop(from, cursor, step) };
+            d.wire(&w, 1.6 * z * held.signal.weight(), c, &[]);
+            d.disc(cursor.0, cursor.1, r * 0.8, c);
         }
-        Hand::Node { from, .. } => {
-            let Some(body) = n.carried(hand, cursor).and_then(|i| n.drawn.get(i)).map(|(_, b)| n.on_screen(*b)) else { return };
-            let (x, y) = (body.x + cursor.0 - from.0, body.y + cursor.1 - from.1);
-            let radius = t.size.radius * 1.5 * z;
-            d.round_rect(x, y, body.w, body.h, radius, faded(t.color.text, 0.08));
-            d.outline(x, y, body.w, body.h, (radius, 1.0), faded(t.color.text, 0.8));
-            if let Err(why) = host.hand_edits(hand) {
-                say(d, &why);
-            }
+        if let Some(Err(why)) = n.pin_at(cursor).filter(|at| !at.1).map(|at| wire_ops::lands_at(&w, row, &n.graph, &held, at)) {
+            say(d, &why);
+        }
+    }
+    if let Some(path) = &n.hand.cut {
+        for p in path.windows(2) {
+            d.segment(p[0], p[1], 1.5, t.color.danger);
+        }
+        if let Err(why) = host.cut_edits(path) {
+            say(d, &why);
+        }
+    }
+    if let Some(carry) = &n.hand.carry {
+        let Some(body) = n.carried(cursor).and_then(|i| n.drawn.get(i)).map(|(_, b)| n.on_screen(*b)) else { return };
+        let (x, y) = (body.x + cursor.0 - carry.from.0, body.y + cursor.1 - carry.from.1);
+        let radius = t.size.radius * 1.5 * z;
+        d.round_rect(x, y, body.w, body.h, radius, faded(t.color.text, 0.08));
+        d.outline(x, y, body.w, body.h, (radius, 1.0), faded(t.color.text, 0.8));
+        if let Err(why) = host.carry_edits() {
+            say(d, &why);
         }
     }
 }
@@ -420,7 +505,7 @@ mod tests {
     fn a_drag_from_an_outlet_into_an_inlet_wires_them_and_a_refused_drop_says_why_at_the_pointer() {
         let mut host = host(&[]);
         press_pin(&mut host, "wall", true, "ends");
-        assert!(matches!(&host.nodes.hand, Some(Hand::Wire(h)) if h.lifted.is_none()));
+        assert!(host.nodes.hand.wire.hand().is_some_and(|h| h.lifted.is_none()));
         let glow = host.nodes.pin_place(pin(&host, "floor", false, "glow")).unwrap();
         host.pointer(glow.0, glow.1);
         let d = frame(&mut host);
@@ -443,7 +528,7 @@ mod tests {
     fn a_wired_inlet_lifts_its_wire_onto_another_inlet_or_into_nothing() {
         let mut host = host(&[wiring::thread("wall", "ends", "floor", "fire", Signal::Event)]);
         press_pin(&mut host, "floor", false, "fire");
-        assert!(matches!(&host.nodes.hand, Some(Hand::Wire(h)) if h.lifted.is_some()));
+        assert!(host.nodes.hand.wire.hand().is_some_and(|h| h.lifted.is_some()));
         assert!(marks(&host).0.is_some(), "the lifted wire hangs from the hand, not from its inlet");
         let sky = host.nodes.pin_place(pin(&host, "sky", false, "fire")).unwrap();
         host.pointer(sky.0, sky.1);
@@ -455,6 +540,21 @@ mod tests {
         host.pointer(c.x + 3.0, c.y + c.h - 3.0);
         host.release();
         assert!(wires(&host).is_empty(), "{}", host.status);
+    }
+
+    /// #1209 U5: the let-go is the host's one `LetGo` – a lifted wire let go on a node, not on the empty canvas, stays
+    #[test]
+    fn a_lifted_wire_let_go_on_a_node_stays_as_on_every_canvas() {
+        let w = wiring::thread("wall", "ends", "floor", "fire", Signal::Event);
+        let mut host = host(std::slice::from_ref(&w));
+        press_pin(&mut host, "floor", false, "fire");
+        let sky = host.nodes.graph.node("sky").unwrap();
+        let body = host.nodes.on_screen(host.nodes.drawn[sky].1);
+        host.pointer(body.x + body.w * 0.5, body.y + body.h * 0.5);
+        host.release();
+        assert!(host.nodes.hand.is_none());
+        assert_eq!(wires(&host), [w], "{}", host.status);
+        assert!(!host.bad, "{}", host.status);
     }
 
     #[test]
@@ -558,7 +658,7 @@ mod tests {
         assert!(host.context_lines().iter().any(|l| l == "By hand"), "{:?}", host.context_lines());
         let mut host = self::host(&[]);
         host.script_row_add("row-add:wire:wall.ends", false);
-        assert!(matches!(host.nodes.hand, Some(Hand::Wire(_))));
+        assert!(host.nodes.hand.wire.hand().is_some());
         host.script_row_add("row-add:wire:wall.ends", true);
         assert!(host.context.is_some(), "{}", host.status);
         let mut host = self::host(&[]);

@@ -1,8 +1,8 @@
 //! The node view's picking: a drag on the empty canvas draws a box that selects the nodes it touches (shift adds to the
 //! selection), a click on a wire pins its value beside it and a click again lets it go, and a node focused or selected
 //! asks for its tone (deck-show focus.rs; main.rs plays it when the settings allow).
-// the box select, the pinned values and the tone request are the Spores widget's (deck-spores pick.rs, state.rs)
-pub use deck_spores::pick::DRAG;
+// the box select, the pinned values and the tone request are the Spores widget's (deck-spores pick.rs, state.rs); the
+// drag step of a carried node is the canvas host's (deck-spores host.rs `Carry`)
 
 impl super::Host {
     /// a check run: a box from and to these fractions of the canvas, held; the `pin`-th wire with a value pinned
