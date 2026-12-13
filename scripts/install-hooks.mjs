@@ -1,4 +1,4 @@
-// Installs the repo's git hooks (scripts/git-hooks/) into .git/hooks – today the pre-push: Git LFS + the local deck CI
+// Installs the repo's git hooks (scripts/git-hooks/) into .git/hooks – today the pre-push: the local deck CI for a push to main
 // (scripts/deck-ci.mjs). Run once per checkout: npm run hooks
 import { copyFileSync, chmodSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
