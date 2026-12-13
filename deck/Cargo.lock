@@ -1674,6 +1674,7 @@ dependencies = [
  "deck-module",
  "deck-sequence",
  "deck-space",
+ "deck-spores",
  "deck-ui",
  "protocol",
  "serde",

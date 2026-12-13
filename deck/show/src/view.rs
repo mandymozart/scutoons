@@ -263,6 +263,8 @@ pub fn playing_text(p: &Playing) -> String {
         Playing::Piece { piece, values, .. } if values.is_empty() => piece.clone(),
         Playing::Piece { piece, values, .. } => format!("{piece} · {}", values_text(values)),
         Playing::Text { of, .. } => format!("text of {of}"),
+        Playing::Picture { of, media } if of == media => media.clone(),
+        Playing::Picture { of, media } => format!("{media}, picked by {of}"),
         Playing::Mirror { of } => format!("= {of}"),
         Playing::Black => "black".into(),
         Playing::Sent => "sent to the device".into(),
@@ -428,6 +430,7 @@ pub fn line(what: &Logged) -> String {
         }
         Logged::VoteNotOpened { row, question, why } => format!("row {row}: question {question} not opened – {why}"),
         Logged::PickMissed { row, column, piece, why } => format!("row {row}: {column} picks {piece}, missed – {why}"),
+        Logged::CanvasMissed { row, column, canvas, why } => format!("row {row}: {column} holds {canvas}, black – {why}"),
         Logged::Panicked => "PANIC – every deck below black and silent".to_string(),
         Logged::Resumed => "resumed – the decks back to the current cells".to_string(),
     }

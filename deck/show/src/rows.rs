@@ -42,6 +42,11 @@ pub const NO_STORY_PICK: &str = "A pick belongs to the story scene a cell plays 
 /// what the pick chooser says where the piece names no story scene of the chapter fetched
 pub const NO_FRONT: &str = "the piece names no story scene of the chapter – no front to pick";
 
+/// #1211: the cell inspector's line of a cell that holds a canvas: what a fire of its row plays
+pub const PLAYS: &str = "plays";
+/// a canvas cell whose canvas has picked nothing yet
+pub const NOTHING_PICKED: &str = "nothing picked yet – the row plays black";
+
 /// A cell's mode as the inspector offers it (SHOW.md §5). Device outlets' sends and looks are not authored here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -628,6 +633,21 @@ pub struct CellInspector {
     pub knobs_of: Option<String>,
     /// a `values` cell that meets another piece on the rows' path – its sentence (values.rs `warnings`)
     pub warning: Option<String>,
+    /// #1211: a cell holding a canvas – what its row's fire plays: the canvas's picked work, or [`NOTHING_PICKED`]
+    pub plays: Option<String>,
+}
+
+/// #1211: what a fire of `row` plays on `column` when its cell holds a canvas (`generator:<id>` and its use): the
+/// canvas's picked work, [`NOTHING_PICKED`], or why its results cannot be read; none: no canvas cell
+pub fn canvas_plays(show: &Show, row: &str, column: &str) -> Option<String> {
+    match show.row(row)?.cells.get(column)? {
+        Cell::Play { piece: Some(p), canvas: Some(held), .. } if p.starts_with("generator:") => Some(match show.picked(&held.slot) {
+            Ok(Some(work)) => work,
+            Ok(None) => NOTHING_PICKED.to_string(),
+            Err(why) => why,
+        }),
+        _ => None,
+    }
 }
 
 /// the knobs of `column`'s cell in `row` as scrub numbers – the cell's values over the piece's own (`knobs`: the
@@ -653,7 +673,8 @@ pub fn cell_inspector(show: &Show, row: &str, column: &str) -> Option<CellInspec
     // #551 (found in #553): a cell that asks holds no piece – the outlet's piece plays on under the question
     let asks = matches!(r.cells.get(column), Some(Cell::Ask { .. }));
     let piece = stage.filter(|_| !asks).map(|_| piece_of(r.cells.get(column)).map_or_else(|| NO_PIECE.to_string(), str::to_string));
-    let knobs_of = piece.as_ref().and_then(|_| piece_of(r.cells.get(column))).map(str::to_string);
+    // #1211: a canvas or a Library file has no knobs – only a piece the deck plays does
+    let knobs_of = piece.as_ref().and_then(|_| piece_of(r.cells.get(column))).filter(|p| !p.starts_with("generator:") && !p.starts_with("image:") && !p.starts_with("video:")).map(str::to_string);
     let warning = crate::values::warnings(show).into_iter().find(|w| w.row == row && w.column == column).map(|w| w.text);
     let shot = match r.cells.get(column) {
         Some(Cell::Play { piece: Some(p), shot, .. }) if stage.is_some() && p.starts_with("scene:") => Some(shot.as_deref().map_or_else(|| NO_SHOT.to_string(), |s| format!("{}:{s}", deck_space::rig::address::SHOT))),
@@ -666,7 +687,7 @@ pub fn cell_inspector(show: &Show, row: &str, column: &str) -> Option<CellInspec
         }),
         _ => None,
     };
-    Some(CellInspector { title: format!("cell · row {} {row} · {}", i + 1, show.outlets.iter().find(|o| o.id == column).map_or(column, |o| o.name())), modes: modes(show, row, column), piece, shot, pick, filter: cell_condition(show, row, column), knobs_of, warning })
+    Some(CellInspector { title: format!("cell · row {} {row} · {}", i + 1, show.outlets.iter().find(|o| o.id == column).map_or(column, |o| o.name())), modes: modes(show, row, column), piece, shot, pick, filter: cell_condition(show, row, column), knobs_of, warning, plays: canvas_plays(show, row, column) })
 }
 
 /// what an edit of the toons says: the one toon, or the home first and the others

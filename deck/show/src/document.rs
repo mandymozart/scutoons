@@ -61,6 +61,15 @@ pub struct Show {
 pub const READER: u32 = 4;
 
 impl Show {
+    /// #1211: the work a cell slot's canvas has picked – the results document `spore_results[slot]` read by its one
+    /// reader (deck-spores `picked_work`). `None`: the canvas has not run there, or picked nothing yet.
+    pub fn picked(&self, slot: &str) -> Result<Option<String>, String> {
+        match self.spore_results.get(slot) {
+            Some(text) => deck_spores::results::show::picked_work(&self.id, slot, text),
+            None => Ok(None),
+        }
+    }
+
     /// whether the document uses reader-4 storage: a cell's canvas use, or any canvas use data kept with the show
     /// (orphaned data included – it is preserved on purpose and an older deck must not drop it silently)
     pub fn uses_cell_canvases(&self) -> bool {

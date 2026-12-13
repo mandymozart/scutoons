@@ -156,11 +156,27 @@ fn read(doc: &Value, level: &str) -> Result<Option<Results>, String> {
     else {
         return Ok(None);
     };
+    read_text(show_id(doc)?, level, text).map(Some)
+}
+
+/// One stored results document of show `show`'s slot `level`, its owner checked.
+fn read_text(show: &str, level: &str, text: &str) -> Result<Results, String> {
     let results: Results = serde_json::from_str(text).map_err(|why| why.to_string())?;
-    if results.owner() != owner(show_id(doc)?, level) {
+    if results.owner() != owner(show, level) {
         return Err("The results belong to a different canvas use.".into());
     }
-    Ok(Some(results))
+    Ok(results)
+}
+
+/// The work of the artifact a cell's canvas has picked, read from the stored results document `text` (the show's
+/// `spore_results[level]`): what a fired row plays for a canvas cell (#1211, rule 11). The conductor reads it from its
+/// typed show document; `shown` reads it from the JSON one. `None`: nothing picked yet.
+pub fn picked_work(show: &str, level: &str, text: &str) -> Result<Option<String>, String> {
+    let results = read_text(show, level, text)?;
+    Ok(results
+        .picked()
+        .and_then(|item| item.take.artifact())
+        .map(|artifact| artifact.work.clone()))
 }
 
 /// The results document the cell's canvas holds, if any.
@@ -184,12 +200,14 @@ pub fn shown(doc: &Value, row: &str, column: &str) -> Result<Option<String>, Str
             .map(str::to_string));
     }
     let slot = slot_of(doc, row, column)?;
-    let results = read(doc, &slot.level)?;
-    Ok(results
-        .as_ref()
-        .and_then(Results::picked)
-        .and_then(|item| item.take.artifact())
-        .map(|artifact| artifact.work.clone()))
+    match doc
+        .get("spore_results")
+        .and_then(|map| map.get(&slot.level))
+        .and_then(Value::as_str)
+    {
+        Some(text) => picked_work(show_id(doc)?, &slot.level, text),
+        None => Ok(None),
+    }
 }
 
 fn store(doc: &mut Value, level: &str, results: &Results) -> Result<(), String> {
