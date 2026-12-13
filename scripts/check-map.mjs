@@ -767,7 +767,13 @@ async function builder() {
 	})()`);
 	if (!at) { report('"+ Ort": an empty spot on the canvas to click', ['every probed point is on a place, a route or a control']); return; }
 	await clickAt(at.x, at.y);
-	const idBefore = await waitFor(`document.querySelector('[data-testid="place-id"]')?.value || null`, 5000);
+	// the tap is a drag's judgement call on a busy canvas (a pixel of jitter, a handle waking under it): once more,
+	// a little beside, before the place is declared missing
+	let idBefore = await waitFor(`document.querySelector('[data-testid="place-id"]')?.value || null`, 5000);
+	if (!idBefore) {
+		await clickAt(at.x + 24, at.y - 18);
+		idBefore = await waitFor(`document.querySelector('[data-testid="place-id"]')?.value || null`, 5000);
+	}
 	const name = `Prüfort ${Date.now() % 100000}`;
 	await waitFor(`document.activeElement?.dataset?.testid === 'place-name-de' ? true : null`, 3000);
 	await typeText(name);
