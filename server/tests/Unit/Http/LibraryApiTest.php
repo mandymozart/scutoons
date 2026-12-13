@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Scutoons\Tests\Http;
 
 use Psr\Http\Message\ResponseInterface;
+use Scutoons\Domain\Access\ToonGrants;
 use Scutoons\Domain\Assets\AssetRegistry;
 use Scutoons\Domain\Auth\Sessions;
 use Scutoons\Infrastructure\AssetStorage\StoredFile;
@@ -103,8 +104,9 @@ final class LibraryApiTest extends TestCase
         $token = $this->get(Sessions::class)->create((string) $user['id']);
         self::assertSame(403, $this->request('/api/library/toons/t/chapters/2?draft=1', ['Authorization' => "Bearer $token"])->getStatusCode());
         $this->get(Roles::class)->grant((string) $user['id'], Roles::CREATOR);
-        self::assertSame(403, $this->request('/api/library/toons/t/chapters/2?draft=1', ['Authorization' => "Bearer $token"])->getStatusCode());
-        $this->get(\Scutoons\Domain\Access\ToonGrants::class)->replace((string) $user['id'], [(object) ['toon' => 't', 'access' => 'use']]);
+        $ungranted = $this->request('/api/library/toons/t/chapters/2?draft=1', ['Authorization' => "Bearer $token"]);
+        self::assertSame('toon_access_required', self::json($ungranted)['error']);
+        $this->get(ToonGrants::class)->replace((string) $user['id'], [(object) ['toon' => 't', 'access' => 'use']]);
         $r = $this->request('/api/library/toons/t/chapters/2?draft=1', ['Authorization' => "Bearer $token"]);
         self::assertSame([200, 'Zwei (neu)'], [$r->getStatusCode(), self::json($r)['title']]);
         self::assertSame('private, no-store', $r->getHeaderLine('Cache-Control'));
