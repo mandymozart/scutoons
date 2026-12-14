@@ -56,8 +56,8 @@ final class Proposals
         $changes = $data['changes'] ?? null;
         if (!is_array($changes) || $changes === [] || !array_is_list($changes)) throw new ApiError(400, 'changes_required', 'A proposal needs a list of changes.', ['field' => 'changes']);
         foreach ($changes as $i => $change) {
-            if (!is_array($change) || !in_array($change['type'] ?? null, ['catalog', 'calendar', 'asset'], true)) {
-                throw new ApiError(400, 'invalid_change', "Change $i: type must be catalog, calendar or asset.", ['field' => "changes.$i"]);
+            if (!is_array($change) || !in_array($change['type'] ?? null, ['catalog', 'calendar', 'asset', 'toon_grants'], true)) {
+                throw new ApiError(400, 'invalid_change', "Change $i: type must be catalog, calendar, asset or toon_grants.", ['field' => "changes.$i"]);
             }
         }
         $json = (string) json_encode($changes, self::JSON_FLAGS);

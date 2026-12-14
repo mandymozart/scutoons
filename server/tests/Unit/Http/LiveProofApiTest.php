@@ -93,6 +93,21 @@ final class LiveProofApiTest extends TestCase
         self::assertSame($v['facts'], self::claims($v['proof'], $v['secret'])['facts']);
     }
 
+    /** #1264: the MCP proposes an account's toon grants; the stored proposal keeps the change for the admin's Apply */
+    public function testAToonGrantsProposalIsStoredForTheAdminsApply(): void
+    {
+        [$admin] = $this->session([Roles::ADMIN], 'admin@scutoons.test');
+        [, $creatorUser] = $this->session([Roles::CREATOR], 'creator@scutoons.test');
+        $change = ['type' => 'toon_grants', 'user' => (string) $creatorUser['id'], 'email' => 'creator@scutoons.test', 'base' => [],
+            'grants' => [['toon' => 'catpope', 'access' => 'use']]];
+        $r = $this->request('POST', '/api/admin/proposals', $admin, body: ['title' => 'Cat Pope for a creator', 'changes' => [$change], 'source' => 'agent']);
+        self::assertSame(201, $r->getStatusCode(), (string) $r->getBody());
+        $id = (string) self::json($r)['proposal']['id'];
+        self::assertSame([$change], self::json($this->request('GET', "/api/admin/proposals/$id", $admin))['proposal']['changes']);
+        $r = $this->request('POST', '/api/admin/proposals', $admin, body: ['title' => 'x', 'changes' => [['type' => 'roles']]]);
+        self::assertSame(400, $r->getStatusCode(), 'still only the known kinds');
+    }
+
     public function testDraftReadsAndLiveProofUseTheSameToonGrants(): void
     {
         $store = $this->get(EntityStore::class);

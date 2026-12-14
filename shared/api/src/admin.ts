@@ -246,6 +246,12 @@ export interface AdminUserDetail extends Omit<AdminUserRow, 'codes'> {
 	clearances?: AdminClearance[];
 }
 
+/** A toon grant of an account (#301, #1264): `use` = a creator opens the toon's drafts, `owner` = also without the creator role */
+export interface AdminToonGrant {
+	toon: string;
+	access: 'use' | 'owner';
+}
+
 /** A clearance rule an admin switches on at the user (#1247): `paid` = may run paid services registered through a driver */
 export type AdminClearance = 'paid';
 
@@ -817,7 +823,10 @@ export type AdminChange =
 	| { type: 'catalog'; action: 'add'; kind: CatalogKind; id: string; label: string; fields: AdminChangeField[] }
 	| { type: 'calendar'; action: 'add'; event: Record<string, unknown> }
 	| { type: 'calendar'; action: 'update'; index: number; label: string; fields: AdminChangeField[] }
-	| { type: 'asset'; path: string; source: string | null; usages: number };
+	| { type: 'asset'; path: string; source: string | null; usages: number }
+	/** an account's toon grants (#1264), replaced as a whole: `base` = the list read, `grants` = the new one; Apply refuses
+	 *  when the list changed since (both sorted by toon) */
+	| { type: 'toon_grants'; user: string; email: string; base: AdminToonGrant[]; grants: AdminToonGrant[] };
 
 export type ProposalStatus = 'open' | 'applied' | 'dismissed';
 
@@ -1087,6 +1096,10 @@ export function createAdminApi(api: ApiClient) {
 			type Result = { status: string; changed: boolean; clearances: AdminClearance[] };
 			return on ? api.put<Result>(path) : api.delete<Result>(path);
 		},
+		/** the account's toon grants (#301): admins open every toon anyway; the list replaced as a whole (#1264) */
+		toonGrants: (id: string) => api.get<{ status: string; grants: AdminToonGrant[] }>(`/admin/users/${seg(id)}/toon-grants`),
+		setToonGrants: (id: string, grants: AdminToonGrant[]) =>
+			api.put<{ status: string; grants: AdminToonGrant[] }>(`/admin/users/${seg(id)}/toon-grants`, { grants }),
 		roles: () => api.get<{ status: string; items: RoleInfo[] }>('/admin/roles'),
 		setUserCrafts: (id: string, crafts: string[]) => api.put<{ status: string; crafts: MemberCraft[] }>(`/admin/users/${seg(id)}/crafts`, { crafts }),
 		/** team invites with crafts (given when the address's account comes; an invite signs no one up) */
