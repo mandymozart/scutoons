@@ -3,7 +3,7 @@
 	import PageHelp from '$lib/components/page-help.svelte';
 	import { page } from '$app/state';
 	import { ActionBar, Badge, Button, confirmDialog, DataTable, Field, Section, Skeleton, Toggle, type Column } from '@scutoons/ui';
-	import type { AdminReadingChapter, AdminReviewRule, AdminToonGrant, AdminUserDetail, Craft, RoleInfo } from '@scutoons/api';
+	import { sameGrants, type AdminReadingChapter, type AdminReviewRule, type AdminToonGrant, type AdminUserDetail, type Craft, type RoleInfo } from '@scutoons/api';
 	import { admin, crafts as craftsApi } from '$lib/api.ts';
 	import CraftChips from '$lib/components/craft-chips.svelte';
 	import { day, errorText, minute } from '$lib/format.ts';
@@ -106,17 +106,22 @@
 	/** the catalog's toons, then any granted toon the catalog does not list */
 	const grantRows = $derived([...toons, ...(grants ?? []).filter((g) => !toons.some((t) => t.id === g.toon)).map((g) => ({ id: g.toon, name: g.toon }))]);
 
-	async function setAccess(toon: string, access: Access) {
+	/** saves the list with one toon changed; refused when the list changed since the page read it (another admin, an
+	 *  applied proposal). A refused save puts the select back to the stored access itself (Svelte writes `value` only
+	 *  when accessOf changes). */
+	async function setAccess(select: HTMLSelectElement, toon: string, access: Access) {
 		if (!user || !grants) return;
 		const next = grants.filter((g) => g.toon !== toon);
 		if (access !== 'none') next.push({ toon, access });
 		working = 'toons';
 		try {
+			const now = (await admin.toonGrants(user.id)).grants;
+			if (!sameGrants(now, grants)) throw new Error(m['users.toons_changed_since']());
 			grants = (await admin.setToonGrants(user.id, next)).grants;
 			toaster.addToast({ message: m['users.toons_saved']({ email: user.email }), type: 'success' });
 		} catch (e) {
 			toaster.addToast({ message: errorText(e), type: 'error' });
-			grants = [...grants];
+			select.value = accessOf(toon);
 		} finally {
 			working = null;
 		}
@@ -282,7 +287,7 @@
 										aria-invalid={invalid}
 										value={accessOf(t.id)}
 										disabled={working !== null}
-										onchange={(e) => setAccess(t.id, e.currentTarget.value as Access)}
+										onchange={(e) => setAccess(e.currentTarget, t.id, e.currentTarget.value as Access)}
 										data-testid="toon-access-{t.id}"
 									>
 										<option value="none">{m['users.toon_none']()}</option>

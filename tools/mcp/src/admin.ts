@@ -461,8 +461,15 @@ export function registerAdminTools(server: McpServer, config: Config, options: {
 			const findAccount = async (ref: string): Promise<{ id: string; email: string } | null> => {
 				const wanted = ref.trim();
 				if (wanted.includes('@')) {
-					const found = (await admin.listUsers({ q: wanted, page_size: 25 })).items.find((u) => u.email.toLowerCase() === wanted.toLowerCase());
-					return found ? { id: found.id, email: found.email } : null;
+					// `q` matches part of an email: page through every match (the server caps the page size,
+					// ADMIN_MAX_PAGE_SIZE 500) until the exact address or the end
+					const exact = wanted.toLowerCase();
+					for (let page = 1; ; page++) {
+						const r = await admin.listUsers({ q: wanted, page, page_size: 500 });
+						const found = r.items.find((u) => u.email.toLowerCase() === exact);
+						if (found) return { id: found.id, email: found.email };
+						if (!r.items.length || page * r.pagination.pageSize >= r.pagination.total) return null;
+					}
 				}
 				try {
 					const { user } = await admin.getUser(wanted);

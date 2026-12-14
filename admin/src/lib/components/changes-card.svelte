@@ -95,6 +95,9 @@
 
 	// an account's toon grants (#1264): the whole list, refused when it changed since the AI read it
 	async function applyGrants(c: Extract<AdminChange, { type: 'toon_grants' }>) {
+		// the email shown comes from the stored proposal: refuse when the account's address is another now
+		const { user } = await admin.getUser(c.user);
+		if (user.email.toLowerCase() !== c.email.toLowerCase()) throw new Error(m['changes.account_changed']({ email: user.email }));
 		const { grants } = await admin.toonGrants(c.user);
 		if (!sameGrants(grants, c.base)) throw new Error(m['changes.changed_since']());
 		await admin.setToonGrants(c.user, c.grants);

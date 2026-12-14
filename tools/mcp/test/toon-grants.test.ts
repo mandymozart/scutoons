@@ -13,6 +13,8 @@ const THOMAS = { id: 'u-thomas', email: 'thomas@example.com' };
 
 function rig(grants: Record<string, { toon: string; access: 'use' | 'owner' }[]> = {}) {
 	const users = [GIULIA, THOMAS];
+	/** addresses that contain the wanted ones, listed before them */
+	const decoys = ['agiulia@example.com', 'giulia@example.com.au', 'xthomas@example.com', 'thomas@example.com.br', 'mgiulia@example.com'].map((email, i) => ({ id: `u-decoy-${i}`, email }));
 	const proposals: any[] = [];
 	const writes: string[] = [];
 	const fake = (async (url: string, init: RequestInit) => {
@@ -22,7 +24,11 @@ function rig(grants: Record<string, { toon: string; access: 'use' | 'owner' }[]>
 		if (method !== 'GET' && u.pathname !== '/api/admin/proposals') writes.push(`${method} ${u.pathname}`);
 		if (u.pathname === '/api/admin/users') {
 			const q = (u.searchParams.get('q') ?? '').toLowerCase();
-			return json({ status: 'success', items: users.filter((x) => x.email.includes(q)), pagination: { page: 1, page_size: 25, total: 1 } });
+			// newest first, the page size capped at 2 (like the server's cap): the exact address is on a later page
+			const all = [...decoys, ...users].filter((x) => x.email.includes(q));
+			const pageSize = Math.min(Number(u.searchParams.get('page_size') ?? 25), 2);
+			const page = Number(u.searchParams.get('page') ?? 1);
+			return json({ status: 'success', items: all.slice((page - 1) * pageSize, page * pageSize), pagination: { page, pageSize, total: all.length } });
 		}
 		const grantPath = /^\/api\/admin\/users\/([^/]+)\/toon-grants$/.exec(u.pathname);
 		if (grantPath) return json({ status: 'success', grants: grants[decodeURIComponent(grantPath[1])] ?? [] });
