@@ -12,6 +12,7 @@
 	import { LIVE_QUIC, LIVE_URL } from '$lib/config.ts';
 	import { getSessionContext } from '$lib/contexts/session.svelte.ts';
 	import { CameraSession } from '$lib/live-camera.svelte.ts';
+	import { cameraHand } from '$lib/live-camera-hand.ts';
 	import { cameraHref, cameraName, listHref } from '$lib/live-cameras.ts';
 	import { WASM_BASE } from '$lib/live-deck.ts';
 	import { PhoneMotion, sendPhoneMotion } from '@scutoons/live-deck/phone-motion';
@@ -46,20 +47,7 @@
 	let stopped = $state(false);
 	let stoppedTimer: ReturnType<typeof setTimeout> | undefined;
 	// the one handheld's screen, with the tap that starts both sensors (the Start buttons or one tap on the stage)
-	const hand = {
-		down: (e: PointerEvent) => s?.hand.down(e),
-		move: (e: PointerEvent) => s?.hand.move(e),
-		up: (e: PointerEvent) => s?.hand.up(e),
-		startXR: (root: HTMLElement) => {
-			tapped = true;
-			void (s && s.hand.startXR(root).finally(start));
-		},
-		startOrientation: () => {
-			tapped = true;
-			void s?.hand.startOrientation();
-			start();
-		}
-	};
+	const hand = cameraHand(s, () => (tapped = true), start);
 	/** Record / Stop (#1251 finding 7: only once the motion runs, so a take never records a phone that sends nothing) */
 	const record = () => {
 		if (!s) return;

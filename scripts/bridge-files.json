@@ -51,6 +51,7 @@
 		"shared/live-deck/src/deck-panel.ts": "adapter: a browser deck's taps and keys into the deck's own UI – the panel is the core's (deck-kit panel.rs, deck-show flashed.rs, #481)",
 		"shared/live-deck/src/deck.ts": "adapter: the browser deck – applies the core's state (the mood, the rig turns: #367, #368), hands the clock choices, keys and Web MIDI clock bytes to the core (#370)",
 		"viewer/src/lib/live-camera.svelte.ts": "adapter: a reader phone on a live session's cameras – the core's link (CameraLink) and the one handheld, the hold, the list and the flash as page state, what the browser keeps",
+		"viewer/src/lib/live-camera-hand.ts": "adapter: the camera page's pointer and Start taps to the session's handheld and the motion stream's start",
 		"viewer/src/routes/live/cameras/+page.svelte": "ui: the cameras a phone may take, as the relay shows them, with who holds each",
 		"viewer/src/routes/live/cameras/[id]/+page.svelte": "ui: one live camera's phone page – the one handheld's screen, the ask, Leave, Take it back",
 		"shared/live-deck/src/camera.ts": "adapter: a reader phone's yes, Take it back and Leave for a live camera into deck-space's relay client, its hold, the cameras and the flash out (relay-web)",
