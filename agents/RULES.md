@@ -102,7 +102,7 @@ Old section names in code comments (until 2026-11-03): "Backlog" = C · "Git, se
 
 ## G · Working with the owner
 - **G1** Steps one at a time; never re-ask an answered question. Bigger UI: drafts on the real page first (phone + desktop; the creator: desktop only), small owner-described fixes may be built. (2026-10-06 [drafts-first], 2026-11-19 [editor-style])
-- **G2** AI = the member's own Claude through the SCUTOONS MCP, no in-app AI; the AI saves drafts + a link, the member publishes / sends / applies in the browser (`save_draft` is always allowed). (2026-10-09 [mcp-byo-ai] [mcp-drafts], 2026-10-21 [mcp-draft-ok])
+- **G2** (removed 2026-12-15 [ai-drivers]: the app may run AI itself – providers as drivers of the spore canvas, #1268; no rule on drafts or confirmation replaces it.)
 - **G3** Models: used without the big AI companies' license restrictions; note the license where you use one, don't block on it. Focus: small creators. (2026-10-31 [ai-license]: "Meta is stealing from everyone …")
 
 ## H · UI (canonical text: DESIGN.md — read the part you build; the creator's host: research/redesign/panels.html)
