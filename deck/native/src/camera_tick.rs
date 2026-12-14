@@ -23,9 +23,11 @@ pub fn sensors(handles: Option<&deck_native::audio::Handles>) -> Option<Arc<Sens
 /// One per deck, on the deck's own thread, because a start is a spawn and a stop is a kill and a wait.
 pub struct Camera {
     sensors: Option<Arc<Sensors>>,
-    /// #1255: the motion reading the deck's controls took last (its version), and the phone's state said last
+    /// #1255: the motion reading the deck's controls took last (its version), the phone's state then and when it came
     #[cfg_attr(not(all(feature = "events", feature = "midi")), allow(dead_code))]
-    motion_seen: (u64, Option<deck_engine::sensors::Status>),
+    motion_seen: (u64, Option<(deck_engine::sensors::Status, std::time::Instant)>),
+    /// #1255: why the deck's motion lines wait (deck-space's `Controls::motion_wait`), on the HUD; None: none wait
+    pub(crate) motion_note: Option<String>,
     #[cfg(feature = "camera")]
     input: deck_native::camera_helper::CameraInput,
 }
@@ -36,6 +38,7 @@ impl Camera {
         Camera {
             sensors: sensors(handles),
             motion_seen: (0, None),
+            motion_note: None,
             #[cfg(feature = "camera")]
             input: deck_native::camera_helper::CameraInput::new(),
         }
@@ -60,28 +63,48 @@ impl Show {
     }
 
     /// #1255: the phone's motion (a heard `hand.motion`, in the engine's sensors) onto the deck's motion lines – a rig's
-    /// sensor wires (`Scene::controls`) – the way the browser deck maps it; a phone that denies or lacks the sensor is said
-    /// once, and a deck whose lines wait for a phone that never speaks keeps its knobs where they are.
+    /// sensor wires (`Scene::controls`) – the way the browser deck maps it. While the lines wait (no relay link, no phone,
+    /// a phone that stopped, denied or lacks the sensor) the deck says why on its HUD and in its log, once per change.
     #[cfg(all(feature = "events", feature = "midi"))]
     fn motion_step(&mut self) {
         use deck_engine::sensors::{Sensor, Status, MAX_CHANNELS};
         if self.hardware.motion_bindings().is_empty() {
+            self.camera.motion_note = None;
             return;
         }
-        let Some(sensors) = self.camera.sensors.as_ref() else { return };
         let mut v = [0.0f32; MAX_CHANNELS];
-        let Some((seen, status)) = sensors.latest(Sensor::Motion, self.camera.motion_seen.0, &mut v) else { return };
-        if self.camera.motion_seen.1 != Some(status) && status != Status::Live {
-            tracing::warn!("controls: the motion lines wait – the phone's motion is {status:?}");
+        if let Some((seen, status)) = self.camera.sensors.as_ref().and_then(|s| s.latest(Sensor::Motion, self.camera.motion_seen.0, &mut v)) {
+            self.camera.motion_seen = (seen, Some((status, std::time::Instant::now())));
+            if status == Status::Live {
+                let sample = deck_core::sensors::MotionSample::new([v[0], v[1], v[2]], [v[3], v[4], v[5]], [v[6], v[7], v[8], v[9]], 0.0);
+                let (controls, graph, hardware) = (&mut self.controls, &self.graph, &self.hardware);
+                for (path, value) in hardware.motion(&sample) {
+                    controls.set_path(graph, path, value);
+                }
+            }
         }
-        self.camera.motion_seen = (seen, Some(status));
-        if status != Status::Live {
-            return;
-        }
-        let sample = deck_core::sensors::MotionSample::new([v[0], v[1], v[2]], [v[3], v[4], v[5]], [v[6], v[7], v[8], v[9]], 0.0);
-        let (controls, graph, hardware) = (&mut self.controls, &self.graph, &self.hardware);
-        for (path, value) in hardware.motion(&sample) {
-            controls.set_path(graph, path, value);
+        // a phone's motion comes over the scene's relay link (space/deck.rs hears it); the state as the phone said it
+        #[cfg(feature = "space")]
+        let linked = self.space.as_ref().is_some_and(|s| s.join != deck_native::space::Join::Alone);
+        #[cfg(not(feature = "space"))]
+        let linked = false;
+        let age_ms = self.camera.motion_seen.1.map_or(0.0, |(_, at)| at.elapsed().as_secs_f64() * 1000.0);
+        #[cfg(feature = "live")]
+        let heard = self.camera.motion_seen.1.and_then(|(status, _)| match status {
+            Status::Live | Status::Replay => Some(protocol::MotionStatus::Live),
+            Status::Denied => Some(protocol::MotionStatus::Denied),
+            Status::Unavailable => Some(protocol::MotionStatus::Unavailable),
+            Status::Asking => None,
+        });
+        #[cfg(not(feature = "live"))]
+        let heard = None;
+        let note = self.hardware.motion_wait(linked, heard, age_ms);
+        if note != self.camera.motion_note {
+            match &note {
+                Some(n) => tracing::warn!("controls: {n}"),
+                None => tracing::info!("controls: the phone's motion moves the motion lines"),
+            }
+            self.camera.motion_note = note;
         }
     }
 

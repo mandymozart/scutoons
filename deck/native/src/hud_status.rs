@@ -59,6 +59,7 @@ impl App {
             source: Source { name: show.tempo.source.name().into(), status: show.tempo.status(), midi_out: show.tempo.clock_out().is_some() },
             outputs,
             outputs_note: show.outputs_note.clone(),
+            controls_note: show.camera.motion_note.clone(),
             sync,
             push,
             space,

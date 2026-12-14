@@ -803,6 +803,29 @@ mod tests {
         assert!(conductor.log().any(|e| matches!(&e.what, crate::conductor::Logged::Fired { row, .. } if row == "one")), "{:?}", conductor.log().collect::<Vec<_>>());
     }
 
+    /// #1255 review 2: a shake fires its wired row and replaces none of the reader's standing events – a suggestion on
+    /// another row still comes after its hold
+    #[test]
+    fn a_shake_leaves_another_rows_standing_reader_event() {
+        let mut s = parse(include_str!("../fixtures/top-toy.show.json")).unwrap();
+        let motion = spore("motion", deck_space::rig::weave::MOTION_KIND, sp::Family::Event, "Motion".into(),
+            "the phone's shake".into(), sp::Driver::Deck, &[], &[Pin::new(SHAKE_OUT, Signal::Event)], "show:top-toy/dialog", None);
+        let add = crate::rows::Edit::AddSpore { row: "dialog".into(), spore: Box::new(motion), at: sp::Point { x: 5.0, y: 2.0 }, join: None };
+        s = crate::rows::edit(&s, &add).unwrap().show;
+        let wire = thread(("motion", SHAKE_OUT), (ROW, ON_EVENT), Signal::Event, None);
+        s = crate::rows::edit(&s, &crate::rows::Edit::Wire { row: "dialog".into(), thread: wire, replaces: None }).unwrap().show;
+        let mut c = crate::conductor::Conductor::new(s);
+        assert!(!c.fire("opening", crate::conductor::Now::at(0)).is_empty());
+        // the reader's event stands on row yellowmouse-enters (suggest, held 1.5 s) ...
+        c.on_event("ch3.yellowmouse-enters", crate::conductor::Now::at(1_000));
+        // ... a shake fires dialog meanwhile ...
+        c.on_event("motion.shake", crate::conductor::Now::at(1_500));
+        assert_eq!(c.current(), Some("dialog"), "the shake fired its wired row");
+        // ... and the reader's event still stands: its suggestion comes after the hold
+        c.tick(crate::conductor::Now::at(2_500));
+        assert_eq!(c.suggestion().map(|s| s.row.as_str()), Some("yellowmouse-enters"));
+    }
+
     /// the one add's `join` wire stands in the stored threads and projects onto the added spore's inlet
     #[test]
     fn an_added_spore_can_be_joined_to_the_wire_it_grew_from() {

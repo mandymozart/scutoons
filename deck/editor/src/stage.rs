@@ -42,8 +42,9 @@ pub struct Stage {
     hardware: deck_space::controls::Controls,
     /// #1255: the played scene's own controls lines (a rig's sensor wires), loaded before the venue's MIDI text
     rig_controls: String,
-    /// #1255: the phone's motion state heard last over the relay, and what the stage said last about its motion lines
-    motion: (Option<protocol::MotionStatus>, Option<String>),
+    /// #1255: the phone's motion state heard last over the relay and when, and what the stage said last about its motion
+    /// lines
+    motion: (Option<(protocol::MotionStatus, Instant)>, Option<String>),
     pub space: Space,
     gpu: Option<SpaceGpu>,
     texture: Option<(wgpu::Texture, wgpu::TextureView, (u32, u32))>,
@@ -396,6 +397,8 @@ impl Stage {
         next.parts = std::mem::take(&mut self.parts);
         next.layer = std::mem::take(&mut self.layer);
         next.monitor = std::mem::take(&mut self.monitor);
+        // #1255: what the phone said and what the stage said about it outlive the replay (a rig without lines clears it)
+        next.motion = std::mem::take(&mut self.motion);
         next.apply.carry_missing(&mut self.apply);
         *self = next;
         self.follow_clock();
@@ -824,7 +827,7 @@ impl Stage {
     /// stage says about its motion lines when that changes (the lines that wait and why, deck-space's `motion_wait`).
     pub fn take_motion(&mut self, heard: Option<protocol::HandMotion>, linked: bool) -> Option<String> {
         if let Some(m) = heard {
-            self.motion.0 = Some(m.status);
+            self.motion.0 = Some((m.status, Instant::now()));
             if let Some(sample) = deck_space::controls::hand_sample(&m) {
                 let hits: Vec<(String, f32)> = self.hardware.motion(&sample).map(|(p, v)| (p.to_string(), v)).collect();
                 for (path, normalized) in hits {
@@ -832,13 +835,17 @@ impl Stage {
                 }
             }
         }
-        let wait = self.hardware.motion_wait(linked, self.motion.0);
+        // a phone that stopped sending (or left) is said once its newest sample is older than deck-space's MOTION_STALE_MS
+        let (heard, age_ms) = self.motion.0.map_or((None, 0.0), |(status, at)| (Some(status), at.elapsed().as_secs_f64() * 1000.0));
+        let wait = self.hardware.motion_wait(linked, heard, age_ms);
         if wait == self.motion.1 {
             return None;
         }
         let said = self.motion.1.is_some();
         self.motion.1 = wait.clone();
-        wait.or_else(|| said.then(|| "the phone's motion moves the rig's motion lines".to_string()))
+        let moving = !self.hardware.motion_bindings().is_empty();
+        // the wait is over: the phone moves the lines, or the lines are gone (the status line clears)
+        wait.or_else(|| said.then(|| if moving { "the phone's motion moves the rig's motion lines".to_string() } else { String::new() }))
     }
 
     pub fn load_hardware_midi(&mut self, patch: &str) {
