@@ -30,6 +30,12 @@ The owner's remarks while deck-unification ran. One planning session turns them 
 - #1246 Default character rig rework: a replaceable default; Cat Pope, Yellow Bubu, Orange Bubu and Fox Crow rigged and built.
 - #1252 Universal weaves: what every canvas can run (owner 2026-12-13: "i am aiming for universal weaves"); follows
   #1208 U7 (b), the rig's stored canvas part, which is built in this order.
+- Motion to events (owner 2026-12-14, on #1255): a spore on top of Motion that turns its values into events by rules
+  (acceleration above a value, a position reached, a position change), maybe in a factory bundle. The built-in Shake
+  stays ("i think it is still useful"). Plan with #1252.
+- #1244's check showed four rough edges in the camera panel's typeaheads: raw addresses instead of the book's names,
+  the empty holders a and b offered as targets, long picks cut off, the follow row scrolled out of view.
+- #1209 U7: Find becomes the event spore's address field; a design picture of the card first (owner 2026-12-13).
 - #1250 Epic: Performance Ready (owner 2026-12-13): #272 crossfade between scenes, #273 directed scene transitions,
   #669 the world map builder as a Scene tab ("highly useful for the performance").
 
