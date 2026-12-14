@@ -409,7 +409,15 @@
 		"clearance_paid": "May run paid services",
 		"clearance_paid_hint": "Paid spores registered through a driver (gen-AI services, a rented GPU) run for this account while the switch is on.",
 		"clearance_on": "{email} may run paid services.",
-		"clearance_off": "{email} may no longer run paid services."
+		"clearance_off": "{email} may no longer run paid services.",
+		"section_toons": "Toon access",
+		"toons_admin": "Admins open every toon.",
+		"toon_none": "No access",
+		"toon_use": "Use",
+		"toon_use_hint": "Opens the toon's drafts with the creator role.",
+		"toon_owner": "Owner",
+		"toon_owner_hint": "Opens the toon's drafts, also without the creator role.",
+		"toons_saved": "Toon access saved for {email}."
 	},
 	"reading": {
 		"title": "Reading",
@@ -955,6 +963,7 @@
 		"undo_catalog": "Undo: History on the catalog page",
 		"catalog_new": "New {kind}",
 		"exists_since": "The entry exists already (made since the proposal).",
+		"toon_grants": "Toon access",
 		"calendar_new": "New calendar entry",
 		"calendar_entry": "Calendar",
 		"calendar_draft": "Saved as a draft – publish it on the Calendar page",
