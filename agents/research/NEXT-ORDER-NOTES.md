@@ -50,6 +50,17 @@ The owner's remarks while deck-unification ran. One planning session turns them 
 - #1250 Epic: Performance Ready (owner 2026-12-13): #272 crossfade between scenes, #273 directed scene transitions,
   #669 the world map builder as a Scene tab ("highly useful for the performance").
 
+## Carried over from the closed epics (owner 2026-12-14: "close the epics, and move the remaining tickets to the new order. we will need to allocate them to epics with that orders planning")
+
+The epics of deck-unification are closed (#1069, #1156, #1016, #626). Their open tickets keep the relation to the closed
+epic (sub-issue link or the body's "Part of epic") and wait here; the next order's planning gives each one its new epic.
+
+- From #1156 The Spore canvas: #1215 (the camera run, behind #1263), #1259, #1260, #1261 (from the #1200 audit), #1160
+  (proposal: scoped reruns from a self onChanged spore). Also from the audit: #1262.
+- From #1016 Scenes: #272, #273 (both planned under #1250 Performance Ready), #849 (epic: what travels between containers).
+- From #626 Web backend redesign: #903 (epic: Redesign lap 3) with the deck review tickets #906 to #916; #1028, #1048,
+  #1051, #1068 (stages C, F, I); #872; #835; #800, #801, #802; #770, #771; #669 (planned under #1250).
+
 ## After this order (owner: test first, then bug fixes and redesigns)
 
 - Device runs: #1214, #1215, #848 (phone and camera).
