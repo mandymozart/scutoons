@@ -38,7 +38,10 @@ final class CanvasSourceAccess
         $toons = match ($key->kind) {
             'chapter' => [$key->toon],
             'rig' => [$this->rigToon((string) $key->id)],
-            'show', 'experience' => $this->storedToons($key),
+            'show', 'experience' => [
+                ...$this->storedToons($key),
+                ...(is_array($content->toons ?? null) ? $content->toons : []),
+            ],
             default => [],
         };
         $toons = array_values(array_unique(array_filter($toons, static fn(mixed $toon): bool =>

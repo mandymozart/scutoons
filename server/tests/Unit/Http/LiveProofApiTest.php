@@ -227,6 +227,24 @@ final class LiveProofApiTest extends TestCase
         self::assertSame(200, $r->getStatusCode(), (string) $r->getBody());
     }
 
+    public function testNewShowCanvasSaveRequiresTheIncomingHomeToon(): void
+    {
+        $store = $this->get(EntityStore::class);
+        foreach (['lane-home', 'lane-source'] as $toon) {
+            $store->insert(EntityKey::parse("toon:$toon"), '{}', null, 'draft', null);
+        }
+        [$auth, $user] = $this->session([Roles::LIVE], 'new-show-canvas@scutoons.test');
+        $this->get(ToonGrants::class)->replace((string) $user['id'], [(object) ['toon' => 'lane-source', 'access' => 'owner']]);
+        $show = ['id' => 'new-canvas-show', 'toons' => ['lane-home'], 'rows' => [[
+            'id' => 'row', 'weave' => ['spores' => [['kind' => 'event:library', 'address' => 'library:lane-source/scene:nave']]],
+        ]]];
+
+        $r = $this->request('PUT', '/api/shows/new-canvas-show', $auth, body: ['content' => $show]);
+        self::assertSame(403, $r->getStatusCode(), (string) $r->getBody());
+        self::assertStringContainsString('This needs access to every toon involved.', (string) $r->getBody());
+        self::assertNull($store->latest('show:new-canvas-show'));
+    }
+
     public function testChapterSaveAndRestoreRequireTheSameToonAsItsLibrarySource(): void
     {
         $store = $this->get(EntityStore::class);
