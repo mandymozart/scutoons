@@ -23,6 +23,9 @@ pub fn sensors(handles: Option<&deck_native::audio::Handles>) -> Option<Arc<Sens
 /// One per deck, on the deck's own thread, because a start is a spawn and a stop is a kill and a wait.
 pub struct Camera {
     sensors: Option<Arc<Sensors>>,
+    /// #1255: the motion reading the deck's controls took last (its version), and the phone's state said last
+    #[cfg_attr(not(all(feature = "events", feature = "midi")), allow(dead_code))]
+    motion_seen: (u64, Option<deck_engine::sensors::Status>),
     #[cfg(feature = "camera")]
     input: deck_native::camera_helper::CameraInput,
 }
@@ -32,6 +35,7 @@ impl Camera {
     pub fn new(handles: Option<&deck_native::audio::Handles>) -> Camera {
         Camera {
             sensors: sensors(handles),
+            motion_seen: (0, None),
             #[cfg(feature = "camera")]
             input: deck_native::camera_helper::CameraInput::new(),
         }
@@ -43,6 +47,8 @@ impl Show {
     /// (`Controls::camera`) drive their parameters in the same frame the sensors got the sample. A build without the
     /// step still names the field, so main.rs keeps no branch for a camera it does not carry.
     pub(crate) fn camera_tick(&mut self) {
+        #[cfg(all(feature = "events", feature = "midi"))]
+        self.motion_step();
         #[cfg(all(feature = "camera", feature = "events", feature = "midi", feature = "live"))]
         self.camera_step();
         #[cfg(not(all(feature = "camera", feature = "events", feature = "midi", feature = "live")))]
@@ -50,6 +56,32 @@ impl Show {
             let _ = &self.camera.sensors;
             #[cfg(feature = "camera")]
             let _ = &self.camera.input;
+        }
+    }
+
+    /// #1255: the phone's motion (a heard `hand.motion`, in the engine's sensors) onto the deck's motion lines – a rig's
+    /// sensor wires (`Scene::controls`) – the way the browser deck maps it; a phone that denies or lacks the sensor is said
+    /// once, and a deck whose lines wait for a phone that never speaks keeps its knobs where they are.
+    #[cfg(all(feature = "events", feature = "midi"))]
+    fn motion_step(&mut self) {
+        use deck_engine::sensors::{Sensor, Status, MAX_CHANNELS};
+        if self.hardware.motion_bindings().is_empty() {
+            return;
+        }
+        let Some(sensors) = self.camera.sensors.as_ref() else { return };
+        let mut v = [0.0f32; MAX_CHANNELS];
+        let Some((seen, status)) = sensors.latest(Sensor::Motion, self.camera.motion_seen.0, &mut v) else { return };
+        if self.camera.motion_seen.1 != Some(status) && status != Status::Live {
+            tracing::warn!("controls: the motion lines wait – the phone's motion is {status:?}");
+        }
+        self.camera.motion_seen = (seen, Some(status));
+        if status != Status::Live {
+            return;
+        }
+        let sample = deck_core::sensors::MotionSample::new([v[0], v[1], v[2]], [v[3], v[4], v[5]], [v[6], v[7], v[8], v[9]], 0.0);
+        let (controls, graph, hardware) = (&mut self.controls, &self.graph, &self.hardware);
+        for (path, value) in hardware.motion(&sample) {
+            controls.set_path(graph, path, value);
         }
     }
 

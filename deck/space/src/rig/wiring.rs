@@ -86,15 +86,7 @@ impl WireWorld {
     /// Whether this spore reads the sensor value `source` (#1255): a motion node every `motion:` value, a camera node
     /// its own sensor's (`camera.face`: `face:`, `camera.motion`: `frame:`; its sensor is its `address` on a view).
     pub fn reads_sensor(&self, source: &str) -> bool {
-        match self.source {
-            "motion" => deck_core::sensors::MOTION_VALUE_ORDER.contains(&source),
-            "camera" => match self.address.as_deref() {
-                Some("camera.face") => deck_core::sensors::CAMERA_FACE_ORDER.contains(&source),
-                Some("camera.motion") => deck_core::sensors::CAMERA_MOTION_ORDER.contains(&source),
-                _ => false,
-            },
-            _ => false,
-        }
+        super::address::reads_sensor(source, Some(self.source), self.address.as_deref())
     }
 
     /// The values a motion or camera spore offers as control outlets (#1255), in deck-core's order; none for the rest.

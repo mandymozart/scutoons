@@ -161,6 +161,14 @@ impl MotionAxis {
     }
 }
 
+/// #1255: a phone's `hand.motion` as one motion sample (its ten channels: acceleration x y z, rotation rate x y z,
+/// orientation x y z w, protocol's `HAND_MOTION_CHANNELS`); None while it is not live or says fewer channels.
+pub fn hand_sample(m: &protocol::HandMotion) -> Option<MotionSample> {
+    let v: Vec<f32> = m.v.iter().map(|x| *x as f32).collect();
+    (m.status == protocol::MotionStatus::Live && v.len() >= protocol::HAND_MOTION_CHANNELS)
+        .then(|| MotionSample::new([v[0], v[1], v[2]], [v[3], v[4], v[5]], [v[6], v[7], v[8], v[9]], m.t))
+}
+
 /// A folded motion value bound to a path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MotionBinding {
@@ -610,6 +618,24 @@ impl Controls {
         self.motion_bindings.iter().filter_map(move |b| values.get(b.axis.address()).map(|v| (b.path.as_str(), b.axis.norm(v))))
     }
 
+    /// #1255: what a deck says while its motion lines (a rig's sensor wires) wait: None when it has none or a phone's
+    /// motion is live; else which lines wait and why – no relay link (`linked`), no phone heard, or the phone's state.
+    pub fn motion_wait(&self, linked: bool, heard: Option<protocol::MotionStatus>) -> Option<String> {
+        let first = self.motion_bindings.first()?;
+        let lines = match self.motion_bindings.len() {
+            1 => format!("motion {} → {}", first.axis.name(), first.path),
+            n => format!("{n} motion lines"),
+        };
+        let why = match (linked, heard) {
+            (_, Some(protocol::MotionStatus::Live)) => return None,
+            (false, _) => "this deck has no relay link a phone's motion comes over",
+            (true, None) => "no phone in the session sends its motion",
+            (true, Some(protocol::MotionStatus::Denied)) => "the phone denied its motion sensor",
+            (true, Some(protocol::MotionStatus::Unavailable)) => "the phone has no motion sensor",
+        };
+        Some(format!("{lines}: {why}"))
+    }
+
     /// One camera sample: each bound channel's path and its control value 0..1, like a bound MIDI control. The fold is
     /// deck-core's (`fold_camera`); never allocates.
     pub fn camera<'a>(&'a self, sample: &CameraSample) -> impl Iterator<Item = (&'a str, f32)> + 'a {
@@ -680,7 +706,13 @@ impl Controls {
         self.camera_bindings.clear();
         self.assigned = [[None; 2]; 2];
         let mut bad = Vec::new();
+        // #1255 review: a line twice (a stored one equal to a rig's canvas line) binds once
+        let mut seen: Vec<&str> = Vec::new();
         for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            if seen.contains(&line) {
+                continue;
+            }
+            seen.push(line);
             let w: Vec<&str> = line.split_whitespace().collect();
             let ok = match w.as_slice() {
                 ["cc", ch, cc, path] => match (ch.parse::<u8>(), cc.parse::<u16>(), self.index(path)) {
@@ -856,6 +888,24 @@ mod tests {
     }
 
     /// #1255: the rig's own lines load with the stored ones, and the store keeps only its own
+    #[test]
+    fn a_heard_phone_motion_moves_the_motion_lines_and_a_waiting_deck_says_why() {
+        let mut c = Controls::new(&["voice.ratio"]);
+        assert!(c.load_text("motion tilt.x voice.ratio\nmotion tilt.x voice.ratio\n").is_empty());
+        assert_eq!(c.motion_bindings().len(), 1, "a line twice binds once");
+        assert_eq!(c.motion_wait(false, None).as_deref(), Some("motion tilt.x → voice.ratio: this deck has no relay link a phone's motion comes over"));
+        assert!(c.motion_wait(true, None).unwrap().ends_with("no phone in the session sends its motion"));
+        assert!(c.motion_wait(true, Some(protocol::MotionStatus::Denied)).unwrap().ends_with("denied its motion sensor"));
+        assert_eq!(c.motion_wait(true, Some(protocol::MotionStatus::Live)), None);
+        let heard = protocol::HandMotion { t: 1_000.0, status: protocol::MotionStatus::Live, v: vec![4.905, 0.0, 9.81, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0] };
+        let sample = hand_sample(&heard).expect("a live sample");
+        let hits: Vec<(&str, f32)> = c.motion(&sample).collect();
+        assert_eq!(hits.len(), 1);
+        assert!((hits[0].1 - 0.75).abs() < 1e-3, "{hits:?}");
+        assert!(hand_sample(&protocol::HandMotion { status: protocol::MotionStatus::Denied, v: Vec::new(), ..heard }).is_none());
+        assert_eq!(Controls::new(&["voice.ratio"]).motion_wait(false, None), None, "no motion lines: nothing to say");
+    }
+
     #[test]
     fn own_text_leaves_the_rigs_lines_out() {
         let mut c = Controls::new(&["voice.cutoff", "voice.gain"]);

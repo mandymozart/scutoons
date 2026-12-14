@@ -581,8 +581,24 @@ impl Bundle {
     }
 
     /// Node `node` of track `track` removed from its instrument, its cables with it.
+    /// #1255 review: a sensor route (`motion:tilt.x` → a knob) goes with the last node reading its sensor in the track it
+    /// lands in – no route outlives its Motion or Camera spore.
     pub fn node_removed(&self, track: &str, node: &str) -> Result<Bundle, String> {
-        self.on_instrument(track, &Op::RemoveNode { id: node.to_string() })
+        let mut next = self.on_instrument(track, &Op::RemoveNode { id: node.to_string() })?;
+        let read = |b: &Bundle, r: &super::Route| match Address::leaf(&r.to) {
+            Ok(Leaf::Port { track: Some(t), .. }) => b.track_nodes(&t).is_none_or(|nodes| super::address::sensor_read_by(&r.from, nodes)),
+            _ => true,
+        };
+        let keep: Vec<bool> = next.rig.routes.iter().map(|r| !super::address::sensor_source(&r.from) || read(&next, r)).collect();
+        let mut kept = keep.into_iter();
+        next.rig.routes.retain(|_| kept.next().unwrap_or(true));
+        Ok(next)
+    }
+
+    /// the nodes of track `track`'s instrument; None: no such track or instrument
+    pub(super) fn track_nodes(&self, track: &str) -> Option<&[crate::scene::NodeDef]> {
+        let t = self.rig.tracks.iter().find(|t| t.id == track)?;
+        self.instruments.iter().find(|i| i.id == t.instrument).map(|i| i.nodes.as_slice())
     }
 
     /// A track playing `instrument` added to the rig under a fresh id from the instrument's (the instrument joins the
@@ -593,7 +609,8 @@ impl Bundle {
             next.instruments.push(instrument.clone());
         }
         let base: String = instrument.id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect();
-        let id = fresh(&base, &self.rig.tracks.iter().map(|t| t.id.clone()).collect::<Vec<_>>());
+        let taken: Vec<String> = self.rig.tracks.iter().map(|t| t.id.clone()).chain(super::address::RESERVED_SCOPES.iter().map(|s| s.to_string())).collect();
+        let id = fresh(&base, &taken);
         Ok((next.on_rig(&Op::AddTrack { id: id.clone(), instrument: instrument.id.clone(), preset: None })?, id))
     }
 

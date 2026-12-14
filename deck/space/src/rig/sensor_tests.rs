@@ -107,3 +107,44 @@ fn a_sensor_address_is_a_source_only() {
     assert_eq!(crate::controls::sensor_line("frame:luma", "a_b.c").as_deref(), Some("camera luma a_b.c"));
     assert_eq!(crate::controls::sensor_line("sound:level", "a_b.c"), None);
 }
+
+/// #1255 review 1: the motion spore removed takes its sensor routes along – no line, no motion asked at Start
+#[test]
+fn removing_the_motion_spore_drops_its_sensor_routes() {
+    let bundle = add(&Bundle::core("character.catpope").unwrap().unwrap(), MOTION_KIND);
+    let motion = bundle.spores("drone").unwrap().spores.iter().find(|s| s.label == "Motion").unwrap().id.clone();
+    let (knob, _) = drone_knob(&bundle);
+    let wired = bundle.connect_spore_wire("drone", &end(&motion, "motion:tilt.x"), &knob).unwrap();
+    let gone = wired.node_removed("drone", &motion).unwrap();
+    assert!(!gone.rig.routes.iter().any(|r| r.from == "motion:tilt.x"), "{:?}", gone.rig.routes);
+    assert_eq!(gone.play(None, None).unwrap().controls, "");
+    // a route without a reader (an older document) is left out by the flatten and said in its notes
+    let mut stale = gone.clone();
+    stale.rig.routes.push(super::Route { from: "motion:tilt.x".into(), to: format!("drone:{}.{}", knob.spore, knob.port), scale: 1.0, offset: 0.0 });
+    let flat = stale.play(None, None).unwrap();
+    assert_eq!(flat.controls, "");
+    assert!(flat.notes.iter().any(|n| n.contains("no node reading motion:tilt.x")), "{:?}", flat.notes);
+}
+
+/// #1255 review 5: a sensor route's scale and offset are not carried by the controls line – said, not dropped silently
+#[test]
+fn a_sensor_routes_scale_is_named_in_the_notes() {
+    let bundle = add(&Bundle::core("character.catpope").unwrap().unwrap(), MOTION_KIND);
+    let motion = bundle.spores("drone").unwrap().spores.iter().find(|s| s.label == "Motion").unwrap().id.clone();
+    let (knob, _) = drone_knob(&bundle);
+    let mut wired = bundle.connect_spore_wire("drone", &end(&motion, "motion:tilt.x"), &knob).unwrap();
+    wired.rig.routes.iter_mut().filter(|r| r.from == "motion:tilt.x").for_each(|r| r.scale = 0.5);
+    let flat = wired.play(None, None).unwrap();
+    assert!(flat.controls.starts_with("motion tilt.x "), "{}", flat.controls);
+    assert!(flat.notes.iter().any(|n| n.contains("scale 0.5")), "{:?}", flat.notes);
+}
+
+/// #1255 review 4: a new track never takes a reserved scope's name
+#[test]
+fn a_new_track_skips_the_reserved_scopes() {
+    let bundle = Bundle::core("character.catpope").unwrap().unwrap();
+    let mut motion = bundle.instruments[0].clone();
+    motion.id = "motion".into();
+    let (_, id) = bundle.track_added(&motion).unwrap();
+    assert_eq!(id, "motion2");
+}

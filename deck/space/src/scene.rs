@@ -164,6 +164,10 @@ pub fn sandbox(name: &str) -> Option<&'static str> {
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Scene {
+    /// #1255: the rig's sensor wires as the deck's controls lines (`motion tilt.x drone_drone.freq`, controls.rs
+    /// `sensor_line`): a played rig's (`Played::controls`) and, renamed under each member's prefix, a resolved scene's
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub controls: String,
     #[serde(default, rename = "item", skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<crate::scene_parts::ScenePart>,
     #[serde(default)]

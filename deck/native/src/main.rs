@@ -638,7 +638,7 @@ impl Show {
             Default::default()
         });
         #[cfg(all(feature = "events", feature = "midi"))]
-        let hardware = environment.controls(&graph);
+        let hardware = environment.controls(&graph, &scene.controls);
         #[cfg(feature = "outputs")]
         let (outputs, outputs_note) = deck_native::outputs::start_scene(
             scene.outputs.as_ref().map(|table| (table, args.scene.as_deref().filter(|p| p.exists()).and_then(|p| p.parent()))),

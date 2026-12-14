@@ -129,9 +129,9 @@ export class Hands {
 	/** The deck's knobs changed (a rig's, or none again, #191, #360): the controls follow, with the being's
 	 *  stick pairs (null = the defaults), the knobs as the core answered them. The selection goes back to the master section. */
 	useParams(specs: Record<string, Spec>, sticks: [string, string][] | null, rigText = '') {
-		this.c.set_deck(JSON.stringify(Object.entries(specs).map(([path, s]) => ({ ...s, path }))), sticks ? sticks.flat() : []); this.rigText = rigText;
+		this.c.set_deck(JSON.stringify(Object.entries(specs).map(([path, s]) => ({ ...s, path }))), sticks ? sticks.flat() : []); const had = this.rigText; this.rigText = rigText; // #1255: a rig without lines after one with them reloads too
 		// #1215 U13: the rig plays after the page read the mappings – re-read the stored text with the new knobs (none: keep them)
-		const stored = this.key ? this.store.get(this.key) : null; if (stored !== null || rigText) this.problems = this.c.load_text(rigText + (stored ?? ''));
+		const stored = this.key ? this.store.get(this.key) : null; if (stored !== null || rigText || had) this.problems = this.c.load_text(rigText + (stored ?? ''));
 		this.selection = this.c.selection();
 	}
 

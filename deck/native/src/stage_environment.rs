@@ -38,15 +38,18 @@ impl StageEnvironment {
     }
 
     #[cfg(all(feature = "events", feature = "midi"))]
-    pub fn controls(&self, graph: &deck_space::graph::Graph) -> deck_space::controls::Controls {
+    /// The deck's controls: the scene's own lines first (#1255: a rig's sensor wires, `Scene::controls`), then the venue's
+    /// MIDI text. A line the deck cannot use is said, never dropped silently.
+    pub fn controls(&self, graph: &deck_space::graph::Graph, scene: &str) -> deck_space::controls::Controls {
         let paths: Vec<_> = graph.nodes.iter().flat_map(|node| {
             node.kind.inputs().iter()
                 .filter(|port| port.ty == deck_space::graph::PortType::Control)
                 .map(move |port| format!("{}.{}", node.id, port.name))
         }).collect();
         let mut controls = deck_space::controls::Controls::new(&paths);
-        if let Some(venue) = self.venue() {
-            controls.load_text(&venue.midi);
+        let venue = self.venue().map(|venue| venue.midi.as_str()).unwrap_or_default();
+        for line in controls.load_text(&format!("{scene}{venue}")) {
+            tracing::warn!("controls: '{line}' is no line this deck can use – left out");
         }
         controls
     }

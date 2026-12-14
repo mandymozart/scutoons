@@ -40,6 +40,10 @@ pub struct Stage {
     pub part_cdn: String,
     pub controls: Controls,
     hardware: deck_space::controls::Controls,
+    /// #1255: the played scene's own controls lines (a rig's sensor wires), loaded before the venue's MIDI text
+    rig_controls: String,
+    /// #1255: the phone's motion state heard last over the relay, and what the stage said last about its motion lines
+    motion: (Option<protocol::MotionStatus>, Option<String>),
     pub space: Space,
     gpu: Option<SpaceGpu>,
     texture: Option<(wgpu::Texture, wgpu::TextureView, (u32, u32))>,
@@ -435,6 +439,7 @@ impl Stage {
 
     fn start(ready: Ready, volume: f32, live: bool, cue_mix: f32, playing: bool, part_cdn: String) -> Stage {
         let Ready { report, bundle, knobs: played_knobs, strips: played_strips, sum, scene, graph, tempo: tempo_cfg, space_node: node, ports, groups, reach, played: _ } = ready;
+        let rig_controls = scene.controls.clone();
         let tempo_cfg = if live { tempo_cfg.preview() } else { tempo_cfg };
         let mut handles = None;
         let mut cue = None;
@@ -564,12 +569,13 @@ impl Stage {
         }).collect();
         let mut hardware = deck_space::controls::Controls::new(&paths);
         use deck_native::stage_environment::StageEnvironment;
-        if let Ok(environment) = StageEnvironment::read(&StageEnvironment::path()) {
-            if let Some(venue) = environment.venue() { hardware.load_text(&venue.midi); }
+        let venue = StageEnvironment::read(&StageEnvironment::path()).ok().and_then(|e| e.venue().map(|v| v.midi.clone())).unwrap_or_default();
+        for line in hardware.load_text(&format!("{rig_controls}{venue}")) {
+            tracing::warn!("controls: '{line}' is no line this stage can use – left out");
         }
         let mut apply = crate::inspector::ApplyView::default();
         apply.replace_replay(report);
-        Stage { apply, part_cdn, controls, hardware, space, gpu: None, texture: None, pixel: None, pixel_buf: None, still: false, still_buf: None, tempo, handles, _audio: audio, _events: events, origin_ns: clock::now_ns(), story_seconds: 0.0, rate, started: Instant::now(), knobs, audio: audio_name, base: bundle.clone(), bundle, parts: std::collections::BTreeMap::new(), visible: vec![true; ports.len()], ports, node_ids, kinds, strips, inner, sends, master, master_peak: [0.0; 2], master_max: 0.0, volume, path: Vec::new(), opened: Vec::new(), core_node: node, groups, reach, scene: None, played_scene: None, dark: false, silent: Default::default(), beat: None, pill: None, per_bar: deck_core::units::PER_BAR, own_background, over: None, playing, layer: LiveLayer::default(), monitor: Monitor::default(), on_cue, clock_source, far, midi, live, cue, cue_mix, prelisten: None }
+        Stage { apply, part_cdn, controls, hardware, rig_controls, motion: (None, None), space, gpu: None, texture: None, pixel: None, pixel_buf: None, still: false, still_buf: None, tempo, handles, _audio: audio, _events: events, origin_ns: clock::now_ns(), story_seconds: 0.0, rate, started: Instant::now(), knobs, audio: audio_name, base: bundle.clone(), bundle, parts: std::collections::BTreeMap::new(), visible: vec![true; ports.len()], ports, node_ids, kinds, strips, inner, sends, master, master_peak: [0.0; 2], master_max: 0.0, volume, path: Vec::new(), opened: Vec::new(), core_node: node, groups, reach, scene: None, played_scene: None, dark: false, silent: Default::default(), beat: None, pill: None, per_bar: deck_core::units::PER_BAR, own_background, over: None, playing, layer: LiveLayer::default(), monitor: Monitor::default(), on_cue, clock_source, far, midi, live, cue, cue_mix, prelisten: None }
     }
 
     /// A show went live or ended (#630): what plays here becomes a preview on the cue, or plays on its outlets again –
@@ -802,14 +808,41 @@ impl Stage {
     fn take_hardware_midi(&mut self, bytes: &[u8]) -> bool {
         let deck_space::controls::Midi::Set(path, normalized) = self.hardware.midi(bytes) else { return false };
         let path = path.to_string();
-        let Some((node, port, _, _)) = self.slot(&path) else { return false };
+        self.set_normalized(&path, normalized)
+    }
+
+    /// a mapped control's 0..1 onto its slot's range (a MIDI line's, a motion line's)
+    fn set_normalized(&mut self, path: &str, normalized: f32) -> bool {
+        let Some((node, port, _, _)) = self.slot(path) else { return false };
         let kind = self.kinds[node];
         let value = params::spec(kind, kind.inputs()[port].name).value(normalized);
-        self.set_slot(&path, value)
+        self.set_slot(path, value)
+    }
+
+    /// #1255: a phone's motion heard over the relay (`heard`, the newest since the last frame) onto the played scene's
+    /// motion lines – a rig's tilt wire moves its knob here as on the browser deck. `linked`: a relay link stands. What the
+    /// stage says about its motion lines when that changes (the lines that wait and why, deck-space's `motion_wait`).
+    pub fn take_motion(&mut self, heard: Option<protocol::HandMotion>, linked: bool) -> Option<String> {
+        if let Some(m) = heard {
+            self.motion.0 = Some(m.status);
+            if let Some(sample) = deck_space::controls::hand_sample(&m) {
+                let hits: Vec<(String, f32)> = self.hardware.motion(&sample).map(|(p, v)| (p.to_string(), v)).collect();
+                for (path, normalized) in hits {
+                    self.set_normalized(&path, normalized);
+                }
+            }
+        }
+        let wait = self.hardware.motion_wait(linked, self.motion.0);
+        if wait == self.motion.1 {
+            return None;
+        }
+        let said = self.motion.1.is_some();
+        self.motion.1 = wait.clone();
+        wait.or_else(|| said.then(|| "the phone's motion moves the rig's motion lines".to_string()))
     }
 
     pub fn load_hardware_midi(&mut self, patch: &str) {
-        self.hardware.load_text(patch);
+        self.hardware.load_text(&format!("{}{patch}", self.rig_controls));
         if patch.is_empty() { return; }
         if let Some(handles) = &mut self.handles {
             let update = if let Some(events) = &mut self._events {

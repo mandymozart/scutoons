@@ -53,6 +53,29 @@ pub fn sensor_source(address: &str) -> bool {
     MOTION_VALUE_ORDER.iter().chain(CAMERA_FACE_ORDER.iter()).chain(CAMERA_MOTION_ORDER.iter()).any(|known| *known == address)
 }
 
+/// Whether a world node (its `source`, and a camera's `sensor` param: `camera.face`, `camera.motion`) reads the sensor
+/// value `source` (#1255): a motion node every `motion:` value, a camera node its own sensor's. A sensor route stands
+/// only while such a reader stands in its track (`Bundle::node_removed`, flatten).
+pub fn reads_sensor(source: &str, world: Option<&str>, sensor: Option<&str>) -> bool {
+    use deck_core::sensors::{CAMERA_FACE_ORDER, CAMERA_MOTION_ORDER, MOTION_VALUE_ORDER};
+    match (world, sensor) {
+        (Some("motion"), _) => MOTION_VALUE_ORDER.contains(&source),
+        (Some("camera"), Some("camera.face")) => CAMERA_FACE_ORDER.contains(&source),
+        (Some("camera"), Some("camera.motion")) => CAMERA_MOTION_ORDER.contains(&source),
+        _ => false,
+    }
+}
+
+/// Whether one of `nodes` is a world node reading the sensor value `source` ([`reads_sensor`]).
+pub fn sensor_read_by<'a>(source: &str, nodes: impl IntoIterator<Item = &'a crate::scene::NodeDef>) -> bool {
+    let param = |n: &crate::scene::NodeDef, k: &str| n.params.get(k).and_then(|v| v.as_str()).map(str::to_owned);
+    nodes.into_iter().any(|n| n.kind == "world" && reads_sensor(source, param(n, "source").as_deref(), param(n, crate::world::CAMERA_SENSOR).as_deref()))
+}
+
+/// The scopes an address reads as something other than a track (#1255 review): a track id must never be one, or its
+/// routes would name the reserved scope instead (`Bundle::track_added` skips them).
+pub const RESERVED_SCOPES: [&str; 11] = [BEING, SOUND, CLOCK, CAMERA, TRIGGER, DMX, MOTION, FACE, FRAME, POLICY, SPOT];
+
 /// a track's reserved member that opens its sequencers' gates (`voice:@open`): a route to it reaches the `open` input of
 /// every walk, seq and events node of the track; a track that takes another over takes its routes to it along
 pub const OPEN: &str = "open";

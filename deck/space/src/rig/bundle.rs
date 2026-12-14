@@ -178,11 +178,6 @@ pub struct Played {
     pub(super) sensor_routes: Vec<super::flatten::SensorRoute>,
 }
 
-/// The controls lines of a rig's sensor routes (#1255), one per route, in the rig's order.
-fn sensor_controls(routes: &[super::flatten::SensorRoute]) -> String {
-    routes.iter().filter_map(|r| crate::controls::sensor_line(&r.source, &r.path)).map(|line| line + "\n").collect()
-}
-
 /// A track's strip in the played scene: the mixer input that sets its level and the output that feeds it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Strip {
@@ -310,7 +305,7 @@ impl Played {
         let mut it = knobs.iter().map(|k| k.path.clone());
         let sticks = [[it.next().unwrap_or_default(), it.next().unwrap_or_default()], [it.next().unwrap_or_default(), it.next().unwrap_or_default()]];
         let character = scene.being_character();
-        let played = Played { public_events: Default::default(), rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), report: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), notes: Vec::new(), part_tracks: Default::default(), authored_homes: Vec::new(), authored_faces: BTreeMap::new(), controls: String::new(), sensor_routes: Vec::new() };
+        let played = Played { public_events: Default::default(), rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), report: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), notes: Vec::new(), part_tracks: Default::default(), authored_homes: Vec::new(), authored_faces: BTreeMap::new(), controls: scene.controls.clone(), sensor_routes: Vec::new() };
         Ok(played.with_facts())
     }
 
@@ -325,6 +320,9 @@ impl Played {
 /// the scene document as TOML (scene.rs's form, so deck-native and live-core read it)
 #[derive(Serialize)]
 struct SceneDoc<'a> {
+    /// #1255: the sensor wires' controls lines (`Scene::controls`), so a deck playing the scene text has them too
+    #[serde(skip_serializing_if = "str::is_empty")]
+    controls: &'a str,
     stage: StageDoc<'a>,
     node: &'a [NodeDef],
     link: &'a [LinkDef],
@@ -686,6 +684,7 @@ impl Bundle {
             }
         };
         let doc = SceneDoc {
+            controls: &scene.controls,
             stage: StageDoc { name: &self.rig.subject, background: self.background() },
             node: &scene.nodes,
             link: &scene.links,
@@ -695,7 +694,7 @@ impl Bundle {
         let engine = super::engine::lower(&scene)?;
         let mut next_link = BTreeMap::new();
         let authored_homes = homes.iter().zip(&scene.links).map(|(home, link)| self.authored_wire_home(&lib, home, link, &mut next_link)).collect();
-        let played = Played { public_events, rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, report, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, notes, part_tracks, authored_homes, authored_faces: self.rig.spore_faces.clone(), controls: sensor_controls(&sensor_routes), sensor_routes };
+        let played = Played { public_events, rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, report, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, notes, part_tracks, authored_homes, authored_faces: self.rig.spore_faces.clone(), controls: scene.controls.clone(), sensor_routes };
         Ok(played.with_facts())
     }
 

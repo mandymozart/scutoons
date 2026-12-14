@@ -274,10 +274,22 @@ impl Rig {
         let mut sensor_routes = Vec::new();
         for (index, r) in self.routes.iter().enumerate() {
             if super::address::sensor_source(&r.from) {
+                // #1255 review: a sensor route stands only with a reader of its sensor in the track it lands in (a
+                // route left from a removed Motion or Camera spore asks for nothing), and a controls line carries no
+                // scale or offset: either one is said, never dropped silently
                 for (path, tt) in ends(&r.to) {
-                    if live(&tt) {
-                        sensor_routes.push(SensorRoute { route: index, source: r.from.clone(), path });
+                    if !live(&tt) {
+                        continue;
                     }
+                    let nodes = played.iter().filter(|p| tt.as_deref().is_none_or(|t| p.track == t)).flat_map(|p| &p.patch.nodes);
+                    if !super::address::sensor_read_by(&r.from, nodes) {
+                        notes.push(format!("route {} → {}: no node reading {} stands in its track – left out", r.from, r.to, r.from));
+                        continue;
+                    }
+                    if r.scale != 1.0 || r.offset != 0.0 {
+                        notes.push(format!("route {} → {}: a sensor's value moves its knob over the knob's whole range – the scale {} and offset {} are not carried", r.from, r.to, r.scale, r.offset));
+                    }
+                    sensor_routes.push(SensorRoute { route: index, source: r.from.clone(), path });
                 }
                 continue;
             }
@@ -330,6 +342,8 @@ impl Rig {
         debug_assert_eq!(homes.len(), scene.links.len(), "one home per link");
         let report = played.iter().flat_map(|p| p.report.iter().cloned()).chain(member_entries).chain(part_report).collect();
         let tracks = played.iter().map(|p| FlattenedTrack { track: p.track.clone(), preset: p.preset.clone() }).chain(part_tracks).collect();
+        // #1255: the sensor wires ride with the scene, so a scene that plays the rig (scene_resolve) carries them
+        scene.controls = sensor_routes.iter().filter_map(|r| crate::controls::sensor_line(&r.source, &r.path)).map(|line| line + "\n").collect();
         Ok(Flattened { scene, homes, report, tracks, part_tracks: carried_tracks, notes, sensor_routes })
     }
 
