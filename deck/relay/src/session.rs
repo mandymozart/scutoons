@@ -1678,14 +1678,14 @@ mod tests {
         assert!(!serde_json::to_string(&r.s.snapshot_of("cond")).unwrap().contains("private-canvas"));
 
         let destination = "chapter:destination:2";
-        assert_eq!(ask(&mut r, "a1", destination, 2_000), [draft.clone()]);
-        assert_eq!(ask(&mut r, "picker", destination, 2_000), [draft.clone()]);
-        assert_eq!(ask(&mut r, "admin", destination, 2_000), [draft.clone()]);
+        assert_eq!(ask(&mut r, "a1", destination, 2_000), std::slice::from_ref(&draft));
+        assert_eq!(ask(&mut r, "picker", destination, 2_000), std::slice::from_ref(&draft));
+        assert_eq!(ask(&mut r, "admin", destination, 2_000), std::slice::from_ref(&draft));
         assert!(ask(&mut r, "a2", destination, 2_000).is_empty(), "source grant alone");
         assert!(ask(&mut r, "a3", destination, 2_000).is_empty(), "destination grant alone");
         assert!(ask(&mut r, "cond", destination, 2_000).is_empty(), "a conductor without a proof");
         assert!(ask(&mut r, "admin", "chapter::2", 3_000).is_empty(), "missing destination toon");
-        assert_eq!(ask(&mut r, "a2", "chapter:source:2", 3_000), [draft.clone()], "same-toon discovery with ownership");
+        assert_eq!(ask(&mut r, "a2", "chapter:source:2", 3_000), std::slice::from_ref(&draft), "same-toon discovery with ownership");
         assert!(ask(&mut r, "admin", destination, 20_000).is_empty(), "expired proof on an open connection");
         assert!(r.s.log.is_empty(), "private replies cannot be replayed");
 

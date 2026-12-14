@@ -911,7 +911,7 @@ fn a_canvas_video_plays_on_its_lane_the_version_its_pick_names() {
     assert_eq!(story.level(), &Level::Shots("story-25".into()), "inside the scene its media lanes show");
 
     let slot = ("story-25".to_string(), "story-25-video".to_string());
-    assert_eq!(story.canvas_media_slots(), [slot.clone()], "the song names a file: only the video is a canvas's");
+    assert_eq!(story.canvas_media_slots(), std::slice::from_ref(&slot), "the song names a file: only the video is a canvas's");
     assert!(story.timeline_media_refs().contains(&"generator:render".to_string()), "nothing picked: the slot keeps its canvas address");
     let gap = story.media.lane("generator:render", 0.0).unwrap();
     assert!(gap.frame_at(0.5).is_none(), "no file answers a canvas address: the lane shows the gap");
