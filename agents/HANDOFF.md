@@ -24,6 +24,11 @@ The file's history before the cut to the shared shepherd (#1240, 2026-12-13) is 
 - **Phones test over the LAN, not by pushing:** `npm run dev:lan` serves https://<LAN-IP>:4100 with the API and the local relay
   proxied. SCUTOONS ports: 7000–7099, 4100–4199, 9500–9599.
 - **No Claude attribution** in commits or PRs.
+- **The push of main runs more than the lanes do** (2026-12-14, the close of deck-unification): the pre-push deck CI ran clippy
+  with a newer lint (`cloned_ref_to_slice_refs`) and the core-only budgets, and the deploy ran PHPStan over the server and
+  its tests; three pushes and one deploy failed on code the lanes had passed. Before asking the owner for the push of main,
+  run `npm run deck:ci -- --quick` and `php server/vendor/bin/phpstan analyse` (from server/) once. A running `relay.exe`
+  or `deck.exe` from `deck/target/debug` blocks the build (Access is denied): stop your own first.
 - **The deck on the X1:** `npm run deck:update -- --no-serve`, serve `deck/target/release/deck-update.exe serve deck/os/out/update`
   (port 7790), then `ssh root@192.168.1.166 'deck-update now'`; stop the server afterwards. Killing cage on the X1 needs the
   owner's OK each time.
