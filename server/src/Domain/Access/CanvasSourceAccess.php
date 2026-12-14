@@ -5,7 +5,6 @@ namespace Scutoons\Domain\Access;
 
 use Scutoons\Domain\ApiError;
 use Scutoons\Domain\Catalog\CatalogStore;
-use Scutoons\Domain\Content\CollectionDocs;
 use Scutoons\Domain\Content\EntityKey;
 use Scutoons\Infrastructure\Database\Database;
 use stdClass;
@@ -39,15 +38,12 @@ final class CanvasSourceAccess
         $toons = match ($key->kind) {
             'chapter' => [$key->toon],
             'rig' => [$this->rigToon((string) $key->id)],
-            'show', 'experience' => is_array($content->toons ?? null) ? $content->toons : [],
+            'show', 'experience' => $this->storedToons($key),
             default => [],
         };
         $toons = array_values(array_unique(array_filter($toons, static fn(mixed $toon): bool =>
             is_string($toon) && preg_match(EntityKey::TOON_PATTERN, $toon) === 1)));
-        // A missing home cannot stand in for access to a toon. Only all-toon scope covers it.
-        if ($toons === []) $toons = ['*'];
-        $required = array_values(array_unique([...$toons, ...$sources]));
-        if (count($required) > 1) $this->grants->scope($userId)->require($required);
+        $this->grants->scope($userId)->require(array_values(array_unique([...$toons, ...$sources])));
     }
 
     /** Canvas documents can be inline weaves or JSON text in a chapter/show's canvas map. */
@@ -75,6 +71,28 @@ final class CanvasSourceAccess
         }
     }
 
+    /** @return list<mixed> */
+    private function storedToons(EntityKey $key): array
+    {
+        $stored = $this->storedDocument((string) $key);
+        if ($stored !== null) return is_array($stored->toons ?? null) ? $stored->toons : [];
+        if ($key->kind === 'experience') {
+            $entry = $this->catalog->get('experiences', (string) $key->id);
+            return is_array($entry['toons'] ?? null) ? $entry['toons'] : [];
+        }
+        return $key->toon === null ? [] : [$key->toon];
+    }
+
+    private function storedDocument(string $key): ?stdClass
+    {
+        $json = $this->db->value(
+            "SELECT json FROM entity_versions WHERE entity_key = ? ORDER BY (status = 'published') DESC, id DESC LIMIT 1",
+            [$key],
+        );
+        $document = is_string($json) ? json_decode($json) : null;
+        return $document instanceof stdClass ? $document : null;
+    }
+
     private function rigToon(string $subject): ?string
     {
         [$kind, $id] = array_pad(explode('.', $subject, 3), 2, '');
@@ -83,10 +101,7 @@ final class CanvasSourceAccess
             return is_string($item['toon'] ?? null) ? $item['toon'] : null;
         }
         if ($kind !== 'character') return null;
-        $registry = CollectionDocs::published(CollectionDocs::CHARACTERS, $this->db);
-        foreach ($registry->characters ?? [] as $character) {
-            if (($character->id ?? null) === $id && is_string($character->own_toon ?? null)) return $character->own_toon;
-        }
-        return null;
+        $character = $this->storedDocument("character:$id");
+        return is_string($character->own_toon ?? null) ? $character->own_toon : null;
     }
 }

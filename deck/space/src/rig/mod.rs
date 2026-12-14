@@ -185,11 +185,24 @@ pub struct Rig {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct StoredCanvas {
+    #[serde(deserialize_with = "read_stored_spores")]
     #[cfg_attr(feature = "schema", schemars(with = "Vec<serde_json::Value>"))]
     pub spores: Vec<protocol::spore_network::Spore>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[cfg_attr(feature = "schema", schemars(with = "BTreeMap<String, serde_json::Value>"))]
     pub placed: BTreeMap<String, protocol::spore_network::Point>,
+}
+
+fn read_stored_spores<'de, D>(deserializer: D) -> Result<Vec<protocol::spore_network::Spore>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let entries = Vec::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(entries.into_iter().enumerate().filter_map(|(index, entry)| {
+        serde_json::from_value(entry).map_err(|why| {
+            tracing::warn!(index, %why, "Skipping malformed stored rig spore");
+        }).ok()
+    }).collect())
 }
 
 /// One track: an instrument, its default preset, its mixer strip.

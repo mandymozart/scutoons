@@ -196,6 +196,30 @@ fn layout_positions(frames: &Frames, doc: &Canvas, g: &Graph, placed: &mut [Plac
     }
 }
 
+/// Find room for a newly placed card using the same rectangles the canvas draws.
+pub fn vacant_position(drawn: &weave::Drawn, state: &State, id: &str) -> Option<Point> {
+    let index = drawn.graph.node(id)?;
+    let tokens = Tokens::default();
+    let unit = tokens.size.rem(1.0);
+    let mut state = state.clone();
+    let canvas = state.canvas;
+    let default_doc = Canvas::default();
+    let doc = drawn.weave.canvas.as_ref().unwrap_or(&default_doc);
+    let laid = lay(&tokens, &mut state, (&drawn.graph, &drawn.frames, doc, Some(&drawn.weave)), (-1.0, -1.0), canvas);
+    let mut card = laid.placed[index].rect;
+    let spacing = Metrics::of(unit).spacing;
+    while let Some(right) = laid.placed.iter().enumerate().filter_map(|(i, occupied)| {
+        let other = occupied.rect;
+        let right = other.x + other.w + spacing;
+        (i != index && card.x < right && other.x < card.x + card.w + spacing
+            && card.y < other.y + other.h + spacing && other.y < card.y + card.h + spacing)
+            .then_some(right)
+    }).max_by(f32::total_cmp) {
+        card.x = right;
+    }
+    Some(Point { x: f64::from(card.x / unit), y: f64::from(card.y / unit) })
+}
+
 pub struct Laid<'a> {
     pub canvas: Rect,
     pub placed: Vec<Placed>,

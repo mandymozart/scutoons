@@ -736,7 +736,21 @@ impl RigSpores {
         } else {
             format!("rig:{}/{}", bundle.rig.subject, self.context)
         };
-        deck_spores::add::land_on_rig(bundle, &self.context, &canvas, candidate, near, addition.wire.clone())
+        let mut next = deck_spores::add::land_on_rig(bundle, &self.context, &canvas, candidate, near, addition.wire.clone())?;
+        if candidate.runs_here { return Ok(next); }
+
+        let id = next.rig.spore_canvas[&self.context].spores.last().expect("the new stored spore").id.clone();
+        let state = &self.host.state;
+        let empty = BTreeMap::new();
+        let parts = self.parts_seen.as_ref().unwrap_or(&empty);
+        let level = result_rig::project_with_parts(&next, &self.context, self.language, parts)?;
+        let weave = weave::with_unfolded(&level, &state.unfolded);
+        let startup = deck_spores::startup::read_only(&level);
+        let drawn = weave::graph_with_language(&weave, &state.opened_ports, self.language, &startup);
+        let position = view::vacant_position(&drawn, state, &format!("stored:{id}"))
+            .ok_or("The new spore could not be placed.")?;
+        next.rig.spore_canvas.get_mut(&self.context).expect("the stored level").placed.insert(id, position);
+        Ok(next)
     }
 
     pub fn release(&mut self, cursor: (f32, f32), bundle: &Bundle, edit: bool) -> (bool, Option<Result<Bundle, String>>) {
@@ -1047,15 +1061,15 @@ mod tests {
     #[test]
     fn a_library_source_and_condition_reload_as_dormant_rig_spores() {
         let bundle = Bundle::core("character.catpope").unwrap().unwrap();
-        let mut panel = RigSpores { context: "voice".into(), toon: Some("catpope".into()), ..RigSpores::default() };
+        let mut panel = RigSpores { toon: Some("catpope".into()), ..RigSpores::default() };
         let draw = |panel: &mut RigSpores, bundle: &Bundle| panel.draw(
             &mut DrawList::new(0.6), &Tokens::default(), bundle, &BTreeMap::new(),
             Frame { area: Rect { x: 0., y: 0., w: 960., h: 720. }, cursor: (-1., -1.), secs: 0. },
         );
         draw(&mut panel, &bundle);
-        let library = [deck_spores::registry::LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Nave".into() }];
+        let library = [deck_spores::registry::LibraryItem { toon: "catpope".into(), item: "scene:nave".into(), label: "Feilchen Library".into() }];
         let mut next = bundle.clone();
-        let point = Point { x: 8., y: 4. };
+        let point = panel.host.place_of("voice").expect("the voice group is drawn");
         for kind in ["library:catpope/scene:nave", "condition"] {
             panel.offer_add((12., 10.), None, &next, &library).unwrap();
             let (revision, offer) = panel.take_add_menu().unwrap();
@@ -1064,6 +1078,11 @@ mod tests {
             assert_eq!(row.chip.as_deref(), Some("not running here"));
             next = panel.apply_add(&next, revision, &row.candidate, point.clone(), &row.addition).unwrap();
             draw(&mut panel, &next);
+            if kind.starts_with("library:") {
+                if let Some(path) = std::env::var_os("SCUTOONS_RIG_CANVAS_FIXTURE") {
+                    crate::wires::save_draft(std::path::Path::new(&path), &bundle, &next, None).unwrap();
+                }
+            }
         }
         assert_eq!(bundle.instruments, next.instruments);
         let path = std::env::temp_dir().join(format!("scutoons-rig-canvas-{}.toml", std::process::id()));
@@ -1082,9 +1101,16 @@ mod tests {
         for spore in [source, condition] {
             let node = drawn.graph.node(&spore.id).unwrap();
             assert_eq!(drawn.graph.nodes[node].detail, "not running here");
-            assert_eq!(drawn.weave.canvas.as_ref().unwrap().placed.as_ref().unwrap().get(&spore.id), Some(&point));
+            let saved = &drawn.weave.canvas.as_ref().unwrap().placed.as_ref().unwrap()[&spore.id];
+            assert_ne!(saved, &point, "an occupied landing must move");
+            let cards = &panel.host.state.drawn;
+            let rect = cards.iter().find(|(id, _)| id == &spore.id).unwrap().1;
+            for (id, other) in cards.iter().filter(|(id, _)| id != &spore.id) {
+                assert!(rect.x >= other.x + other.w || other.x >= rect.x + rect.w
+                    || rect.y >= other.y + other.h || other.y >= rect.y + rect.h, "{} overlaps {id}", spore.id);
+            }
             assert!(weave::event_outlet(spore).is_none());
-            assert!(!reloaded.spores("").unwrap().spores.iter().any(|root| root.id == spore.id));
+            assert!(!reloaded.spores("voice").unwrap().spores.iter().any(|nested| nested.id == spore.id));
         }
     }
 
