@@ -201,7 +201,8 @@
         1251,
         1253,
         1254,
-        1255
+        1255,
+        1264
       ]
     }
   ],
@@ -843,7 +844,8 @@
       "name": "The last parts found at the close (owner 2026-12-13/14)",
       "tickets": [
         1254,
-        1255
+        1255,
+        1264
       ],
       "lane": "free",
       "note": "#1254: #1201's two remaining parts (owner: \"yes, build the two here, address field next order\"). #1255: motion and camera reachable on the canvas, found before the #1214/#1215 device runs (owner 2026-12-14: \"yes\"). The device runs follow #1255."
@@ -851,7 +853,7 @@
   ],
   "gates": [
     {
-      "id": "render-backend",
+      "id": "render-backend #1264: toon grants in the MCP and on the admin user page (owner 2026-12-14 at the push of main: \"most importantly the mcp\").",
       "text": "A real render backend is there (#1147 clearance), so #1114 and #1121 can go on",
       "blocks": [
         "render-slot"
