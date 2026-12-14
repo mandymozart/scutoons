@@ -40,6 +40,9 @@ The owner's remarks while deck-unification ran. One planning session turns them 
   #1260 a waiting run is made for any slot of the chapter, or says why not; #1261 running loops seen and stopped in one
   place, an endless loop bounded; #1262 a paid job belongs to the canvas run that asked for it (decide: cancel by itself
   or ask). #1259 and #1261 need a design picture of the list of what runs.
+- Phone motion (#1214 run, owner 2026-12-14, proof of concept approved): tilt read with the phone held like a gun, top
+  points forward; the wires show not only in fullscreen; a game-controller mode on the phone camera page to fly the
+  camera like a drone, "use the controls setup of dji drones" (two sticks; the browser deck had such knobs early on).
 - #1250 Epic: Performance Ready (owner 2026-12-13): #272 crossfade between scenes, #273 directed scene transitions,
   #669 the world map builder as a Scene tab ("highly useful for the performance").
 
