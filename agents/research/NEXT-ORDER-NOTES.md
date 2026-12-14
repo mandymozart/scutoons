@@ -55,4 +55,8 @@ The owner's remarks while deck-unification ran. One planning session turns them 
 - Device runs: #1214, #1215, #848 (phone and camera).
 - Production: the `user_toon_grants` migration (#301) goes with the deploy of main. #1087 (the one-model migration) is
   now in this order (owner 2026-12-13, stage handed).
-- #672: the host cron entry goes with the next push of main, if nothing still needs it.
+- #672: the host cron entry "Push Notifications for PWAs" stays (paused is fine): its URL is gone since #672, but
+  #1265 needs the 5-minute slot again (owner 2026-12-14: "it will be foolish to remove it now").
+- #1265 Show invites by push (owner 2026-12-14): the invite push with the invite newsletter, a "we're live" push at the
+  show start into the guest join (#205, #685), a timed reminder through a new /api/push/cron. Proof of concept: the
+  February events. Plan first: who counts as invited, opt-in, automatic or Send (push is never automatic so far).
