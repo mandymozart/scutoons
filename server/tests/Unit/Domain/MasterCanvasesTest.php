@@ -175,7 +175,7 @@ final class MasterCanvasesTest extends TestCase
         $sent = $this->core->requests[count($this->core->requests) - 1]['request'];
         self::assertSame(['canvas-bundles', 'cat-pope-noir', $bundle], [$sent['kind'], $sent['id'], $sent['document']]);
         self::assertSame([['id' => 'rough', 'name' => 'Rough']], $sent['content']['bundles'], 'the other bundles, not itself');
-        self::assertSame(['generator:shot-picture', 'generator:render'], $sent['content']['masters'], 'the stored masters and the shipped canvases');
+        self::assertSame(['generator:shot-picture', 'generator:render', 'generator:ink'], $sent['content']['masters'], 'the stored masters and the shipped canvases');
         self::assertArrayNotHasKey('before', $sent['content']);
 
         $bundle['name'] = 'Noir';
