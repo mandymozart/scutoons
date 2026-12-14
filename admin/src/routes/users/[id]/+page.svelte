@@ -3,7 +3,7 @@
 	import PageHelp from '$lib/components/page-help.svelte';
 	import { page } from '$app/state';
 	import { ActionBar, Badge, Button, confirmDialog, DataTable, Field, Section, Skeleton, Toggle, type Column } from '@scutoons/ui';
-	import type { AdminReadingChapter, AdminReviewRule, AdminUserDetail, Craft, RoleInfo } from '@scutoons/api';
+	import { sameGrants, type AdminReadingChapter, type AdminReviewRule, type AdminToonGrant, type AdminUserDetail, type Craft, type RoleInfo } from '@scutoons/api';
 	import { admin, crafts as craftsApi } from '$lib/api.ts';
 	import CraftChips from '$lib/components/craft-chips.svelte';
 	import { day, errorText, minute } from '$lib/format.ts';
@@ -23,16 +23,20 @@
 	let roles = $state<RoleInfo[]>([]);
 	let crafts = $state<Craft[]>([]);
 	let toons = $state<{ id: string; name: string }[]>([]);
+	/** the account's toon grants (#301, #1264); null = not read (the section stays away) */
+	let grants = $state<AdminToonGrant[] | null>(null);
 	let error = $state<string | null>(null);
 	let working = $state<string | null>(null);
 
 	$effect(() => {
 		const current = id;
 		user = null;
+		grants = null;
 		error = null;
 		craftsApi.list().then((c) => (crafts = c.crafts)).catch(() => (crafts = []));
-		Promise.all([admin.getUser(current), admin.roles(), admin.catalog()])
-			.then(([u, r, c]) => {
+		Promise.all([admin.getUser(current), admin.roles(), admin.catalog(), admin.toonGrants(current).then((g) => g.grants, () => null)])
+			.then(([u, r, c, g]) => {
+				grants = g;
 				user = u.user;
 				roles = r.items;
 				toons = c.toons.map((t) => ({ id: t.id, name: t.name }));
@@ -89,6 +93,35 @@
 		} catch (e) {
 			toaster.addToast({ message: errorText(e), type: 'error' });
 			user = { ...user };
+		} finally {
+			working = null;
+		}
+	}
+
+	// ── Toon access (#301, #1264): which toons' drafts the account opens in the creator – use = with the creator role,
+	// owner = also without it; admins open every toon. One select per toon; the whole list is saved (PUT toon-grants),
+	// the same call a proposal's Apply makes ──
+	type Access = AdminToonGrant['access'] | 'none';
+	const accessOf = (toon: string): Access => grants?.find((g) => g.toon === toon)?.access ?? 'none';
+	/** the catalog's toons, then any granted toon the catalog does not list */
+	const grantRows = $derived([...toons, ...(grants ?? []).filter((g) => !toons.some((t) => t.id === g.toon)).map((g) => ({ id: g.toon, name: g.toon }))]);
+
+	/** saves the list with one toon changed; refused when the list changed since the page read it (another admin, an
+	 *  applied proposal). A refused save puts the select back to the stored access itself (Svelte writes `value` only
+	 *  when accessOf changes). */
+	async function setAccess(select: HTMLSelectElement, toon: string, access: Access) {
+		if (!user || !grants) return;
+		const next = grants.filter((g) => g.toon !== toon);
+		if (access !== 'none') next.push({ toon, access });
+		working = 'toons';
+		try {
+			const now = (await admin.toonGrants(user.id)).grants;
+			if (!sameGrants(now, grants)) throw new Error(m['users.toons_changed_since']());
+			grants = (await admin.setToonGrants(user.id, next)).grants;
+			toaster.addToast({ message: m['users.toons_saved']({ email: user.email }), type: 'success' });
+		} catch (e) {
+			toaster.addToast({ message: errorText(e), type: 'error' });
+			select.value = accessOf(toon);
 		} finally {
 			working = null;
 		}
@@ -240,6 +273,34 @@
 				/>
 			</div>
 		</Section>
+		{#if grants}
+			<Section title={m['users.section_toons']()}>
+				{#if user.roles.includes('admin')}<p class="sc-caption">{m['users.toons_admin']()}</p>{/if}
+				<ul class="grants" data-testid="toon-grants">
+					{#each grantRows as t (t.id)}
+						<li>
+							<Field label={t.name}>
+								{#snippet children({ id, describedby, invalid })}
+									<select
+										{id}
+										aria-describedby={describedby}
+										aria-invalid={invalid}
+										value={accessOf(t.id)}
+										disabled={working !== null}
+										onchange={(e) => setAccess(e.currentTarget, t.id, e.currentTarget.value as Access)}
+										data-testid="toon-access-{t.id}"
+									>
+										<option value="none">{m['users.toon_none']()}</option>
+										<option value="use" title={m['users.toon_use_hint']()}>{m['users.toon_use']()}</option>
+										<option value="owner" title={m['users.toon_owner_hint']()}>{m['users.toon_owner']()}</option>
+									</select>
+								{/snippet}
+							</Field>
+						</li>
+					{/each}
+				</ul>
+			</Section>
+		{/if}
 		{#if crafts.length}
 			<Section title={m['users.section_crafts']()}>
 				<CraftChips {crafts} selected={(user.crafts ?? []).map((c) => c.id)} disabled={working !== null} onchange={setCrafts} />
@@ -375,6 +436,14 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
+		gap: var(--space-05);
+	}
+	.grants {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
 		gap: var(--space-05);
 	}
 	.unlocks .meta,

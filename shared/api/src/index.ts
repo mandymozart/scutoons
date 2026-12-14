@@ -104,6 +104,7 @@ export {
 	type AdminReadingStats,
 	type AdminChange,
 	type AdminChangeField,
+	type AdminToonGrant,
 	type AdminProposal,
 	type AdminProposalRow,
 	type ProposalStatus,
@@ -262,3 +263,5 @@ export { SCENE_FORMAT, type SceneDocument, type SceneUse } from './scene.ts';
 // the scenes' own route (`/api/scenes`, #490): list, drafts, versions, save, publish, restore
 export { createScenesApi, isSceneKey, sceneFacts, sceneMatches, sceneState, type HolderFacts, type SceneFacts, type SceneListEntry, type SceneState, type SceneWhere, type ScenesApi } from './scenes.ts';
 export { createHistory, savedOf, type History, type KeyHistory, type RevertPlan } from './history.ts';
+// an account's toon grants as a proposal change (#1264): the MCP proposes, the admin's card shows and applies
+export { grantDiff, sameGrants, sortGrants, toonGrantsChange, type ToonGrantsChange } from './toon-grants.ts';

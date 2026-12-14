@@ -4,9 +4,9 @@
 	// here, with the admin's session. Catalog entries are written one by one (each a catalog history row with undo;
 	// refused when the entry changed since the AI read it), calendar entries go into ONE new draft of `events` (a person
 	// publishes it on the Calendar page), an asset file is replaced under its old path (the old bytes stay as an archived
-	// version). Fully applied → the proposal is marked applied; Dismiss marks it dismissed. Shown in the Proposals page's
-	// detail panel.
-	import { ApiError, type AdminChange, type AdminProposal } from '@scutoons/api';
+	// version), an account's toon grants are replaced as a whole (#1264; refused when the list changed since). Fully
+	// applied → the proposal is marked applied; Dismiss marks it dismissed. Shown in the Proposals page's detail panel.
+	import { ApiError, grantDiff, sameGrants, type AdminChange, type AdminProposal } from '@scutoons/api';
 	import { Button, Icon, confirmDialog } from '@scutoons/ui';
 	import { admin, assets, content } from '$lib/api.ts';
 	import { invalidateCatalog } from '$lib/catalog.ts';
@@ -93,6 +93,18 @@
 		await content.putDraft('events', list, version, note);
 	}
 
+	// an account's toon grants (#1264): the whole list, refused when it changed since the AI read it
+	async function applyGrants(c: Extract<AdminChange, { type: 'toon_grants' }>) {
+		// the email shown comes from the stored proposal: refuse when the account's address is another now
+		const { user } = await admin.getUser(c.user);
+		if (user.email.toLowerCase() !== c.email.toLowerCase()) throw new Error(m['changes.account_changed']({ email: user.email }));
+		const { grants } = await admin.toonGrants(c.user);
+		if (!sameGrants(grants, c.base)) throw new Error(m['changes.changed_since']());
+		await admin.setToonGrants(c.user, c.grants);
+	}
+	const accessLabel = (access: string | null) =>
+		access === 'owner' ? m['users.toon_owner']() : access === 'use' ? m['users.toon_use']() : m['users.toon_none']();
+
 	async function applyAsset(c: Extract<AdminChange, { type: 'asset' }>, i: number) {
 		let file: Blob | undefined = files[i];
 		if (!file && c.source) {
@@ -115,6 +127,7 @@
 			}
 			try {
 				if (c.type === 'catalog') await applyCatalog(c);
+				else if (c.type === 'toon_grants') await applyGrants(c);
 				else await applyAsset(c, i);
 				results[i] = 'ok';
 			} catch (e) {
@@ -182,6 +195,11 @@
 					<p class="target"><a href="/calendar">{m['changes.calendar_entry']()} · {c.label}</a></p>
 					{#each c.fields as f (f.path)}
 						<p class="field"><span class="path">{f.path}</span>{@render value(f.before)}<Icon name="arrow-right" size="1em" />{@render value(f.after)}</p>
+					{/each}
+				{:else if c.type === 'toon_grants'}
+					<p class="target"><a href="/users/{encodeURIComponent(c.user)}">{m['changes.toon_grants']()} · {c.email}</a></p>
+					{#each grantDiff(c.base, c.grants) as d (d.toon)}
+						<p class="field" data-testid="grant-change"><span class="path">{d.toon}</span><span class="value">{accessLabel(d.before)}</span><Icon name="arrow-right" size="1em" /><span class="value">{accessLabel(d.after)}</span></p>
 					{/each}
 				{:else}
 					<p class="target"><a href="/assets?q={encodeURIComponent(c.path)}">{m['changes.asset']()}</a> <span class="muted">{m['changes.asset_used']({ count: c.usages })}</span></p>

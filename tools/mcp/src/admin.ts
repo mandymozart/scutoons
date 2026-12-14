@@ -3,8 +3,8 @@
 // the calendar, the AI usage – next to the content tools that only read (ask.ts). Changes are never made here:
 // `propose_changes` checks them and hands them to the panel as a card; the admin presses Apply and the admin app makes
 // them with the admin's session (catalog entries with history + undo, calendar entries as a draft, an asset file
-// replaced in place). Deliberately not offered (hard to undo, stay manual): revoking / transferring codes, deletes,
-// role grants, asset cleanup (owner 2026-10-05, CUTOVER 10.28).
+// replaced in place, an account's toon grants, #1264). Deliberately not offered (hard to undo, stay manual): revoking /
+// transferring codes, deletes, role grants, asset cleanup (owner 2026-10-05, CUTOVER 10.28).
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import {
@@ -15,8 +15,10 @@ import {
 	createContentApi,
 	type AdminChange,
 	type AdminChangeField,
+	type AdminToonGrant,
 	type CatalogKind,
-	type ListParams
+	type ListParams,
+	toonGrantsChange
 } from '@scutoons/api';
 import type { Config } from './config.ts';
 import type { AppLinks } from './services.ts';
@@ -91,8 +93,8 @@ export function setPath<T>(data: T, path: string, value: unknown): T | string {
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const name = (data: any) => (typeof data?.name === 'string' ? data.name : (data?.name?.en ?? data?.name?.de ?? data?.title?.en ?? data?.title ?? ''));
 
-export function registerAdminTools(server: McpServer, config: Config, options: { links: AppLinks }): void {
-	const client = createApiClient({ baseUrl: config.api, getToken: () => config.token });
+export function registerAdminTools(server: McpServer, config: Config, options: { links: AppLinks; fetch?: typeof fetch }): void {
+	const client = createApiClient({ baseUrl: config.api, getToken: () => config.token, fetch: options.fetch });
 	const admin = createAdminApi(client);
 	const assets = createAssetsApi(client);
 	const content = createContentApi(client);
@@ -208,11 +210,15 @@ export function registerAdminTools(server: McpServer, config: Config, options: {
 		'read_user',
 		{
 			description:
-				'One account: roles, locale, opt-in, its codes, unlocked avatar characters, review rules, and `reading` – where they are in the toons (per chapter: position 0..1, finished, the furthest group / slice read, last read; null = no save game on the server).',
+				'One account: roles, locale, opt-in, its codes, unlocked avatar characters, review rules, `toon_grants` – the toons whose drafts the account opens (access use = with the creator role, owner = also without it; admins open every toon; changed with propose_changes `toon_grants`) – and `reading` – where they are in the toons (per chapter: position 0..1, finished, the furthest group / slice read, last read; null = no save game on the server).',
 			inputSchema: z.object({ id: z.string().min(1) }),
 			annotations: read
 		},
-		guard(async ({ id }) => text((await admin.getUser(id)).user))
+		guard(async ({ id }) => {
+			// the grants are their own route (#301); a failed read of them leaves the account readable (null = not read)
+			const [{ user }, grants] = await Promise.all([admin.getUser(id), admin.toonGrants(id).then((r) => r.grants, () => null)]);
+			return text({ ...user, toon_grants: grants });
+		})
 	);
 
 	server.registerTool(
@@ -404,6 +410,14 @@ export function registerAdminTools(server: McpServer, config: Config, options: {
 			redirectUrl: z.string().regex(/^https?:\/\/[^\s/]+(\/\S*)?$/).describe('where the QR codes of the toon lead, e.g. "https://scutoons.com/sandbox"')
 		}),
 		z.object({
+			type: z.literal('toon_grants'),
+			user: z.string().min(1).describe('the account: its id or its email (list_users / read_user)'),
+			grants: z
+				.array(z.object({ toon: z.string().min(1).describe('toon id (list_toons)'), access: z.enum(['use', 'owner']) }))
+				.max(100)
+				.describe('the account\'s WHOLE new list – it replaces the old one (read_user shows it): use = opens the toon\'s drafts with the creator role, owner = also without it; [] = none')
+		}),
+		z.object({
 			type: z.literal('calendar_add'),
 			event: z.object({
 				title: z.string().min(1),
@@ -430,7 +444,7 @@ export function registerAdminTools(server: McpServer, config: Config, options: {
 		'propose_changes',
 		{
 			description:
-				'Saves the changes as a PROPOSAL and returns its link – nothing is changed by you: the admin opens the link, reads before → after and presses Apply, then the admin app makes the changes. Kinds: `catalog` (fields of an existing toons entry – every applied change lands in the catalog history with undo; items / recipes / albums / products / editions are NOT changed here: they are documents – read_entity + save_draft `item:<id>`, `album:<id>` …, published in the creator), `toon_add` (a NEW toon – on Apply it gets its catalog entry and an empty draft in the creator; readers see nothing until a person publishes it there – e.g. a sandbox toon for demos and tests), `calendar_add` / `calendar_update` (the calendar, saved as a DRAFT – a person publishes it on the Calendar page), `asset` (a file replaced under its old path: every use shows the new picture – the fast way to swap the same image in many places). Read first (read_catalog / read_calendar / asset_usages); the proposal page shows before → after. Not possible here: deleting, revoking / transferring codes, roles, asset cleanup.',
+				'Saves the changes as a PROPOSAL and returns its link – nothing is changed by you: the admin opens the link, reads before → after and presses Apply, then the admin app makes the changes. Kinds: `catalog` (fields of an existing toons entry – every applied change lands in the catalog history with undo; items / recipes / albums / products / editions are NOT changed here: they are documents – read_entity + save_draft `item:<id>`, `album:<id>` …, published in the creator), `toon_add` (a NEW toon – on Apply it gets its catalog entry and an empty draft in the creator; readers see nothing until a person publishes it there – e.g. a sandbox toon for demos and tests), `toon_grants` (which toons\' drafts an account opens in the creator: its whole list, replaced – read_user first; admins open every toon anyway), `calendar_add` / `calendar_update` (the calendar, saved as a DRAFT – a person publishes it on the Calendar page), `asset` (a file replaced under its old path: every use shows the new picture – the fast way to swap the same image in many places). Read first (read_catalog / read_calendar / asset_usages / read_user); the proposal page shows before → after. Not possible here: deleting, revoking / transferring codes, roles, asset cleanup.',
 			inputSchema: z.object({
 				title: z.string().min(1).max(200).describe('one line: what the changes do, in the admin\'s language'),
 				changes: z.array(change).min(1).max(100)
@@ -441,6 +455,30 @@ export function registerAdminTools(server: McpServer, config: Config, options: {
 			const changes: AdminChange[] = [];
 			const problems: string[] = [];
 			let calendar: { version: number | null; list: Record<string, unknown>[] } | null = null;
+			let toonIds: Set<string> | null = null;
+			const loadToons = async () => (toonIds ??= new Set((await admin.catalog()).toons.map((t) => t.id)));
+			/** an account by id or email: null = none found */
+			const findAccount = async (ref: string): Promise<{ id: string; email: string } | null> => {
+				const wanted = ref.trim();
+				if (wanted.includes('@')) {
+					// `q` matches part of an email: page through every match (the server caps the page size,
+					// ADMIN_MAX_PAGE_SIZE 500) until the exact address or the end
+					const exact = wanted.toLowerCase();
+					for (let page = 1; ; page++) {
+						const r = await admin.listUsers({ q: wanted, page, page_size: 500 });
+						const found = r.items.find((u) => u.email.toLowerCase() === exact);
+						if (found) return { id: found.id, email: found.email };
+						if (!r.items.length || page * r.pagination.pageSize >= r.pagination.total) return null;
+					}
+				}
+				try {
+					const { user } = await admin.getUser(wanted);
+					return { id: user.id, email: user.email };
+				} catch (error) {
+					if (error instanceof ApiError && error.status === 404) return null;
+					throw error;
+				}
+			};
 			const loadCalendar = async () => {
 				if (calendar) return calendar;
 				try {
@@ -485,6 +523,20 @@ export function registerAdminTools(server: McpServer, config: Config, options: {
 						{ path: 'redirectUrl', before: null, after: c.redirectUrl }
 					];
 					changes.push({ type: 'catalog', action: 'add', kind: 'toons', id: c.id, label: c.name.trim(), fields });
+				} else if (c.type === 'toon_grants') {
+					const account = await findAccount(c.user);
+					if (!account) {
+						problems.push(`toon grants ${c.user}: no such account (list_users)`);
+						continue;
+					}
+					if (changes.some((x) => x.type === 'toon_grants' && x.user === account.id)) {
+						problems.push(`toon grants ${account.email}: proposed twice – give the whole list once`);
+						continue;
+					}
+					const current: AdminToonGrant[] = (await admin.toonGrants(account.id)).grants;
+					const change = toonGrantsChange(account, current, c.grants, await loadToons());
+					if (typeof change === 'string') problems.push(change);
+					else if (change) changes.push(change);
 				} else if (c.type === 'calendar_add') {
 					await loadCalendar();
 					const e = c.event;
