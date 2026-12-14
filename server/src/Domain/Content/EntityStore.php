@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Scutoons\Domain\Content;
 
 use Scutoons\Domain\ApiError;
+use Scutoons\Domain\Access\CanvasSourceAccess;
 use Scutoons\Domain\Library\PlacementVersions;
 use Scutoons\Domain\Modules\FactoryBundle;
 use Scutoons\Domain\Modules\ModuleSource;
@@ -32,6 +33,7 @@ final class EntityStore
         private readonly Clock $clock,
         private readonly Settings $settings,
         private readonly PlacementVersions $placements,
+        private readonly CanvasSourceAccess $canvasSources,
     ) {
     }
 
@@ -213,6 +215,7 @@ final class EntityStore
     {
         if (!property_exists($body, 'content')) throw new ApiError(400, 'missing_content', 'content is required.');
         $json = $this->encode($body->content);
+        $this->canvasSources->guard((string) $user['id'], $key, $body->content);
         $message = self::message($body->message ?? null);
 
         [$row, $unchanged] = $this->db->transaction(function () use ($key, $json, $message, $user, $body) {
@@ -594,7 +597,9 @@ final class EntityStore
         $message = self::message($body->message ?? null) ?? ('restore #' . $old['id']);
         $id = $this->db->transaction(function () use ($key, $old, $user, $message) {
             $this->guardFactoryItem($key);
-            return $this->insert(EntityKey::parse($key), (string) $old['json'], (string) $user['id'], 'draft', $message);
+            $entity = EntityKey::parse($key);
+            $this->canvasSources->guard((string) $user['id'], $entity, json_decode((string) $old['json']));
+            return $this->insert($entity, (string) $old['json'], (string) $user['id'], 'draft', $message);
         });
         return ['status' => 'success', 'version' => self::meta((array) $this->byId($id), isset($user['email']) ? (string) $user['email'] : null)];
     }

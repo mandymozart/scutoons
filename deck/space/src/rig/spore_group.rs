@@ -214,6 +214,7 @@ impl super::Bundle {
             let (view, base) = project(&group.context)?;
             let mut inside = group.inside(base, &view);
             inside.home = home(format!("/spore_groups/{at}"));
+            self.project_stored_canvas(context, &mut inside);
             return Ok(inside);
         }
         let (_, mut weave) = project(context)?;
@@ -231,7 +232,28 @@ impl super::Bundle {
             group.fold(&mut weave);
         }
         weave.home = home(String::new());
+        self.project_stored_canvas(context, &mut weave);
         Ok(weave)
+    }
+
+    fn project_stored_canvas(&self, context: &str, weave: &mut sp::Weave) {
+        let Some(stored) = self.rig.spore_canvas.get(context) else { return };
+        let doc = format!("rig:{}", self.rig.subject);
+        let key = context.replace('~', "~0").replace('/', "~1");
+        let placed = weave.canvas.get_or_insert_with(Default::default).placed.get_or_insert_with(Default::default);
+        for (index, spore) in stored.spores.iter().enumerate() {
+            let mut spore = spore.clone();
+            let point = stored.placed.get(&spore.id);
+            spore.id = format!("stored:{}", spore.id);
+            spore.home = Some(sp::Home {
+                doc: doc.clone(),
+                path: format!("{}/{key}/spores/{index}", protocol::spore_checks::RIG_CANVAS_PATH),
+            });
+            if let Some(point) = point {
+                placed.insert(spore.id.clone(), point.clone());
+            }
+            weave.spores.push(spore);
+        }
     }
 
     pub fn move_spore_in_group(&self, context: &str, group: &str, member: &str, point: sp::Point) -> Result<Self, String> {
@@ -254,6 +276,9 @@ impl super::Bundle {
         if context.starts_with("group:") { return Err("Create a group at its owning canvas level.".into()); }
         let weave = self.spores(context).map_err(|why| format!("{why:#}"))?;
         let selected: HashSet<_> = members.iter().collect();
+        if selected.iter().any(|id| id.starts_with("stored:")) {
+            return Err("Stored spores cannot join a rig group.".into());
+        }
         if selected.len() < 2 { return Err("Select at least two spores.".into()); }
         let nodes: Vec<_> = weave.spores.iter().filter(|node| selected.contains(&node.id)).collect();
         if nodes.len() != selected.len() || nodes.iter().any(|node| node.kind == "group" || node.family == sp::Family::Far) {
@@ -350,4 +375,24 @@ fn a_group_reports_unresolved_audio_instead_of_borrowing_the_parent_bus() {
     assert!(base.threads.iter().any(|t| t.id == edge.id && (t.from == group_port || t.to == group_port)));
     grouped.rig.spore_groups[0].interface[0].member = "missing".into();
     assert!(grouped.spores("drone").unwrap().problems.iter().any(|problem| problem.at == "group-1" && problem.text.contains("Missing Interface item")));
+}
+
+#[cfg(test)]
+#[test]
+fn stored_rig_spores_survive_bad_neighbors_and_cannot_join_a_group() {
+    let bundle = super::Bundle::core("character.catpope").unwrap().unwrap();
+    let mut rig = serde_json::to_value(&bundle.rig).unwrap();
+    rig["spore_canvas"] = serde_json::json!({"drone": {"spores": [
+        {"id": "bad", "kind": "condition"},
+        {"id": "good", "kind": "condition", "family": "rule", "label": "Condition",
+         "address": "rig:character.catpope/drone/good", "driver": "server", "ports": []}
+    ]}});
+    let mut edited = bundle;
+    edited.rig = serde_json::from_value(rig).unwrap();
+    let weave = edited.spores("drone").unwrap();
+    assert!(weave.spores.iter().any(|spore| spore.id == "stored:good"));
+    assert!(!weave.spores.iter().any(|spore| spore.id == "stored:bad"));
+    let refusal = edited.group_spores("drone", &["drone".into(), "stored:good".into()]).unwrap_err();
+    assert_eq!(refusal, "Stored spores cannot join a rig group.");
+    assert!(edited.rig.spore_groups.is_empty());
 }

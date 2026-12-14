@@ -170,6 +170,9 @@ pub struct Rig {
     pub spore_faces: BTreeMap<String, spore_face::AuthoredFaces>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spore_groups: Vec<spore_group::SporeGroup>,
+    /// Spores authored per level that the rig's instrument does not compile.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spore_canvas: BTreeMap<String, StoredCanvas>,
     /// Authoring snapshots per projected level. Their JSON is the Spores editor's document format.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub spore_results: BTreeMap<String, String>,
@@ -177,6 +180,29 @@ pub struct Rig {
     /// reload. Nothing plays by it, and readers do not get it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loaded_preset: Option<String>,
+}
+
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StoredCanvas {
+    #[serde(deserialize_with = "read_stored_spores")]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<serde_json::Value>"))]
+    pub spores: Vec<protocol::spore_network::Spore>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[cfg_attr(feature = "schema", schemars(with = "BTreeMap<String, serde_json::Value>"))]
+    pub placed: BTreeMap<String, protocol::spore_network::Point>,
+}
+
+fn read_stored_spores<'de, D>(deserializer: D) -> Result<Vec<protocol::spore_network::Spore>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let entries = Vec::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(entries.into_iter().enumerate().filter_map(|(index, entry)| {
+        serde_json::from_value(entry).map_err(|why| {
+            tracing::warn!(index, %why, "Skipping malformed stored rig spore");
+        }).ok()
+    }).collect())
 }
 
 /// One track: an instrument, its default preset, its mixer strip.

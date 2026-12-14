@@ -275,7 +275,7 @@ const DEFAULT_FACE_ROWS: usize = 6;
 /// event spores keep their kind (`event:hand`, `event:changed`, `event:canvas:*`) so the stored type survives.
 pub fn event_outlet(spore: &sp::Spore) -> Option<&sp::Port> {
     let driven = spore.driver == sp::Driver::Deck || spore.kind == spore_checks::LIBRARY_SOURCE;
-    (spore.family == sp::Family::Event && driven
+    (spore.family == sp::Family::Event && driven && !spore_checks::stored_on_rig(spore)
         && (spore.kind == "world" || spore.kind.starts_with("event:"))).then(|| spore.ports.iter().find(|port|
         port.dir == sp::Direction::Out && port.signal == sp::Signal::Event)).flatten()
 }

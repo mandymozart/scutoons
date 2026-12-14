@@ -1,8 +1,7 @@
 //! The one landing of a spore add: every canvas turns the picked candidate into the same
 //! stored shape – a spore addressed under its canvas, a free id of the candidate's label, the place the menu stood and
 //! the let-go wire's join. A host then lands that shape in its document. The rig's driver still compiles the kind into
-//! its instrument; using this entry point keeps the host's candidate interpretation and join the same as every other
-//! canvas without making the compiled node a stored canvas spore (the stored-only id and place are not persisted there).
+//! its instrument and keeps dormant spores in the level's authored canvas.
 use std::rc::Rc;
 
 use protocol::spore_checks::{Candidate, SporeAddition, SporeJoin, WireRefusal};
@@ -102,6 +101,31 @@ pub fn land(
         join,
         candidate_id: candidate.id.clone(),
     }
+}
+
+/// Land a choice from the rig's add menu in its instrument or in the level's stored canvas.
+pub fn land_on_rig(
+    bundle: &deck_space::rig::Bundle,
+    context: &str,
+    canvas: &str,
+    candidate: &Candidate,
+    at: sp::Point,
+    join: Option<SporeJoin>,
+) -> Result<deck_space::rig::Bundle, String> {
+    let ids = bundle.rig.spore_canvas.get(context).into_iter().flat_map(|level| &level.spores)
+        .map(|spore| spore.id.clone()).collect::<Vec<_>>();
+    let landing = land(&Place { canvas, spore_ids: &ids }, candidate, at, join);
+    if candidate.runs_here {
+        return bundle.add_spore(context, &landing.compiled_addition());
+    }
+    if landing.join.is_some() {
+        return Err("This spore can be placed here, but it does not run on this rig.".into());
+    }
+    let mut next = bundle.clone();
+    let level = next.rig.spore_canvas.entry(context.into()).or_default();
+    level.placed.insert(landing.id, landing.at);
+    level.spores.push(*landing.spore);
+    Ok(next)
 }
 
 #[cfg(test)]

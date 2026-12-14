@@ -11,6 +11,16 @@ use crate::spore_network::{
 /// here, this crate's one copy; deck-spores `builtin` stores it.
 pub const LIBRARY_SOURCE: &str = "event:library";
 
+pub const RIG_CANVAS_PATH: &str = "/spore_canvas";
+
+/// A rig level can hold authored spores beside the instrument's compiled projection.
+pub fn stored_on_rig(spore: &Spore) -> bool {
+    spore.home.as_ref().is_some_and(|home| {
+        home.doc.starts_with("rig:")
+            && home.path.strip_prefix(RIG_CANVAS_PATH).is_some_and(|path| path.starts_with('/'))
+    })
+}
+
 /// Whether `spore` runs on the canvas scope it is drawn in. The minimal fact is the sound engine's:
 /// sound spores are deck-driven and a rig is the scope whose deck compiles and plays them; stored on
 /// another canvas they only stand there until the ticket that makes them run. A Library source is the
@@ -22,6 +32,9 @@ pub fn spore_runs_in_scope(scope: Scope, spore: &Spore) -> bool {
 }
 
 pub fn spore_runs_with(spore: &Spore, runs: impl Fn(Driver) -> bool) -> bool {
+    if stored_on_rig(spore) {
+        return false;
+    }
     if spore.kind == LIBRARY_SOURCE {
         return spore.driver == Driver::Server && runs(Driver::Server);
     }

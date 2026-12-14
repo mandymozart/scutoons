@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Scutoons\Tests\Http;
 
 use ParagonIE_Sodium_Compat;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\ResponseInterface;
 use Scutoons\Domain\Access\ToonGrants;
 use Scutoons\Domain\Auth\ApiTokens;
@@ -156,6 +157,153 @@ final class LiveProofApiTest extends TestCase
         self::assertSame(200, $this->request('PUT', $grantPath, $admin, body: ['grants' => []])->getStatusCode());
         self::assertSame(403, $this->request('GET', $draft('lane-second'), $deck)->getStatusCode());
         self::assertArrayNotHasKey('draft_toons', $facts($creator));
+    }
+
+    public static function canvasGrantRoles(): array
+    {
+        return [
+            'admin needs no list' => [[Roles::ADMIN], null, null],
+            'creator needs both listed' => [[Roles::CREATOR], 'use', 'use'],
+            'member needs ownership of both' => [[], 'use', 'owner'],
+        ];
+    }
+
+    #[DataProvider('canvasGrantRoles')]
+    public function testShowCanvasSaveChecksBothToons(array $roles, ?string $deniedAccess, ?string $allowedAccess): void
+    {
+        $store = $this->get(EntityStore::class);
+        foreach (['lane-home', 'lane-source'] as $toon) {
+            $store->insert(EntityKey::parse("toon:$toon"), '{}', null, 'draft', null);
+        }
+        [$auth, $user] = $this->session([Roles::LIVE, ...$roles], 'canvas@scutoons.test');
+        $grants = $this->get(ToonGrants::class);
+        $userId = (string) $user['id'];
+        $grant = static fn(string $toon, string $access): object => (object) ['toon' => $toon, 'access' => $access];
+        $path = '/api/shows/canvas-grants';
+        $baseline = $store->insert(EntityKey::parse('show:canvas-grants'), '{"id":"canvas-grants","toons":["lane-home"],"rows":[]}', null, 'draft', null);
+        $canvas = ['spores' => [['kind' => 'event:library', 'address' => 'library:lane-source/scene:nave']]];
+        $show = ['id' => 'canvas-grants', 'toons' => ['lane-home'], 'rows' => [['id' => 'row', 'weave' => $canvas]]];
+        $save = fn(array $content): ResponseInterface => $this->request('PUT', $path, $auth, body: ['content' => $content]);
+        $assertRefused = function (array $content) use ($save, $store, $baseline): void {
+            $r = $save($content);
+            self::assertSame(403, $r->getStatusCode(), (string) $r->getBody());
+            self::assertStringContainsString('This needs access to every toon involved.', (string) $r->getBody());
+            self::assertSame($baseline, (int) $store->latest('show:canvas-grants')['id']);
+        };
+        if ($allowedAccess !== null) {
+            $grants->replace($userId, [$grant('lane-source', $allowedAccess)]);
+            $assertRefused($show);
+            $assertRefused(array_replace($show, ['toons' => ['lane-source']]));
+            $grants->replace($userId, [$grant('lane-home', $allowedAccess)]);
+            // A cell slot's canvas is encoded as JSON text in the same show.
+            $assertRefused(array_replace($show, ['rows' => [], 'canvases' => ['generator:cell' => json_encode($canvas)]]));
+            if ($deniedAccess !== $allowedAccess) {
+                $grants->replace($userId, [$grant('lane-home', $allowedAccess), $grant('lane-source', $deniedAccess)]);
+                $assertRefused($show);
+            }
+            $grants->replace($userId, [$grant('lane-home', $allowedAccess), $grant('lane-source', $allowedAccess)]);
+        }
+        $r = $save($show);
+        self::assertSame(200, $r->getStatusCode(), (string) $r->getBody());
+        $saved = self::json($this->request('GET', "$path?draft=1", $auth))['content'];
+        self::assertSame($canvas, $saved['rows'][0]['weave']);
+    }
+
+    public function testShowWithoutAHomeStillRequiresItsSingleSourceToon(): void
+    {
+        $store = $this->get(EntityStore::class);
+        $store->insert(EntityKey::parse('toon:lane-source'), '{}', null, 'draft', null);
+        [$auth, $user] = $this->session([Roles::LIVE], 'one-source@scutoons.test');
+        $show = ['id' => 'single-toon', 'toons' => ['lane-source'], 'rows' => [[
+            'id' => 'row', 'weave' => ['spores' => [['kind' => 'event:library', 'address' => 'library:lane-source/scene:nave']]],
+        ]]];
+        $save = fn(array $content) => $this->request('PUT', '/api/shows/single-toon', $auth, body: ['content' => $content]);
+        $r = $save($show);
+        self::assertSame(403, $r->getStatusCode(), (string) $r->getBody());
+        self::assertNull($store->latest('show:single-toon'));
+        $this->get(ToonGrants::class)->replace((string) $user['id'], [(object) ['toon' => 'lane-source', 'access' => 'owner']]);
+        unset($show['toons']);
+        $r = $save($show);
+        self::assertSame(200, $r->getStatusCode(), (string) $r->getBody());
+    }
+
+    public function testNewShowCanvasSaveRequiresTheIncomingHomeToon(): void
+    {
+        $store = $this->get(EntityStore::class);
+        foreach (['lane-home', 'lane-source'] as $toon) {
+            $store->insert(EntityKey::parse("toon:$toon"), '{}', null, 'draft', null);
+        }
+        [$auth, $user] = $this->session([Roles::LIVE], 'new-show-canvas@scutoons.test');
+        $this->get(ToonGrants::class)->replace((string) $user['id'], [(object) ['toon' => 'lane-source', 'access' => 'owner']]);
+        $show = ['id' => 'new-canvas-show', 'toons' => ['lane-home'], 'rows' => [[
+            'id' => 'row', 'weave' => ['spores' => [['kind' => 'event:library', 'address' => 'library:lane-source/scene:nave']]],
+        ]]];
+
+        $r = $this->request('PUT', '/api/shows/new-canvas-show', $auth, body: ['content' => $show]);
+        self::assertSame(403, $r->getStatusCode(), (string) $r->getBody());
+        self::assertStringContainsString('This needs access to every toon involved.', (string) $r->getBody());
+        self::assertNull($store->latest('show:new-canvas-show'));
+    }
+
+    public function testChapterSaveAndRestoreRequireTheSameToonAsItsLibrarySource(): void
+    {
+        $store = $this->get(EntityStore::class);
+        $store->insert(EntityKey::parse('toon:lane-source'), '{}', null, 'draft', null);
+        [$auth, $user] = $this->session([Roles::CREATOR], 'chapter-source@scutoons.test');
+        $key = EntityKey::parse('chapter:lane-source:1');
+        $path = "/api/entities/$key";
+        $canvas = ['spores' => [['kind' => 'event:library', 'address' => 'library:lane-source/scene:nave']]];
+        $chapter = ['author' => 'Author', 'description' => (object) [], 'number' => 1, 'release' => (object) [],
+            'scenes' => [], 'thumbnail' => '', 'title' => ['en' => 'Chapter'], 'canvases' => ['generator:cell' => json_encode($canvas)]];
+        $old = $store->insert($key, json_encode($chapter), null, 'draft', null);
+        $latest = $store->insert($key, json_encode(array_diff_key($chapter, ['canvases' => true])), null, 'draft', null);
+        $save = fn() => $this->request('PUT', $path, $auth, body: ['content' => $chapter]);
+        $restore = fn() => $this->request('POST', "$path/restore", $auth, body: ['id' => $old]);
+        foreach ([$save(), $restore()] as $r) {
+            self::assertSame(403, $r->getStatusCode(), (string) $r->getBody());
+            self::assertStringContainsString('This needs access to every toon involved.', (string) $r->getBody());
+        }
+        self::assertSame($latest, (int) $store->latest((string) $key)['id']);
+        $this->get(ToonGrants::class)->replace((string) $user['id'], [(object) ['toon' => 'lane-source', 'access' => 'use']]);
+        foreach ([$restore(), $save()] as $r) {
+            self::assertSame(200, $r->getStatusCode(), (string) $r->getBody());
+        }
+    }
+
+    public static function characterRigStatuses(): array
+    {
+        return [['published'], ['draft']];
+    }
+
+    #[DataProvider('characterRigStatuses')]
+    public function testRigCanvasSaveUsesTheSubjectsStoredToon(string $status): void
+    {
+        $store = $this->get(EntityStore::class);
+        foreach (['lane-home', 'lane-source'] as $toon) {
+            $store->insert(EntityKey::parse("toon:$toon"), '{}', null, 'published', null);
+        }
+        $store->insert(EntityKey::parse('character:lane-actor'), '{"id":"lane-actor","own_toon":"lane-home"}', null, $status, null);
+        [$auth, $user] = $this->session([Roles::CREATOR], 'rig@scutoons.test');
+        $grants = $this->get(ToonGrants::class);
+        $source = (object) ['toon' => 'lane-source', 'access' => 'use'];
+        $home = (object) ['toon' => 'lane-home', 'access' => 'use'];
+        $grants->replace((string) $user['id'], [$source]);
+        $path = '/api/entities/rig:character.lane-actor';
+        $canvas = ['spores' => [[
+            'id' => 'nave', 'kind' => 'event:library', 'address' => 'library:lane-source/scene:nave',
+            'driver' => 'server', 'family' => 'event', 'label' => 'Nave', 'ports' => [],
+        ]]];
+        $rig = ['subject' => 'character.lane-actor', 'track' => [], 'spore_canvas' => (object) ['' => $canvas]];
+        $save = fn(): ResponseInterface => $this->request('PUT', $path, $auth, body: ['content' => $rig]);
+        $r = $save();
+        self::assertSame(403, $r->getStatusCode(), (string) $r->getBody());
+        self::assertStringContainsString('This needs access to every toon involved.', (string) $r->getBody());
+        $grants->replace((string) $user['id'], [$source, $home]);
+        $r = $save();
+        self::assertSame(200, $r->getStatusCode(), (string) $r->getBody());
+        $draft = $this->request('GET', "$path?draft=1", $auth);
+        self::assertSame(200, $draft->getStatusCode(), (string) $draft->getBody());
+        self::assertSame($canvas, self::json($draft)['spore_canvas']['']);
     }
 
     public function testToonGrantMigrationPlansAndReplays(): void
