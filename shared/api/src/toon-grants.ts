@@ -7,7 +7,7 @@ export type ToonGrantsChange = Extract<AdminChange, { type: 'toon_grants' }>;
 
 /** sorted by toon, as the server lists them */
 export const sortGrants = (grants: readonly AdminToonGrant[]): AdminToonGrant[] =>
-	[...grants].map((g) => ({ toon: g.toon, access: g.access })).sort((a, b) => (a.toon < b.toon ? -1 : a.toon > b.toon ? 1 : 0));
+	[...grants].map((g) => ({ toon: g.toon, access: g.access })).sort((a, b) => a.toon.localeCompare(b.toon));
 
 export const sameGrants = (a: readonly AdminToonGrant[], b: readonly AdminToonGrant[]): boolean =>
 	JSON.stringify(sortGrants(a)) === JSON.stringify(sortGrants(b));

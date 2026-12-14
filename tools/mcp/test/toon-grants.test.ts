@@ -124,7 +124,7 @@ test('read_user shows the account\'s toon grants', async () => {
 test('the shared helpers: order does not matter, the diff names only what changes', () => {
 	assert.equal(sameGrants([{ toon: 'b', access: 'use' }, { toon: 'a', access: 'owner' }], [{ toon: 'a', access: 'owner' }, { toon: 'b', access: 'use' }]), true);
 	assert.equal(sameGrants([{ toon: 'a', access: 'use' }], [{ toon: 'a', access: 'owner' }]), false);
-	assert.deepEqual(grantDiff([{ toon: 'a', access: 'use' }, { toon: 'b', access: 'use' }], [{ toon: 'b', access: 'owner' }, { toon: 'c', access: 'use' }, { toon: 'a', access: 'use' }].slice(0, 2)), [
+	assert.deepEqual(grantDiff([{ toon: 'a', access: 'use' }, { toon: 'b', access: 'use' }], [{ toon: 'b', access: 'owner' }, { toon: 'c', access: 'use' }]), [
 		{ toon: 'a', before: 'use', after: null },
 		{ toon: 'b', before: 'use', after: 'owner' },
 		{ toon: 'c', before: null, after: 'use' }
