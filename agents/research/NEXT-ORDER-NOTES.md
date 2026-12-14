@@ -44,7 +44,9 @@ The owner's remarks while deck-unification ran. One planning session turns them 
   points forward; the wires show not only in fullscreen; a game-controller mode on the phone camera page to fly the
   camera like a drone, "use the controls setup of dji drones" (two sticks; the browser deck had such knobs early on).
 - #1263 Decks play the catalog rig (draft or published), not the compiled-in one (found 2026-12-14): the browser deck and
-  deck-native play Bundle::core, so a rig canvas wire reaches neither; the #1215 camera run waits for it.
+  deck-native play Bundle::core, so a rig canvas wire reaches neither; the #1215 camera run waits for it. Related
+  (owner 2026-12-14): mappers and trimmers, spores that map and trim a sensor's values (camera, motion) onto a synth
+  knob's range; plan with MotionEvents and #1252.
 - #1250 Epic: Performance Ready (owner 2026-12-13): #272 crossfade between scenes, #273 directed scene transitions,
   #669 the world map builder as a Scene tab ("highly useful for the performance").
 
