@@ -49,7 +49,10 @@ final class CanvasSourceAccess
         $this->grants->scope($userId)->require(array_values(array_unique([...$toons, ...$sources])));
     }
 
-    /** Canvas documents can be inline weaves or JSON text in a chapter/show's canvas map. */
+    /**
+     * Canvas documents can be inline weaves or JSON text in a chapter/show's canvas map.
+     * @return iterable<mixed>
+     */
     private static function canvases(string $kind, stdClass $content): iterable
     {
         switch ($kind) {
@@ -78,10 +81,10 @@ final class CanvasSourceAccess
     private function storedToons(EntityKey $key): array
     {
         $stored = $this->storedDocument((string) $key);
-        if ($stored !== null) return is_array($stored->toons ?? null) ? $stored->toons : [];
+        if ($stored !== null) return is_array($stored->toons ?? null) ? array_values($stored->toons) : [];
         if ($key->kind === 'experience') {
             $entry = $this->catalog->get('experiences', (string) $key->id);
-            return is_array($entry['toons'] ?? null) ? $entry['toons'] : [];
+            return is_array($entry['toons'] ?? null) ? array_values($entry['toons']) : [];
         }
         return $key->toon === null ? [] : [$key->toon];
     }
@@ -105,6 +108,6 @@ final class CanvasSourceAccess
         }
         if ($kind !== 'character') return null;
         $character = $this->storedDocument("character:$id");
-        return is_string($character->own_toon ?? null) ? $character->own_toon : null;
+        return $character !== null && is_string($character->own_toon ?? null) ? $character->own_toon : null;
     }
 }

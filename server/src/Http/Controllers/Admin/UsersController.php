@@ -50,7 +50,10 @@ final class UsersController
         return Json::response($response, 200, ['status' => 'success', 'user' => $this->users->detail($args['id']) + ['clearances' => $this->clearances->of($args['id'])]]);
     }
 
-    /** #1247: switch a clearance rule on (PUT) or off (DELETE) at the user. @param array{id: string, clearance: string} $args */
+    /**
+     * #1247: switch a clearance rule on (PUT) or off (DELETE) at the user.
+     * @param array{id: string, clearance: string} $args
+     */
     public function grantClearance(Request $request, Response $response, array $args): Response
     {
         return $this->clearance($request, $response, $args, true);

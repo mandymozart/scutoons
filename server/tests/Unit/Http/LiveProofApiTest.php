@@ -159,6 +159,7 @@ final class LiveProofApiTest extends TestCase
         self::assertArrayNotHasKey('draft_toons', $facts($creator));
     }
 
+    /** @return array<string, array{list<string>, ?string, ?string}> */
     public static function canvasGrantRoles(): array
     {
         return [
@@ -168,6 +169,7 @@ final class LiveProofApiTest extends TestCase
         ];
     }
 
+    /** @param list<string> $roles */
     #[DataProvider('canvasGrantRoles')]
     public function testShowCanvasSaveChecksBothToons(array $roles, ?string $deniedAccess, ?string $allowedAccess): void
     {
@@ -175,7 +177,7 @@ final class LiveProofApiTest extends TestCase
         foreach (['lane-home', 'lane-source'] as $toon) {
             $store->insert(EntityKey::parse("toon:$toon"), '{}', null, 'draft', null);
         }
-        [$auth, $user] = $this->session([Roles::LIVE, ...$roles], 'canvas@scutoons.test');
+        [$auth, $user] = $this->session(array_values([Roles::LIVE, ...$roles]), 'canvas@scutoons.test');
         $grants = $this->get(ToonGrants::class);
         $userId = (string) $user['id'];
         $grant = static fn(string $toon, string $access): object => (object) ['toon' => $toon, 'access' => $access];
@@ -188,7 +190,7 @@ final class LiveProofApiTest extends TestCase
             $r = $save($content);
             self::assertSame(403, $r->getStatusCode(), (string) $r->getBody());
             self::assertStringContainsString('This needs access to every toon involved.', (string) $r->getBody());
-            self::assertSame($baseline, (int) $store->latest('show:canvas-grants')['id']);
+            self::assertSame($baseline, (int) ($store->latest('show:canvas-grants')['id'] ?? 0));
         };
         if ($allowedAccess !== null) {
             $grants->replace($userId, [$grant('lane-source', $allowedAccess)]);
@@ -198,7 +200,7 @@ final class LiveProofApiTest extends TestCase
             // A cell slot's canvas is encoded as JSON text in the same show.
             $assertRefused(array_replace($show, ['rows' => [], 'canvases' => ['generator:cell' => json_encode($canvas)]]));
             if ($deniedAccess !== $allowedAccess) {
-                $grants->replace($userId, [$grant('lane-home', $allowedAccess), $grant('lane-source', $deniedAccess)]);
+                $grants->replace($userId, [$grant('lane-home', $allowedAccess), $grant('lane-source', (string) $deniedAccess)]);
                 $assertRefused($show);
             }
             $grants->replace($userId, [$grant('lane-home', $allowedAccess), $grant('lane-source', $allowedAccess)]);
@@ -255,21 +257,22 @@ final class LiveProofApiTest extends TestCase
         $canvas = ['spores' => [['kind' => 'event:library', 'address' => 'library:lane-source/scene:nave']]];
         $chapter = ['author' => 'Author', 'description' => (object) [], 'number' => 1, 'release' => (object) [],
             'scenes' => [], 'thumbnail' => '', 'title' => ['en' => 'Chapter'], 'canvases' => ['generator:cell' => json_encode($canvas)]];
-        $old = $store->insert($key, json_encode($chapter), null, 'draft', null);
-        $latest = $store->insert($key, json_encode(array_diff_key($chapter, ['canvases' => true])), null, 'draft', null);
+        $old = $store->insert($key, json_encode($chapter, JSON_THROW_ON_ERROR), null, 'draft', null);
+        $latest = $store->insert($key, json_encode(array_diff_key($chapter, ['canvases' => true]), JSON_THROW_ON_ERROR), null, 'draft', null);
         $save = fn() => $this->request('PUT', $path, $auth, body: ['content' => $chapter]);
         $restore = fn() => $this->request('POST', "$path/restore", $auth, body: ['id' => $old]);
         foreach ([$save(), $restore()] as $r) {
             self::assertSame(403, $r->getStatusCode(), (string) $r->getBody());
             self::assertStringContainsString('This needs access to every toon involved.', (string) $r->getBody());
         }
-        self::assertSame($latest, (int) $store->latest((string) $key)['id']);
+        self::assertSame($latest, (int) ($store->latest((string) $key)['id'] ?? 0));
         $this->get(ToonGrants::class)->replace((string) $user['id'], [(object) ['toon' => 'lane-source', 'access' => 'use']]);
         foreach ([$restore(), $save()] as $r) {
             self::assertSame(200, $r->getStatusCode(), (string) $r->getBody());
         }
     }
 
+    /** @return list<array{string}> */
     public static function characterRigStatuses(): array
     {
         return [['published'], ['draft']];
