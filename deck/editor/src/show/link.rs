@@ -7,7 +7,7 @@ use deck_native::live::socket::{self, Side};
 use deck_space::linked::Readers;
 use deck_space::live_cameras::Holders;
 use deck_space::relay::{Client, Options, Out};
-use protocol::{Envelope, LiveCamera, Role};
+use protocol::{Envelope, HandMotion, LiveCamera, Role};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -30,6 +30,8 @@ pub struct Link {
     pub cameras: Arc<Mutex<Vec<LiveCamera>>>,
     /// who holds each camera where the take has read the inbox to: a phone's words count by who held it when they came
     pub holders: Holders,
+    /// #1255: the newest `hand.motion` a phone said over the relay, until the stage takes it (its motion lines)
+    pub motion: Arc<Mutex<Option<HandMotion>>>,
     stop: Arc<AtomicBool>,
 }
 
@@ -39,6 +41,7 @@ struct Conductor {
     line: Arc<Mutex<String>>,
     readers: Arc<Mutex<Readers>>,
     cameras: Arc<Mutex<Vec<LiveCamera>>>,
+    motion: Arc<Mutex<Option<HandMotion>>>,
 }
 
 impl Side for Conductor {
@@ -62,6 +65,8 @@ impl Side for Conductor {
                 let _ = self.inbox.send(e);
             }
             Out::Cameras(c) => *self.cameras.lock().unwrap() = c,
+            // #1255: the phone's motion, latest wins – the stage maps it onto the rig's motion lines
+            Out::HandMotion { motion, .. } => *self.motion.lock().unwrap() = Some(motion),
             _ => {}
         }
         let mut readers = self.readers.lock().unwrap();
@@ -87,10 +92,11 @@ impl Link {
         let stop = Arc::new(AtomicBool::new(false));
         let readers = Arc::new(Mutex::new(Readers::default()));
         let cameras = Arc::new(Mutex::new(Vec::new()));
-        let mut side = Conductor { outbox: out_rx, inbox: in_tx, line: line.clone(), readers: readers.clone(), cameras: cameras.clone() };
+        let motion = Arc::new(Mutex::new(None));
+        let mut side = Conductor { outbox: out_rx, inbox: in_tx, line: line.clone(), readers: readers.clone(), cameras: cameras.clone(), motion: motion.clone() };
         let flag = stop.clone();
         std::thread::Builder::new().name("show-link".into()).spawn(move || socket::run(client, &mut side, &flag, None, POLL)).map_err(|e| e.to_string())?;
-        Ok(Link { inbox, outbox, line, code, relay: relay.to_string(), readers, cameras, holders: Holders::default(), stop })
+        Ok(Link { inbox, outbox, line, code, relay: relay.to_string(), readers, cameras, holders: Holders::default(), motion, stop })
     }
 
     /// #551: a link without a socket, for the UI-model tests – what the core sends comes out of the first, what the second
@@ -99,7 +105,7 @@ impl Link {
     pub fn loopback() -> (Link, Receiver<Envelope>, Sender<Envelope>) {
         let (outbox, sent) = mpsc::channel();
         let (relay, inbox) = mpsc::channel();
-        let link = Link { inbox, outbox, line: Arc::new(Mutex::new("loopback".into())), code: "test".into(), relay: "loopback".into(), readers: Arc::default(), cameras: Arc::default(), holders: Holders::default(), stop: Arc::default() };
+        let link = Link { inbox, outbox, line: Arc::new(Mutex::new("loopback".into())), code: "test".into(), relay: "loopback".into(), readers: Arc::default(), cameras: Arc::default(), holders: Holders::default(), motion: Arc::default(), stop: Arc::default() };
         (link, sent, relay)
     }
 

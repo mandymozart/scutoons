@@ -3884,6 +3884,12 @@ impl App {
             ui.stage(stage_x, top, stage_w, stage_h);
         }
         self.show.frame();
+        // #1255: a phone's motion over the show's relay link moves the rig's motion lines; a stage whose lines wait says why
+        let (heard, linked) = self.show.take_motion();
+        if let Some(said) = self.stage.take_motion(heard, linked) {
+            tracing::info!("motion: {said}");
+            self.show.status = said;
+        }
         self.panel.hits.clear();
         self.rig_spores.clear_area();
         self.pore_hits.clear();

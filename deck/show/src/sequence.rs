@@ -39,6 +39,14 @@ fn fired_by(row: &Row) -> Vec<String> {
             fire.push(address);
         }
     }
+    // #1255: a wire from a motion spore's Shake outlet into the row's event inlet makes the row hear the phone's shake,
+    // as the deck hands it to the conductor; a motion spore standing unwired fires nothing
+    if crate::weave::shake_wired(row) {
+        let shake = deck_space::world::MOTION_EVENTS[0].to_string();
+        if !fire.contains(&shake) {
+            fire.push(shake);
+        }
+    }
     fire
 }
 

@@ -26,7 +26,7 @@ export interface RigPlayed {
 	knobs: RigKnob[];
 	tracks: { track: string; preset?: string }[];
 	/** the corner sticks' knob paths, (x, y) left then right ("" = none) */
-	sticks: [[string, string], [string, string]];
+	sticks: [[string, string], [string, string]]; controls?: string; // #1255 controls: the canvas's sensor wires as the deck's controls lines
 	/** what live-core plays of it (deck-space's `lower`: deck-core's carried part for the browser's modules) */
 	engine: {
 		scene: string;

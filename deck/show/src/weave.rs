@@ -253,7 +253,15 @@ pub fn edit(show: &Show, row: &str, e: &Edit) -> Result<Edited, String> {
 }
 
 /// the row node's event inlet ("on event"), the port the fire's events come in on
-const ON_EVENT: &str = "on event";
+pub(crate) const ON_EVENT: &str = "on event";
+/// a motion spore's Shake outlet (deck-spores' `motion_event`)
+pub(crate) const SHAKE_OUT: &str = "events";
+
+/// #1255: whether a wire runs from a motion spore's Shake outlet on `row`'s canvas into the row's event inlet
+pub(crate) fn shake_wired(row: &Row) -> bool {
+    let motion = |id: &str| row.weave.spores.iter().any(|s| s.id == id && s.kind == deck_space::rig::weave::MOTION_KIND);
+    row.weave.threads.iter().any(|t| t.from.port == SHAKE_OUT && motion(&t.from.spore) && t.to.spore == ROW && t.to.port == ON_EVENT)
+}
 
 fn port(pin: &Pin, dir: sp::Direction) -> sp::Port {
     sp::Port { id: pin.label.clone(), label: pin.label.clone(), signal: pin.signal, dir, many: None, hidden: None, matter: None }
@@ -366,7 +374,8 @@ pub fn show_weave(show: &Show, row: usize) -> sp::Weave {
     spores.push(spore(CLOCK, "clock", sp::Family::World, CLOCK.into(), "show".into(), sp::Driver::Conductor, &[], &[Pin::new("beat", Signal::Clock), Pin::new("bar", Signal::Clock)], &context, None));
     // the row: its fire inlet takes the Find lines (inlet.rs), plus the moment inlet
     let mut ins: Vec<Pin> = Vec::new();
-    if !r.fire.event.is_empty() {
+    // #1255: a motion spore on the row offers its Shake to this inlet as well
+    if !r.fire.event.is_empty() || r.weave.spores.iter().any(|s| s.kind == deck_space::rig::weave::MOTION_KIND) {
         ins.push(Pin::new(ON_EVENT, Signal::Event));
     }
     if r.fire.moment != Moment::Now {
@@ -770,6 +779,51 @@ mod tests {
         assert_eq!(sub.hear_target(&found), ["one"]);
         sub.tick(1_100);
         assert!(sub.log().any(|e| matches!(&e.what, crate::conductor::Logged::Fired { row, .. } if row == "one")), "the row fired: {:?}", sub.log().collect::<Vec<_>>());
+    }
+
+    /// #1255: a motion spore on a row's canvas makes the row hear the phone's shake, the event the deck hands the
+    /// conductor; the row fires on it, a tilt alone does nothing
+    #[test]
+    fn a_motion_spore_on_a_row_fires_the_row_on_a_shake() {
+        let mut s = parse(WIRED).unwrap();
+        s.rows[0].fire.how = crate::document::How::Auto;
+        let motion = spore("motion", deck_space::rig::weave::MOTION_KIND, sp::Family::Event, "Motion".into(),
+            "the phone's shake".into(), sp::Driver::Deck, &[], &[Pin::new("events", Signal::Event)], "show:w/one", None);
+        let add = crate::rows::Edit::AddSpore { row: "one".into(), spore: Box::new(motion), at: sp::Point { x: 5.0, y: 2.0 }, join: None };
+        let standing = crate::rows::edit(&s, &add).unwrap().show;
+        // standing unwired, the motion spore fires nothing
+        let seq = crate::sequence::sequence(&standing, &[]);
+        assert_eq!(crate::sequence::listening(&seq, "motion.shake").count(), 0);
+        let wire = thread(("motion", SHAKE_OUT), (ROW, ON_EVENT), Signal::Event, None);
+        let show = crate::rows::edit(&standing, &crate::rows::Edit::Wire { row: "one".into(), thread: wire, replaces: None }).unwrap().show;
+        let seq = crate::sequence::sequence(&show, &[]);
+        assert_eq!(crate::sequence::listening(&seq, "motion.shake").collect::<Vec<_>>(), ["one"]);
+        let mut conductor = crate::conductor::Conductor::new(show);
+        conductor.on_event("motion.shake", crate::conductor::Now::at(1_000));
+        assert!(conductor.log().any(|e| matches!(&e.what, crate::conductor::Logged::Fired { row, .. } if row == "one")), "{:?}", conductor.log().collect::<Vec<_>>());
+    }
+
+    /// #1255 review 2: a shake fires its wired row and replaces none of the reader's standing events – a suggestion on
+    /// another row still comes after its hold
+    #[test]
+    fn a_shake_leaves_another_rows_standing_reader_event() {
+        let mut s = parse(include_str!("../fixtures/top-toy.show.json")).unwrap();
+        let motion = spore("motion", deck_space::rig::weave::MOTION_KIND, sp::Family::Event, "Motion".into(),
+            "the phone's shake".into(), sp::Driver::Deck, &[], &[Pin::new(SHAKE_OUT, Signal::Event)], "show:top-toy/dialog", None);
+        let add = crate::rows::Edit::AddSpore { row: "dialog".into(), spore: Box::new(motion), at: sp::Point { x: 5.0, y: 2.0 }, join: None };
+        s = crate::rows::edit(&s, &add).unwrap().show;
+        let wire = thread(("motion", SHAKE_OUT), (ROW, ON_EVENT), Signal::Event, None);
+        s = crate::rows::edit(&s, &crate::rows::Edit::Wire { row: "dialog".into(), thread: wire, replaces: None }).unwrap().show;
+        let mut c = crate::conductor::Conductor::new(s);
+        assert!(!c.fire("opening", crate::conductor::Now::at(0)).is_empty());
+        // the reader's event stands on row yellowmouse-enters (suggest, held 1.5 s) ...
+        c.on_event("ch3.yellowmouse-enters", crate::conductor::Now::at(1_000));
+        // ... a shake fires dialog meanwhile ...
+        c.on_event("motion.shake", crate::conductor::Now::at(1_500));
+        assert_eq!(c.current(), Some("dialog"), "the shake fired its wired row");
+        // ... and the reader's event still stands: its suggestion comes after the hold
+        c.tick(crate::conductor::Now::at(2_500));
+        assert_eq!(c.suggestion().map(|s| s.row.as_str()), Some("yellowmouse-enters"));
     }
 
     /// the one add's `join` wire stands in the stored threads and projects onto the added spore's inlet

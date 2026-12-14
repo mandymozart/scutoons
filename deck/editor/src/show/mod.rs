@@ -637,6 +637,11 @@ impl Host {
         }
     }
 
+    /// #1255: the newest phone motion the relay brought since the last call, and whether a relay link stands at all
+    pub fn take_motion(&self) -> (Option<protocol::HandMotion>, bool) {
+        (self.link.as_ref().and_then(|l| l.motion.lock().unwrap().take()), self.link.is_some())
+    }
+
     /// Each frame: the relay's envelopes and the clock to the core, what it answers out.
     pub fn frame(&mut self) {
         let ms = now();

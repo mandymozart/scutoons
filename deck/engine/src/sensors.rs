@@ -60,6 +60,14 @@ impl Sensors {
     }
 }
 
+impl Sensors {
+    /// #1255: `sensor`'s reading when it is newer than `seen`, for a host that maps it onto controls (a deck's
+    /// `motion tilt.x <path>` lines): the same read a module node takes ([`Sensors::newer`]).
+    pub fn latest(&self, sensor: Sensor, seen: u64, into: &mut [f32]) -> Option<(u64, Status)> {
+        self.newer(sensor, seen, into)
+    }
+}
+
 /// One reading an adapter made: the sensor, its state, and its channels in the sensor's wire order (the order deck-core
 /// names: the 52 blendshapes then yaw, pitch and roll for `camera.face`; `CAMERA_MOTION_ORDER` for `camera.motion`).
 #[derive(Clone, Copy, Debug, PartialEq)]

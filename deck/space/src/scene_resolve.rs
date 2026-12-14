@@ -441,6 +441,12 @@ pub fn resolve_with(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previ
         let m = &cast[i];
         let prefix = prefixes[i].clone();
         let rename = |id: &str| if SHARED.contains(&id) { id.to_string() } else { format!("{prefix}{id}") };
+        // #1255: the rig's sensor wires as controls lines, their paths under the member's prefix
+        for line in rig.controls.lines() {
+            if let Some((head, path)) = line.trim().rsplit_once(' ') {
+                scene.controls.push_str(&format!("{head} {}\n", renamed(path, &rename)));
+            }
+        }
         for node in rig.nodes {
             if SHARED.contains(&node.id.as_str()) {
                 if !scene.nodes.iter().any(|x| x.id == node.id) {
@@ -789,6 +795,27 @@ mod tests {
     }
 
     /// a holder's values and preset choices reach its rig's nodes
+    /// #1255: a scene that plays a rig carries the rig's sensor wires as its controls lines
+    #[test]
+    fn a_scene_playing_a_rig_carries_its_sensor_lines() {
+        let wired = |subject: &str, v: Option<&str>| {
+            let b = core_rigs(subject, v)?;
+            let add = protocol::spore_checks::SporeAddition { spore_kind: crate::rig::weave::MOTION_KIND.into(), wire: None };
+            let b = b.add_spore("drone", &add).ok()?;
+            let motion = b.spores("drone").ok()?.spores.into_iter().find(|s| s.label == "Motion")?.id;
+            let knob = b.play(None, None).ok()?.knobs.into_iter().map(|k| k.path).find(|p| p.starts_with("drone_"))?;
+            let (node, port) = knob.strip_prefix("drone_")?.split_once('.')?;
+            let end = |spore: &str, port: &str| protocol::spore_network::End { spore: spore.into(), port: port.into() };
+            b.connect_spore_wire("drone", &end(&motion, "motion:tilt.x"), &end(node, port)).ok()
+        };
+        let resolved = resolve(&nave(), &BTreeMap::new(), false, &wired, &no_sets).unwrap();
+        let rig = wired("character.catpope", None).unwrap().play(None, None).unwrap();
+        assert!(rig.controls.starts_with("motion tilt.x drone_"), "{}", rig.controls);
+        assert_eq!(resolved.scene.controls, rig.controls);
+        let text = toml::to_string(&resolved.scene).unwrap();
+        assert_eq!(Scene::parse(&text).unwrap().controls, rig.controls, "the lines survive the scene's text");
+    }
+
     #[test]
     fn a_holders_values_and_presets_reach_its_rig() {
         let mut d = nave();

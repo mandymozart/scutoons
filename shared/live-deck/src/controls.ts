@@ -44,7 +44,7 @@ export interface DeckControlsView {
 	learned(): boolean;
 	mapped(path: string): string;
 	unmap(path: string): void;
-	to_text(): string;
+	to_text(): string; own_text(rig: string): string; // #1255 own_text: `to_text` without the rig's own lines, what the store keeps
 	load_text(text: string): string[];
 	free?(): void;
 }
@@ -98,6 +98,7 @@ export class Hands {
 	selection = '';
 	/** lines of a stored mapping the deck couldn't use (shown once, never dropped silently) */
 	problems: string[] = [];
+	private rigText = ''; // #1255: the rig's canvas lines (its sensor wires, deck-space `Played::controls`) – loaded, never stored
 
 	constructor(
 		readonly c: DeckControlsView,
@@ -112,7 +113,7 @@ export class Hands {
 	/** the deck's mappings from the store (its character's key) */
 	load(character: string) {
 		this.key = mappingKey(character);
-		this.problems = this.c.load_text(this.store.get(this.key) ?? '');
+		this.problems = this.c.load_text(this.rigText + (this.store.get(this.key) ?? ''));
 	}
 
 
@@ -127,10 +128,10 @@ export class Hands {
 
 	/** The deck's knobs changed (a rig's, or none again, #191, #360): the controls follow, with the being's
 	 *  stick pairs (null = the defaults), the knobs as the core answered them. The selection goes back to the master section. */
-	useParams(specs: Record<string, Spec>, sticks: [string, string][] | null) {
-		this.c.set_deck(JSON.stringify(Object.entries(specs).map(([path, s]) => ({ ...s, path }))), sticks ? sticks.flat() : []);
+	useParams(specs: Record<string, Spec>, sticks: [string, string][] | null, rigText = '') {
+		this.c.set_deck(JSON.stringify(Object.entries(specs).map(([path, s]) => ({ ...s, path }))), sticks ? sticks.flat() : []); const had = this.rigText; this.rigText = rigText; // #1255: a rig without lines after one with them reloads too
 		// #1215 U13: the rig plays after the page read the mappings – re-read the stored text with the new knobs (none: keep them)
-		const stored = this.key ? this.store.get(this.key) : null; if (stored !== null) this.problems = this.c.load_text(stored);
+		const stored = this.key ? this.store.get(this.key) : null; if (stored !== null || rigText || had) this.problems = this.c.load_text(rigText + (stored ?? ''));
 		this.selection = this.c.selection();
 	}
 
@@ -168,7 +169,7 @@ export class Hands {
 		const path = this.c.midi(msg);
 		if (!path) return null;
 		if (this.c.learned()) {
-			if (this.key) this.store.set(this.key, this.c.to_text());
+			if (this.key) this.store.set(this.key, this.c.own_text(this.rigText));
 			return { path, learned: true };
 		}
 		this.set(path, this.c.value());
@@ -190,7 +191,7 @@ export class Hands {
 		return this.c.mapped(path);
 	}
 
-	unmap(path: string) { this.c.unmap(path); if (this.key) this.store.set(this.key, this.c.to_text()); }
+	unmap(path: string) { this.c.unmap(path); if (this.key) this.store.set(this.key, this.c.own_text(this.rigText)); }
 
 	/** the mappings as a preset would carry them (#191) */
 	get text(): string {

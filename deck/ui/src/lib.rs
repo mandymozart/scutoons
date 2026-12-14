@@ -175,6 +175,8 @@ pub struct Status {
     /// #211: what the outputs drive, or why they are off
     pub outputs: Option<String>,
     pub outputs_note: Option<String>,
+    /// #1255: why the deck's motion lines (a rig's sensor wires) wait – deck-space's `Controls::motion_wait`
+    pub controls_note: Option<String>,
     /// the deck's sync line (#195) and the conductor's push as this deck answers it (#371)
     pub sync: Option<String>,
     pub push: Option<String>,
@@ -292,6 +294,9 @@ pub fn hud_lines(s: &Status) -> Vec<String> {
     }
     if let Some(n) = &s.outputs_note {
         lines.extend(wrap(&format!("OUTPUTS OFF: {}", n.replace(['–', '—', '…'], "-").to_uppercase()), COLS).into_iter().take(3));
+    }
+    if let Some(n) = &s.controls_note {
+        lines.extend(wrap(&format!("CONTROLS WAIT: {}", n.replace(['–', '—', '…', '→'], "-").to_uppercase()), COLS).into_iter().take(3));
     }
     // the sync (#195) while it fetches, is offline or failed
     if let Some(line) = s.sync.as_ref().filter(|l| !l.starts_with("SYNC OK")) {

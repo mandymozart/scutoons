@@ -513,7 +513,8 @@ impl Conductor {
         }
         // a newer reader's event replaces those still standing; one standing for the same event keeps its time. A row's
         // fire replaces nothing: it is part of the pass that stands.
-        if !event.starts_with(crate::document::ROW_FIRED) {
+        // #1255 review: a phone's shake (any device's) stands beside them and replaces none
+        if !event.starts_with(crate::document::ROW_FIRED) && !deck_space::world::MOTION_EVENTS.contains(&event) {
             self.standing.retain(|s| s.event == event || s.event.starts_with(crate::document::ROW_FIRED));
         }
         for (id, how, hold) in rows {

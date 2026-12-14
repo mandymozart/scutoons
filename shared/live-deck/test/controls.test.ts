@@ -109,6 +109,41 @@ test('Hands: a deck read before its rig played reads its stored mappings again w
 	assert.deepEqual(seen, ['camera jaw.open voice.ratio\n', 'camera jaw.open voice.ratio\n', ''], 'no stored text: the bindings stay in memory');
 });
 
+test('Hands: the rig\'s canvas lines load with the stored ones and are never saved into the store (#1255)', () => {
+	const c = controlsOf();
+	const seen: string[] = [];
+	c.load_text = (text) => {
+		seen.push(text);
+		return [];
+	};
+	c.to_text = () => 'motion tilt.x voice.ratio\ncc 1 7 voice.ratio\n';
+	const saved = new Map<string, string>([[mappingKey('plf'), 'cc 1 7 voice.ratio\n']]);
+	const store: Store = { get: (k) => saved.get(k) ?? null, set: (k, v) => saved.set(k, v) };
+	const h = new Hands(c, fakeDeck(), OWN_PARAMS, store);
+	h.load('plf');
+	h.useParams(OWN_PARAMS, null, 'motion tilt.x voice.ratio\n');
+	assert.equal(seen.at(-1), 'motion tilt.x voice.ratio\ncc 1 7 voice.ratio\n', 'the rig\'s lines first, then the stored ones');
+	h.unmap('voice.other');
+	assert.equal(saved.get(mappingKey('plf')), 'cc 1 7 voice.ratio\n', 'the store keeps only its own lines');
+	h.useParams(OWN_PARAMS, null);
+	assert.equal(seen.at(-1), 'cc 1 7 voice.ratio\n', 'a rig without sensor wires: only the stored lines');
+});
+
+test('Hands: a rig without sensor lines after one with them drops the old binding, with nothing stored (#1255 review)', () => {
+	const c = controlsOf();
+	const seen: string[] = [];
+	c.load_text = (text) => {
+		seen.push(text);
+		return [];
+	};
+	const h = new Hands(c, fakeDeck(), OWN_PARAMS, { get: () => null, set: () => undefined });
+	h.load('plf');
+	h.useParams(OWN_PARAMS, null, 'motion tilt.x voice.ratio\n');
+	assert.equal(seen.at(-1), 'motion tilt.x voice.ratio\n');
+	h.useParams(OWN_PARAMS, null);
+	assert.equal(seen.at(-1), '', 'reloaded empty: the motion binding is gone');
+});
+
 test('Hands: every motion sample reaches the controls and sets its mapped paths', () => {
 	const c = controlsOf();
 	const deck = fakeDeck();

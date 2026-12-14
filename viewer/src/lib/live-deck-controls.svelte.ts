@@ -34,8 +34,8 @@ export class DeckControlsState {
 	}
 
 	/** #191: the deck's knobs changed (a rig's, or the deck's own scene's again) – the sticks and the selection follow */
-	useParams(specs: Record<string, Spec>, sticks: [string, string][] | null) {
-		this.hands?.useParams(specs, sticks); this.selection = this.hands?.selection ?? ''; this.tick++;
+	useParams(specs: Record<string, Spec>, sticks: [string, string][] | null, controls = '') {
+		this.hands?.useParams(specs, sticks, controls); this.selection = this.hands?.selection ?? ''; this.tick++;
 	}
 
 	/** the panel's line: what the sticks drive now (the core's) */
