@@ -58,6 +58,48 @@ pub fn page_picture_key(path: &str) -> u64 {
 }
 
 impl Story {
+    fn slice_refusal(&self, press: &PagePress, scene: &str, rep: &str) -> Option<&'static str> {
+        let page = self.page()?;
+        let len = page.slices.len();
+        // Include the new destination: an old result there would silently attach to a new picture.
+        let affected = |i: usize| match *press {
+            PagePress::Add => i == len,
+            PagePress::Insert(after) => i > after && i <= len,
+            PagePress::Remove(at) => (at..len).contains(&i),
+            PagePress::Move { index, to } => i == index || i == to,
+            _ => false,
+        };
+        let doc = self.canvas_doc()?;
+        let prefix = format!("{rep}/slices/");
+        let level = format!("{scene}/{prefix}");
+        let touches = |suffix: &str| {
+            suffix.split_once('/').is_some_and(|(index, rest)| {
+                rest.starts_with("image") && index.parse().is_ok_and(affected)
+            })
+        };
+        if self.canvas_slot().is_some_and(|slot| {
+            slot.scene == scene && slot.representation.strip_prefix(&prefix).is_some_and(touches)
+        }) {
+            return Some("Close the slice canvas before changing its position.");
+        }
+        // A canvas can have listeners outside this chapter. Moving just the local keys is unsafe.
+        let owner = format!("story:{}/{level}", self.chapter_key()?.address());
+        if page.slices.iter().any(|s| affected(s.index) && s.image.is_some_and(|v| v.starts_with("generator:")))
+            || ["spore_results", "own_values"].iter().any(|field| {
+                doc[field].as_object().is_some_and(|map| {
+                    map.keys().any(|key| key.strip_prefix(&level).is_some_and(touches))
+                })
+            })
+            || references_slot(doc, &owner, &touches)
+        {
+            return Some("This change would detach a slice's canvas or its events.");
+        }
+        if matches!(*press, PagePress::Remove(at) if page.slices.get(at)?.value != &new_slice()) {
+            return Some("Only a new, empty slice can be removed. Other slices cannot be recovered here.");
+        }
+        None
+    }
+
     /// the page of the selected webtoon representation, if one is shown
     pub fn page(&self) -> Option<Page<'_>> {
         let (scene, rep) = self.selection()?;
@@ -166,6 +208,10 @@ impl Story {
             return;
         }
         let (scene, rep) = (scene.id.clone(), rep.id().to_string());
+        if let Some(reason) = self.slice_refusal(&press, &scene, &rep) {
+            self.status = Some(reason.into());
+            return;
+        }
         let message = match &press {
             PagePress::Add | PagePress::Insert(_) => "Add a slice",
             PagePress::Remove(_) => "Remove a slice",
@@ -185,7 +231,7 @@ impl Story {
             let slices = object.get_mut("slices")?.as_array_mut()?;
             match &press {
                 PagePress::Add => slices.push(new_slice()),
-                PagePress::Insert(index) => slices.insert((*index + 1).min(slices.len()), new_slice()),
+                PagePress::Insert(index) if *index < slices.len() => slices.insert(*index + 1, new_slice()),
                 PagePress::Remove(index) => {
                     if *index >= slices.len() {
                         return None;
@@ -205,10 +251,11 @@ impl Story {
         if !edited {
             return;
         }
+        self.status = None;
         // the focused slice keeps pointing at its slice: a remove drops the focus when the slice is
         // gone or lands on the slice that took its place, a move follows the slice
         let Some(super::Pick::Slice(key)) = &self.focused else { return };
-        if key.representation != rep {
+        if key.scene != scene || key.representation != rep {
             return;
         }
         let at = key.index;
@@ -227,8 +274,11 @@ impl Story {
             PagePress::Move { index, to } if at == to => Some(index),
             _ => None,
         };
-        if let (Some(next), Some(super::Pick::Slice(key))) = (next, &mut self.focused) {
+        if let Some(next) = next {
+            let shot = self.page().and_then(|p| p.slices.get(next)?.shot.map(str::to_owned));
+            let Some(Pick::Slice(key)) = &mut self.focused else { return };
             key.index = next;
+            key.shot = shot;
         }
     }
 
@@ -433,8 +483,17 @@ impl Story {
     }
 }
 
-/// a new slice of the page: the reader's standard size (content.ts DEFAULT_SLICE), empty until it
-/// gets a picture or shows a representation
+// Homes and event addresses may also occur inside serialized results on another slot.
+fn references_slot(value: &Value, owner: &str, touches: &impl Fn(&str) -> bool) -> bool {
+    match value {
+        Value::String(text) => text.split(owner).skip(1).any(touches),
+        Value::Array(items) => items.iter().any(|item| references_slot(item, owner, touches)),
+        Value::Object(map) => map.values().any(|item| references_slot(item, owner, touches)),
+        _ => false,
+    }
+}
+
+/// An empty slice at the reader's standard size.
 fn new_slice() -> Value {
     serde_json::json!({ "width": 390, "height": 624 })
 }
