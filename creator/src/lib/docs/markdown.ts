@@ -1,4 +1,4 @@
-// The tutorials' source is Markdown (creator/docs/tutorials/<NN-phase>/<NN-slug>.md, a _group.md per phase): a front matter
+// The tutorials' source is Markdown (creator/src/docs/tutorials/<NN-phase>/<NN-slug>.md, a _group.md per phase): a front matter
 // of `key: value` lines, then the sections “## Facts” (- Label: text), “## Steps” (1. text) and “## Note”. A file
 // without steps is a template: listed in the index, its tutorial still to write.
 import type { Case, Fact, Group, Often, Step, Where, Who } from './catalog.ts';

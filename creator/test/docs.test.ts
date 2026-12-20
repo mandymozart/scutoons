@@ -8,7 +8,7 @@ import { allCases, findCase, nextCase, written } from '../src/lib/docs/catalog.t
 import { parseCase, parseGroups } from '../src/lib/docs/markdown.ts';
 
 // the same files the pages read (lib/docs/tutorials.ts globs them at build time)
-const dir = fileURLToPath(new URL('../docs/tutorials/', import.meta.url));
+const dir = fileURLToPath(new URL('../src/docs/tutorials/', import.meta.url));
 const files = Object.fromEntries(
 	readdirSync(dir, { withFileTypes: true })
 		.filter((d) => d.isDirectory())

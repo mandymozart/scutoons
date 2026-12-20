@@ -50,6 +50,11 @@ test('tests, docs, seed and scripts deploy nothing – imported markdown does', 
 	assert.deepEqual(deploys(['server/src/Routes.php', 'viewer/README.md']), ['api']);
 });
 
+test('the creator\'s tutorials live under src/ and deploy the creator; markdown outside src/ still does not (#1288)', () => {
+	assert.deepEqual(deploys(['creator/src/docs/tutorials/07-sound/03-open-rig.md']), ['creator']);
+	assert.deepEqual(deploys(['creator/docs/x.md']), []);
+});
+
 test('deploy/targets.json counts only for the targets whose block changed', () => {
 	const old = structuredClone(config);
 	old.targets.viewer.remote = 'old/';
