@@ -64,6 +64,19 @@ One or two sentences.
 
 A closed issue, a screenshot or a passing experiment is not proof of `integrated`.
 
+## The page and the check
+
+[index.html](index.html) lists every record with filters for area, kind, decision and built, a search and three orders.
+It is written from the records and committed: open it from a checkout, no server needed.
+
+```
+npm run atlas          write index.html again after a record changed
+npm run check:atlas    the records keep their form, every link leads somewhere, the page is current
+```
+
+`check:atlas` is part of `npm run check`. It fails on a missing field, a state that is not in the tables above, an id
+that does not match its file and folder, a `next` that names no record, a link that leads nowhere and a stale page.
+
 ## Finding a record
 
 ```

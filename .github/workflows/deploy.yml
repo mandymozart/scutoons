@@ -21,6 +21,7 @@ on:
       - '!agents/**'
       - '!**/research/**'
       - '!storyboards/**'
+      - '!atlas/**'
       - '!**/*.md'
       - '**/src/**/*.md'
     tags:

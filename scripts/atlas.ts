@@ -1,0 +1,329 @@
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, normalize, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const KINDS = ['visual design', 'concept', 'architecture', 'prototype', 'research', 'reference'];
+export const DECISIONS = ['unreviewed', 'candidate', 'chosen', 'parked', 'rejected', 'superseded'];
+export const BUILT = ['not established', 'not built', 'prototype', 'partial', 'integrated', 'removed'];
+const REQUIRED = ['id', 'title', 'kind', 'area', 'decision', 'built', 'as_of'];
+const KNOWN = [...REQUIRED, 'rank', 'work', 'next'];
+
+export type Rec = {
+	path: string;
+	id: string;
+	title: string;
+	kind: string;
+	area: string;
+	decision: string;
+	built: string;
+	asOf: string;
+	rank: number | null;
+	work: string;
+	next: string;
+	summary: string;
+	notes: string[];
+};
+
+export type Parsed = { fields: Record<string, string>; body: string };
+
+function unquote(value: string): string {
+	const first = value[0];
+	if (value.length >= 2 && (first === '"' || first === "'") && value.endsWith(first)) return value.slice(1, -1);
+	return value;
+}
+
+export function parse(text: string): Parsed | null {
+	const lines = text.replaceAll('\r\n', '\n').split('\n');
+	if (lines[0] !== '---') return null;
+	const end = lines.indexOf('---', 1);
+	if (end < 0) return null;
+	const fields: Record<string, string> = {};
+	for (const line of lines.slice(1, end)) {
+		const colon = line.indexOf(':');
+		if (colon < 1) return null;
+		fields[line.slice(0, colon).trim()] = unquote(line.slice(colon + 1).trim());
+	}
+	return { fields, body: lines.slice(end + 1).join('\n') };
+}
+
+export function links(body: string): string[] {
+	return [...body.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]);
+}
+
+export function record(path: string, text: string): { rec: Rec | null; problems: string[] } {
+	const parsed = parse(text);
+	if (!parsed) return { rec: null, problems: [`${path}: no front matter`] };
+	const f = parsed.fields;
+	const problems: string[] = [];
+	const say = (what: string) => problems.push(`${path}: ${what}`);
+	for (const key of REQUIRED) if (!f[key]) say(`${key} is missing`);
+	for (const key of Object.keys(f)) if (!KNOWN.includes(key)) say(`unknown field ${key}`);
+	if (f.kind && !KINDS.includes(f.kind)) say(`kind "${f.kind}" is not one of: ${KINDS.join(', ')}`);
+	if (f.decision && !DECISIONS.includes(f.decision)) say(`decision "${f.decision}" is not one of: ${DECISIONS.join(', ')}`);
+	if (f.built && !BUILT.includes(f.built)) say(`built "${f.built}" is not one of: ${BUILT.join(', ')}`);
+	if (f.as_of && !/^\d{4}-\d{2}-\d{2}$/.test(f.as_of)) say(`as_of "${f.as_of}" is not a date like 2026-12-20`);
+	if (f.rank && !/^[1-9]\d*$/.test(f.rank)) say(`rank "${f.rank}" is not a whole number from 1`);
+	const parts = path.split('/');
+	const file = parts.at(-1) ?? '';
+	const folder = parts.at(-2) ?? '';
+	if (f.id && file !== `${f.id}.md`) say(`the file name is not the id "${f.id}"`);
+	if (f.id && f.area && f.id.split('.')[0] !== f.area) say(`the id does not start with the area "${f.area}"`);
+	if (f.area && folder !== f.area) say(`the folder is not the area "${f.area}"`);
+	const body = parsed.body.split('\n');
+	const notes = body.filter((line) => line.startsWith('- ')).map((line) => line.slice(2));
+	const summary = body.filter((line) => line.trim() && !line.startsWith('#') && !line.startsWith('- ')).join(' ');
+	const rec: Rec = {
+		path,
+		id: f.id ?? '',
+		title: f.title ?? '',
+		kind: f.kind ?? '',
+		area: f.area ?? '',
+		decision: f.decision ?? '',
+		built: f.built ?? '',
+		asOf: f.as_of ?? '',
+		rank: f.rank && /^[1-9]\d*$/.test(f.rank) ? Number(f.rank) : null,
+		work: f.work ?? '',
+		next: f.next ?? '',
+		summary,
+		notes,
+	};
+	return { rec, problems };
+}
+
+export function across(recs: Rec[], bodies: Map<string, string>, exists: (path: string) => boolean): string[] {
+	const problems: string[] = [];
+	const seen = new Map<string, string>();
+	for (const rec of recs) {
+		const other = seen.get(rec.id);
+		if (other) problems.push(`${rec.path}: the id "${rec.id}" is also in ${other}`);
+		else seen.set(rec.id, rec.path);
+	}
+	for (const rec of recs) {
+		if (rec.next && !seen.has(rec.next)) problems.push(`${rec.path}: next "${rec.next}" is not a record`);
+		for (const link of links(bodies.get(rec.path) ?? '')) {
+			if (/^[a-z]+:/i.test(link) || link.startsWith('#')) continue;
+			const target = normalize(join(dirname(rec.path), link.split('#')[0])).replaceAll('\\', '/');
+			if (!exists(target)) problems.push(`${rec.path}: the link ${link} leads nowhere`);
+		}
+	}
+	return problems;
+}
+
+export function ordered(recs: Rec[]): Rec[] {
+	return [...recs].sort((a, b) => {
+		if (a.rank !== null && b.rank !== null && a.rank !== b.rank) return a.rank - b.rank;
+		if ((a.rank === null) !== (b.rank === null)) return a.rank === null ? 1 : -1;
+		return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+	});
+}
+
+export function escape(text: string): string {
+	return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+}
+
+export function inline(text: string, from: string): string {
+	let out = '';
+	let rest = text;
+	for (;;) {
+		const m = /\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest);
+		if (!m) break;
+		const href = /^[a-z]+:/i.test(m[2]) ? m[2] : normalize(join(from, m[2])).replaceAll('\\', '/');
+		out += `${code(rest.slice(0, m.index))}<a href="${escape(href)}">${code(m[1])}</a>`;
+		rest = rest.slice(m.index + m[0].length);
+	}
+	return out + code(rest);
+}
+
+function code(text: string): string {
+	return escape(text).replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+
+function slug(value: string): string {
+	return value.replaceAll(' ', '-');
+}
+
+function tally(recs: Rec[], order: string[], pick: (rec: Rec) => string): string {
+	return order
+		.map((name) => [name, recs.filter((rec) => pick(rec) === name).length] as const)
+		.filter(([, n]) => n > 0)
+		.map(([name, n]) => `<span class="state ${slug(name)}">${escape(name)} <b>${n}</b></span>`)
+		.join('');
+}
+
+function options(label: string, values: string[]): string {
+	const list = values.map((v) => `<option value="${escape(v)}">${escape(v)}</option>`).join('');
+	return `<label>${label}<select data-filter="${label.toLowerCase()}"><option value="">all</option>${list}</select></label>`;
+}
+
+function row(rec: Rec, ids: Set<string>): string {
+	const from = dirname(rec.path).split('/').slice(1).join('/');
+	const next = rec.next && ids.has(rec.next) ? `<li>Next: <a href="#${escape(rec.next)}">${escape(rec.next)}</a></li>` : '';
+	const work = rec.work ? `<li>Work: ${escape(rec.work)}</li>` : '';
+	const notes = rec.notes.map((note) => `<li>${inline(note, from)}</li>`).join('');
+	const summary = rec.summary ? `<p>${inline(rec.summary, from)}</p>` : '';
+	const file = rec.path.split('/').slice(1).join('/');
+	return [
+		`<tr id="${escape(rec.id)}" data-area="${escape(rec.area)}" data-kind="${escape(rec.kind)}" data-decision="${escape(rec.decision)}" data-built="${escape(rec.built)}" data-date="${escape(rec.asOf)}" data-rank="${rec.rank ?? ''}">`,
+		`<td class="rank">${rec.rank ?? ''}</td>`,
+		`<td><details><summary>${escape(rec.title)}</summary>${summary}<ul>${notes}${work}${next}</ul><p><a href="${escape(file)}">${escape(rec.id)}.md</a></p></details><span class="id">${escape(rec.id)}</span></td>`,
+		`<td>${escape(rec.kind)}</td>`,
+		`<td><span class="state ${slug(rec.decision)}">${escape(rec.decision)}</span></td>`,
+		`<td><span class="state ${slug(rec.built)}">${escape(rec.built)}</span></td>`,
+		`<td class="date">${escape(rec.asOf)}</td>`,
+		'</tr>',
+	].join('');
+}
+
+const STYLE = `
+html{font-size:var(--editor-base,14px)}
+body{margin:0;padding:var(--editor-gap,1rem);background:var(--editor-stage,#000);color:var(--editor-text,#f3f3f0);font-family:var(--editor-sans,system-ui,sans-serif);font-size:var(--editor-font,1rem);line-height:1.45}
+h1{font-size:var(--editor-title,1.15rem);margin:0 0 .3rem}
+a{color:inherit}
+p{margin:.4rem 0;max-width:46rem}
+.lead,.id,.date,th,label{color:var(--editor-muted,#a7af9b)}
+.tally{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0}
+.bar{display:flex;flex-wrap:wrap;gap:var(--editor-gap,1rem);align-items:end;margin:1rem 0;position:sticky;top:0;padding:var(--editor-pad,.57rem) 0;background:var(--editor-stage,#000)}
+label{display:grid;gap:.2rem;font-size:var(--editor-label,.72rem);letter-spacing:var(--editor-label-spacing,.15em);text-transform:uppercase}
+select,input{font:inherit;font-size:var(--editor-small,.86rem);letter-spacing:0;text-transform:none;color:var(--editor-text,#f3f3f0);background:var(--editor-control,#f3f3f00f);border:0;border-radius:var(--editor-radius,.36rem);height:var(--editor-row,2.15rem);padding:0 var(--editor-pad,.57rem)}
+select option{color:#171916;background:#fff}
+input{min-width:14rem}
+table{border-collapse:collapse;width:100%}
+th{text-align:left;font-weight:400;font-size:var(--editor-label,.72rem);letter-spacing:var(--editor-label-spacing,.15em);text-transform:uppercase}
+th,td{padding:var(--editor-pad,.57rem);vertical-align:top;border-bottom:var(--editor-edge,1px) solid var(--editor-line,#3a4034)}
+tr:target{background:var(--editor-selected,#f3f3f029)}
+summary{cursor:pointer}
+details ul{margin:.4rem 0;padding-left:1.1rem;max-width:46rem}
+.id,.date,.rank{font-size:var(--editor-small,.86rem);white-space:nowrap}
+.id{display:block}
+code{font-size:.92em}
+.state{display:inline-block;white-space:nowrap;font-size:var(--editor-small,.86rem);padding:.1rem .5rem;border-radius:var(--editor-radius,.36rem);background:var(--editor-control,#f3f3f00f)}
+.state::before{content:'';display:inline-block;width:.5rem;height:.5rem;border-radius:50%;margin-right:.4rem;background:var(--editor-muted,#a7af9b)}
+.chosen::before,.integrated::before{background:var(--editor-go,#4cc35a)}
+.candidate::before,.partial::before,.prototype::before{background:var(--editor-warn,#f0a030)}
+.rejected::before,.removed::before{background:var(--editor-stop,#e5483b)}
+.unreviewed::before,.not-established::before{background:none;box-shadow:inset 0 0 0 1px var(--editor-muted,#a7af9b)}
+[hidden]{display:none}
+`;
+
+const SCRIPT = `
+if (matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'day';
+const rows = [...document.querySelectorAll('tbody tr')];
+const filters = [...document.querySelectorAll('[data-filter]')];
+const search = document.querySelector('[type=search]');
+const order = document.querySelector('[data-order]');
+const shown = document.querySelector('[data-shown]');
+function apply() {
+	const words = search.value.toLowerCase().split(' ').filter(Boolean);
+	let n = 0;
+	for (const row of rows) {
+		const text = row.textContent.toLowerCase();
+		const ok = filters.every((f) => !f.value || row.dataset[f.dataset.filter] === f.value) && words.every((w) => text.includes(w));
+		row.hidden = !ok;
+		if (ok) n += 1;
+	}
+	shown.textContent = n + ' of ' + rows.length;
+}
+function sort() {
+	const by = order.value;
+	const key = (row) => (by === 'date' ? row.dataset.date : row.id);
+	const sorted = [...rows].sort((a, b) => {
+		if (by === 'date') return key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0;
+		if (by === 'rank') {
+			const x = Number(a.dataset.rank) || Infinity;
+			const y = Number(b.dataset.rank) || Infinity;
+			if (x !== y) return x - y;
+		}
+		return a.id < b.id ? -1 : 1;
+	});
+	document.querySelector('tbody').append(...sorted);
+}
+for (const f of filters) f.addEventListener('change', apply);
+search.addEventListener('input', apply);
+order.addEventListener('change', sort);
+apply();
+`;
+
+export function page(recs: Rec[]): string {
+	const list = ordered(recs);
+	const ids = new Set(list.map((rec) => rec.id));
+	const areas = [...new Set(list.map((rec) => rec.area))].sort();
+	return [
+		'<!doctype html>',
+		'<html lang="en" data-theme="night">',
+		'<head>',
+		'<meta charset="utf-8">',
+		'<meta name="viewport" content="width=device-width, initial-scale=1">',
+		'<title>Atlas</title>',
+		'<link rel="stylesheet" href="../shared/tokens/editor.css">',
+		`<style>${STYLE}</style>`,
+		'</head>',
+		'<body>',
+		'<h1>Atlas</h1>',
+		`<p class="lead">Designs, concepts, architectures and prototypes, and what became of each. ${list.length} records. Written by scripts/atlas.ts from the records beside this file: change a record, not this page. <a href="README.md">How it works</a></p>`,
+		`<div class="tally">${tally(list, DECISIONS, (rec) => rec.decision)}</div>`,
+		`<div class="tally">${tally(list, BUILT, (rec) => rec.built)}</div>`,
+		'<div class="bar">',
+		options('Area', areas),
+		options('Kind', KINDS),
+		options('Decision', DECISIONS),
+		options('Built', BUILT),
+		'<label>Order<select data-order><option value="rank">rank, then id</option><option value="date">newest evidence</option><option value="id">id</option></select></label>',
+		'<label>Search<input type="search"></label>',
+		'<span class="lead" data-shown></span>',
+		'</div>',
+		'<table>',
+		'<thead><tr><th>Rank</th><th>Record</th><th>Kind</th><th>Decision</th><th>Built</th><th>As of</th></tr></thead>',
+		'<tbody>',
+		...list.map((rec) => row(rec, ids)),
+		'</tbody>',
+		'</table>',
+		`<script>${SCRIPT}</script>`,
+		'</body>',
+		'</html>',
+		'',
+	].join('\n');
+}
+
+export function read(root: string): { recs: Rec[]; problems: string[] } {
+	const recs: Rec[] = [];
+	const problems: string[] = [];
+	const bodies = new Map<string, string>();
+	const atlas = join(root, 'atlas');
+	for (const area of readdirSync(atlas).sort()) {
+		if (!statSync(join(atlas, area)).isDirectory()) continue;
+		for (const file of readdirSync(join(atlas, area)).sort()) {
+			if (!file.endsWith('.md')) continue;
+			const path = `atlas/${area}/${file}`;
+			const text = readFileSync(join(root, path), 'utf8');
+			const got = record(path, text);
+			problems.push(...got.problems);
+			if (got.rec) {
+				recs.push(got.rec);
+				bodies.set(path, parse(text)?.body ?? '');
+			}
+		}
+	}
+	problems.push(...across(recs, bodies, (path) => existsSync(join(root, path))));
+	return { recs, problems };
+}
+
+export function run(root: string, check: boolean): { problems: string[]; count: number } {
+	const { recs, problems } = read(root);
+	const out = join(root, 'atlas', 'index.html');
+	const html = page(recs);
+	if (!check) {
+		if (problems.length === 0) writeFileSync(out, html);
+		return { problems, count: recs.length };
+	}
+	const now = existsSync(out) ? readFileSync(out, 'utf8').replaceAll('\r\n', '\n') : '';
+	if (now !== html) problems.push('atlas/index.html is not what the records say: run npm run atlas');
+	return { problems, count: recs.length };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+	const check = process.argv.includes('--check');
+	const { problems, count } = run(resolve(dirname(fileURLToPath(import.meta.url)), '..'), check);
+	for (const problem of problems) console.error(problem);
+	if (problems.length) process.exit(1);
+	console.log(check ? `atlas: ${count} records, the page is current` : `atlas: ${count} records, atlas/index.html written`);
+}
