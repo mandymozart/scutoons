@@ -29,11 +29,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const t = (de, en = de) => ({ de, en });
 const slice = (n, dialog) => ({ image: `../catpope/s1/c2/s1c2-slice-${n}.webp`, width: 390, height: 625, ...(dialog ? { dialog } : {}) });
 const msg = (text, wait = true) => ({ type: 'showMessage', params: { text: t(text), wait } });
+// a story scene whose one representation is the webtoon group (the unified chapter doc, MODEL.md §2: scenes →
+// representations; the webtoon rep carries the old group's id, continues, renderer, slices and events)
+const scene = (group) => ({ id: `story-${group.id}`, canon: group.id, picks: [{ by: 'webtoon', rep: group.id }], representations: [{ kind: 'webtoon', ...group }] });
 const chain = (base) => ({
 	...base,
-	groups: [
-		{
-			label: 'vn-chain-a',
+	scenes: [
+		scene({
+			id: 'vn-chain-a',
 			continues: true,
 			renderer: { type: 'vertical' },
 			slices: [slice(9), slice(10, [{ id: 'vn-chain-a-box', rect: { x: 10, y: 10, width: 60, height: 20 }, text: t('BOX-A'), variant: 'caption', size: 4 }])],
@@ -43,16 +46,16 @@ const chain = (base) => ({
 				{ type: 'showTextBox', params: { dialog: 'vn-chain-a-box' } },
 				msg('A2', false)
 			]
-		},
-		{
-			label: 'vn-chain-b',
+		}),
+		scene({
+			id: 'vn-chain-b',
 			continues: true,
 			renderer: { type: 'vertical' },
 			slices: [slice(11, undefined), slice(12)].map((s, i) => (i === 0 ? { ...s, events: [{ ...msg('B-trigger'), trigger: { type: 'intersect' } }] } : s)),
 			events: [msg('B1')]
-		},
-		{
-			label: 'vn-chain-c',
+		}),
+		scene({
+			id: 'vn-chain-c',
 			renderer: { type: 'vertical' },
 			slices: [slice(13)],
 			events: [
@@ -62,7 +65,7 @@ const chain = (base) => ({
 				{ type: 'showChoices' },
 				msg('C-end')
 			]
-		}
+		})
 	]
 });
 
@@ -142,7 +145,7 @@ const STATE = `(() => ({
 	text: document.querySelector('.vn-message.visible .text')?.innerText.trim() ?? null,
 	waiting: !!document.querySelector('.vn-message.visible .continue-overlay'),
 	choices: [...document.querySelectorAll('.vn-choice')].map((b) => b.innerText.trim()),
-	frozen: document.documentElement.style.overflow === 'hidden',
+	frozen: document.documentElement.dataset.vnBlocking !== undefined,
 	paused: !!document.querySelector('[data-testid="scroll-paused"]'),
 	bar: !!document.querySelector('.next-host.shown, [data-testid="next-bar"]'),
 	box: [...document.querySelectorAll('.slice')].some((s) => s.innerText.includes('BOX-A')),
@@ -216,7 +219,7 @@ try {
 	check(s?.bar && !s.frozen, 'everything through: the follow-up bar shows', JSON.stringify(await state()));
 	// BACKLOG 10.48: the end actions are choices of the message box, the scene's characters stand on it
 	await sleep(800);
-	const end = await js(`(() => { const bar = document.querySelector('.vn-message.visible [data-testid="next-bar"]'); return { inBox: !!bar, choices: bar ? bar.querySelectorAll('.vn-end-choice').length : 0, feet: ${FEET}, onMessage: ${JSON.stringify(onMessage)} }; })()`);
+	const end = await js(`(() => { const bar = document.querySelector('.vn-message.visible [data-testid="next-bar"]'); return { inBox: !!bar, choices: bar ? bar.querySelectorAll('[data-testid^="next-bar-"]:is(button, a)').length : 0, feet: ${FEET}, onMessage: ${JSON.stringify(onMessage)} }; })()`);
 	check(end?.inBox && end.choices >= 1 && end.feet !== null && end.onMessage !== null && Math.abs(end.feet - end.onMessage) <= 2, 'the end actions are choices in the message box, the character stands on it as on a message', JSON.stringify(end));
 
 	// "Nochmal": the chain from its top – every script again, the stage cleared, A's box hidden again
