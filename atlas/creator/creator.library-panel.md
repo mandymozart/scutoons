@@ -1,0 +1,18 @@
+---
+id: creator.library-panel
+title: "The Library panel, pre-filtered by each workspace"
+kind: visual design
+area: creator
+decision: chosen
+built: not established
+as_of: 2026-11-21
+rank:
+work: "#653"
+---
+
+# The Library panel, pre-filtered by each workspace
+
+- Decision: 2026-11-21, [decisions/law.md](../../agents/decisions/law.md) `[editor-style]`: "Approved: the Library draft"
+- Built: not looked up
+- Source: [redesign/library.html](../../agents/research/redesign/library.html)
+- Material: [redesign/library/](../../agents/research/redesign/library/)

@@ -75,12 +75,16 @@ git grep -h '^rank: [0-9]' -- atlas/ | sort
 
 ## State of this catalogue
 
-Started 2026-12-20 (#1285). 96 records: the first hard cases and every area's top-level research documents, read
-from each source's first line, the decision files and the issues' state on that day. `as_of` is the date of the
-evidence, often the source's own status date: an old `as_of` means the state was not checked since. They are not yet
-confirmed by the owner. The redesign laps, the draft folders and most prototypes have no record yet.
+Started 2026-12-20 (#1285). 141 records: every area's top-level research documents, the redesign laps, the draft
+folders and the prototypes, read from each source's first line, the decision files and the issues' state on that
+day. `as_of` is the date of the evidence, often the source's own status date: an old `as_of` means the state was not
+checked since, and `not established` means nobody looked. They are not yet confirmed by the owner.
+
+Without a record: the papers below `redesign/lap2/` and `lap3/` that only carry a lap's notes, reviews and lane logs,
+and the tools that are not prototypes (`tools/mcp`, `tools/figma-bridge`, `tools/vinyl3d`, `tools/clock-measure`,
+`tools/storyboard-render`, `scripts/install-mockups`).
 
 Not records, all in `agents/research/`: `LIVE-NIGHT-2026-10-29.md` is the morning report of a night run (#182), not a
 design; its experiments are `deck.lab`. `FOLLOW-UP-2026-10-12.md`, `OWNER-QUESTIONS-2026-12-08.md`,
-`NEXT-ORDER-DRAFT.md` and `NEXT-ORDER-NOTES.md` are planning notes. `GRANTS.md` points to the grants desk, which
+`NEXT-ORDER-DRAFT.md` and `NEXT-ORDER-NOTES.md` are planning notes. `redesign/unification/LINES.md` is an order of work. `GRANTS.md` points to the grants desk, which
 lives outside the repository.

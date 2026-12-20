@@ -17,3 +17,4 @@ Its plans for the creator, scores and live were never built; the trim variants s
 - Decision: 2026-12-07: "the timeline is the deck's", the source's line 1
 - Built: built 2026-10-19 in `@scutoons/ui`, removed with #1110
 - Source: [TIMELINE.md](../../agents/research/TIMELINE.md)
+- Material: [studio-layout/trim-prototype.html](../../agents/research/studio-layout/trim-prototype.html), a playable trim prototype
