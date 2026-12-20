@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "order": "first-production",
+  "title": "First Production",
+  "project": "scutoons",
+  "repo": "mandymozart/scutoons",
+  "board": {"owner": "mandymozart", "number": 3},
+  "plan": "agents/research/FIRST-PRODUCTION-REVIEW.md",
+  "base": "order/first-production",
+  "build": {"every": "epic"},
+  "holds": [{"epic": 1270}, {"epic": 1271}],
+  "stages": [
+    {"id": "A", "name": "Protect existing slice work and demonstrate the editing gesture", "epic": 1270, "tickets": [1272, 1274], "needs": [], "lane": "codex-a"},
+    {"id": "B", "name": "Verify item taps in the reader and probe choices", "epic": 1270, "tickets": [1273], "needs": [], "lane": "devin-a"},
+    {"id": "C", "name": "Place items and letter directly in Story", "epic": 1270, "tickets": [1275, 1276], "needs": ["A"], "lane": "codex-a"},
+    {"id": "D", "name": "Author, read and revise a tap-to-reveal encounter", "epic": 1270, "tickets": [1277], "needs": ["B", "C"], "lane": "codex-a"},
+    {"id": "E1", "name": "Trace the saved reveal in Spores", "epic": 1271, "tickets": [1278], "needs": ["D"], "lane": "codex-a"},
+    {"id": "E2", "name": "Retarget the same reveal from either view", "epic": 1271, "tickets": [1280], "needs": ["E1"], "lane": "codex-a"},
+    {"id": "F1", "name": "Author two distinct choice outcomes", "epic": 1271, "tickets": [1279], "needs": ["B", "D"], "lane": "codex-a"},
+    {"id": "F2", "name": "Independently make and revise another encounter", "epic": 1271, "tickets": [1281], "needs": ["F1"], "lane": "codex-a"},
+    {"id": "G1", "name": "Connect the authored choice to live cues", "epic": 1271, "tickets": [1282], "needs": ["F2"], "lane": "codex-b"},
+    {"id": "G2", "name": "Verify the revised encounter in both media", "epic": 1271, "tickets": [1283], "needs": ["E2", "G1"], "lane": "codex-b", "kind": "read-only"}
+  ],
+  "lanes": [
+    {
+      "id": "codex-a", "agent": "Codex", "builders": 1,
+      "files": [
+        "deck/ui/src/story_editor.rs", "deck/ui/src/story_editor/", "deck/editor/src/story.rs", "deck/editor/src/story/",
+        "deck/editor/src/library.rs", "deck/kit/src/base/text.rs", "deck/kit/src/editor/text_box.rs",
+        "deck/story/src/story.rs", "deck/story/src/lettering.rs", "deck/story/src/text_box.rs",
+        "deck/story/src/flow.rs", "deck/story/src/reach.rs", "deck/story/src/vn.rs",
+        "deck/spores/src/", "scripts/dev/story-reader-check.mjs"
+      ]
+    },
+    {
+      "id": "devin-a", "agent": "Devin", "builders": 1,
+      "files": ["viewer/test/vn-safety.test.ts", "deck/story/src/validate/group.rs", "scripts/dev/chain-vn-check.mjs"]
+    },
+    {
+      "id": "codex-b", "agent": "Codex", "builders": 1,
+      "files": ["deck/show/src/", "deck/show/tests/", "deck/editor/src/show/", "deck/space/src/linked.rs", "viewer/test/reader-session.test.ts"]
+    }
+  ],
+  "gates": [
+    {"id": "start", "text": "Verify the Fleet release proof (agents#371) and rollout prerequisites in agents#362. Reconcile any manual work first. Owner confirms settings, estimate and permission to start First Production.", "blocks": ["A", "B"]},
+    {"id": "story-design", "text": "Owner accepts the desktop interaction draft from #1274 before production controls are implemented.", "blocks": ["C"]},
+    {"id": "encounter", "text": "Owner confirms the saved and revised encounter from #1277 works unaided.", "blocks": ["E1", "F1"]},
+    {"id": "weave-design", "text": "Owner approves the gesture for editing the same reveal in Spores.", "blocks": ["E1"]},
+    {"id": "choice-design", "text": "Review #1273 choice evidence and obtain owner approval of the two-answer interaction.", "blocks": ["F1"]},
+    {"id": "live-run", "text": "Owner approves the isolated linked-reader and live outlet demonstration. No public release.", "blocks": ["G1"]},
+    {"id": "live-evidence", "text": "Verify the epic build on the combined #1280 and #1282 revision. Owner supplies paired reader and stage evidence on that revision, including both answers and the edit/retest, for read-only review.", "blocks": ["G2"]}
+  ]
+}
