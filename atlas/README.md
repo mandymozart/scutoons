@@ -5,7 +5,7 @@ area: `atlas/<area>/<id>.md`. A record points at its evidence; it does not repea
 GitHub issues and the board.
 
 Areas so far: [creator](creator/) · [deck](deck/) · [xr](xr/) · [platform](platform/) · [reader](reader/) ·
-[items](items/) · [characters](characters/).
+[items](items/) · [characters](characters/) · [story](story/) · [map](map/).
 
 ## A record
 
@@ -75,9 +75,12 @@ git grep -h '^rank: [0-9]' -- atlas/ | sort
 
 ## State of this catalogue
 
-Started 2026-12-20 (#1285). 58 records: the first hard cases and the deck area's top-level research documents, read
-from each source's first line, the decision files and the issues' state on that day. They are not yet confirmed by the
-owner. The other areas, the redesign laps and most prototypes have no record yet.
+Started 2026-12-20 (#1285). 96 records: the first hard cases and every area's top-level research documents, read
+from each source's first line, the decision files and the issues' state on that day. `as_of` is the date of the
+evidence, often the source's own status date: an old `as_of` means the state was not checked since. They are not yet
+confirmed by the owner. The redesign laps, the draft folders and most prototypes have no record yet.
 
-Not records: `agents/research/LIVE-NIGHT-2026-10-29.md` is the morning report of a night run (#182), not a design; its
-experiments are `deck.lab`.
+Not records, all in `agents/research/`: `LIVE-NIGHT-2026-10-29.md` is the morning report of a night run (#182), not a
+design; its experiments are `deck.lab`. `FOLLOW-UP-2026-10-12.md`, `OWNER-QUESTIONS-2026-12-08.md`,
+`NEXT-ORDER-DRAFT.md` and `NEXT-ORDER-NOTES.md` are planning notes. `GRANTS.md` points to the grants desk, which
+lives outside the repository.
