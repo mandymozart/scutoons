@@ -16,7 +16,7 @@ often: 3
 ## Steps
 
 1. Open the editor (fn+F9 in the deck, or see "Install the deck editor"). A character's tab opens on the "Rigging" workspace.
-2. To open another rig: the menu → "Open …" (Ctrl+O) opens the Library; pick the character whose rig you want.
+2. To open another rig: the menu → "Open …" (Ctrl+O or ⌘O) opens the Library; pick the character whose rig you want.
 3. Press "Play" beside the tempo: the rig plays as a deck plays it. "Edit" takes you back to wiring.
 4. Drag a knob to turn it, anywhere else to orbit. Shift + drag pans, the wheel zooms, "F" frames everything.
 5. There is no save button: the rig saves itself as a draft.

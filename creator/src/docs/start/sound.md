@@ -24,7 +24,7 @@ A rig plays in the editor: its meters move and you hear it at a safe level. Noth
 
 ## Practice
 
-Open the practice rig, turn one knob while it plays, and say out loud what changed. Then wire one cable of your own and take it back with Ctrl+Z.
+Open the rig your lead named for practice, turn one knob while it plays, and say out loud what changed. Then wire one cable of your own and take it back with Ctrl+Z.
 
 ## Next
 
