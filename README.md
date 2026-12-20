@@ -22,6 +22,7 @@ scutoons/
 │   ├── api/            @scutoons/api       typed API client (session, device id, accounts/items API, content store)
 │   └── ui/             @scutoons/ui        Svelte UI kit (Button, Field, Sheet, Tabs, Toasts, …)
 ├── media/              local dev media (gitignored; the dev CDN serves it, production media lives on bunny)
+├── atlas/              designs, concepts, architectures and prototypes, and what became of each
 └── agents/             plans and memory
 ```
 

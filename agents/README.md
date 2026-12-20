@@ -39,6 +39,7 @@ Topic docs describe **how it is now** (read the section you touch, never the who
 ## 3 · Look up by grep, never read whole
 - `agents/decisions/<topic>.md` (the owner's words, one line each, 656 decisions in 9 files; a `[key]` per line; index + recording rule:
   `agents/DECISIONS.md`). Need to know: open only your area's file. Every key RULES cites is in `decisions/law.md`: `grep -n '\[core-only\]' agents/decisions/law.md`.
+- `atlas/` (the register: what was designed, researched and tried, and what became of each – Decision and Built per record; `git grep -n -i '<word>' -- atlas/`, then only the source it names; RULES K3).
 - `agents/research/` (≈ 70 concept / research / parked-plan files; line 1 = status, so `head -1 agents/research/*.md` is the index).
 - `agents/archive/` (frozen history, incl. superseded decisions) — grep only, never edited.
 - GitHub issues: `npm run backlog`, `gh issue view N --comments`. Open work lives only there.
