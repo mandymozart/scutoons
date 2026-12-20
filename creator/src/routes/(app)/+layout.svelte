@@ -49,8 +49,24 @@
 	import { startDesktop } from '$lib/shell/desktop.svelte.ts';
 	import { log } from '$lib/log/log.svelte.ts';
 	import { removeLegacyCreatorPwa } from '$lib/legacy-pwa-cleanup.ts';
+	import { MediaQuery } from 'svelte/reactivity';
+	import DesktopNotice from '$lib/components/shell/desktop-notice.svelte';
+	import CoreUnitsProvider from '$lib/components/fields/core-units-provider.svelte';
+	import CoreHistoryProvider from '$lib/components/page/core-history-provider.svelte';
+	import CorePlacesProvider from '$lib/components/page/core-places-provider.svelte';
+	import CoreModelProvider from '$lib/components/page/core-model-provider.svelte';
 
 	let { children }: { children: Snippet } = $props();
+
+	// The creator is desktop-only (RULES H9): below 744 CSS px only the notice. A page opened that narrow never mounts; a
+	// window narrowed later keeps the page mounted but hidden, so nothing unsaved is lost. Routes outside (app) – the
+	// docs, the kit page – are not gated and read on phones.
+	const narrow = new MediaQuery('width < 744px');
+	const away = $derived(narrow.current);
+	let started = $state(false);
+	$effect.pre(() => {
+		if (!away) started = true;
+	});
 
 	const session = setCreatorSession();
 	// the creator's dialogs and sheets open on the overlay level (RULES H15)
@@ -327,27 +343,41 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="creator sc-tool sc-desktop-only" class:item-full={shell.full === ITEM_VIEW && !shell.dashboard && !shell.launcher} data-testid="creator">
-	<AuthGate {session} app="creator" appName="Creator" locale={getLocale()} readerHref={VIEWER_URL}>
-		<!-- the stage is the whole window, under the bar too: the open item's page is its ground; the bar's pills, the
-		     panels and the status bar float on it, and the stage never gives way to them -->
-		<div class="stage" bind:this={stageEl} class:fill={nav.fill} class:clear={shell.clear} class:sheet={!nav.fill && workspace !== 'home'} data-testid="stage">
-			<!-- another toon = the same route with a new param: the pages load once on mount, so they start anew -->
-			<div class="stage-page">{#key toonId}{@render children()}{/key}</div>
+{#if started || !away}
+	<div class="page" class:away>
+		<div class="creator sc-tool sc-desktop-only" class:item-full={shell.full === ITEM_VIEW && !shell.dashboard && !shell.launcher} data-testid="creator">
+			<AuthGate {session} app="creator" appName="Creator" locale={getLocale()} readerHref={VIEWER_URL}>
+				<!-- the stage is the whole window, under the bar too: the open item's page is its ground; the bar's pills, the
+				     panels and the status bar float on it, and the stage never gives way to them -->
+				<div class="stage" bind:this={stageEl} class:fill={nav.fill} class:clear={shell.clear} class:sheet={!nav.fill && workspace !== 'home'} data-testid="stage">
+					<!-- another toon = the same route with a new param: the pages load once on mount, so they start anew -->
+					<div class="stage-page">{#key toonId}<CoreUnitsProvider>{@render children()}</CoreUnitsProvider>{/key}</div>
+				</div>
+				<ShellBar {reader} />
+				<Workspace kind={workspace} toon={toonId} />
+				<StatusBar />
+				<ReloadNotice />
+				{#if shell.dashboard}<Dashboard />{/if}
+				{#if shell.launcher}<Launcher />{/if}
+				{#if crafts.ask}<CraftsQuestion />{:else if devices.offer}<ResumeOffer />{/if}
+				<DialogHost cancelLabel={m['creator.cancel']()} />
+			</AuthGate>
+			<ToastStack {toaster} dismissLabel={m['creator.close']()} />
 		</div>
-		<ShellBar {reader} />
-		<Workspace kind={workspace} toon={toonId} />
-		<StatusBar />
-		<ReloadNotice />
-		{#if shell.dashboard}<Dashboard />{/if}
-		{#if shell.launcher}<Launcher />{/if}
-		{#if crafts.ask}<CraftsQuestion />{:else if devices.offer}<ResumeOffer />{/if}
-		<DialogHost cancelLabel={m['creator.cancel']()} />
-	</AuthGate>
-	<ToastStack {toaster} dismissLabel={m['creator.close']()} />
-</div>
+	</div>
+{/if}
+<CoreHistoryProvider />
+<CorePlacesProvider />
+<CoreModelProvider />
+{#if away}<DesktopNotice />{/if}
 
 <style>
+	.page {
+		display: contents;
+	}
+	.page.away {
+		display: none;
+	}
 	/* the window and every page on it stand on the stage (--tool-ground: black at night, white by day; RULES H11) */
 	.creator {
 		background: var(--tool-ground);

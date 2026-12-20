@@ -1,28 +1,14 @@
 <script lang="ts">
-	// The creator's root layout: only the tokens (incl. tools.css) and the page. The creator's frame (the session gate,
-	// the shell, the menus, paraglide …) is the (app) group's layout – every page of the creator lives in routes/(app)/
-	// (a group: the URLs stay the same). Outside it are the docs and the kit page, which load none of the frame.
+	// The creator's root layout: only the tokens (incl. tools.css), the page and the deploy-reload guard. The creator's
+	// frame (the session gate, the shell, the menus, paraglide …) and the desktop-only gate are the (app) group's layout
+	// – every page of the creator lives in routes/(app)/. Outside it are the docs and the kit page, which load none of
+	// the frame and must read on phones (the docs) too.
 	import '@scutoons/tokens';
 	import type { Snippet } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
 	import { beforeNavigate } from '$app/navigation';
 	import { updated } from '$app/state';
-	import DesktopNotice from '$lib/components/shell/desktop-notice.svelte';
-	import CoreUnitsProvider from '$lib/components/fields/core-units-provider.svelte';
-	import CoreHistoryProvider from '$lib/components/page/core-history-provider.svelte';
-	import CorePlacesProvider from '$lib/components/page/core-places-provider.svelte';
-	import CoreModelProvider from '$lib/components/page/core-model-provider.svelte';
 
 	let { children }: { children: Snippet } = $props();
-
-	// The creator is desktop-only (RULES H9): below 744 CSS px only the notice. A page opened that narrow never mounts; a
-	// window narrowed later keeps the page mounted but hidden, so nothing unsaved is lost.
-	const narrow = new MediaQuery('width < 744px');
-	const away = $derived(narrow.current);
-	let started = $state(false);
-	$effect.pre(() => {
-		if (!away) started = true;
-	});
 
 	// A tab open across a deploy (#493, owner 2026-11-12: a 500 on /catpope and the chapter editor): its next in-app
 	// navigation would import a page file the deploy removed and end on "500 Internal Error". When a newer build is out
@@ -34,19 +20,4 @@
 	if (typeof window !== 'undefined') window.addEventListener('vite:preloadError', () => location.reload());
 </script>
 
-{#if started || !away}
-	<div class="page" class:away><CoreUnitsProvider>{@render children()}</CoreUnitsProvider></div>
-{/if}
-<CoreHistoryProvider />
-<CorePlacesProvider />
-<CoreModelProvider />
-{#if away}<DesktopNotice />{/if}
-
-<style>
-	.page {
-		display: contents;
-	}
-	.page.away {
-		display: none;
-	}
-</style>
+{@render children()}
