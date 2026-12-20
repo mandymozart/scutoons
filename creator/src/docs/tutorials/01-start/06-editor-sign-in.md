@@ -13,7 +13,7 @@ often: 1
 
 - The editor signs in by itself: it asks the server for a code and waits for you to approve it.
 - The approval page is "Account" → "Decks" on scutoons.com – only creator accounts can approve.
-- The code changes every 10 minutes. A restart within the hour keeps the sign-in.
+- A restart within the hour keeps the sign-in: the token stays in the editor's cache.
 
 ## Steps
 
