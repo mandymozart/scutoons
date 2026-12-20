@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { allCases, findCase, nextCase, written } from '../src/lib/docs/catalog.ts';
-import { parseCase, parseGroups } from '../src/lib/docs/markdown.ts';
+import { allCases, findCase, nextCase, prevCase, RESERVED, written } from '../src/lib/docs/catalog.ts';
+import { parseCase, parseGlossary, parseGroups, parseStart } from '../src/lib/docs/markdown.ts';
 
 // the same files the pages read (lib/docs/tutorials.ts globs them at build time)
 const dir = fileURLToPath(new URL('../src/docs/tutorials/', import.meta.url));
@@ -15,6 +15,18 @@ const files = Object.fromEntries(
 		.flatMap((d) => readdirSync(join(dir, d.name)).map((f) => [`${d.name}/${f}`, readFileSync(join(dir, d.name, f), 'utf8')]))
 );
 const GROUPS = parseGroups(files);
+
+// the start pages and the glossary, read the same way (tutorials.ts globs them at build time)
+const startDir = fileURLToPath(new URL('../src/docs/start/', import.meta.url));
+const STARTS = Object.fromEntries(
+	readdirSync(startDir)
+		.filter((f) => f.endsWith('.md'))
+		.map((f) => {
+			const page = parseStart(readFileSync(join(startDir, f), 'utf8'));
+			return [page.role, page];
+		})
+);
+const GLOSSARY = parseGlossary(readFileSync(new URL('../src/docs/glossary.md', import.meta.url), 'utf8'));
 
 test('every use case has a unique slug, a title, a summary, who and where', () => {
 	const slugs = new Set<string>();
@@ -37,11 +49,19 @@ test('a written tutorial has three to six steps of at most two sentences', () =>
 	}
 });
 
-test('the next guide skips the ones not written yet, and the last has none', () => {
-	const list = allCases(GROUPS).filter(written);
-	assert.ok(list.length > 0);
-	for (let i = 0; i < list.length - 1; i++) assert.equal(nextCase(GROUPS, list[i].slug)?.slug, list[i + 1].slug);
-	assert.equal(nextCase(GROUPS, list[list.length - 1].slug), undefined);
+test('next and prev stay inside their phase and skip the ones not written yet', () => {
+	for (const g of GROUPS) {
+		const list = g.cases.filter(written);
+		for (let i = 0; i < list.length; i++) {
+			assert.equal(nextCase(GROUPS, list[i].slug)?.slug, list[i + 1]?.slug, `${list[i].slug} →`);
+			assert.equal(prevCase(GROUPS, list[i].slug)?.slug, list[i - 1]?.slug, `← ${list[i].slug}`);
+		}
+	}
+	// no crossing into the next phase: the last written one of every phase has no next
+	for (const g of GROUPS) {
+		const last = g.cases.filter(written).at(-1);
+		if (last) assert.equal(nextCase(GROUPS, last.slug), undefined, last.slug);
+	}
 	assert.equal(findCase(GROUPS, 'no-such-case'), undefined);
 });
 
@@ -76,6 +96,7 @@ Mind it.
 		who: ['writer', 'lead'],
 		where: ['creator'],
 		often: 2,
+		status: 'baseline',
 		partly: true,
 		facts: [{ label: 'Size', text: 'big: very' }],
 		steps: [{ text: 'One.' }, { text: 'Two.' }],
@@ -96,6 +117,86 @@ often: 1
 `);
 	assert.equal(t.steps, undefined);
 	assert.equal(written(t), false);
+	assert.equal(t.status, 'baseline');
+});
+
+test('a task can carry status, checked and the recovery sections', () => {
+	const c = parseCase(`---
+slug: x
+title: X
+summary: S
+who: sound
+where: editor
+often: 3
+status: current
+checked: 2026-12-20
+---
+
+## Before you begin
+
+- The deck editor is installed
+- Headphones are connected
+
+## Steps
+
+1. One.
+2. Two.
+
+## Done when
+
+You hear it.
+
+## If it doesn't work
+
+- Check the volume
+- Check the pairing
+`);
+	assert.equal(c.status, 'current');
+	assert.equal(c.checked, '2026-12-20');
+	assert.deepEqual(c.before, ['The deck editor is installed', 'Headphones are connected']);
+	assert.equal(c.doneWhen, 'You hear it.');
+	assert.deepEqual(c.recovery, ['Check the volume', 'Check the pairing']);
+});
+
+test('no task slug is a reserved word', () => {
+	for (const c of allCases(GROUPS)) assert.ok(!RESERVED.includes(c.slug), `reserved: ${c.slug}`);
+});
+
+test('start pages: every listed slug resolves to a written task', () => {
+	for (const start of Object.values(STARTS)) {
+		for (const slug of [...start.first, ...start.next]) {
+			const found = findCase(GROUPS, slug);
+			assert.ok(found, `${start.role}: unknown slug ${slug}`);
+			assert.ok(written(found.item), `${start.role}: ${slug} is not written yet`);
+		}
+	}
+	const s = parseStart(`---
+role: sound
+title: T
+summary: S
+---
+
+## First 15 minutes
+
+1. open-rig
+
+## Next
+
+- wire-rig
+`);
+	assert.deepEqual(s.first, ['open-rig']);
+	assert.deepEqual(s.next, ['wire-rig']);
+});
+
+test('the glossary terms anchor as #<lowercased-hyphenated>', () => {
+	const terms = parseGlossary(`## Rig
+a rig\n## Deck editor\nthe editor\n## Show
+live\n`);
+	assert.deepEqual(terms.map((t) => t.anchor), ['rig', 'deck-editor', 'show']);
+	for (const t of GLOSSARY) {
+		assert.ok(t.term && t.text, t.term);
+		assert.equal(t.anchor, t.term.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''));
+	}
 });
 
 test('the phases and their order come from the folders: 10 phases, 56 use cases, 32 written', () => {

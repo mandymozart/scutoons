@@ -1,129 +1,174 @@
 <script lang="ts">
-	// The docs' index: every use case of a creator, grouped by the phase of making a toon; a written one links its tutorial.
-	import { OFTEN, WHERE, WHO, written } from '$lib/docs/catalog.ts';
-	import { GROUPS } from '$lib/docs/tutorials.ts';
-	import Chips from '$lib/docs/chips.svelte';
+	// The docs' hub (design B, #1289): three questions in order – where to start (roles), how to do a thing
+	// (a filter over the written tutorials, then the phase index), what a word means (the glossary).
+	import { Card, Chip, Field, ListRow } from '@scutoons/ui/editor';
+	import { onMount } from 'svelte';
+	import { WHO, written, type Group } from '$lib/docs/catalog.ts';
+	import { GLOSSARY, GROUPS, STARTS } from '$lib/docs/tutorials.ts';
+
+	let query = $state('');
+	// a prerendered page: the ?who=<role> / ?q= filters apply on the client only
+	let who = $state('');
+	onMount(() => {
+		const params = new URL(location.href).searchParams;
+		who = params.get('who') ?? '';
+		query = params.get('q') ?? '';
+	});
+
+	const tasks = (g: Group) => g.cases.filter((c) => written(c) && (!who || c.who.includes(who as never) || c.who.includes('all')));
+	const matches = $derived(
+		GROUPS.flatMap((g) =>
+			g.cases
+				.filter(written)
+				.filter((c) => {
+					const q = query.trim().toLowerCase();
+					if (q && !`${c.title} ${c.summary}`.toLowerCase().includes(q)) return false;
+					if (who && !c.who.includes(who as never) && !c.who.includes('all')) return false;
+					return true;
+				})
+				.map((c) => ({ ...c, group: g }))
+		)
+	);
+	const filtering = $derived(!!(query.trim() || who));
 </script>
 
 <svelte:head>
-	<title>Creator docs · SCUTOONS</title>
+	<title>Docs · SCUTOONS</title>
 	<meta name="description" content="How to make a toon with SCUTOONS: short step-by-step guides for the creator and the deck." />
 </svelte:head>
 
-<header class="head">
-	<p class="eyebrow">SCUTOONS · Creator docs</p>
-	<h1>How to make a toon</h1>
-	<p>Short guides, step by step, for the creator (creator.scutoons.com) and the deck. Each one is a thing creators do; the phases follow the making of a toon.</p>
-	<nav aria-label="Phases">
-		<ol class="toc">
-			{#each GROUPS as group, i (group.key)}
-				<li><a href="#{group.key}">{i + 1} · {group.title}</a></li>
-			{/each}
-		</ol>
-	</nav>
-</header>
+<section>
+	<h2>Where do I start?</h2>
+	<div class="roles">
+		{#each (['writer', 'artist', 'sound', 'performer', 'lead'] as const) as role (role)}
+			<Card class="role">
+				<a class="rolelink" href={STARTS[role] ? `/docs/start/${role}/` : `/docs/?who=${role}#tutorials`}>
+					<span class="rt">{WHO[role]}</span>
+					{#if STARTS[role]}<span class="rs">Start page</span>{:else}<span class="rs dim">the tutorials for this role</span>{/if}
+				</a>
+			</Card>
+		{/each}
+	</div>
+</section>
 
-{#each GROUPS as group, i (group.key)}
-	<section id={group.key}>
-		<h2>{i + 1} · {group.title}</h2>
-		<p class="intro">{group.intro}</p>
-		<ul class="cases">
-			{#each group.cases as item (item.slug)}
-				<li>
+<section id="tutorials">
+	<h2>How do I do this?</h2>
+	<Field label="Filter the tutorials" bare bind:value={query} placeholder="A task, a word…" />
+	{#if who}<p class="note">Tutorials for {WHO[who as never] ?? who} · <a href="/docs/">show all</a></p>{/if}
+	{#if filtering}
+		<div class="hits">
+			{#each matches as item (item.slug)}
+				<ListRow label={item.title} detail={item.group.title} href="/docs/{item.slug}/" />
+			{:else}
+				<p class="note">Nothing matches.</p>
+			{/each}
+		</div>
+	{:else}
+		{#each GROUPS as group, i (group.key)}
+			<div class="phase" id={group.key}>
+				<h3><a href="/docs/#{group.key}">{i + 1} · {group.title}</a></h3>
+				<p class="intro">{group.intro}</p>
+				{#each group.cases as item (item.slug)}
 					{#if written(item)}
-						<a class="card" href="/docs/{item.slug}/" data-testid="docs-case">
-							<span class="title">{item.title}</span>
-							<span class="summary">{item.summary}</span>
-							<Chips {item} />
-						</a>
+						<ListRow label={item.title} detail={item.summary} href="/docs/{item.slug}/" data-testid="docs-case">
+							{#snippet children()}
+								<span class="rowchips">
+									{#if item.partly}<Chip label="In part" title="Built in part: the guide says what works today" />{/if}
+									{#if item.status === 'baseline'}<Chip label="Baseline" tone="warning" title="Written before the current UI – not checked against it yet" />{/if}
+								</span>
+							{/snippet}
+						</ListRow>
 					{:else}
-						<div class="card soon" data-testid="docs-case-soon">
-							<span class="title">{item.title}</span>
-							<span class="summary">{item.summary}</span>
-							<Chips {item} soon />
-						</div>
+						<ListRow label={item.title} detail={item.summary} data-testid="docs-case-soon">
+							{#snippet children()}<span class="rowchips"><Chip label="Guide soon" /></span>{/snippet}
+						</ListRow>
 					{/if}
-				</li>
-			{/each}
-		</ul>
-	</section>
-{/each}
+				{/each}
+			</div>
+		{/each}
+	{/if}
+</section>
 
-<p class="legend">
-	Who: {Object.values(WHO).join(' · ')}. Where: {Object.values(WHERE).join(' · ')}. How often: ●●● {OFTEN[3]} · ●● {OFTEN[2]} · ● {OFTEN[1]}.
-</p>
+<section>
+	<h2>What does this mean?</h2>
+	<p class="terms">
+		{#each GLOSSARY as term (term.anchor)}<a href="/docs/glossary/#{term.anchor}">{term.term}</a>{/each}
+	</p>
+</section>
 
 <style>
-	.eyebrow {
+	section {
+		max-width: 46rem;
+		margin-bottom: 2.5rem;
+	}
+	h2 {
+		margin: 0 0 0.75rem;
+		font-size: 1.25rem;
+	}
+	.roles {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+		gap: 0.75rem;
+	}
+	.roles :global(.role) {
+		padding: 0;
+	}
+	.rolelink {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+		padding: 0.9rem 1rem;
+		text-decoration: none;
+	}
+	.rolelink:hover {
+		background: var(--d-hover);
+	}
+	.rt {
+		text-decoration: underline;
+		text-decoration-color: var(--d-line);
+	}
+	.rs {
+		font-size: 0.8125rem;
+		color: var(--d-muted);
+	}
+	.rs.dim {
+		color: var(--d-muted);
+	}
+	.hits {
+		margin-top: 0.5rem;
+	}
+	.phase {
+		margin-top: 1.5rem;
+		scroll-margin-top: 1rem;
+	}
+	.phase h3 {
 		margin: 0;
-		color: var(--d-muted);
+		font-size: 1rem;
 	}
-	h1 {
-		margin: 0.5rem 0 1rem;
-		font-size: 2rem;
-		line-height: 1.1;
+	.phase h3 a {
+		text-decoration: none;
 	}
-	.head > p:not(.eyebrow),
 	.intro {
-		max-width: 44rem;
+		margin: 0.25rem 0 0.5rem;
 		color: var(--d-muted);
+		font-size: 0.875rem;
 	}
-	.toc {
+	.note {
+		color: var(--d-muted);
+		font-size: 0.875rem;
+	}
+	.terms {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.25rem 1rem;
-		margin: 1.5rem 0 0;
-		padding: 0;
-		list-style: none;
+		gap: 0.4rem 1.25rem;
 	}
-	.toc a {
+	.terms a {
 		text-decoration: none;
 		border-bottom: 1px solid var(--d-line);
 	}
-	section {
-		margin-top: 3rem;
-		scroll-margin-top: 1rem;
-	}
-	h2 {
-		margin: 0;
-		font-size: 1.25rem;
-	}
-	.cases {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
-		gap: 0.75rem;
-		margin: 1rem 0 0;
-		padding: 0;
-		list-style: none;
-	}
-	.card {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-		height: 100%;
-		box-sizing: border-box;
-		padding: 1rem;
-		border: 2px solid var(--d-line);
-		background: var(--d-card);
-		text-decoration: none;
-	}
-	a.card:hover {
-		border-color: var(--d-ink);
-		background: var(--d-hover);
-	}
-	.card.soon {
-		border-style: dashed;
-		color: var(--d-muted);
-	}
-	.summary {
-		flex: 1;
-		color: var(--d-muted);
-		font-size: 0.875rem;
-		line-height: 1.4;
-	}
-	.legend {
-		margin-top: 3rem;
-		color: var(--d-muted);
-		font-size: 0.875rem;
+	.rowchips {
+		display: inline-flex;
+		gap: 0.3rem;
+		margin-left: auto;
 	}
 </style>

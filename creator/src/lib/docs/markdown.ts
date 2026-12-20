@@ -1,7 +1,7 @@
 // The tutorials' source is Markdown (creator/src/docs/tutorials/<NN-phase>/<NN-slug>.md, a _group.md per phase): a front matter
 // of `key: value` lines, then the sections “## Facts” (- Label: text), “## Steps” (1. text) and “## Note”. A file
 // without steps is a template: listed in the index, its tutorial still to write.
-import type { Case, Fact, Group, Often, Step, Where, Who } from './catalog.ts';
+import type { Case, Fact, GlossaryTerm, Group, Often, StartPage, Step, Where, Who } from './catalog.ts';
 
 function split(text: string): { meta: Record<string, string>; body: string } {
 	const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
@@ -48,13 +48,68 @@ export function parseCase(text: string): Case {
 		summary: meta.summary,
 		who: list(meta.who) as Who[],
 		where: list(meta.where) as Where[],
-		often: Number(meta.often) as Often
+		often: Number(meta.often) as Often,
+		status: meta.status === 'current' ? 'current' : 'baseline'
 	};
+	if (meta.checked) item.checked = meta.checked;
 	if (meta.partly === 'true') item.partly = true;
+	const b = before(s);
+	if (b.length) item.before = b;
 	if (facts.length) item.facts = facts;
 	if (steps.length) item.steps = steps;
+	const dw = doneWhen(s);
+	if (dw) item.doneWhen = dw;
+	const rec = recovery(s);
+	if (rec.length) item.recovery = rec;
 	if (s.note?.length) item.note = s.note.join(' ');
 	return item;
+}
+
+/** a section's lines as a "- "-list when every line is one, else the paragraph as one line */
+function linesOrParagraph(lines: string[] | undefined): string[] {
+	if (!lines?.length) return [];
+	return lines.every((l) => l.startsWith('- ')) ? lines.map((l) => l.slice(2)) : [lines.join(' ')];
+}
+
+/** "## Before you begin" · "## Done when" · "## If it doesn't work" of a task file */
+const before = (s: Record<string, string[]>) => linesOrParagraph(s['before you begin']);
+const doneWhen = (s: Record<string, string[]>) => s['done when']?.join(' ') ?? s['you are done when']?.join(' ');
+const recovery = (s: Record<string, string[]>) => linesOrParagraph(s["if it doesn't work"]);
+
+/** a role's start page (creator/src/docs/start/<role>.md); first/next hold task slugs, resolved by the pages */
+export function parseStart(text: string): StartPage {
+	const { meta, body } = split(text);
+	const s = sections(body);
+	return {
+		role: meta.role as Who,
+		title: meta.title,
+		summary: meta.summary,
+		before: linesOrParagraph(s['before you begin']),
+		first: (s['first 15 minutes'] ?? []).flatMap((l) => {
+			const m = /^\d+\.\s*(\S+)$/.exec(l);
+			return m ? [m[1]] : [];
+		}),
+		doneWhen: doneWhen(s),
+		practice: s.practice?.join(' ') || undefined,
+		next: (s.next ?? []).flatMap((l) => {
+			const m = /^-\s+(\S+)$/.exec(l);
+			return m ? [m[1]] : [];
+		})
+	};
+}
+
+const anchor = (term: string) => term.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+/** the glossary (creator/src/docs/glossary.md): "## <Term>" + one paragraph each; the page anchors are #<anchor> */
+export function parseGlossary(text: string): GlossaryTerm[] {
+	const body = /^---/.test(text) ? split(text).body : text;
+	const out: GlossaryTerm[] = [];
+	for (const line of body.split(/\r?\n/)) {
+		const head = /^##\s+(.+)$/.exec(line);
+		if (head) out.push({ term: head[1].trim(), anchor: anchor(head[1].trim()), text: '' });
+		else if (out.length && line.trim()) out[out.length - 1].text += (out[out.length - 1].text ? ' ' : '') + line.trim();
+	}
+	return out;
 }
 
 /** files: path → text, as import.meta.glob gives them; folders and files are ordered by their NN- prefix */

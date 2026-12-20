@@ -1,98 +1,167 @@
 <script lang="ts">
-	// One tutorial: what it is, the facts (who, where, how often), the steps, a note, the next tutorial.
+	// One tutorial (design B, #1289): breadcrumb, the meta row (who · where · how often + Baseline or Checked),
+	// Before you begin · Facts · Steps (anchored, a copy-link per step) · You are done when · If it doesn't work ·
+	// Note · Next, then Previous / Next within the phase.
+	import { Button, Chip, IconButton } from '@scutoons/ui/editor';
 	import { OFTEN, WHERE, WHO } from '$lib/docs/catalog.ts';
 	import type { PageProps } from './$types.js';
 
 	let { data }: PageProps = $props();
 	const item = $derived(data.item);
+
+	const sections = $derived(
+		[
+			item.before?.length && 'Before you begin',
+			item.facts?.length && 'Facts',
+			'Steps',
+			item.doneWhen && 'You are done when',
+			item.recovery?.length && 'If it doesn’t work',
+			item.note && 'Note',
+			data.next && 'Next'
+		].filter(Boolean) as string[]
+	);
+
+	function copyStep(i: number) {
+		void navigator.clipboard?.writeText(`${location.origin}/docs/${item.slug}/#step-${i + 1}`);
+	}
 </script>
 
 <svelte:head>
-	<title>{item.title} · Creator docs · SCUTOONS</title>
+	<title>{item.title} · Docs · SCUTOONS</title>
 	<meta name="description" content={item.summary} />
 </svelte:head>
 
-<article>
-	<a class="crumb" href="/docs/#{data.group.key}">‹ Docs</a>
-	<p class="eyebrow">Docs · {data.group.title}</p>
-	<h1>{item.title}</h1>
-	<p class="summary">{item.summary}.</p>
+<div class="cols">
+	<article>
+		<nav class="crumb" aria-label="Breadcrumb"><a href="/docs/">Docs</a> <span class="sep">/</span> <a href="/docs/#{data.group.key}">{data.group.title}</a></nav>
+		<h1>{item.title}</h1>
+		<p class="summary">{item.summary}.</p>
 
-	<dl class="facts">
-		<dt>Who</dt>
-		<dd>{item.who.map((w) => WHO[w]).join(', ')}</dd>
-		<dt>Where</dt>
-		<dd>{item.where.map((w) => WHERE[w]).join(', ')}</dd>
-		<dt>How often</dt>
-		<dd>{OFTEN[item.often]}</dd>
-		{#each item.facts ?? [] as fact (fact.label)}
-			<dt>{fact.label}</dt>
-			<dd>{fact.text}</dd>
+		<p class="meta">
+			<Chip label={item.who.map((w) => WHO[w]).join(', ')} on />
+			<Chip label={item.where.map((w) => WHERE[w]).join(', ')} on />
+			<Chip label={OFTEN[item.often]} title="How often" />
+			{#if item.status === 'current' && item.checked}
+				<Chip label="Checked {item.checked}" tone="ok" />
+			{:else}
+				<Chip label="Baseline" tone="warning" title="Written before the current UI – not checked against it yet" />
+			{/if}
+		</p>
+
+		{#if item.before?.length}
+			<h2 id="before">Before you begin</h2>
+			{#if item.before.length === 1}
+				<p>{item.before[0]}</p>
+			{:else}
+				<ul>{#each item.before as need (need)}<li>{need}</li>{/each}</ul>
+			{/if}
+		{/if}
+
+		{#if item.facts?.length}
+			<h2 id="facts">Facts</h2>
+			<ul>{#each item.facts as fact (fact.label)}<li><strong class="sc-emphasis">{fact.label}:</strong> {fact.text}</li>{/each}</ul>
+		{/if}
+
+		<h2 id="steps">Steps</h2>
+		<ol class="steps">
+			{#each item.steps ?? [] as step, i (i)}
+				<li id="step-{i + 1}" tabindex="-1">
+					<p>{step.text}</p>
+					<IconButton class="steplink" icon="link" label="Copy a link to this step" title="Copy a link to this step" onclick={() => copyStep(i)} />
+				</li>
+			{/each}
+		</ol>
+
+		{#if item.doneWhen}
+			<h2 id="done">You are done when</h2>
+			<p>{item.doneWhen}</p>
+		{/if}
+
+		{#if item.recovery?.length}
+			<h2 id="recovery">If it doesn’t work</h2>
+			{#if item.recovery.length === 1}
+				<p>{item.recovery[0]}</p>
+			{:else}
+				<ul>{#each item.recovery as fix (fix)}<li>{fix}</li>{/each}</ul>
+			{/if}
+		{/if}
+
+		{#if item.note}
+			<h2 id="note">Note</h2>
+			<p>{item.note}</p>
+		{/if}
+
+		{#if item.partly}
+			<p class="note" data-tone="part">Built in part: these steps show what works today; more is coming.</p>
+		{/if}
+
+		{#if data.next}
+			<h2 id="next">Next</h2>
+			<a class="nextcard" href="/docs/{data.next.slug}/" data-testid="docs-next">
+				<span class="title">{data.next.title}</span>
+				<span class="sum">{data.next.summary}</span>
+			</a>
+		{/if}
+
+		<nav class="prevnext" aria-label="Previous and next">
+			{#if data.prev}<Button variant="framed" href="/docs/{data.prev.slug}/" icon="arrow-left">{data.prev.title}</Button>{:else}<span></span>{/if}
+			{#if data.next}<Button variant="framed" href="/docs/{data.next.slug}/" icon="arrow-right">{data.next.title}</Button>{/if}
+		</nav>
+	</article>
+
+	<aside class="otp" aria-label="On this page">
+		<span class="otph">On this page</span>
+		{#each sections as s (s)}
+			<a href={'#' + (s === 'You are done when' ? 'done' : s === 'If it doesn’t work' ? 'recovery' : s === 'Before you begin' ? 'before' : s.toLowerCase())}>{s}</a>
 		{/each}
-	</dl>
-
-	{#if item.partly}
-		<p class="note" data-tone="part">Built in part: these steps show what works today; more is coming.</p>
-	{/if}
-
-	<h2>Step by step</h2>
-	<ol class="steps">
-		{#each item.steps ?? [] as step, i (i)}
-			<li id="step-{i + 1}" tabindex="-1"><p>{step.text}</p></li>
-		{/each}
-	</ol>
-
-	{#if item.note}<p class="note">{item.note}</p>{/if}
-
-	{#if data.next}
-		<a class="next" href="/docs/{data.next.slug}/" data-testid="docs-next">
-			<span class="label">Next guide</span>
-			<span class="title">{data.next.title}</span>
-			<span class="sum">{data.next.summary}</span>
-		</a>
-	{:else}
-		<a class="next" href="/docs/" data-testid="docs-next"><span class="label">Done</span><span class="title">All guides</span></a>
-	{/if}
-</article>
+	</aside>
+</div>
 
 <style>
+	.cols {
+		display: flex;
+		gap: 2rem;
+	}
 	article {
-		max-width: 44rem;
+		max-width: 70ch;
+		min-width: 0;
 	}
 	.crumb {
-		text-decoration: none;
-		color: var(--d-muted);
+		font-size: 0.875rem;
 	}
-	.eyebrow {
-		margin: 1.5rem 0 0;
+	.crumb a {
+		color: var(--d-muted);
+		text-decoration: none;
+	}
+	.crumb .sep {
 		color: var(--d-muted);
 	}
 	h1 {
-		margin: 0.5rem 0;
-		font-size: 2rem;
-		line-height: 1.1;
+		margin: 0.75rem 0 0.25rem;
+		font-size: 1.75rem;
+		line-height: 1.15;
 	}
 	.summary {
 		color: var(--d-muted);
 	}
-	.facts {
-		display: grid;
-		grid-template-columns: max-content 1fr;
-		gap: 0.5rem 1.5rem;
-		margin: 2rem 0;
-		padding: 1rem 0;
-		border-top: 2px solid var(--d-line);
-		border-bottom: 2px solid var(--d-line);
-	}
-	.facts dt {
-		color: var(--d-muted);
-	}
-	.facts dd {
-		margin: 0;
+	.meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem;
+		margin: 1rem 0 0;
 	}
 	h2 {
-		margin: 2rem 0 1rem;
-		font-size: 1.25rem;
+		margin: 1.75rem 0 0.5rem;
+		font-size: 1.125rem;
+		scroll-margin-top: 1rem;
+	}
+	ul {
+		margin: 0;
+		padding-left: 1.25rem;
+	}
+	li {
+		margin: 0.3rem 0;
 	}
 	.steps {
 		margin: 0;
@@ -102,55 +171,91 @@
 	}
 	.steps li {
 		counter-increment: step;
-		display: grid;
-		grid-template-columns: 2.5rem 1fr;
+		display: flex;
+		align-items: flex-start;
 		gap: 0.75rem;
-		padding: 1rem 0;
+		padding: 0.75rem 0;
 		border-bottom: 1px solid var(--d-line);
 		scroll-margin-top: 1rem;
 	}
 	.steps li::before {
 		content: counter(step);
 		display: grid;
+		flex: none;
 		place-items: center;
-		width: 2rem;
-		height: 2rem;
-		border: 2px solid var(--d-accent);
+		width: 1.75rem;
+		height: 1.75rem;
+		border: var(--editor-edge) solid var(--d-line);
 		border-radius: 50%;
+		background: var(--tool-control);
+		font-size: 0.875rem;
 	}
 	.steps li:target {
 		background: var(--d-hover);
 	}
 	.steps p {
-		margin: 0.25rem 0 0;
+		flex: 1;
+		margin: 0.2rem 0 0;
 		line-height: 1.5;
+	}
+	.steps :global(.steplink) {
+		opacity: 0.4;
+	}
+	.steps li:hover :global(.steplink) {
+		opacity: 1;
 	}
 	.note {
 		margin: 1.5rem 0 0;
-		padding: 0.75rem 1rem;
-		background: var(--d-card);
-		line-height: 1.5;
-	}
-	.note[data-tone='part'] {
-		border-left-style: dashed;
 		color: var(--d-muted);
 	}
-	.next {
+	.nextcard {
+		text-shadow: var(--tool-halo);
 		display: flex;
 		flex-direction: column;
 		gap: 0.25rem;
-		margin-top: 3rem;
-		padding: 1rem;
-		border: 2px solid var(--d-line);
+		padding: 0.75rem 1rem;
+		border: var(--editor-edge) solid var(--d-line);
+		border-radius: var(--kit-radius-box, 0.5rem);
+		background: var(--tool-panel);
 		text-decoration: none;
 	}
-	.next:hover {
-		border-color: var(--d-ink);
+	.nextcard:hover {
 		background: var(--d-hover);
 	}
-	.next .label,
-	.next .sum {
+	.nextcard .title {
+		font-size: 1.05rem;
+	}
+	.nextcard .sum {
 		color: var(--d-muted);
 		font-size: 0.875rem;
+	}
+	.prevnext {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+		margin-top: 2.5rem;
+	}
+	.otp {
+		display: none;
+	}
+	@media (min-width: 75rem) {
+		.otp {
+			display: flex;
+			flex-direction: column;
+			flex: none;
+			width: 11rem;
+			gap: 0.35rem;
+			font-size: 0.875rem;
+		}
+		.otp a {
+			color: var(--d-muted);
+			text-decoration: none;
+		}
+		.otph {
+			color: var(--d-muted);
+			font-size: var(--editor-label);
+			letter-spacing: var(--editor-label-spacing);
+			text-transform: uppercase;
+		}
 	}
 </style>
