@@ -1,39 +1,46 @@
 # Atlas — designs, concepts, architectures and prototypes, and what became of each
 
-The front door to what SCUTOONS has drawn, researched and tried. One record per proposal or variant, grouped by area.
-A record points at its evidence; it does not repeat it. Open work is not here: that is GitHub issues and the board.
+The front door to what SCUTOONS has drawn, researched and tried. One file per proposal or variant, in a folder per
+area: `atlas/<area>/<id>.md`. A record points at its evidence; it does not repeat it. Open work is not here: that is
+GitHub issues and the board.
 
-| Area | File |
-|---|---|
-| Creator | [creator.md](creator.md) |
-| Deck | [deck.md](deck.md) |
-| XR | [xr.md](xr.md) |
-| Platform | [platform.md](platform.md) |
-| Reader | [reader.md](reader.md) |
-| Items and characters | [items.md](items.md) |
+Areas so far: [creator](creator/) · [deck](deck/) · [xr](xr/) · [platform](platform/) · [reader](reader/) ·
+[items](items/) · [characters](characters/).
 
 ## A record
 
 ```
-## <area>.<thing>.<variant> — Title
-- Kind: visual design | concept | architecture | prototype | research | reference
-- Decision: <state> (date, where the owner's words are)
-- Built: <state> (the evidence)
-- As of: the date of the evidence read
-- Work: #issue
-- Source: the document
-- Material: drafts, pictures, code of a prototype
-- Now: where today's state is described, once integrated
-- Next: the record that replaced it
+---
+id: creator.nav.d            # never changes, also when the title or a source file moves; the file is <id>.md
+title: "Creator navigation, draft D"
+kind: visual design          # visual design | concept | architecture | prototype | research | reference
+area: creator                # the first part of the id
+decision: superseded         # see below
+built: not established       # see below
+as_of: 2026-10-20            # the date of the evidence read
+rank:                        # the owner's order among records, 1 = first; empty = not ranked
+work: "#92"                  # issues
+next: creator.workspace-host # the record that replaced it
+---
+
+# Title
+
 One or two sentences.
+
+- Decision: where the owner's words are
+- Built: the evidence
+- Source: the document
+- Material: drafts, pictures, the code of a prototype
+- Now: where today's state is described, once integrated
 ```
 
-The id never changes, also when a title or a file moves. Kind, Decision, Built, As of and Source are always there; the
-other lines only when they apply.
+`id`, `title`, `kind`, `area`, `decision`, `built` and `as_of` are always there; the rest only when it applies.
+
+`rank` orders designs for people who browse them. It is not the order of work: that is the board's Backlog (RULES C2, C6).
 
 ## The two states
 
-**Decision** – what was decided about it. Only the owner chooses, parks or rejects; the session records it.
+**decision** – what was decided about it. Only the owner chooses, parks or rejects; the session records it.
 
 | State | Means |
 |---|---|
@@ -42,9 +49,9 @@ other lines only when they apply.
 | chosen | the owner took this variant or direction |
 | parked | put off on purpose |
 | rejected | declined by the owner, in so many words – never inferred because another variant won |
-| superseded | replaced by a newer design; `Next:` names it |
+| superseded | replaced by a newer design; `next` names it |
 
-**Built** – what exists. Any session may record it, with evidence.
+**built** – what exists. Any session may record it, with evidence.
 
 | State | Means |
 |---|---|
@@ -60,12 +67,17 @@ A closed issue, a screenshot or a passing experiment is not proof of `integrated
 ## Finding a record
 
 ```
-git grep -n -i 'typeahead' -- atlas/
-git grep -n '^## creator\.' -- atlas/
-git grep -n -B2 -A9 'Decision: candidate' -- atlas/
+git grep -l -i 'typeahead' -- atlas/
+git grep -l '^decision: candidate' -- atlas/
+git grep -l '^built: prototype' -- atlas/deck/
+git grep -h '^rank: [0-9]' -- atlas/ | sort
 ```
 
 ## State of this catalogue
 
-Started 2026-12-20 (#1285) with 22 records of the hard cases, read from each source's first line, the decision files
-and the issues' state on that day. They are not yet confirmed by the owner. Most of `agents/research/` has no record yet.
+Started 2026-12-20 (#1285). 58 records: the first hard cases and the deck area's top-level research documents, read
+from each source's first line, the decision files and the issues' state on that day. They are not yet confirmed by the
+owner. The other areas, the redesign laps and most prototypes have no record yet.
+
+Not records: `agents/research/LIVE-NIGHT-2026-10-29.md` is the morning report of a night run (#182), not a design; its
+experiments are `deck.lab`.

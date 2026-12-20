@@ -1,0 +1,21 @@
+---
+id: creator.nav.d
+title: "Creator navigation, draft D"
+kind: visual design
+area: creator
+decision: superseded
+built: not established
+as_of: 2026-10-20
+rank:
+work: "#92 (still open)"
+next: creator.workspace-host
+---
+
+# Creator navigation, draft D
+
+Desktop from B (a menu by areas on the left), folded it is A's rail, phones from C. Open at the time: the dashboard's Problems.
+
+- Decision: chosen 2026-10-20, [decisions/creator.md](../../agents/decisions/creator.md) `[creator]` "Creator navigation = draft D"; the workspace host replaced the shell it sat in, RULES H5, H16
+- Built: built 2026-10-20; what is left of it after #751 is not checked
+- Source: [CREATOR-NAV.md](../../agents/research/CREATOR-NAV.md) section 2a
+- Material: [creator-nav/d.html](../../agents/research/creator-nav/d.html) and its pictures
