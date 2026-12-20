@@ -344,14 +344,14 @@
 <svelte:window onkeydown={onKeydown} />
 
 {#if started || !away}
-	<div class="page" class:away>
+	<div class="page" class:away><CoreUnitsProvider>
 		<div class="creator sc-tool sc-desktop-only" class:item-full={shell.full === ITEM_VIEW && !shell.dashboard && !shell.launcher} data-testid="creator">
 			<AuthGate {session} app="creator" appName="Creator" locale={getLocale()} readerHref={VIEWER_URL}>
 				<!-- the stage is the whole window, under the bar too: the open item's page is its ground; the bar's pills, the
 				     panels and the status bar float on it, and the stage never gives way to them -->
 				<div class="stage" bind:this={stageEl} class:fill={nav.fill} class:clear={shell.clear} class:sheet={!nav.fill && workspace !== 'home'} data-testid="stage">
 					<!-- another toon = the same route with a new param: the pages load once on mount, so they start anew -->
-					<div class="stage-page">{#key toonId}<CoreUnitsProvider>{@render children()}</CoreUnitsProvider>{/key}</div>
+					<div class="stage-page">{#key toonId}{@render children()}{/key}</div>
 				</div>
 				<ShellBar {reader} />
 				<Workspace kind={workspace} toon={toonId} />
@@ -364,7 +364,7 @@
 			</AuthGate>
 			<ToastStack {toaster} dismissLabel={m['creator.close']()} />
 		</div>
-	</div>
+	</CoreUnitsProvider></div>
 {/if}
 <CoreHistoryProvider />
 <CorePlacesProvider />
