@@ -1,7 +1,9 @@
 ---
 slug: wire-rig
 title: Wire a rig
-summary: Tracks and nodes, ports and cables, far-world addresses
+summary: Spores on the canvas, ports and cables, stepping in and out
+status: current
+checked: 2026-12-20
 who: sound
 where: editor
 often: 2
@@ -9,13 +11,17 @@ often: 2
 
 ## Steps
 
-1. Build starts in the wiring: every track is one body with its outlets. Double click a body (or point at it and press Tab) to go in.
-2. Drag from an out to an in to connect them. Pull a cable off an in and let go to cut it, or drop it on another in to move it.
-3. Right click a port (or the stage) and “type to find”: it lists the ports that one can reach.
-4. “Add” beside the rig picker adds a node inside a track, a “world · far” node with its holder from the address book, or at the rig a track playing an instrument or a module.
-5. “Remove” (or Delete) takes the selected node or track away with its cables; Ctrl+Z takes any change back.
-6. The crumbs on top lead back: “rig” shows every track as one body again. Esc or Shift+Tab goes one level up.
+1. "Edit" shows the rig as spores on the canvas: every track is one spore with its ins and outs.
+2. Drag from an out to an in to connect them. While you drag, a menu lists the ins the wire can feed.
+3. Right click a spore (or press its "…") for its menu: "Step in" opens its inside, "Unfold in place" shows it where it stands, "Fold back" closes it again. The crumbs on top lead back – "Esc" or Shift+Tab goes one level up.
+4. Right click the canvas (or press "Add") for the "Add" typeahead: a node inside a track, or at the rig a new track.
+5. "Remove" (or Delete) takes the selected node or track away, its cables with it. Ctrl+Z takes any change back.
 
-## Note
+## You are done when
 
-At the rig level Esc quits the editor. Audio can’t go into a control in.
+The cable runs from the out to the in you meant, and the rig still plays.
+
+## If it doesn't work
+
+- A change you draw on an unfolded inside is refused: "Unfolded here to look at – step in to change it." Step in, then change it.
+- Audio can't go into a control in; the menu only offers ins the wire may feed.

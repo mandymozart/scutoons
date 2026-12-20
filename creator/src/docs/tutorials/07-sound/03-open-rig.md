@@ -1,25 +1,35 @@
 ---
 slug: open-rig
 title: Open a rig and hear it
-summary: A character’s rig on the stage, played as a deck plays it
+summary: A character's rig on the stage, played as a deck plays it
+status: current
+checked: 2026-12-20
 who: sound
 where: editor
 often: 3
 ---
 
-## Facts
+## Before you begin
 
-- Start it: cargo run -p deck-editor in the deck folder; a deck with the full image has it built in.
+- The deck editor is installed and signed in
 
 ## Steps
 
-1. Start the deck editor: it opens in “Build” with a rig on the stage.
-2. Sign it in once: point at the account icon (top right) for its code and approve it on scutoons.com under Account → “Pair a deck”. The editor then reads and saves drafts; publishing stays in the creator.
-3. In the “Inspector” click the rig’s name at the top: the list shows your toon’s rigs – pick one.
-4. The editor starts in the wiring. The play button beside the BPM (or W) plays the rig as a deck plays it.
-5. Drag a knob to turn it, anywhere else to orbit. Shift + drag pans, the wheel zooms, F frames everything.
-6. There is no save button: the rig saves itself as a draft (Ctrl+S saves at once).
+1. Open the editor (fn+F9 in the deck, or see "Install the deck editor"). A character's tab opens on the "Rigging" workspace.
+2. To open another rig: the menu → "Open …" (Ctrl+O) opens the Library; pick the character whose rig you want.
+3. Press "Play" beside the tempo: the rig plays as a deck plays it. "Edit" takes you back to wiring.
+4. Drag a knob to turn it, anywhere else to orbit. Shift + drag pans, the wheel zooms, "F" frames everything.
+5. There is no save button: the rig saves itself as a draft.
+
+## You are done when
+
+The rig plays and you hear it at a safe level; its meters move.
+
+## If it doesn't work
+
+- Silence: check the sound card setup (task "Set up your sound card") and that no "M" is lit in the "Mixer".
+- Nothing to open: the rig is a character's – ask whether your toon has one, or sign in first.
 
 ## Note
 
-The approval code changes every 10 minutes, and only creator accounts can approve it.
+A rig lives on a character: one character, one rig. The account icon top right is ink while the editor is signed in.

@@ -199,10 +199,10 @@ live\n`);
 	}
 });
 
-test('the phases and their order come from the folders: 10 phases, 56 use cases, 32 written', () => {
+test('the phases and their order come from the folders: 10 phases, 57 use cases, 34 written', () => {
 	assert.equal(GROUPS.length, 10);
 	assert.equal(GROUPS[0].key, 'start');
 	assert.equal(GROUPS[0].cases[0].slug, 'sign-in');
-	assert.equal(allCases(GROUPS).length, 56);
-	assert.equal(allCases(GROUPS).filter(written).length, 32);
+	assert.equal(allCases(GROUPS).length, 57);
+	assert.equal(allCases(GROUPS).filter(written).length, 34);
 });
