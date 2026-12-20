@@ -152,6 +152,45 @@
 		max-height: 70dvh;
 		overflow: auto;
 	}
+	/* one task row in every list (hub, start page): the title in full (mono like the nav), the summary one
+	   quiet line next to it – under the title, untrimmed, on a phone; the chips at the end */
+	.docs :global(.taskrow) {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.15rem 0.75rem;
+		box-sizing: border-box;
+		width: 100%;
+		min-height: var(--control-height);
+		padding: 0.3rem 0.5rem;
+		border-radius: var(--editor-radius);
+		font-family: var(--font-mono);
+		color: inherit;
+		text-decoration: none;
+	}
+	.docs :global(a.taskrow:hover) {
+		background: var(--d-hover);
+	}
+	.docs :global(.taskrow .ts) {
+		flex: 1 1 14rem;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-family: var(--editor-sans);
+		font-size: 0.875rem;
+		color: var(--d-muted);
+	}
+	.docs :global(.taskrow .rowchips) {
+		margin-left: auto;
+	}
+	@media (max-width: 59.99rem) {
+		.docs :global(.taskrow .ts) {
+			flex-basis: 100%;
+			order: 3;
+			white-space: normal;
+		}
+	}
 	main {
 		flex: 1;
 		min-width: 0;

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The docs' hub (design B, #1289): three questions in order – where to start (roles), how to do a thing
 	// (a filter over the written tutorials, then the phase index), what a word means (the glossary).
-	import { Card, Chip, Field, ListRow } from '@scutoons/ui/editor';
+	import { Card, Chip, Field } from '@scutoons/ui/editor';
 	import { onMount } from 'svelte';
 	import { WHO, written, type Group } from '$lib/docs/catalog.ts';
 	import { GLOSSARY, GROUPS, STARTS } from '$lib/docs/tutorials.ts';
@@ -58,7 +58,7 @@
 	{#if filtering}
 		<div class="hits">
 			{#each matches as item (item.slug)}
-				<ListRow label={item.title} detail={item.group.title} href="/docs/{item.slug}/" />
+				<a class="taskrow" href="/docs/{item.slug}/"><span class="tt">{item.title}</span><span class="ts">{item.group.title}</span></a>
 			{:else}
 				<p class="note">Nothing matches.</p>
 			{/each}
@@ -70,18 +70,18 @@
 				<p class="intro">{group.intro}</p>
 				{#each group.cases as item (item.slug)}
 					{#if written(item)}
-						<ListRow label={item.title} detail={item.summary} href="/docs/{item.slug}/" data-testid="docs-case">
-							{#snippet children()}
-								<span class="rowchips">
-									{#if item.partly}<Chip label="In part" title="Built in part: the guide says what works today" />{/if}
-									{#if item.status === 'baseline'}<Chip label="Baseline" tone="warning" title="Written before the current UI – not checked against it yet" />{/if}
-								</span>
-							{/snippet}
-						</ListRow>
+						<a class="taskrow" href="/docs/{item.slug}/" data-testid="docs-case">
+							<span class="tt">{item.title}</span><span class="ts">{item.summary}</span>
+							<span class="rowchips">
+								{#if item.partly}<Chip label="In part" title="Built in part: the guide says what works today" />{/if}
+								{#if item.status === 'baseline'}<Chip label="Baseline" tone="warning" title="Written before the current UI – not checked against it yet" />{/if}
+							</span>
+						</a>
 					{:else}
-						<ListRow label={item.title} detail={item.summary} data-testid="docs-case-soon">
-							{#snippet children()}<span class="rowchips"><Chip label="Guide soon" /></span>{/snippet}
-						</ListRow>
+						<div class="taskrow" data-testid="docs-case-soon">
+							<span class="tt">{item.title}</span><span class="ts">{item.summary}</span>
+							<span class="rowchips"><Chip label="Guide soon" /></span>
+						</div>
 					{/if}
 				{/each}
 			</div>
@@ -100,6 +100,11 @@
 	section {
 		max-width: 46rem;
 		margin-bottom: 2.5rem;
+		font-family: var(--editor-sans);
+	}
+	h2,
+	h3 {
+		font-family: var(--font-mono);
 	}
 	h2 {
 		margin: 0 0 0.75rem;
@@ -124,6 +129,7 @@
 		background: var(--d-hover);
 	}
 	.rt {
+		font-family: var(--font-mono);
 		text-decoration: underline;
 		text-decoration-color: var(--d-line);
 	}
@@ -158,6 +164,7 @@
 		font-size: 0.875rem;
 	}
 	.terms {
+		font-family: var(--font-mono);
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.4rem 1.25rem;

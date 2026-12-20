@@ -125,6 +125,13 @@
 	article {
 		max-width: 70ch;
 		min-width: 0;
+		font-family: var(--editor-sans);
+	}
+	/* chrome stays in the mono face: the breadcrumb, the section labels, the meta chips, the task title */
+	.crumb,
+	.meta,
+	h2 {
+		font-family: var(--font-mono);
 	}
 	.crumb {
 		font-size: 0.875rem;
@@ -223,6 +230,7 @@
 		background: var(--d-hover);
 	}
 	.nextcard .title {
+		font-family: var(--font-mono);
 		font-size: 1.05rem;
 	}
 	.nextcard .sum {

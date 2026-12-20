@@ -1,6 +1,7 @@
-// The tutorials' source is Markdown (creator/src/docs/tutorials/<NN-phase>/<NN-slug>.md, a _group.md per phase): a front matter
-// of `key: value` lines, then the sections “## Facts” (- Label: text), “## Steps” (1. text) and “## Note”. A file
-// without steps is a template: listed in the index, its tutorial still to write.
+// The docs' source is Markdown: a task (creator/src/docs/tutorials/<NN-phase>/<NN-slug>.md, a _group.md per phase) is
+// front matter plus "## Before you begin", "## Facts", "## Steps", "## Done when", "## If it doesn't work", "## Note"
+// (a file without steps is a listed template); a start page (docs/start/<role>.md) and the glossary (docs/glossary.md)
+// parse with the same front matter + "##" sections.
 import type { Case, Fact, GlossaryTerm, Group, Often, StartPage, Step, Where, Who } from './catalog.ts';
 
 function split(text: string): { meta: Record<string, string>; body: string } {

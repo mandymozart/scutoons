@@ -31,6 +31,11 @@
 	article {
 		max-width: 70ch;
 		min-width: 0;
+		font-family: var(--editor-sans);
+	}
+	.crumb,
+	h2 {
+		font-family: var(--font-mono);
 	}
 	.crumb {
 		font-size: 0.875rem;

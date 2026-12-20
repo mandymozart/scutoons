@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A role's start page (design B, #1289): what you need, the first tasks in order as linked cards, the
 	// observable outcome, a practice line, and where next.
-	import { Card, ListRow } from '@scutoons/ui/editor';
+	import { Card } from '@scutoons/ui/editor';
 	import { WHO } from '$lib/docs/catalog.ts';
 	import type { PageProps } from './$types.js';
 
@@ -50,7 +50,7 @@
 		{#if data.next.length}
 			<h2 id="next">Next</h2>
 			{#each data.next as task (task.slug)}
-				<ListRow label={task.title} detail={task.summary} href="/docs/{task.slug}/" />
+				<a class="taskrow" href="/docs/{task.slug}/"><span class="tt">{task.title}</span><span class="ts">{task.summary}</span></a>
 			{/each}
 		{/if}
 	</article>
@@ -73,6 +73,11 @@
 	article {
 		max-width: 70ch;
 		min-width: 0;
+		font-family: var(--editor-sans);
+	}
+	.crumb,
+	h2 {
+		font-family: var(--font-mono);
 	}
 	.crumb {
 		font-size: 0.875rem;
@@ -141,6 +146,7 @@
 		background: var(--d-hover);
 	}
 	.taskcard .t {
+		font-family: var(--font-mono);
 		font-size: 1.05rem;
 	}
 	.taskcard .s {
