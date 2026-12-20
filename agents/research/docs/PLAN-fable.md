@@ -1,4 +1,4 @@
-Status: competing plan A for #1286 (Epic: Docs), claude-fable-5-2, 2026-12-20. Reviewed in REVIEW.md; not built.
+Status: competing plan A for #1286 (Epic: Docs), claude-fable-5-2 (medium, the CLI default), 2026-12-20. Reviewed in REVIEW.md; not built.
 
 # Docs plan for #1286 — planner: Fable 5.2
 

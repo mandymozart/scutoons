@@ -1,4 +1,4 @@
-Status: review brief for #1286, 2026-12-20. Reviewer: claude-opus-5-5 (high). Read-only.
+Status: review brief for #1286, 2026-12-20. Reviewer: claude-opus-5-5 (ran at medium, the CLI default). Read-only.
 
 # Review: two competing docs plans
 

@@ -1,4 +1,4 @@
-Status: review of the two competing docs plans for #1286, by claude-opus-5-5 (high), 2026-12-20. Recommendation: merge on the Fable base.
+Status: review of the two competing docs plans for #1286, by claude-opus-5-5 (medium: the CLI default, no effort was set; the transcript says so), 2026-12-20. Recommendation: merge on the Fable base.
 
 # Review: the two docs plans for #1286 (Fable 5.2 vs Astra 6.3)
 
