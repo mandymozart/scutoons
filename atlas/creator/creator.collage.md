@@ -6,7 +6,7 @@ area: creator
 decision: chosen
 built: integrated
 as_of: 2026-10-18
-rank:
+rank: 78
 ---
 
 # The collage editor and custom presets

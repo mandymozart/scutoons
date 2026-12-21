@@ -6,7 +6,7 @@ area: story
 decision: chosen
 built: partial
 as_of: 2026-10-21
-rank:
+rank: 80
 work: "#96 (closed)"
 ---
 

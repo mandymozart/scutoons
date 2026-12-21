@@ -4,15 +4,15 @@ title: "Putting items into containers"
 kind: concept
 area: items
 decision: chosen
-built: not established
-as_of: 2026-10-16
-rank:
+built: integrated
+as_of: 2026-12-21
+rank: 75
 preview: atlas/previews/items.packing.jpg
 ---
 
 # Putting items into containers
 
 - Decision: 2026-10-16, the owner's answers in the source's §5
-- Built: the source's line 1: built on the branch `packing`; [ITEMS.md](../../agents/ITEMS.md) describes containers, the merge was not looked up
+- Built: `server/src/Domain/Inventory/Containers.php` enforces packing and `viewer/src/lib/components/items/container-actions.svelte` exposes it to readers.
 - Source: [PACKING.md](../../agents/research/PACKING.md)
 - Material: [packing-drafts.html](../../agents/research/packing-drafts.html)

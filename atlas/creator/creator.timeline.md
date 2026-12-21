@@ -6,7 +6,7 @@ area: creator
 decision: superseded
 built: removed
 as_of: 2026-12-07
-rank:
+rank: 125
 preview: atlas/previews/creator.timeline.jpg
 work: "#1110"
 ---

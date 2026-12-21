@@ -3,15 +3,15 @@ id: deck.show
 title: "The show: document, conductor, the vote as a cell"
 kind: concept
 area: deck
-decision: unreviewed
+decision: chosen
 built: partial
-as_of: 2026-11-14
-rank:
+as_of: 2026-12-21
+rank: 7
 work: "#462, #545, #546, #553, #89–#91"
 ---
 
 # The show: document, conductor, the vote as a cell
 
-- Decision: a concept with many owner lines in decisions/deck.md; not looked up one by one
-- Built: the show document, conductor and tree; the Show and Perform workspaces; the vote's core step #546, #553; relay, firing and drawing of the vote open
+- Decision: Astra, 2026-12-21 review under the owner’s delegation: chosen. Keep the show document, conductor and row model (decisions/deck.md, workspaces; #462).
+- Built: `deck/show/src/conductor.rs`, `deck/show/src/vote.rs` and `deck/ui/src/vote.rs` cover conducting and voting; full venue operation is not established.
 - Source: [SHOW.md](../../agents/research/SHOW.md)

@@ -6,7 +6,7 @@ area: platform
 decision: rejected
 built: not built
 as_of: 2026-11-20
-rank:
+rank: 138
 work: "#703 (closed)"
 next: platform.scenes.what-travels
 ---

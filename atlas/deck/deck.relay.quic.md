@@ -6,7 +6,7 @@ area: deck
 decision: chosen
 built: integrated
 as_of: 2026-11-09
-rank:
+rank: 43
 work: "#438, #441"
 ---
 

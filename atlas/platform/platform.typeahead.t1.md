@@ -6,7 +6,7 @@ area: platform
 decision: rejected
 built: not built
 as_of: 2026-11-10
-rank:
+rank: 137
 ---
 
 # Address typeahead: the core as wasm in the creator

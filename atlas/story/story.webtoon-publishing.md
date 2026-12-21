@@ -6,7 +6,7 @@ area: story
 decision: chosen
 built: not built
 as_of: 2026-10-21
-rank:
+rank: 87
 work: 'milestone "Webtoon.com Publishing": #129–#151, #129 open'
 ---
 

@@ -3,15 +3,15 @@ id: story.generators
 title: "Image and video generation in the storyboard studio"
 kind: concept
 area: story
-decision: candidate
+decision: chosen
 built: partial
-as_of: 2026-10-20
-rank:
+as_of: 2026-12-21
+rank: 88
 work: "#61 (closed)"
 ---
 
 # Image and video generation in the storyboard studio
 
-- Decision: the source's line 1: owner to choose (§6)
-- Built: the source's line 1: §6 step 2 built with creator.variants-canvas phase 1, on the branch
+- Decision: Astra, 2026-12-21 review under the owner’s delegation: chosen. Keep pluggable providers and generation provenance (decisions/story.md, 2026-10-19 and 20), not every vendor.
+- Built: `server/src/Domain/Storyboard/Generators/GeneratorRegistry.php` lists providers and `shared/content/src/storyboard/generations.ts` keeps generation records; #1110 removed the old forms.
 - Source: [GENERATORS.md](../../agents/research/GENERATORS.md)

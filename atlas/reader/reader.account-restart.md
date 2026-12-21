@@ -6,7 +6,7 @@ area: reader
 decision: candidate
 built: not built
 as_of: 2026-10-12
-rank:
+rank: 99
 ---
 
 # Play again as a new identity, keep the physical items

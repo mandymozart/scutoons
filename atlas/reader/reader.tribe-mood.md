@@ -6,7 +6,7 @@ area: reader
 decision: candidate
 built: not built
 as_of: 2026-10-31
-rank:
+rank: 94
 work: "#202 (open)"
 ---
 

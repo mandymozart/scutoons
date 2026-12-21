@@ -6,7 +6,7 @@ area: platform
 decision: parked
 built: prototype
 as_of: 2026-11-29
-rank:
+rank: 113
 work: "#924 (epic, open, parked)"
 ---
 

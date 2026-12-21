@@ -6,7 +6,7 @@ area: creator
 decision: rejected
 built: removed
 as_of: 2026-12-03
-rank:
+rank: 140
 work: "#672 (closed)"
 ---
 

@@ -6,7 +6,7 @@ area: items
 decision: chosen
 built: partial
 as_of: 2026-10-14
-rank:
+rank: 74
 ---
 
 # The avatar's home

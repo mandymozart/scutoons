@@ -3,10 +3,10 @@ id: platform.agent-orchestration
 title: "Agent orchestration and usage costs"
 kind: research
 area: platform
-decision: unreviewed
-built: not established
-as_of: 2026-10-23
-rank:
+decision: chosen
+built: integrated
+as_of: 2026-12-21
+rank: 106
 work: "#169 (closed)"
 ---
 
@@ -14,6 +14,6 @@ work: "#169 (closed)"
 
 Written project-neutral; the result was meant to move into a repository of its own.
 
-- Decision: not looked up
-- Built: the source's line 1: a brief, nothing tried on that day; what #169 produced was not looked up
+- Decision: Astra, 2026-12-21 review under the owner’s delegation: chosen. Use the shared orchestration and cost reporting adopted in AGENTS.md (#169).
+- Built: `AGENTS.md` invokes the shared `costs/report_usage.py` workflow and `agents/ORCHESTRATION.md` defines its use; #169 verified the external tool.
 - Source: [AGENT-ORCHESTRATION.md](../../agents/research/AGENT-ORCHESTRATION.md)

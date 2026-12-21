@@ -6,7 +6,7 @@ area: xr
 decision: superseded
 built: not built
 as_of: 2026-11-20
-rank:
+rank: 131
 ---
 
 # One XR core out of OSCT, SCUTOONS as its second title

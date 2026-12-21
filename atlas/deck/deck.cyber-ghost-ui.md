@@ -6,7 +6,7 @@ area: deck
 decision: candidate
 built: not built
 as_of: 2026-11-16
-rank:
+rank: 97
 work: "#603"
 ---
 

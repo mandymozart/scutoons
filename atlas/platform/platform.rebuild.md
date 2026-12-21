@@ -6,7 +6,7 @@ area: platform
 decision: parked
 built: not built
 as_of: 2026-11-10
-rank:
+rank: 115
 work: "#476"
 ---
 

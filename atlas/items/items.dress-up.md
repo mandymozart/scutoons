@@ -6,7 +6,7 @@ area: items
 decision: superseded
 built: not built
 as_of: 2026-10-13
-rank:
+rank: 132
 ---
 
 # Dressing characters in 2D

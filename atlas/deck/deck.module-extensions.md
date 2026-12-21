@@ -6,7 +6,7 @@ area: deck
 decision: chosen
 built: partial
 as_of: 2026-11-17
-rank:
+rank: 44
 work: "#590"
 ---
 

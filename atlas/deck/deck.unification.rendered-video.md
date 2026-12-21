@@ -6,7 +6,7 @@ area: deck
 decision: superseded
 built: not built
 as_of: 2026-12-03
-rank:
+rank: 130
 work: "#1121 (closed)"
 next: deck.unification.transforms
 ---

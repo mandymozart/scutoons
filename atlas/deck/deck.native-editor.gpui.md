@@ -6,7 +6,7 @@ area: deck
 decision: rejected
 built: not built
 as_of: 2026-11-09
-rank:
+rank: 139
 work: "#393"
 next: deck.native-editor
 ---

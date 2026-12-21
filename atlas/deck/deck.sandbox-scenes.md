@@ -3,16 +3,16 @@ id: deck.sandbox-scenes
 title: "The native deck's sandbox scenes"
 kind: prototype
 area: deck
-decision: unreviewed
-built: not established
-as_of: 2026-12-20
-rank:
+decision: chosen
+built: integrated
+as_of: 2026-12-21
+rank: 83
 ---
 
 # The native deck's sandbox scenes
 
-Twenty-two scene files; what still loads them was not looked up.
+Twenty-two scene files for development and headless checks.
 
-- Decision: not looked up
-- Built: the folder on this branch
+- Decision: Astra, 2026-12-21 review under the owner’s delegation: chosen. Keep the dev-only scene split directed in decisions/deck.md, 2026-11-08 (#427).
+- Built: `deck/native/src/switcher.rs` loads `deck/native/scenes/sandbox/` in dev mode; `deck/headless/src/main.rs` also reads the fixtures.
 - Source: [deck/native/scenes/sandbox/](../../deck/native/scenes/sandbox/)
