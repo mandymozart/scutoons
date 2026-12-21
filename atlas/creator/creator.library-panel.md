@@ -7,6 +7,7 @@ decision: chosen
 built: not established
 as_of: 2026-11-21
 rank:
+preview: agents/research/redesign/library/panel.png
 work: "#653"
 ---
 
@@ -16,3 +17,4 @@ work: "#653"
 - Built: not looked up
 - Source: [redesign/library.html](../../agents/research/redesign/library.html)
 - Material: [redesign/library/](../../agents/research/redesign/library/)
+- Pictures: [browser.png](../../agents/research/redesign/library/browser.png), [pick.png](../../agents/research/redesign/library/pick.png)

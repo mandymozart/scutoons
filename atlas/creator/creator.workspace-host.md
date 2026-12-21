@@ -7,6 +7,7 @@ decision: chosen
 built: integrated
 as_of: 2026-11-22
 rank:
+preview: atlas/previews/creator.workspace-host.jpg
 work: "#626 (epic), #751"
 ---
 

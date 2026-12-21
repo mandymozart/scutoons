@@ -7,6 +7,7 @@ decision: chosen
 built: not established
 as_of: 2026-11-23
 rank:
+preview: atlas/previews/platform.scenes.what-travels.jpg
 work: "#703 (closed), #849 (epic, open)"
 ---
 

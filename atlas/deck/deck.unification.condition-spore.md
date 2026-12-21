@@ -7,6 +7,7 @@ decision: candidate
 built: not established
 as_of: 2026-12-09
 rank:
+preview: atlas/previews/deck.unification.condition-spore.jpg
 work: "#1199 (closed)"
 ---
 

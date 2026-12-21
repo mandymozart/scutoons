@@ -7,6 +7,7 @@ decision: superseded
 built: not established
 as_of: 2026-10-20
 rank:
+preview: agents/research/creator-nav/d-dash-1440.png
 work: "#92 (still open)"
 next: creator.workspace-host
 ---
@@ -19,3 +20,4 @@ Desktop from B (a menu by areas on the left), folded it is A's rail, phones from
 - Built: built 2026-10-20; what is left of it after #751 is not checked
 - Source: [CREATOR-NAV.md](../../agents/research/CREATOR-NAV.md) section 2a
 - Material: [creator-nav/d.html](../../agents/research/creator-nav/d.html) and its pictures
+- Pictures: [d-slice-1440.png](../../agents/research/creator-nav/d-slice-1440.png), [d-slice-folded-1440.png](../../agents/research/creator-nav/d-slice-folded-1440.png), [d-toon-1440.png](../../agents/research/creator-nav/d-toon-1440.png), [d-toon-folded-1440.png](../../agents/research/creator-nav/d-toon-folded-1440.png)

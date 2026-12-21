@@ -7,6 +7,7 @@ decision: chosen
 built: not established
 as_of: 2026-10-16
 rank:
+preview: atlas/previews/items.packing.jpg
 ---
 
 # Putting items into containers

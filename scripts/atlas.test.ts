@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { across, href, inline, links, ordered, page, parse, record, type Rec } from './atlas.ts';
+import { LOCAL, across, href, inline, links, ordered, page, parse, place, record, type Rec } from './atlas.ts';
 
 const TEXT = [
 	'---',
@@ -110,7 +110,7 @@ test('the page lists every record with its states and is the same on every run',
 	const html = page([rec({}), host]);
 	assert.equal(html, page([host, rec({})]));
 	assert.match(html, /2 records/);
-	assert.match(html, /<tr id="creator\.nav\.d" data-area="creator" data-kind="visual design" data-decision="superseded" data-built="not established"/);
+	assert.match(html, /<article id="creator\.nav\.d" data-area="creator" data-kind="visual design" data-decision="superseded" data-built="not established"/);
 	assert.match(html, /One &lt;host&gt;/);
 	assert.match(html, /<a href="#creator\.workspace-host">/);
 	assert.match(html, /<a href="creator\/creator\.nav\.d\.md">/);
@@ -119,7 +119,7 @@ test('the page lists every record with its states and is the same on every run',
 });
 
 test('on the public site every repository link goes to the repository, the tokens sit beside the page', () => {
-	const site = { base: 'https://example.org/repo/blob/main/', tokens: 'editor.css' };
+	const site = { base: 'https://example.org/repo/blob/main/', tokens: 'editor.css', published: ['agents/research/', 'atlas/previews/'] };
 	assert.equal(href('../../agents/research/NAV.md', 'creator', site), 'https://example.org/repo/blob/main/agents/research/NAV.md');
 	assert.equal(href('creator/creator.nav.d.md', '', site), 'https://example.org/repo/blob/main/atlas/creator/creator.nav.d.md');
 	assert.equal(href('https://e.org/a', 'creator', site), 'https://e.org/a');
@@ -128,4 +128,28 @@ test('on the public site every repository link goes to the repository, the token
 	assert.match(html, /href="https:\/\/example\.org\/repo\/blob\/main\/atlas\/README\.md"/);
 	assert.match(html, /href="https:\/\/example\.org\/repo\/blob\/main\/agents\/research\/NAV\.md"/);
 	assert.doesNotMatch(html, /href="\.\.\//);
+});
+
+test('a preview is a picture that exists; the card shows it and opens the first design', () => {
+	assert.match(record(PATH, TEXT.replace('rank:', 'rank:\npreview: agents/research/nav/d.txt')).problems.join('\n'), /preview "agents\/research\/nav\/d\.txt" is not a picture/);
+	const text = TEXT.replace('rank:', 'rank:\npreview: agents/research/nav/d.png').replace('- Source:', '- Material: [d.html](../../agents/research/nav/d.html), [a.png](../../agents/research/nav/a.png)\n- Source:');
+	const got = record(PATH, text);
+	assert.deepEqual(got.problems, []);
+	const one = { ...(got.rec as Rec), next: '' };
+	assert.match(across([one], new Map(), () => false).join('\n'), /the preview agents\/research\/nav\/d\.png leads nowhere/);
+	const html = page([one]);
+	assert.match(html, /<a class="shot" href="\.\.\/agents\/research\/nav\/d\.html"><img loading="lazy" alt="" src="\.\.\/agents\/research\/nav\/d\.png"><\/a>/);
+	assert.match(html, /<a class="open" href="\.\.\/agents\/research\/nav\/d\.html">Open d\.html<\/a>/);
+	assert.match(html, /data-picture="yes" data-design="yes"/);
+	assert.match(html, /<div class="strip"><a href="\.\.\/agents\/research\/nav\/a\.png">/);
+	assert.match(page([rec({ next: '' })]), /<div class="shot none">visual design<\/div>/);
+});
+
+test('on the public site drafts and pictures are served by the site, documents stay in the repository', () => {
+	const site = { base: 'https://example.org/repo/blob/main/', tokens: 'editor.css', published: ['agents/research/', 'atlas/previews/'] };
+	assert.equal(href('../../agents/research/nav/d.html#top', 'creator', site), 'agents/research/nav/d.html#top');
+	assert.equal(place('atlas/previews/creator.nav.d.jpg', site), 'atlas/previews/creator.nav.d.jpg');
+	assert.equal(place('agents/research/nav/', site), 'https://example.org/repo/blob/main/agents/research/nav/');
+	assert.equal(place('deck/lab/README.md', site), 'https://example.org/repo/blob/main/deck/lab/README.md');
+	assert.equal(place('atlas/previews/creator.nav.d.jpg', LOCAL), 'previews/creator.nav.d.jpg');
 });

@@ -7,6 +7,7 @@ decision: candidate
 built: not built
 as_of: 2026-11-25
 rank:
+preview: atlas/previews/deck.render-tiers.jpg
 work: "#921, #922, #920"
 ---
 

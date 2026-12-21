@@ -7,6 +7,7 @@ decision: candidate
 built: not established
 as_of: 2026-12-10
 rank:
+preview: atlas/previews/deck.unification.add-menu.jpg
 work: "#1205 (closed)"
 ---
 

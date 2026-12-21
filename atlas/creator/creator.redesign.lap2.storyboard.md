@@ -7,6 +7,7 @@ decision: candidate
 built: not established
 as_of: 2026-11-24
 rank:
+preview: atlas/previews/creator.redesign.lap2.storyboard.jpg
 ---
 
 # The Storyboard as the point where the work splits

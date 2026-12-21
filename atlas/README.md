@@ -19,6 +19,7 @@ decision: superseded         # see below
 built: not established       # see below
 as_of: 2026-10-20            # the date of the evidence read
 rank:                        # the owner's order among records, 1 = first; empty = not ranked
+preview: agents/research/creator-nav/d-dash-1440.png   # the picture on the record's card, a path from the repository's root
 work: "#92"                  # issues
 next: creator.workspace-host # the record that replaced it
 ---
@@ -31,6 +32,7 @@ One or two sentences.
 - Built: the evidence
 - Source: the document
 - Material: drafts, pictures, the code of a prototype
+- Pictures: links to more pictures; the page shows them under Details
 - Now: where today's state is described, once integrated
 ```
 
@@ -66,8 +68,19 @@ A closed issue, a screenshot or a passing experiment is not proof of `integrated
 
 ## The page and the check
 
-[index.html](index.html) lists every record with filters for area, kind, decision and built, a search and three orders.
-It is written from the records and committed: open it from a checkout, no server needed.
+[index.html](index.html) shows every record as a card: its picture, its states, a button for each HTML draft it links
+(the draft opens as a page) and the details. Filters for area, kind, decision and built, a search, three orders, and
+two ticks: only records with a picture, only records that open as a page. It is written from the records and
+committed: open it from a checkout, no server needed.
+
+The public page is https://mandymozart.github.io/scutoons/. There the site serves `agents/research/`,
+`atlas/previews/`, `deck/kit/assets/` and `shared/tokens/` itself, so a draft runs and a picture shows; a document
+(`.md`) and a folder lead to the repository.
+
+A record's picture is its `preview`. For an HTML draft without a screenshot, a rendering of the draft lies in
+`atlas/previews/<id>.jpg` (headless browser, 1440 × 900, scaled to 960 wide). A record without a picture shows its kind.
+
+`rank` is set by hand in the record's file; the page only reads it.
 
 ```
 npm run atlas          write index.html again after a record changed

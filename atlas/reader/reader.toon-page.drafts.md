@@ -7,6 +7,7 @@ decision: rejected
 built: not built
 as_of: 2026-11-20
 rank:
+preview: atlas/previews/reader.toon-page.drafts.jpg
 ---
 
 # Three drafts for the reader's toon page

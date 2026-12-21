@@ -7,6 +7,7 @@ decision: unreviewed
 built: not established
 as_of: 2026-11-21
 rank:
+preview: atlas/previews/creator.stage-draft.jpg
 ---
 
 # The stage draft

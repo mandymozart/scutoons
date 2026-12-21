@@ -6,8 +6,10 @@ on:
       - main
     paths:
       - 'atlas/**'
+      - 'agents/research/**'
+      - 'deck/kit/assets/**'
+      - 'shared/tokens/**'
       - 'scripts/atlas.ts'
-      - 'shared/tokens/editor.css'
       - '.github/workflows/atlas.yml'
   workflow_dispatch:
 

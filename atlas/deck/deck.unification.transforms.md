@@ -7,6 +7,7 @@ decision: chosen
 built: not established
 as_of: 2026-12-03
 rank:
+preview: atlas/previews/deck.unification.transforms.jpg
 work: "#1121 (closed)"
 ---
 

@@ -7,6 +7,7 @@ decision: candidate
 built: not established
 as_of: 2026-11-24
 rank:
+preview: atlas/previews/creator.modules-dna.jpg
 ---
 
 # Modules in the DNA, spores included

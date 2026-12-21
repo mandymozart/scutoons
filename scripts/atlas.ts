@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -6,7 +6,9 @@ export const KINDS = ['visual design', 'concept', 'architecture', 'prototype', '
 export const DECISIONS = ['unreviewed', 'candidate', 'chosen', 'parked', 'rejected', 'superseded'];
 export const BUILT = ['not established', 'not built', 'prototype', 'partial', 'integrated', 'removed'];
 const REQUIRED = ['id', 'title', 'kind', 'area', 'decision', 'built', 'as_of'];
-const KNOWN = [...REQUIRED, 'rank', 'work', 'next'];
+const KNOWN = [...REQUIRED, 'rank', 'work', 'next', 'preview'];
+const IMAGE = /\.(png|jpe?g|webp)$/i;
+export const PUBLISHED = ['agents/research/', 'atlas/previews/', 'deck/kit/assets/', 'shared/tokens/'];
 
 export type Rec = {
 	path: string;
@@ -20,12 +22,13 @@ export type Rec = {
 	rank: number | null;
 	work: string;
 	next: string;
+	preview: string;
 	summary: string;
 	notes: string[];
 };
 
-export type Site = { base: string; tokens: string };
-export const LOCAL: Site = { base: '', tokens: '../shared/tokens/editor.css' };
+export type Site = { base: string; tokens: string; published: string[] };
+export const LOCAL: Site = { base: '', tokens: '../shared/tokens/editor.css', published: [] };
 
 export type Parsed = { fields: Record<string, string>; body: string };
 
@@ -66,6 +69,7 @@ export function record(path: string, text: string): { rec: Rec | null; problems:
 	if (f.built && !BUILT.includes(f.built)) say(`built "${f.built}" is not one of: ${BUILT.join(', ')}`);
 	if (f.as_of && !/^\d{4}-\d{2}-\d{2}$/.test(f.as_of)) say(`as_of "${f.as_of}" is not a date like 2026-12-20`);
 	if (f.rank && !/^[1-9]\d*$/.test(f.rank)) say(`rank "${f.rank}" is not a whole number from 1`);
+	if (f.preview && !IMAGE.test(f.preview)) say(`preview "${f.preview}" is not a picture (png, jpg, webp)`);
 	const parts = path.split('/');
 	const file = parts.at(-1) ?? '';
 	const folder = parts.at(-2) ?? '';
@@ -87,6 +91,7 @@ export function record(path: string, text: string): { rec: Rec | null; problems:
 		rank: f.rank && /^[1-9]\d*$/.test(f.rank) ? Number(f.rank) : null,
 		work: f.work ?? '',
 		next: f.next ?? '',
+		preview: f.preview ?? '',
 		summary,
 		notes,
 	};
@@ -102,6 +107,7 @@ export function across(recs: Rec[], bodies: Map<string, string>, exists: (path: 
 		else seen.set(rec.id, rec.path);
 	}
 	for (const rec of recs) {
+		if (rec.preview && !exists(rec.preview)) problems.push(`${rec.path}: the preview ${rec.preview} leads nowhere`);
 		if (rec.next && !seen.has(rec.next)) problems.push(`${rec.path}: next "${rec.next}" is not a record`);
 		for (const link of links(bodies.get(rec.path) ?? '')) {
 			if (/^[a-z]+:/i.test(link) || link.startsWith('#')) continue;
@@ -124,11 +130,16 @@ export function escape(text: string): string {
 	return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
+export function place(path: string, site: Site): string {
+	if (!site.base) return path.startsWith('atlas/') ? path.slice(6) : `../${path}`;
+	const file = path.split('#')[0];
+	const served = /\.[a-z0-9]+$/i.test(file) && !file.endsWith('.md') && site.published.some((root) => file.startsWith(root));
+	return served ? path : site.base + path;
+}
+
 export function href(link: string, from: string, site: Site): string {
 	if (/^[a-z]+:/i.test(link)) return link;
-	const local = normalize(join(from, link)).replaceAll('\\', '/');
-	if (!site.base) return local;
-	return site.base + normalize(join('atlas', local)).replaceAll('\\', '/');
+	return place(normalize(join('atlas', from, link)).replaceAll('\\', '/'), site);
 }
 
 export function inline(text: string, from: string, site: Site = LOCAL): string {
@@ -171,15 +182,30 @@ function row(rec: Rec, ids: Set<string>, site: Site): string {
 	const notes = rec.notes.map((note) => `<li>${inline(note, from, site)}</li>`).join('');
 	const summary = rec.summary ? `<p>${inline(rec.summary, from, site)}</p>` : '';
 	const file = rec.path.split('/').slice(1).join('/');
+	const linked = [...new Set(links([rec.summary, ...rec.notes].join('\n')))].filter((link) => !/^[a-z]+:/i.test(link));
+	const designs = linked.filter((link) => /\.html?$/i.test(link.split('#')[0]));
+	const pictures = linked.filter((link) => IMAGE.test(link));
+	const preview = rec.preview ? place(rec.preview, site) : '';
+	const first = designs[0] ? href(designs[0], from, site) : preview;
+	const shot = preview
+		? `<a class="shot" href="${escape(first)}"><img loading="lazy" alt="" src="${escape(preview)}"></a>`
+		: `<div class="shot none">${escape(rec.kind)}</div>`;
+	const open = designs
+		.map((link) => `<a class="open" href="${escape(href(link, from, site))}">Open ${escape(link.split('/').at(-1) ?? link)}</a>`)
+		.join('');
+	const strip = pictures
+		.map((link) => `<a href="${escape(href(link, from, site))}"><img loading="lazy" alt="${escape(link.split('/').at(-1) ?? '')}" src="${escape(href(link, from, site))}"></a>`)
+		.join('');
+	const rank = rec.rank === null ? '' : `<span class="rank">rank ${rec.rank}</span>`;
 	return [
-		`<tr id="${escape(rec.id)}" data-area="${escape(rec.area)}" data-kind="${escape(rec.kind)}" data-decision="${escape(rec.decision)}" data-built="${escape(rec.built)}" data-date="${escape(rec.asOf)}" data-rank="${rec.rank ?? ''}">`,
-		`<td class="rank">${rec.rank ?? ''}</td>`,
-		`<td><details><summary>${escape(rec.title)}</summary>${summary}<ul>${notes}${work}${next}</ul><p><a href="${escape(href(file, '', site))}">${escape(rec.id)}.md</a></p></details><span class="id">${escape(rec.id)}</span></td>`,
-		`<td>${escape(rec.kind)}</td>`,
-		`<td><span class="state ${slug(rec.decision)}">${escape(rec.decision)}</span></td>`,
-		`<td><span class="state ${slug(rec.built)}">${escape(rec.built)}</span></td>`,
-		`<td class="date">${escape(rec.asOf)}</td>`,
-		'</tr>',
+		`<article id="${escape(rec.id)}" data-area="${escape(rec.area)}" data-kind="${escape(rec.kind)}" data-decision="${escape(rec.decision)}" data-built="${escape(rec.built)}" data-date="${escape(rec.asOf)}" data-rank="${rec.rank ?? ''}" data-picture="${preview ? 'yes' : ''}" data-design="${designs.length ? 'yes' : ''}">`,
+		shot,
+		`<h2>${escape(rec.title)}</h2>`,
+		`<p class="id">${escape(rec.id)} · ${escape(rec.asOf)}${rank}</p>`,
+		`<p class="chips"><span class="kind">${escape(rec.kind)}</span><span class="state ${slug(rec.decision)}">${escape(rec.decision)}</span><span class="state ${slug(rec.built)}">${escape(rec.built)}</span></p>`,
+		open ? `<p class="opens">${open}</p>` : '',
+		`<details><summary>Details</summary>${summary}<ul>${notes}${work}${next}</ul>${strip ? `<div class="strip">${strip}</div>` : ''}<p><a href="${escape(href(file, '', site))}">${escape(rec.id)}.md</a></p></details>`,
+		'</article>',
 	].join('');
 }
 
@@ -189,21 +215,32 @@ body{margin:0;padding:var(--editor-gap,1rem);background:var(--editor-stage,#000)
 h1{font-size:var(--editor-title,1.15rem);margin:0 0 .3rem}
 a{color:inherit}
 p{margin:.4rem 0;max-width:46rem}
-.lead,.id,.date,th,label{color:var(--editor-muted,#a7af9b)}
+.lead,.id,label,.kind,.none{color:var(--editor-muted,#a7af9b)}
 .tally{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0}
 .bar{display:flex;flex-wrap:wrap;gap:var(--editor-gap,1rem);align-items:end;margin:1rem 0;position:sticky;top:0;padding:var(--editor-pad,.57rem) 0;background:var(--editor-stage,#000)}
 label{display:grid;gap:.2rem;font-size:var(--editor-label,.72rem);letter-spacing:var(--editor-label-spacing,.15em);text-transform:uppercase}
 select,input{font:inherit;font-size:var(--editor-small,.86rem);letter-spacing:0;text-transform:none;color:var(--editor-text,#f3f3f0);background:var(--editor-control,#f3f3f00f);border:0;border-radius:var(--editor-radius,.36rem);height:var(--editor-row,2.15rem);padding:0 var(--editor-pad,.57rem)}
 select option{color:#171916;background:#fff}
 input{min-width:14rem}
-table{border-collapse:collapse;width:100%}
-th{text-align:left;font-weight:400;font-size:var(--editor-label,.72rem);letter-spacing:var(--editor-label-spacing,.15em);text-transform:uppercase}
-th,td{padding:var(--editor-pad,.57rem);vertical-align:top;border-bottom:var(--editor-edge,1px) solid var(--editor-line,#3a4034)}
-tr:target{background:var(--editor-selected,#f3f3f029)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(21rem,1fr));gap:var(--editor-gap,1rem)}
+article{display:flex;flex-direction:column;gap:.35rem;min-width:0;padding:var(--editor-pad,.57rem);border:var(--editor-edge,1px) solid var(--editor-line,#3a4034);border-radius:var(--editor-radius,.36rem)}
+article:target{background:var(--editor-selected,#f3f3f029)}
+article p{margin:0}
+h2{font-size:var(--editor-font,1rem);font-weight:400;margin:.2rem 0 0}
+.shot{display:block;aspect-ratio:16/10;overflow:hidden;border-radius:var(--editor-radius,.36rem);background:var(--editor-control,#f3f3f00f)}
+.shot img{display:block;width:100%;height:100%;object-fit:cover;object-position:top left}
+.none{display:grid;place-items:center;aspect-ratio:auto;height:2.6rem;font-size:var(--editor-label,.72rem);letter-spacing:var(--editor-label-spacing,.15em);text-transform:uppercase}
+.chips,.opens{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}
+.kind{font-size:var(--editor-small,.86rem)}
+.open{display:inline-flex;align-items:center;height:var(--editor-tree-row,1.8rem);padding:0 var(--editor-pad,.57rem);border-radius:var(--editor-radius,.36rem);background:var(--editor-pressed,#f3f3f0);color:var(--editor-pressed-text,#171916);font-size:var(--editor-small,.86rem);text-decoration:none}
+.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(8rem,1fr));gap:.4rem;margin:.4rem 0}
+.strip img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top left;border-radius:var(--editor-radius,.36rem)}
+label.tick{display:flex;align-items:center;gap:.4rem;height:var(--editor-row,2.15rem)}
+label.tick input{min-width:0;height:auto}
 summary{cursor:pointer}
 details ul{margin:.4rem 0;padding-left:1.1rem;max-width:46rem}
-.id,.date,.rank{font-size:var(--editor-small,.86rem);white-space:nowrap}
-.id{display:block}
+.id{font-size:var(--editor-small,.86rem);overflow-wrap:anywhere}
+.rank::before{content:' · '}
 code{font-size:.92em}
 .state{display:inline-block;white-space:nowrap;font-size:var(--editor-small,.86rem);padding:.1rem .5rem;border-radius:var(--editor-radius,.36rem);background:var(--editor-control,#f3f3f00f)}
 .state::before{content:'';display:inline-block;width:.5rem;height:.5rem;border-radius:50%;margin-right:.4rem;background:var(--editor-muted,#a7af9b)}
@@ -216,7 +253,8 @@ code{font-size:.92em}
 
 const SCRIPT = `
 if (matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'day';
-const rows = [...document.querySelectorAll('tbody tr')];
+const rows = [...document.querySelectorAll('.cards article')];
+const ticks = [...document.querySelectorAll('[data-tick]')];
 const filters = [...document.querySelectorAll('[data-filter]')];
 const search = document.querySelector('[type=search]');
 const order = document.querySelector('[data-order]');
@@ -226,7 +264,7 @@ function apply() {
 	let n = 0;
 	for (const row of rows) {
 		const text = row.textContent.toLowerCase();
-		const ok = filters.every((f) => !f.value || row.dataset[f.dataset.filter] === f.value) && words.every((w) => text.includes(w));
+		const ok = filters.every((f) => !f.value || row.dataset[f.dataset.filter] === f.value) && words.every((w) => text.includes(w)) && ticks.every((t) => !t.checked || row.dataset[t.dataset.tick] === 'yes');
 		row.hidden = !ok;
 		if (ok) n += 1;
 	}
@@ -244,9 +282,9 @@ function sort() {
 		}
 		return a.id < b.id ? -1 : 1;
 	});
-	document.querySelector('tbody').append(...sorted);
+	document.querySelector('.cards').append(...sorted);
 }
-for (const f of filters) f.addEventListener('change', apply);
+for (const f of [...filters, ...ticks]) f.addEventListener('change', apply);
 search.addEventListener('input', apply);
 order.addEventListener('change', sort);
 apply();
@@ -278,14 +316,13 @@ export function page(recs: Rec[], site: Site = LOCAL): string {
 		options('Built', BUILT),
 		'<label>Order<select data-order><option value="rank">rank, then id</option><option value="date">newest evidence</option><option value="id">id</option></select></label>',
 		'<label>Search<input type="search"></label>',
+		'<label class="tick"><input type="checkbox" data-tick="picture">With a picture</label>',
+		'<label class="tick"><input type="checkbox" data-tick="design">Opens as a page</label>',
 		'<span class="lead" data-shown></span>',
 		'</div>',
-		'<table>',
-		'<thead><tr><th>Rank</th><th>Record</th><th>Kind</th><th>Decision</th><th>Built</th><th>As of</th></tr></thead>',
-		'<tbody>',
+		'<div class="cards">',
 		...list.map((rec) => row(rec, ids, site)),
-		'</tbody>',
-		'</table>',
+		'</div>',
 		`<script>${SCRIPT}</script>`,
 		'</body>',
 		'</html>',
@@ -334,7 +371,8 @@ export function publish(root: string, out: string, base: string): { problems: st
 	if (problems.length) return { problems, count: recs.length };
 	mkdirSync(out, { recursive: true });
 	copyFileSync(join(root, 'shared', 'tokens', 'editor.css'), join(out, 'editor.css'));
-	writeFileSync(join(out, 'index.html'), page(recs, { base, tokens: 'editor.css' }));
+	for (const folder of PUBLISHED) if (existsSync(join(root, folder))) cpSync(join(root, folder), join(out, folder), { recursive: true });
+	writeFileSync(join(out, 'index.html'), page(recs, { base, tokens: 'editor.css', published: PUBLISHED }));
 	return { problems, count: recs.length };
 }
 

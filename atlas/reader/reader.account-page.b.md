@@ -7,6 +7,7 @@ decision: chosen
 built: integrated
 as_of: 2026-10-16
 rank:
+preview: atlas/previews/reader.account-page.b.jpg
 ---
 
 # Account page, concept B with the menus

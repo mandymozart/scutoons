@@ -7,6 +7,7 @@ decision: unreviewed
 built: not established
 as_of: 2026-10-12
 rank:
+preview: atlas/previews/story.storyboard.jpg
 next: creator.storyboard-studio
 ---
 

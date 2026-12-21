@@ -7,6 +7,7 @@ decision: candidate
 built: not established
 as_of: 2026-11-20
 rank:
+preview: atlas/previews/creator.redesign.workspaces.jpg
 work: "#673 (closed)"
 next: creator.workspace-host
 ---
