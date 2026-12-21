@@ -76,7 +76,7 @@ two ticks: only records with a picture, only records that open as a page. It is 
 committed: open it from a checkout, no server needed.
 
 The public page is https://mandymozart.github.io/scutoons/. There the site serves `agents/research/`,
-`atlas/previews/`, `deck/kit/assets/` and `shared/tokens/` itself, so a draft runs and a picture shows; a document
+`atlas/previews/`, `deck/kit/assets/`, `deck/outlet/assets/` and `shared/tokens/` itself, so a draft runs and a picture shows; a document
 (`.md`) and a folder lead to the repository.
 
 The areas stand at the left, the cards come in pages (12, 24, 48, 96 or all at once), and an opened card takes the

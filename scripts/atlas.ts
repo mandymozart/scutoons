@@ -8,7 +8,7 @@ export const BUILT = ['not established', 'not built', 'prototype', 'partial', 'i
 const REQUIRED = ['id', 'title', 'kind', 'area', 'decision', 'built', 'as_of'];
 const KNOWN = [...REQUIRED, 'rank', 'work', 'next', 'preview'];
 const IMAGE = /\.(png|jpe?g|webp)$/i;
-export const PUBLISHED = ['agents/research/', 'atlas/previews/', 'deck/kit/assets/', 'shared/tokens/'];
+export const PUBLISHED = ['agents/research/', 'atlas/previews/', 'deck/kit/assets/', 'deck/outlet/assets/', 'shared/tokens/'];
 
 export type Rec = {
 	path: string;

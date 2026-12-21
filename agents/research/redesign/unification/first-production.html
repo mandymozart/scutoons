@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First Production · The camera in the cathedral</title>
+<link rel="stylesheet" href="../../../../shared/tokens/editor.css">
+<link rel="stylesheet" href="../../../../shared/tokens/tool-colours.css">
+<link rel="stylesheet" href="../../../../shared/tokens/kit.css">
+<style>
+@font-face { font-family: "Noto Sans"; src: url(../../../../deck/kit/assets/NotoSans-Regular-latin.ttf) }
+@font-face { font-family: Bangers; src: url(../../../../deck/outlet/assets/Bangers-latin.ttf) }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+html { font: var(--editor-base)/1.4 var(--editor-sans); color: var(--tool-text); background: var(--tool-ground) }
+body { margin: 0; min-width: 53.15rem; --line: var(--editor-edge) solid var(--tool-line); --pad: var(--editor-pad) }
+header, footer, .row, .pill, button, .tabs { display:flex; align-items:center; gap:var(--pad) }
+header, footer { padding:var(--pad) 1rem; justify-content:space-between }
+footer { color:var(--tool-muted); font-size:var(--editor-small); border-top:var(--line) }
+.pill { height:var(--editor-top); border:var(--line); background:var(--kit-pill-rest-ground); border-radius:2rem; padding:0 .29rem; gap:.14rem }
+.pill > * { padding:0 .8rem; height:calc(var(--editor-top) - .58rem); border-radius:2rem }
+button, select { font:inherit; border:var(--line); border-radius:var(--editor-radius); background:var(--kit-field-rest-ground);
+  color:inherit; padding:0 var(--pad); height:var(--editor-row); cursor:pointer; min-width:0 }
+button { justify-content:center; background:none; border-color:transparent }
+button:hover { background:var(--tool-hover) }
+button[aria-pressed=true] { background:var(--tool-pressed); color:var(--tool-pressed-text) }
+button:focus-visible, select:focus-visible { outline:.14rem solid var(--tool-text) }
+select { flex:1; text-overflow:ellipsis }
+option { background:var(--tool-ground); color:var(--tool-text) }
+.i { width:1.05rem; height:1.05rem; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+main { display:grid; grid-template-columns:min(21vw,19rem) 1fr min(29vw,25rem); height:calc(100dvh - 7rem);
+  min-height:40rem; gap:1rem; padding:.45rem 1rem 1rem; align-items:start }
+aside { background:var(--kit-panel-rest-ground); border:var(--line); border-radius:calc(2 * var(--editor-radius)); padding:var(--pad); text-shadow:var(--tool-halo) }
+.tabs { border-bottom:var(--line); padding-bottom:.4rem; margin-bottom:var(--pad); gap:.15rem }
+.tabs button, small, output { color:var(--tool-muted); font-size:var(--editor-small) }
+.tabs button[aria-pressed=true] { color:var(--tool-text); background:none }
+.tabs button:hover { border-color:var(--tool-line) }
+h2 { font-size:var(--editor-label); letter-spacing:var(--editor-label-spacing); font-weight:400; text-transform:uppercase;
+  color:var(--tool-muted); margin:1.1rem var(--pad) .4rem }
+.row { justify-content:space-between; min-height:var(--editor-row); padding:0 var(--pad) }
+aside .row + .row { margin-top:var(--pad) }
+.row button { border-color:var(--tool-line) }
+.row span, .layer span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.layer { width:100%; justify-content:flex-start; text-align:left }
+.layer svg { flex:none }
+.layer small { margin-left:auto; color:inherit; opacity:.8 }
+.thumbs { display:flex; gap:.22rem; padding:var(--pad) }
+.thumbs img { width:15%; aspect-ratio:390/625; opacity:.6; border-radius:var(--editor-radius) }
+.thumbs img.current { opacity:1; outline:.14rem solid var(--tool-text); outline-offset:.07rem }
+#page { position:relative; height:100%; display:grid; place-items:center; container-type:size }
+#art { position:relative; width:min(100cqw,62.4cqh); aspect-ratio:390/625; container-type:inline-size;
+  background:center/cover url(../../strip-editor/img/s1c2-slice-39.webp); isolation:isolate }
+.object { position:absolute; transform:translate(-50%,-50%); touch-action:none; cursor:grab; user-select:none }
+.object.picked, .choosing .caption:hover { outline:.15rem solid var(--editor-bright); outline-offset:.25rem; box-shadow:0 0 0 .28rem var(--tool-over-dark) }
+.object.related { outline:.1rem dashed var(--editor-bright); outline-offset:.26rem }
+.camera { width:17%; height:auto; padding:0; border:none; font-size:1rem; color:var(--editor-bright) }
+.camera:hover { background:none }
+.camera svg { width:100%; filter:drop-shadow(0 .3rem .3rem var(--tool-over-dark)) }
+.picked.camera::after { content:attr(data-name); position:absolute; top:calc(100% + .6rem); font:var(--editor-small) var(--editor-sans); text-shadow:var(--editor-halo); white-space:nowrap }
+.caption { font:5.7cqw/1.1 Bangers,sans-serif; text-align:center; width:51%; padding:2cqw; background:var(--editor-bright); color:var(--editor-pressed-text); overflow-wrap:anywhere; white-space:pre-wrap }
+.caption:empty::after { content:"…"; opacity:.5 }
+.caption[contenteditable] { cursor:text; user-select:text }
+.choosing .caption { cursor:crosshair; outline:.15rem dashed var(--editor-bright); outline-offset:.27rem }
+.preview .object { cursor:default; outline:none; box-shadow:none }
+.preview .camera[data-active] { cursor:pointer }
+.preview .camera.picked::after { display:none }
+.wire { margin:1rem var(--pad); display:flex; flex-direction:column; align-items:start }
+.wire button { width:100%; justify-content:flex-start; border:var(--line); height:auto; min-height:var(--editor-row); text-align:left; overflow-wrap:anywhere }
+.wire small { padding:.65rem; margin-left:1rem; border-left:.1rem solid var(--signal-event) }
+#message { color:var(--tool-text); text-align:center }
+@media (max-width:65rem) { main { gap:.45rem; padding-inline:.45rem } .row { flex-wrap:wrap } header { gap:.2rem; padding-inline:.45rem } .pill > * { padding:0 .5rem } }
+</style>
+<header>
+  <div class="pill"><span class="row"><i data-i="book"></i> Cat Pope · 2</span></div>
+  <div class="pill">
+    <button id="edit" aria-pressed="true"><i data-i="pencil"></i> Story</button>
+    <button id="preview" aria-pressed="false"><i data-i="eye"></i> Preview</button>
+  </div>
+  <div class="pill">
+    <button id="language" title="Change text language"><i data-i="globe"></i><span>EN</span></button>
+    <button id="restart" title="Reset the study"><i data-i="reset"></i> Reset</button>
+  </div>
+</header>
+<main>
+  <aside id="tree">
+    <div class="row"><span>Story</span><small>Chapter 2</small></div>
+    <h2>Webtoon</h2>
+    <div class="row"><span>Kathedrale</span><small>Slice 39</small></div>
+    <div class="thumbs" id="strip"></div>
+    <h2>Layers</h2>
+    <div id="stack"></div>
+  </aside>
+  <section id="page" style="grid-column:2">
+    <div id="art" aria-label="Cat Pope, chapter 2, slice 39"></div>
+  </section>
+  <aside id="properties">
+    <div class="tabs">
+      <button id="inspect" aria-pressed="true"><i data-i="sliders"></i> Inspector</button>
+      <button id="weave" aria-pressed="false"><i data-i="zap"></i> Spores</button>
+    </div>
+    <div class="row"><span id="name"></span><small id="kind"></small></div>
+    <div id="details">
+      <div class="row"><small>Position</small><output id="position"></output></div>
+      <div id="textControls">
+        <div class="row"><small>Text</small><button id="editText">Edit in place</button></div>
+        <h2>Revealed by</h2>
+        <div id="sources"></div>
+      </div>
+      <div id="tapControls">
+        <h2>On tap</h2>
+        <div class="row"><label for="target">Reveal</label><select id="target"></select></div>
+        <div class="row"><button id="pick">Pick on page</button><button id="newBox"><i data-i="plus"></i> New box</button></div>
+        <div class="row" id="repeat"><small>Repeats</small><span>Every tap</span></div>
+      </div>
+    </div>
+    <div id="threads" hidden></div>
+  </aside>
+</main>
+<footer>
+  <span>Interaction study · simulated · not saved</span>
+  <span id="message" role="status"></span>
+  <span id="location">Kathedrale · 39</span>
+</footer>
+<script src="../../strip-editor/icons.js"></script>
+<script>
+const el = id => document.getElementById(id);
+const art = el('art');
+const cameraIcon = `<svg viewBox="0 0 80 57" aria-hidden="true">
+  <path fill="#181c1c" stroke="#dedccc" stroke-width="2" d="M4 13H23L28 4H49L55 13H76Q79 13 79 17V51Q79 55 74 55H5Q1 55 1 51V17Z"/>
+  <path d="M3 21H77M9 10H19M32 11H45" stroke="#e9ddc3" stroke-width="4"/>
+  <circle cx="40" cy="33" r="20" fill="#121514" stroke="#bbb6a9" stroke-width="3"/>
+  <circle cx="40" cy="33" r="13" fill="#204039" stroke="#817f75" stroke-width="2"/>
+  <circle cx="40" cy="33" r="8" fill="#101819"/><circle cx="36" cy="28" r="4" fill="#eee8d7"/>
+  <rect x="61" y="15" width="11" height="5" rx="1" fill="#ece5cc"/></svg>`;
+for (let n = 37; n <= 42; n++) {
+  const image = new Image();
+  image.src = `../../strip-editor/img/s1c2-slice-${n}.webp`;
+  image.alt = `Slice ${n}`;
+  if (n === 39) image.className = 'current';
+  el('strip').append(image);
+}
+const cameras = [
+  { name:'Camera 1', x:24, y:71, target:'quiet' },
+  { name:'Camera 2', x:76, y:76, target:'flash' }
+];
+const boxes = [
+  { id:'quiet', x:34, y:15, en:'Not a sound.', de:'Kein Laut.' },
+  { id:'flash', x:65, y:90, en:'No flash!', de:'Nicht blitzen!' }
+];
+let selected = cameras[0], language = 'en', choosing = false, preview = false, weave = false;
+const revealed = new Set();
+const items = () => [...boxes, ...cameras];
+const label = item => item.name || item[language] || 'Empty text box';
+const targetOf = camera => boxes.find(box => box.id === camera.target);
+const pressed = (id, on) => el(id).setAttribute('aria-pressed', String(on));
+
+function select(item) {
+  if (choosing && item.id) selected.target = item.id;
+  else selected = item;
+  choosing = false;
+  draw();
+}
+function button(parent, text, click) {
+  const b = document.createElement('button');
+  b.textContent = text;
+  b.onclick = click;
+  parent.append(b);
+  return b;
+}
+function move(item) {
+  item.node.style.left = item.x + '%';
+  item.node.style.top = item.y + '%';
+  el('position').textContent = `${Math.round(item.x)}%  /  ${Math.round(item.y)}%`;
+}
+function typeIn(box, cancelNew) {
+  weave = false;
+  select(box);
+  const field = box.node;
+  field.textContent = box[language];
+  field.contentEditable = 'plaintext-only';
+  field.tabIndex = 0;
+  field.focus();
+  window.getSelection().selectAllChildren(field);
+  field.onblur = () => {
+    const text = field.innerText.trim();
+    if (!text && cancelNew) cancelNew();
+    else if (text) box[language] = text;
+    field.removeAttribute('contenteditable');
+    draw();
+  };
+}
+function place(item) {
+  const node = document.createElement(item.name ? 'button' : 'div');
+  item.node = node;
+  node.className = `object ${item.name ? 'camera' : 'caption'}`;
+  if (item.name) node.innerHTML = cameraIcon;
+  node.dataset.name = label(item);
+  node.tabIndex = 0;
+  art.append(node);
+  move(item);
+  node.onpointerdown = e => {
+    if (preview || node.isContentEditable || e.button !== 0) return;
+    if (choosing) { select(item); return; }
+    select(item);
+    const r = art.getBoundingClientRect();
+    const x = item.x, y = item.y;
+    node.setPointerCapture(e.pointerId);
+    node.onpointermove = p => {
+      const bounded = (v, min) => Math.min(100 - min, Math.max(min, v));
+      item.x = bounded(x + (p.clientX - e.clientX) * 100 / r.width, node.offsetWidth * 50 / r.width);
+      item.y = bounded(y + (p.clientY - e.clientY) * 100 / r.height, node.offsetHeight * 50 / r.height);
+      move(item);
+    };
+    node.onlostpointercapture = () => node.onpointermove = null;
+  };
+  node.onclick = () => {
+    if (preview && item.target) {
+      revealed.add(item.target);
+      draw();
+    }
+  };
+  node.ondblclick = () => { if (!preview && item.id && !node.isContentEditable) typeIn(item); };
+  node.onkeydown = e => {
+    if (node.isContentEditable) {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') node.textContent = item[language];
+      if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) node.blur();
+    } else if (!preview && e.key === 'Enter') {
+      if (item.id && !choosing) typeIn(item);
+      else select(item);
+    }
+  };
+}
+function draw() {
+  document.body.classList.toggle('choosing', choosing);
+  document.body.classList.toggle('preview', preview);
+  el('tree').hidden = el('properties').hidden = preview;
+  pressed('preview', preview);
+  pressed('edit', !preview);
+  pressed('inspect', !weave);
+  pressed('weave', weave);
+  pressed('pick', choosing);
+  el('details').hidden = weave;
+  el('threads').hidden = !weave;
+  el('message').textContent = choosing ? `Choose a text box for ${selected.name} · Esc cancels` :
+    preview ? 'Reader simulation · tap a camera' : '';
+  el('language').querySelector('span').textContent = language.toUpperCase();
+  el('name').textContent = label(selected);
+  el('kind').textContent = selected.name ? 'Placement' : 'Text box';
+  el('stack').replaceChildren();
+  el('sources').replaceChildren();
+  el('threads').replaceChildren();
+  for (const item of items()) {
+    const n = item.node;
+    n.classList.toggle('picked', item === selected);
+    n.classList.toggle('related', !preview && !choosing && (targetOf(selected) === item || targetOf(item) === selected));
+    n.setAttribute('aria-label', label(item));
+    n.title = preview ? '' : item.name ? 'Drag to move this placement' : 'Double-click to edit text';
+    n.toggleAttribute('data-active', !!item.target);
+    if (item.id && !n.isContentEditable) n.textContent = item[language] || (preview ? '' : 'Empty text box');
+    n.hidden = preview && cameras.some(c => c.target === item.id) && !revealed.has(item.id);
+    const row = button(el('stack'), '', () => select(item));
+    row.className = 'layer';
+    row.innerHTML = `<svg class="i"><use href="#${item.name ? 'package' : 'type'}"/></svg><span></span><small></small>`;
+    row.querySelector('span').textContent = label(item);
+    row.querySelector('small').textContent = item.target ? 'Tap' : '';
+    row.setAttribute('aria-pressed', String(item === selected));
+  }
+  move(selected);
+  el('textControls').hidden = !!selected.name;
+  el('tapControls').hidden = !selected.name;
+  el('repeat').hidden = !selected.target;
+  const options = [new Option('None', '')];
+  for (const box of boxes) {
+    const occurrence = boxes.slice(0, boxes.indexOf(box)).filter(other => label(other) === label(box)).length + 1;
+    options.push(new Option(label(box) + (occurrence > 1 ? ` (${occurrence})` : ''), box.id));
+  }
+  el('target').replaceChildren(...options);
+  el('target').value = selected.target || '';
+  for (const camera of cameras) {
+    const box = targetOf(camera);
+    if (box === selected) button(el('sources'), camera.name, () => select(camera));
+    const wire = document.createElement('div');
+    wire.className = 'wire';
+    el('threads').append(wire);
+    button(wire, camera.name, () => select(camera)).setAttribute('aria-pressed', String(camera === selected));
+    const event = document.createElement('small');
+    event.textContent = box ? 'Tap → Show text box' : 'No tap action';
+    wire.append(event);
+    if (box) button(wire, label(box), () => select(box)).setAttribute('aria-pressed', String(box === selected));
+  }
+  if (!el('sources').children.length) el('sources').textContent = 'Always visible';
+}
+el('target').onchange = e => { selected.target = e.target.value; choosing = false; draw(); };
+el('pick').onclick = () => { choosing = !choosing; draw(); };
+el('editText').onclick = () => typeIn(selected);
+el('newBox').onclick = () => {
+  const camera = selected, previous = camera.target;
+  const box = { id:`box-${boxes.length}`, x:50, y:56, en:'', de:'' };
+  selected.target = box.id;
+  boxes.push(box);
+  place(box);
+  choosing = false;
+  typeIn(box, () => {
+    box.node.remove();
+    boxes.pop();
+    camera.target = previous;
+    selected = camera;
+  });
+};
+el('edit').onclick = el('preview').onclick = e => {
+  preview = e.currentTarget === el('preview');
+  revealed.clear();
+  choosing = false;
+  draw();
+};
+el('inspect').onclick = el('weave').onclick = e => {
+  weave = e.currentTarget === el('weave');
+  choosing = false;
+  draw();
+};
+el('language').onclick = () => { language = language === 'en' ? 'de' : 'en'; draw(); };
+el('restart').onclick = () => location.reload();
+document.onkeydown = e => {
+  if (e.key === 'Escape' && (choosing || preview)) { choosing = preview = false; draw(); }
+};
+cameras.forEach(place);
+boxes.forEach(place);
+draw();
+</script>
+</html>

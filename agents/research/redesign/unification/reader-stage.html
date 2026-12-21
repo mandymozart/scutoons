@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deck · The cathedral passage</title>
+<link rel="stylesheet" href="../../../../shared/tokens/tokens.css">
+<link rel="stylesheet" href="../../../../shared/tokens/editor.css">
+<link rel="stylesheet" href="../../../../shared/tokens/tool-colours.css">
+<link rel="stylesheet" href="../../../../shared/tokens/kit.css">
+<link rel="stylesheet" href="../../../../shared/tokens/tools.css">
+<style>
+@font-face {font-family:"Noto Sans";src:url(../../../../deck/kit/assets/NotoSans-Regular-latin.ttf)}
+@font-face {font-family:Bangers;src:url(../../../../deck/outlet/assets/Bangers-latin.ttf)}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+html {font:var(--editor-base)/1.4 var(--editor-sans);background:var(--tool-ground);color:var(--tool-text)}
+body {margin:0;min-width:53.15rem;--rule:var(--editor-edge) solid var(--tool-line);--pad:var(--editor-pad);font-variant-numeric:tabular-nums}
+header,footer,.row,.pill,.head,button,.controls {display:flex;align-items:center;gap:var(--pad)}
+header,footer,.row,.head {justify-content:space-between}
+header,footer {padding:0 1rem;height:4rem}
+footer {border-top:var(--rule)}
+.pill {height:var(--kit-bar);border:var(--rule);border-radius:calc(var(--kit-bar)/2);
+  gap:var(--kit-seam);background:var(--kit-pill-rest-ground);padding:0 calc(var(--kit-inset) - var(--editor-edge))}
+.pill > * {height:var(--kit-inner);border-radius:var(--kit-inner-radius);padding:0 .9rem;display:flex;align-items:center;gap:.45rem}
+button,select,input {margin:0;font:inherit;color:inherit;min-width:0}
+button {cursor:pointer;background:transparent;border:0;height:var(--editor-row);padding:0 var(--pad);border-radius:var(--editor-radius)}
+button:hover {background:var(--kit-list-row-hover-ground)}
+button[aria-pressed=true] {color:var(--tool-pressed-text);background:var(--tool-pressed);text-shadow:none}
+button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-visible {outline:.13rem solid var(--tool-text)}
+select,input[type=text] {border:var(--rule);border-radius:var(--editor-radius);height:var(--editor-row);
+  background:var(--kit-field-rest-ground);padding:0 .5rem;max-width:100%}
+option {background:var(--tool-ground)}
+input[type=range] {width:100%;accent-color:var(--tool-text);cursor:ew-resize}
+small,.muted,.label {font-size:var(--editor-small);color:var(--tool-muted)}
+.label {display:block;text-transform:uppercase;letter-spacing:var(--editor-label-spacing);font-size:var(--editor-label);margin:1rem 0 .45rem}
+.i {width:1.04rem;height:1.04rem;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+main {height:calc(100dvh - 8rem);min-height:40rem;display:grid;grid-template-columns:clamp(14.5rem,21vw,21rem) minmax(0,1fr) clamp(17rem,24vw,23rem);
+  grid-template-rows:minmax(0,1fr) auto;align-items:start;gap:1rem;padding:0 1rem 1rem}
+main>* {min-width:0;min-height:0}
+aside,.panel {border:var(--rule);border-radius:var(--kit-radius-box);background:var(--kit-panel-rest-ground);text-shadow:var(--tool-halo);max-height:100%;overflow:auto}
+.head {height:2.8rem;border-bottom:var(--rule);padding:0 .8rem}
+#tree {grid-column:1;grid-row:1}
+#inspector {grid-column:3;grid-row:1}
+.rows {padding:.45rem}
+.rows button {width:100%;height:2.04rem;text-align:left;white-space:nowrap;overflow:hidden;font-size:var(--editor-small)}
+.rows button span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rows button small {margin-left:auto}
+.rows button[aria-pressed=true] small {color:inherit}
+.rows .label {padding-left:.6rem}
+.rows .label:first-child {margin-top:.45rem}
+.details {padding:.35rem .85rem 1rem}
+.row {min-height:2.45rem;gap:.4rem;flex-wrap:wrap}
+.details .label {border-top:var(--rule);padding-top:.85rem}
+.details .label:first-child {margin-top:0;border:0}
+.details .pill {width:max-content;margin:.8rem 0 0}
+.details input[type=text] {width:100%}
+.stage {align-self:stretch;display:grid;place-items:center;position:relative;container-type:size;isolation:isolate;grid-row:1/-1;grid-column:2}
+.viewport {position:relative;isolation:isolate;height:min(100cqh,160cqw);aspect-ratio:390/625;container-type:size;outline:var(--rule)}
+#scroll {position:absolute;inset:0;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
+#panorama img {display:block;width:100%;height:auto;pointer-events:none}
+#hud {position:absolute;inset:0;pointer-events:none;overflow:hidden;color:var(--tool-reader-paper)}
+#hud button {pointer-events:auto;font:5.7cqw/1 Bangers,sans-serif;letter-spacing:.03em;text-shadow:var(--tool-halo);height:auto;padding:1.4cqw}
+#hud button:hover {outline:.28cqw dashed var(--tool-reader-paper)}
+#screenTitle {position:absolute;top:6%;left:7%}
+#badge {position:absolute;top:6%;right:7%;gap:1cqw}
+#badge .i {width:5cqw;height:5cqw}
+#hud #actor {position:absolute;bottom:10%;width:32%;left:var(--subject);transform:translateX(-50%);padding:0}
+#actor img {display:block;width:100%;filter:drop-shadow(0 1cqw 1.5cqw var(--tool-over-dark))}
+#hud #bubble {position:absolute;width:52%;height:auto;left:var(--boxX);top:var(--boxY);transform:translate(-50%,-50%) rotate(-4deg);display:block;
+  white-space:normal;overflow-wrap:anywhere;line-height:1.04;padding:5.2cqw 3cqw;font-size:6.4cqw;
+  background:var(--tool-reader-paper);color:var(--ink);border:.6cqw solid var(--ink);border-radius:52% 47% 54% 46%;text-shadow:none}
+#bubble::after {content:"";position:absolute;bottom:-6cqw;left:40%;width:7cqw;height:8cqw;clip-path:polygon(0 0,100% 0,100% 100%);background:var(--tool-reader-paper)}
+#hud #bubble.fixed::after {display:none}
+#hud #bubble.fixed {transform:translate(-50%,-50%);border-radius:1cqw;width:80%}
+#hud .picked {outline:.35cqw dashed var(--tool-reader-paper);outline-offset:.9cqw}
+#safe {position:absolute;inset:5%;border:.1rem dashed var(--tool-over-light);pointer-events:none}
+#zone {position:absolute;left:0;right:0;top:42%;height:16%;border-block:.1rem dashed var(--signal-audio);background:color-mix(in srgb,var(--signal-audio) 14%,transparent);pointer-events:none}
+#zone span {position:absolute;left:.45rem;top:.4rem;text-shadow:var(--tool-halo)}
+#panorama {position:relative}
+#panorama .paint {position:absolute;top:58%;left:9%;font:9cqw Bangers,sans-serif;transform:rotate(-9deg);color:var(--tool-reader-paper);text-shadow:var(--tool-halo)}
+.stage .hint {position:absolute;top:1rem;left:0;writing-mode:vertical-rl;font-size:var(--editor-small);color:var(--tool-muted)}
+#timeline {grid-column:1;grid-row:2;padding:.7rem;align-self:end}
+.timeline-label {display:flex;align-items:center;justify-content:space-between;font-size:var(--editor-small)}
+.timeline-label button {height:1.85rem;padding:0 .1rem;color:var(--tool-muted)}
+#rail {position:relative;margin:.5rem .3rem}
+#rail input {position:relative;display:block}
+#rail::before {content:"";position:absolute;inset:0 auto 0 var(--start,38%);width:24%;background:var(--tool-within);border:var(--rule)}
+#sound {align-self:end;grid-column:3;grid-row:2;padding:.5rem .8rem}
+.meter {height:.45rem;border-radius:.3rem;flex:1;background:var(--tool-within);overflow:hidden}
+.meter i {display:block;height:100%;background:var(--signal-audio)}
+.channel {display:grid;grid-template-columns:5rem 1fr 3rem;gap:.7rem;align-items:center;font-size:var(--editor-small);min-height:1.75rem}
+.channel output {text-align:right}
+#sound .row {min-height:2.1rem}
+.reader main {grid-template-columns:1fr}
+.reader .stage {grid-column:1}
+.reader aside,.reader .panel,.reader #safe,.reader #zone,.reader .hint {display:none}
+.screenOnly #scroll,.screenOnly #actor {opacity:.2}
+.screenOnly #actor {pointer-events:none}
+#hud #actor {touch-action:pan-y}
+.reader #hud #actor {cursor:pointer}
+#hud button {touch-action:pan-y}
+#sound .row button {font-size:var(--editor-small)}
+.details .controls button {border:var(--rule);border-radius:2rem;font-size:var(--editor-small)}
+.details .controls {margin-top:.7rem;flex-wrap:wrap}
+#hud button:focus-visible {outline-color:var(--tool-reader-paper)}
+.reader .picked {outline:none!important}
+.reader #hud button:not(#actor) {cursor:default;pointer-events:none}
+#diagram {min-height:40rem;height:calc(100dvh - 8rem);padding:1rem;overflow:auto;display:grid;place-items:center}
+#diagram svg {width:100%;height:100%;min-height:37rem;max-width:93rem}
+#diagram text {fill:var(--tool-text);font-size:1.12rem}
+#diagram text.note {fill:var(--tool-muted);font-size:.96rem}
+#diagram rect {fill:var(--tool-panel);stroke:var(--tool-line);stroke-width:1.4}
+#diagram path {fill:none;stroke:var(--signal-event);stroke-width:1.55}
+#diagram .audio {stroke:var(--signal-audio)}
+#diagram .picture {stroke:var(--signal-picture)}
+#diagram .control {stroke:var(--signal-control)}
+#diagram .clock {stroke:var(--signal-clock)}
+#diagram text.caption {font-size:1.6rem}
+@media(max-width:980px){
+  main {gap:.55rem;padding:0 .5rem .5rem}
+  .row,.details,header {font-size:var(--editor-small)}
+  .pill > * {padding:0 .5rem}
+  .details {padding:.35rem .55rem .65rem}
+  .details .label {margin:.45rem 0 .25rem;padding-top:.45rem}
+  .details .row {min-height:2.15rem}
+  footer small:last-child,.stage .hint {display:none}
+  .rows button {height:1.85rem}
+  .rows .label {margin:.65rem 0 .35rem}
+}
+</style>
+<header>
+  <div class="pill"><span><i data-i="book"></i> Cat Pope <small>/</small> Cathedral</span></div>
+  <div class="pill"><span>Story</span><small>Scene</small><small>Rig</small><small>Show</small></div>
+  <div class="pill"><button id="lang" title="Change language">DE</button>
+    <button id="hear"><i data-i="music"></i> <span>Audition</span></button></div>
+</header>
+<main>
+  <aside id="tree"><div class="head">Story <small>The encounter</small></div><div class="rows"></div></aside>
+  <section class="stage">
+    <div class="viewport">
+      <div id="scroll" tabindex="0" aria-label="Scroll through the cathedral">
+        <div id="panorama">
+          <img width="390" height="625" src="../../strip-editor/img/s1c2-slice-38.webp" alt="">
+          <img width="390" height="625" src="../../strip-editor/img/s1c2-slice-39.webp" alt="The cathedral choir">
+          <img width="390" height="625" src="../../strip-editor/img/s1c2-slice-40.webp" alt="">
+          <div class="paint">Kling</div>
+          <div id="zone"><span>♫ Nave</span></div>
+        </div>
+      </div>
+      <div id="hud">
+        <button id="actor" aria-label="Cat Pope"><img src="../../character-page/img/full-catpope.webp" alt=""></button>
+        <button id="screenTitle"></button><button id="badge" aria-label="Inventory"><i data-i="package"></i> 1</button>
+        <button id="bubble"></button>
+        <div id="safe"></div>
+      </div>
+    </div>
+    <span class="hint">Reader · portrait</span>
+  </section>
+  <aside id="inspector"><div class="head">Inspector <small id="kind"></small></div><div class="details"></div></aside>
+  <section class="panel" id="timeline">
+    <div class="row">Travel <output id="distance"></output></div>
+    <div id="rail"><input id="position" type="range" min="0" max="1000" aria-label="Scene travel"></div>
+    <div class="timeline-label"><button data-at="0">Door</button><button data-at=".5">Nave</button><button data-at="1">Altar</button></div>
+  </section>
+  <section class="panel" id="sound">
+    <div class="row">Mix targets <small id="state"></small></div>
+    <div class="channel"><span>Tension</span><div class="meter"><i></i></div><output></output></div>
+    <div class="channel"><span>Moving</span><div class="meter"><i></i></div><output></output></div>
+  </section>
+</main>
+<section id="diagram" hidden></section>
+<footer>
+  <small>Concept · not saved</small>
+  <nav class="pill" aria-label="Review drawings">
+    <button data-view="edit">Composition</button><button data-view="mix">Sound</button>
+    <button data-view="reader">Reader</button><button data-view="data">Ownership</button><button data-view="play">Playback</button>
+  </nav>
+  <small id="status">Illustrative motion · local stills</small>
+</footer>
+<script src="../../strip-editor/icons.js"></script>
+<script>
+const $ = selector => document.querySelector(selector);
+const icon = name => `<svg class="i" aria-hidden="true"><use href="#${name}"/></svg>`;
+const field = (name,val) => `<div class="row"><small>${name}</small><span>${val}</span></div>`;
+const label = text => `<div class="label">${text}</div>`;
+const control = (id,text) => `<button id="${id}">${text}</button>`;
+const slider = (id,text,min,max,value) => `<label for="${id}" class="row">${text}<output id="${id}Value">${value}%</output></label>
+  <input id="${id}" type="range" min="${min}" max="${max}" value="${value}">`;
+const scroller = $('#scroll');
+const lines = {DE:'Hörst du den Chor?',EN:'Can you hear the choir?'};
+let language='DE', view='edit', selected='line', follow=true, solo=false, revealed=false, travel=.5;
+let threshold=50, fade=3, amount=65, audible=false;
+const entries = [
+  ['','', 'Scene'], ['cam','eye','Reading camera','↓'], ['art','image','Cathedral','Still'],
+  ['pope','package','Cat Pope','3D'], ['letter','type','Kling','Art'],
+  ['','','Screen'], ['title','type','Chapter title','Fixed'], ['line','type','Whisper','Follow'],
+  ['bag','package','Inventory','Fixed'], ['','','Sound'],
+  ['score','music','Score','2 stems'], ['area','seams','Nave','Region'], ['bell','bell','Bell','Mono']
+];
+function tree() {
+  $('.rows').innerHTML=entries.map(([key,glyph,name,info])=>key
+    ? `<button data-item="${key}" aria-pressed="${selected===key}">${icon(glyph)}<span>${name}</span>
+       <small>${key==='line'?(follow?'Follow':'Fixed'):info}</small></button>` : label(name)).join('');
+  document.querySelectorAll('[data-item]').forEach(el=>el.onclick=()=>pick(el.dataset.item));
+}
+function details() {
+  const sound = ['score','area','bell'].includes(selected);
+  const props = {
+    cam:field('Projection','Orthographic')+field('View','Fit width')+field('Driver','Scroll ↓')+
+      label('Path')+field('Start','Door')+field('End','Altar')+field('Facing','Fixed'),
+    art:field('Space','Document')+field('Source','Cathedral')+field('Fit','Width')+field('Flow','Vertical'),
+    pope:field('Space','World')+field('Source','Cat Pope')+field('Position','Path · aisle')+label('Interaction')+
+      field('On tap','Reveal Whisper')+field('Repeat','Once per visit')+`<div class="controls">${control('try','Try in Reader')}</div>`,
+    letter:field('Space','Document')+field('Style','Lettering')+field('Text','Kling')+field('Scroll','With artwork'),
+    title:field('Space','Screen')+field('Pin','Top left')+field('Margin','7%')+field('Input','Pass through'),
+    line:`<label class="row">Anchor <select id="attachment"><option value="actor">Follow Cat Pope</option>
+      <option value="screen">Fixed to screen</option></select></label>`+field('Size','Screen · constant')+
+      `<label class="row" for="words">Text <small>${language}</small></label><input id="words" type="text" maxlength="36">`+
+      label('Visibility')+field('Show on','Tap Cat Pope')+field('Backtrack','Keep revealed')+
+      `<div class="controls">${control('try','Try in Reader')}${control('isolate',solo?'Show scene':'Solo screen')}</div>`,
+    bag:field('Space','Screen')+field('Pin','Top right')+field('Value','Inventory count')+field('Source','Story state'),
+    score:field('Output','Stereo · music')+field('Clock','Continuous')+field('Driven by','Nave area')+
+      label('Targets · outside → inside')+field('Tension','60% → 10%')+field('Moving','0% → 15%')+
+      `<label class="row" for="fade">Fade <output id="fadeValue">${fade} s</output></label>
+       <input type="range" min="0" max="5" step=".5" value="${fade}" id="fade">`,
+    area:field('Space','Document')+field('Observe','Camera centre')+field('Inside','<output id="inside"></output>')+
+      slider('centre','Centre',18,82,threshold)+field('Width','24% of travel')+
+      label('Bindings')+field('While inside','Blend score')+field('Enter','Bell · visual only')+
+      `<div class="controls">${control('chooseScore','Edit score')}${control('chooseBell','Bell position')}</div>`,
+    bell:field('Source','Bell · mono')+field('Place','Tower · right')+field('Listener','Camera')+
+      field('Trigger','Enter nave')+field('Repeat','Once per visit')+
+      label('Spatial · proposed')+slider('falloff','Range',20,100,amount)+field('Relative gain','<output id="gain"></output>')+
+      field('Pan','<output id="pan"></output>')+field('Audition','Score only')
+  };
+  $('#kind').textContent=entries.find(x=>x[0]===selected)[2];
+  $('.details').innerHTML=props[selected];
+  if ($('#attachment')) {
+    $('#attachment').value=follow?'actor':'screen';
+    $('#attachment').onchange=e=>{follow=e.target.value==='actor';tree();paint();};
+    $('#words').value=lines[language];
+    $('#words').oninput=e=>{lines[language]=e.target.value;paint();};
+    $('#isolate').onclick=()=>{solo=!solo;details();paint();};
+  }
+  if ($('#try')) $('#try').onclick=()=>show('reader');
+  if ($('#chooseScore')) $('#chooseScore').onclick=()=>pick('score');
+  if ($('#chooseBell')) $('#chooseBell').onclick=()=>pick('bell');
+  if ($('#centre')) $('#centre').oninput=e=>{
+    threshold=+e.target.value;$('#centreValue').textContent=threshold+'%';paint();
+  };
+  if ($('#falloff')) $('#falloff').oninput=e=>{
+    amount=+e.target.value;$('#falloffValue').textContent=amount+'%';paint();
+  };
+  if ($('#fade')) $('#fade').oninput=e=>{fade=+e.target.value;$('#fadeValue').textContent=fade+' s';};
+  $('#zone').hidden=!sound;
+  $('#safe').hidden=sound;
+}
+function pick(id) {
+  selected=id;
+  if (id!=='line') solo=false;
+  view=['score','area','bell'].includes(id)?'mix':'edit';
+  render();
+}
+function seek(t) {
+  scroller.scrollTop=t*(scroller.scrollHeight-scroller.clientHeight);
+  paint();
+}
+function paint() {
+  if ($('main').hidden) return;
+  document.body.classList.toggle('screenOnly',solo && view==='edit');
+  const extent=scroller.scrollHeight-scroller.clientHeight;
+  if (extent>0) travel=Math.max(0,Math.min(1,scroller.scrollTop/extent));
+  const x = 25+50*travel;
+  const inside = Math.abs(travel-threshold/100)<=.12;
+  const frame=$('.viewport');
+  frame.style.setProperty('--subject',x+'%');
+  frame.style.setProperty('--boxX',(follow?Math.max(29,Math.min(71,x)):50)+'%');
+  frame.style.setProperty('--boxY',follow?'39%':'78%');
+  $('#bubble').classList.toggle('fixed',!follow);
+  $('#screenTitle').textContent=language==='DE'?'02  /  Ärger':'02  /  Anger';
+  $('#bubble').textContent=lines[language];
+  $('#bubble').hidden=view==='reader'&&!revealed;
+  for (const [selector,key] of [['#actor','pope'],['#bubble','line'],['#screenTitle','title'],['#badge','bag']]) {
+    $(selector).classList.toggle('picked',key===selected);
+  }
+  $('#zone').style.top=((.5+2*(threshold/100-.12))/3*100)+'%';
+  $('#rail').style.setProperty('--start',(threshold-12)+'%');
+  $('#position').value=travel*1000;
+  $('#distance').textContent=Math.round(100*travel)+'%';
+  $('#state').textContent=inside?'Nave · inside':'Nave · outside';
+  if ($('#inside')) $('#inside').textContent=inside?'Yes':'No';
+  if ($('#gain')) {
+    const gap=Math.hypot(.15,.55-travel);
+    $('#gain').textContent=Math.round(100*Math.max(0,1-gap/(amount/100)))+'%';
+    $('#pan').textContent=Math.round(15/gap)+'% R';
+  }
+  const targets=mixTargets();
+  document.querySelectorAll('.channel').forEach((el,i)=>{
+    const pct=Math.round(targets[i]*100)+'%';
+    el.querySelector('output').textContent=pct;
+    el.querySelector('i').style.width=pct;
+  });
+  if (audible) mix(targets);
+}
+function render() {
+  const schema=view==='data'||view==='play';
+  document.body.classList.toggle('reader',view==='reader');
+  $('main').hidden=schema;
+  $('#diagram').hidden=!schema;
+  $('#lang').textContent=language;
+  for (const el of document.querySelectorAll('#hud button:not(#actor)')) el.disabled=view==='reader';
+  document.querySelectorAll('[data-view]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.view===view));
+  if (schema) return diagram(view);
+  tree();details();seek(travel);
+}
+function show(next) {
+  if (next==='reader') revealed=false;
+  if (next==='mix') selected='area';
+  if (next==='edit') selected='line';
+  solo=false;view=next;render();
+}
+$('#lang').onclick=()=>{language=language==='DE'?'EN':'DE';render();};
+$('#bubble').onclick=()=>pick('line');
+$('#screenTitle').onclick=()=>pick('title');
+$('#badge').onclick=()=>pick('bag');
+$('#actor').onclick=()=>{if(view==='reader'){revealed=true;paint();}else pick('pope');};
+document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>show(el.dataset.view));
+document.querySelectorAll('[data-at]').forEach(el=>el.onclick=()=>seek(+el.dataset.at));
+$('#position').oninput=e=>seek(e.target.value/1000);
+scroller.onscroll=paint;
+new ResizeObserver(()=>{if(scroller.clientHeight)seek(travel);}).observe(scroller);
+$('#hud').addEventListener('wheel',e=>{
+  if (!e.ctrlKey) {e.preventDefault();scroller.scrollTop+=e.deltaY*(e.deltaMode?20:1);}
+},{passive:false});
+
+let context,channels=[],loading=false;
+function mixTargets() {return Math.abs(travel-threshold/100)<=.12?[.1,.15]:[.6,0];}
+function mix(values) {
+  for (const [i,c] of channels.entries()) {
+    if (c.target===values[i]) continue;
+    c.target=values[i];
+    const now=context.currentTime;
+    const gain=c.node.gain;
+    if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now);
+    else {const level=gain.value;gain.cancelScheduledValues(now);gain.setValueAtTime(level,now);}
+    gain.linearRampToValueAtTime(c.target,now+Math.max(.02,fade));
+  }
+}
+$('#hear').onclick=async()=>{
+  if (loading) return;
+  const button=$('#hear span');
+  if (audible) {await context.suspend();audible=false;button.textContent='Audition';return;}
+  loading=true;
+  try {
+    button.textContent='Loading…';
+    context??=new AudioContext();
+    await context.resume();
+    if (!channels.length) {
+      const buffers=await Promise.all(['drone','bass'].map(async name=>{
+        const file=await fetch(`https://cdn.scutoons.com/catpope/s1/c2/s1c2-notmycity-${name}-loop.96.mp3`);
+        if(!file.ok) throw Error(file.status);
+        return context.decodeAudioData(await file.arrayBuffer());
+      }));
+      const master=context.createGain();
+      master.gain.value=.45;master.connect(context.destination);
+      const when=context.currentTime+.05;
+      channels=buffers.map(buffer=>{
+        const source=context.createBufferSource(),node=context.createGain();
+        node.gain.value=0;source.buffer=buffer;source.loop=true;source.connect(node).connect(master);
+        source.start(when);return {node,source};
+      });
+    }
+    audible=true;button.textContent='Mute';
+    mix(mixTargets());
+  } catch {
+    button.textContent='Retry audio';
+    $('#status').textContent='Public audio unavailable';
+  } finally {loading=false;}
+};
+</script>
+<script>
+function diagram(mode) {
+  const data=mode==='data';
+  const name=data?'What gets saved?':'What happens when I scroll?';
+  const node=(x,y,w,title,lines,signal='')=>`<g transform="translate(${x} ${y})">
+    <rect width="${w}" height="112" rx="10"/><text x="18" y="30">${title}</text>
+    ${lines.map((s,i)=>`<text class="note" x="18" y="${56+i*21}">${s}</text>`).join('')}
+    ${signal?`<circle cx="${w-20}" cy="24" r="4" fill="var(--signal-${signal})"/>`:''}</g>`;
+  const down=(x,y,z,cls='')=>`<path class="${cls}" d="M${x} ${y}V${z}m-5 -6 5 6 5 -6"/>`;
+  const across=(x,y,z,cls='')=>`<path class="${cls}" d="M${x} ${y}H${z}m-6 -5 6 5 -6 5"/>`;
+  const fork=(y,cls='')=>`<path class="${cls}" d="M572 ${y}v27H194v26m-5 -6 5 6 5 -6M572 ${y+27}H950v26m-5 -6 5 6 5 -6"/>${down(572,y,y+53,cls)}`;
+  const notes=data?
+    node(24,92,340,'Story · The bell',['Scene occurrence and branch','Choices, effects and stable IDs','Pick → Cathedral, revision 8'],'scene')+
+    across(364,148,402)+
+    node(402,92,340,'Scene · Cathedral',['Shared composition and bindings','Camera path · Door → Nave → Altar','One versioned source'],'picture')+
+    node(780,92,340,'Presentation · Phone',['Portrait · fit width','Vertical scroll → camera travel','Safe frame and language'],'control')+
+    '<path class="control" d="M780 148H742m6 -5 -6 5 6 5"/>'+fork(204)+
+    node(24,257,340,'World / document',['Illustration · video · 3D actor','Transform relative to parent','Bell region on the floor'],'picture')+
+    node(402,257,340,'Screen',['Title → top left · safe frame','Whisper → project actor to screen','Shared localized text and hit bounds'],'picture')+
+    node(780,257,340,'Sound',['Score · two synchronized stems','Emitter → tower position','Enter region → ring once'],'audio')+
+    '<path d="M194 369v26H950v-26"/>'+down(572,369,422)+
+    node(402,422,340,'Published selection',['Only approved data and asset refs','One reader entry · no editor state','No slice IDs in new behavior'],'scene')+
+    across(742,478,780)+node(780,422,340,'Reading session',['Occurrence + marker + local offset','Branch, variables and event history','Stored separately from the artwork'],'control') :
+    node(24,92,340,'Input',['Scroll · tap · GO · restore','Previous position + intent','One interaction at a time'],'control')+
+    node(402,92,340,'Advance · once per input',['Detect crossings in order','Stop at a blocking choice','Commit only during real play'],'event')+
+    node(780,92,340,'Durable effects',['Event ID + occurrence','Grant once · record answer','Never on scrub or restore'],'event')+
+    across(364,148,402,'control')+across(742,148,780)+down(572,204,257,'control')+
+    node(24,257,340,'Scene travel',['Path value · 0 to 1','Camera or character position','Can go backwards'],'control')+across(364,313,402,'control')+
+    node(402,257,340,'Sample · current state',['Pose · visibility · mix targets','Layout once after localization','Recompute on resize or seek'],'scene')+
+    node(780,257,340,'Media time',['One transport · independent loops','Video, music and transient fades','Never rewind on reverse scroll'],'clock')+
+    '<path class="clock" d="M780 313H742m6 -5 -6 5 6 5"/>'+fork(369)+
+    node(24,422,340,'World pass',['Visible art and active rigs','World FX and camera projection','Bounded texture window'],'picture')+
+    node(402,422,340,'Screen pass',['After world FX · before host UI','Fixed HUD and projected text','Same geometry for hits and access'],'picture')+
+    node(780,422,340,'Audio output',['Music gains · one-shot gate','Listener-relative pan and level','Audio starts on explicit consent'],'audio');
+  $('#diagram').innerHTML=`<svg role="img" aria-label="${name}" viewBox="0 0 1144 585">
+    <text class="caption" x="24" y="38">${name}</text>
+    <text class="note" x="24" y="65">${data?'Tree, Inspector, Timeline and Spores edit these same records.':'Example: the path enters the nave. The score changes, the bell rings and the character keeps walking.'}</text>
+    ${notes}</svg>`;
+}
+show('edit');
+</script>

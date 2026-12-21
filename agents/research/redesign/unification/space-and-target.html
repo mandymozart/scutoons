@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<meta charset="utf-8">
+<title>Story · Depth and tracking</title>
+<link rel="stylesheet" href="../../../../shared/tokens/tokens.css">
+<link rel="stylesheet" href="../../../../shared/tokens/editor.css">
+<link rel="stylesheet" href="../../../../shared/tokens/tool-colours.css">
+<link rel="stylesheet" href="../../../../shared/tokens/kit.css">
+<link rel="stylesheet" href="../../../../shared/tokens/tools.css">
+<style>
+@font-face {font-family:"Noto Sans";src:url(../../../../deck/kit/assets/NotoSans-Regular-latin.ttf)}
+* {box-sizing:border-box}
+html {font:var(--editor-base)/1.4 var(--editor-sans);background:var(--tool-ground);color:var(--tool-text)}
+body {margin:0 auto;min-width:53.15rem;max-width:96rem;--line:var(--editor-edge) solid var(--tool-line)}
+main {display:grid;grid-template-columns:1fr 1fr}
+header,footer,.row,nav {display:flex;justify-content:space-between;align-items:center;gap:var(--editor-pad)}
+header,footer {padding:1rem 1.4rem}
+header {border-bottom:var(--line)}
+footer {border-top:var(--line)}
+small,footer {font-size:var(--editor-small);color:var(--tool-muted)}
+a {color:var(--tool-text)}
+section {min-width:0;padding:1rem 1.5rem}
+section + section {border-left:var(--line)}
+h2 {font:inherit;font-size:1.24rem;margin:.5rem 0}
+svg {display:block;width:100%;max-height:58vh;margin:.6rem 0;overflow:visible}
+path,ellipse {fill:none;stroke:var(--tool-muted);stroke-width:1.2}
+.grid {stroke:var(--tool-line);stroke-width:.85}
+text {fill:var(--tool-text);font-size:1.04rem;paint-order:stroke;stroke:var(--tool-ground);stroke-width:3}
+text.sub {fill:var(--tool-muted);font-size:.94rem}
+.mark {stroke:var(--tool-text);stroke-width:2}
+.guide {stroke-dasharray:4 5}
+.off {opacity:.28}
+.row {min-height:var(--editor-top);padding:0 .6rem;border-top:var(--line)}
+nav {border:var(--line);border-radius:var(--kit-bar);padding:var(--kit-inset);gap:var(--kit-seam);
+  height:var(--kit-bar);background:var(--kit-pill-rest-ground);width:max-content;margin:.8rem auto 0}
+button {font:inherit;background:transparent;color:var(--kit-tab-rest-text);cursor:pointer;padding:0 .7rem;
+  border:0;border-radius:var(--kit-inner-radius);height:var(--kit-inner)}
+button:hover {background:var(--tool-hover)}
+button[aria-pressed=true] {color:var(--tool-pressed-text);background:var(--tool-pressed)}
+@media(max-width:960px){section{padding:1rem .5rem} button{padding:0 .4rem;font-size:var(--editor-small)}}
+</style>
+<header>Story &nbsp; / &nbsp; Cat Pope <small>Spatial study · illustrative artwork</small></header>
+<main>
+<section>
+  <div class="row" style="border:none"><h2>3D · Through a camera</h2><small>Scene space</small></div>
+  <svg viewBox="0 0 560 440" role="img" aria-label="Camera sees a figure in front of a plane carrying video">
+    <defs>
+      <pattern id="grid" width="72" height="32" patternUnits="userSpaceOnUse">
+        <path class="grid" d="M0 16 36 0 72 16 36 32Z"/>
+      </pattern>
+      <g id="figure">
+        <ellipse cx="0" cy="0" rx="54" ry="17"/>
+        <image href="../../character-page/img/full-catpope.webp" x="-60" y="-226" width="120" height="240"/>
+      </g>
+    </defs>
+    <path d="M4 300 290 174 556 294 257 435Z" style="fill:url(#grid);stroke:none"/>
+    <path class="guide" d="M93 340 311 15 M93 340 488 89 M93 340 488 355 M93 340 311 281"/>
+    <g id="plane" transform="matrix(1 .418 0 1 311 15)">
+      <image href="https://cdn.scutoons.com/catpope/s1/c2/s1c2-key-visual.webp" width="177" height="266" preserveAspectRatio="xMidYMid slice"/>
+      <rect width="177" height="266" stroke="var(--signal-picture)" stroke-width="2" fill="none"/>
+      <path d="M74 111 74 155 108 133Z" style="fill:var(--tool-over-light);stroke:none"/>
+    </g>
+    <path id="distance" d="M399 318 264 376" class="guide"/>
+    <g id="actor" transform="translate(264 330)"><use href="#figure"/></g>
+    <g transform="translate(84 338)">
+      <path class="mark" style="fill:var(--tool-ground)" d="M12 -6 33 -21 33 8 12 3V16H-27V-12H12Z M-8 16V35 M-25 46 -8 19 10 46"/>
+    </g>
+    <text x="26" y="406">Camera</text>
+    <path id="plane-label" d="M442 85H501V54"/><text x="530" y="28" text-anchor="end">Video plane</text>
+    <text x="530" y="45" text-anchor="end" class="sub">Facing camera</text>
+    <path id="leader" d="M248 152H154L133 132H40"/>
+    <text x="40" y="103">Cat Pope</text><text x="40" y="122" class="sub">3D figure</text>
+    <text x="412" y="402" id="depth" text-anchor="middle">2 m behind pivot</text>
+  </svg>
+  <div class="row"><small>Picture source</small><span>Chapter 2 opener · video</span></div>
+  <div class="row"><small>Placement</small><span id="placement">Behind the figure</span></div>
+  <nav aria-label="Illustrate plane depth">
+    <button aria-pressed="true" onclick="depth(false)">Behind</button>
+    <button aria-pressed="false" onclick="depth(true)">In front</button>
+  </nav>
+</section>
+<section>
+  <div class="row" style="border:none"><h2>XR · On a poster</h2><small>Target space</small></div>
+  <svg viewBox="0 0 560 440" role="img" aria-label="An A3 print with a tracked image target and a figure parented to that target">
+    <path d="M4 300 290 174 556 294 257 435Z" style="fill:url(#grid);stroke:none"/>
+    <g id="sheet" transform="translate(135 88) skewY(-12)">
+      <rect width="229" height="324" fill="var(--tool-reader-paper)"/>
+      <image href="../../strip-editor/img/s1c2-slice-39.webp" x="6" y="6" width="217" height="312" preserveAspectRatio="xMidYMid slice"/>
+      <path id="brackets" style="stroke:var(--outlet-target);stroke-width:4" d="M-6 28V-6H28 M201 -6H235V28 M235 296V330H201 M28 330H-6V296"/>
+      <path class="guide" d="M114 162 178 194"/>
+      <circle cx="114" cy="162" r="4" fill="var(--outlet-target)"/>
+    </g>
+    <g id="group" transform="translate(300 324)"><use href="#figure"/></g>
+    <path d="M135 139H99L77 117H24"/>
+    <text x="24" y="90">A3 sheet</text><text x="24" y="108" class="sub">297 × 420 mm</text>
+    <path d="M366 68H408L427 49H529"/>
+    <text x="529" y="39" text-anchor="end">Image target</text>
+    <path id="attachment" d="M333 193H405L421 177H532"/>
+    <text x="532" y="148" text-anchor="end">Figure group</text>
+    <text x="532" y="166" text-anchor="end" class="sub">Local Y +12 mm</text>
+    <text x="397" y="402" id="track" text-anchor="middle">Tracked · first sighting</text>
+  </svg>
+  <div class="row"><small>Parent</small><span>Sheet → Target → Figure</span></div>
+  <div class="row" aria-live="polite"><small id="signal">Target found</small><span id="effect">Start overlay · run 1</span></div>
+  <nav aria-label="Inspect a moment in the example trace">
+    <button>Found</button><button>Pose</button><button>Tap</button><button>Lost</button><button>Found again</button>
+  </nav>
+</section>
+</main>
+<footer><span>Concept drawings · not live tracking · figure and poster are stand-ins</span>
+  <a href="scene-19.html">Scene 19 · Webtoon →</a></footer>
+<script>
+function depth(front) {
+  document.querySelectorAll('section:first-child button').forEach((el,i) => el.setAttribute('aria-pressed',i === Number(front)));
+  const plane = document.querySelector('#plane');
+  const actor = document.querySelector('#actor');
+  actor.classList.toggle('off',front);
+  if (front) actor.after(plane);
+  else actor.before(plane);
+  plane.setAttribute('transform',front ? 'matrix(.41 .171 0 .41 182 207)' : 'matrix(1 .418 0 1 311 15)');
+  document.querySelector('#plane-label').setAttribute('d',front ? 'M236 235 501 88V54' : 'M442 85H501V54');
+  document.querySelector('#distance').setAttribute('d',front ? 'M218 331 264 376' : 'M399 318 264 376');
+  document.querySelector('#depth').textContent = front ? '1 m in front of pivot' : '2 m behind pivot';
+  document.querySelector('#placement').textContent = front ? 'In front · figure occluded' : 'Behind the figure';
+}
+const trace = [
+  ['Tracked · first sighting','Target found','Start overlay · run 1'],
+  ['Tracked · moved','Pose update','Move group · no new run'],
+  ['Tracked · hit on figure','Target tapped','No listener for tap'],
+  ['Not tracked','Target lost','No listener for loss'],
+  ['Tracked · reacquired','Target found','Start overlay · run 2']
+];
+const steps = document.querySelectorAll('section:last-child button');
+function moment(i) {
+  steps.forEach((el,n) => el.setAttribute('aria-pressed',i === n));
+  ['track','signal','effect'].forEach((id,j) => document.getElementById(id).textContent = trace[i][j]);
+  for (const id of ['brackets','group','attachment']) document.getElementById(id).classList.toggle('off',i === 3);
+  document.getElementById('sheet').setAttribute('transform',i ? 'translate(115 76) skewY(-9)' : 'translate(135 88) skewY(-12)');
+  document.getElementById('group').setAttribute('transform',i ? 'translate(280 318)' : 'translate(300 324)');
+}
+steps.forEach((el,i) => el.onclick = () => moment(i));
+moment(0);
+</script>

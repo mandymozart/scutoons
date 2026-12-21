@@ -8,6 +8,7 @@ on:
       - 'atlas/**'
       - 'agents/research/**'
       - 'deck/kit/assets/**'
+      - 'deck/outlet/assets/**'
       - 'shared/tokens/**'
       - 'scripts/atlas.ts'
       - '.github/workflows/atlas.yml'

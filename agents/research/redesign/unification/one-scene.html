@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One scene · Astra and Fable</title>
+<link rel="stylesheet" href="../../../../shared/tokens/tokens.css">
+<link rel="stylesheet" href="../../../../shared/tokens/editor.css">
+<link rel="stylesheet" href="../../../../shared/tokens/tool-colours.css">
+<link rel="stylesheet" href="../../../../shared/tokens/kit.css">
+<link rel="stylesheet" href="../../../../shared/tokens/tools.css">
+<style>
+@font-face {font-family:"Noto Sans";src:url(../../../../deck/kit/assets/NotoSans-Regular-latin.ttf)}
+@font-face {font-family:Bangers;src:url(../../../../deck/outlet/assets/Bangers-latin.ttf)}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+html {font:var(--editor-base)/1.4 var(--editor-sans);background:var(--tool-ground);color:var(--tool-text)}
+body {margin:0;--line:var(--editor-edge) solid var(--tool-line);--pad:var(--editor-pad);font-variant-numeric:tabular-nums}
+header,footer,.row,.pill,.head,button {display:flex;align-items:center;gap:var(--pad)}
+header,footer,.row,.head {justify-content:space-between}
+header,footer {padding:0 1rem}
+header {height:4rem}
+footer {height:4rem;border-top:var(--line)}
+.pill {height:var(--kit-bar);border:var(--line);border-radius:calc(var(--kit-bar)/2);
+  gap:var(--kit-seam);background:var(--kit-pill-rest-ground);padding:0 calc(var(--kit-inset) - var(--editor-edge))}
+.pill > * {height:var(--kit-inner);border-radius:var(--kit-inner-radius);padding:0 .9rem;display:flex;align-items:center;gap:.45rem}
+button,select,input {margin:0;font:inherit;color:inherit;min-width:0}
+button {cursor:pointer;background:transparent;border:0;height:var(--editor-row);padding:0 var(--pad);border-radius:var(--editor-radius)}
+button:hover {background:var(--kit-list-row-hover-ground)}
+button[aria-pressed=true] {color:var(--tool-pressed-text);background:var(--tool-pressed);text-shadow:none}
+button:focus-visible,select:focus-visible,input:focus-visible {outline:.13rem solid var(--tool-text)}
+select,input[type=text] {border:var(--line);border-radius:var(--editor-radius);height:var(--editor-row);
+  background:var(--kit-field-rest-ground);padding:0 .5rem;max-width:100%}
+option {background:var(--tool-ground)}
+input[type=range] {width:100%;accent-color:var(--tool-text);cursor:ew-resize}
+small,.muted,.label {font-size:var(--editor-small);color:var(--tool-muted)}
+.label {display:block;text-transform:uppercase;letter-spacing:var(--editor-label-spacing);font-size:var(--editor-label);margin:1rem 0 .45rem}
+.i {width:1.04rem;height:1.04rem;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+main {height:calc(100dvh - 8rem);min-height:39rem;display:grid;grid-template-columns:clamp(15rem,21vw,21rem) 1fr clamp(16rem,23vw,22rem);
+  grid-template-rows:1fr auto;align-items:start;gap:1rem;padding:0 1rem 1rem}
+main>* {min-width:0;min-height:0}
+aside,.panel {border:var(--line);border-radius:var(--kit-radius-box);background:var(--kit-panel-rest-ground);text-shadow:var(--tool-halo);max-height:100%;overflow:auto}
+.head {height:2.8rem;border-bottom:var(--line);padding:0 .8rem}
+.rows {padding:.45rem}
+.rows button {width:100%;height:2.05rem;text-align:left;white-space:nowrap;overflow:hidden;font-size:var(--editor-small)}
+.rows button span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rows button small {margin-left:auto}
+.rows button[aria-pressed=true] small {color:inherit}
+.rows .label {padding-left:.6rem}
+.details {padding:.35rem .85rem 1rem}
+.row {min-height:2.4rem;gap:.4rem;flex-wrap:wrap}
+.row select {max-width:66%}
+.details .label {border-top:var(--line);padding-top:.85rem}
+.details .label:first-child {margin-top:0;border:0}
+.details .pill {width:max-content;margin:.8rem 0 0}
+.stage {align-self:stretch;display:grid;place-items:center;position:relative;container-type:size;isolation:isolate;overflow:hidden}
+.art {position:relative;container-type:inline-size;isolation:isolate;width:min(100cqw,62.4cqh);
+  aspect-ratio:390/625;background:center/cover url(../../strip-editor/img/s1c2-slice-39.webp);overflow:hidden}
+.art::before {content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 35%,var(--tool-reader-paper),transparent 54%);opacity:var(--glow,.1);mix-blend-mode:overlay}
+.figure {position:absolute;height:var(--size);width:auto;top:var(--y);transform:translate(-50%,-95%);left:var(--x);filter:drop-shadow(.3rem .6rem .45rem var(--tool-over-dark));cursor:pointer}
+.speech {position:absolute;left:clamp(28%,var(--x),72%);bottom:calc(100% - var(--y) + var(--size) + 3cqh);transform:translateX(-50%) rotate(-4deg);width:min(54%,33cqh);
+  background:var(--tool-reader-paper);color:var(--ink);font:min(6.4cqw,3.8cqh)/1.03 Bangers,sans-serif;text-align:center;padding:3.3cqh 1.5cqh;
+  border-radius:55% 48% 52% 47%;border:.7cqw solid var(--ink);cursor:pointer;overflow-wrap:anywhere}
+.speech::after {content:"";position:absolute;bottom:-4cqh;left:38%;width:4cqh;height:5cqh;clip-path:polygon(0 0,100% 0,100% 100%);background:var(--tool-reader-paper)}
+.art .picked {outline:.1rem dashed var(--editor-bright);outline-offset:.25rem}
+.art .figure.picked {outline-offset:-1cqw}
+.study {min-width:53.15rem}
+main {position:relative}
+.stage {grid-column:1/-1;grid-row:1/-1;z-index:0}
+aside,#bottom {position:relative;z-index:1;grid-row:1}
+#inspector {grid-column:3}
+#tree {grid-column:1}
+#bottom {grid-column:1/-1;grid-row:2}
+.art {container-type:size;touch-action:none}
+.art .speech {border-width:.38cqh}
+.astra .stage {margin:0 -1rem -1rem;background:var(--tool-ground)}
+.astra .art {width:100%;height:100%;background:none}
+.astra:not(.reader) .art::after {content:"";position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(to right,var(--tool-over-dark),transparent 33% 67%,var(--tool-over-dark)),
+    url(../../strip-editor/img/s1c2-slice-39.webp) center 55% / cover}
+.astra:not(.reader) .figure {filter:drop-shadow(0 0 var(--halo) var(--editor-bright)) drop-shadow(0 .6rem .45rem var(--tool-over-dark))}
+.stage .path {position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;filter:drop-shadow(0 .08rem .14rem var(--ink))}
+.path text {fill:var(--tool-text);font:1rem var(--editor-sans);paint-order:stroke;stroke:var(--ink);stroke-width:3}
+.path path,.path rect,.path circle {fill:none;stroke:var(--tool-text);stroke-width:1.6}
+.path rect {stroke-dasharray:6 5;fill:var(--tool-control)}
+.path .pin {fill:var(--tool-ground);stroke-width:2}
+.path:has(.grip) {z-index:2}
+.path .grip {pointer-events:all;cursor:grab;fill:var(--tool-text);stroke:var(--ink)}
+.path .inside {stroke:var(--signal-audio);fill:color-mix(in srgb,var(--signal-audio) 20%,transparent)}
+.astra #bottom {width:76%;justify-self:center}
+.rail {padding:.6rem 1rem .75rem;overflow:visible}
+.track {position:relative;margin:0 .6rem;height:2.1rem;display:flex;align-items:center}
+.track input {position:relative;z-index:1}
+.track .region {position:absolute;inset:0;background:var(--tool-within);border:var(--line)}
+.stops {position:relative;height:1.5rem;margin:0 .7rem}
+.stops button {font-size:var(--editor-small);color:var(--tool-muted);position:absolute;height:1.5rem;top:0;padding:0}
+.stops button:hover {color:var(--tool-text)}
+.rail .row {justify-content:start;gap:1.2rem}
+.rail output {margin-left:auto}
+.value {font-variant-numeric:tabular-nums}
+.mini {font-size:var(--editor-small)}
+.wires {padding:.8rem;display:flex;align-items:center;justify-content:center;gap:1.2rem}
+.wires .panel {padding:.5rem .85rem}
+.wires small {display:block}
+.wires .link {min-width:2rem;height:.13rem;background:var(--signal-event)}
+.fork {display:grid;grid-template-columns:1fr;gap:.45rem}
+.fork .panel {position:relative}
+.fork .panel::before {content:"";position:absolute;top:50%;right:100%;width:1.2rem;border-top:var(--line)}
+.fable main {grid-template-columns:clamp(15rem,23vw,21rem) 1fr clamp(17rem,30vw,27rem)}
+.fable:not(.reader) .stage {grid-column:2;grid-row:1;background:center 59%/cover url(../../strip-editor/img/s1c2-slice-39.webp)}
+.fable:not(.reader) .art {height:100%;width:100%;background:none}
+.fable:not(.reader) .art .speech {font-size:4.7cqh;width:40%;bottom:calc(100% - var(--y) + var(--size) + 2cqh)}
+.fable:not(.reader) .art .figure {filter:drop-shadow(0 0 var(--halo) var(--editor-bright))}
+.fable .details .label {margin:.45rem 0 .25rem;padding-top:.45rem}
+.fable .details .row {min-height:2.1rem}
+.fable .rail {padding:.25rem .8rem .7rem;--left:10rem}
+.fable .rail .row {min-height:2.3rem}
+.fable .track,.fable .stops {margin-left:var(--left);margin-right:.5rem}
+.fable .track {height:1.55rem}
+.lanes {position:relative;margin-right:.5rem}
+.lane {height:1.65rem;display:grid;grid-template-columns:var(--left) 1fr;align-items:center;font-size:var(--editor-small)}
+.lane button {height:100%;font-size:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.band {height:100%;position:relative;border-top:var(--line)}
+.band button {position:absolute;top:10%;height:80%;background:var(--tool-selected);border:var(--line)}
+.band button[aria-pressed=true] {border-color:var(--tool-text)}
+.band button:hover {background:var(--tool-muted)}
+.lane .point {transform:translateX(-50%) rotate(45deg);width:.9rem;height:.9rem;top:.35rem;padding:0;border-color:var(--tool-text)}
+.needle {position:absolute;inset:0 0 0 var(--left);pointer-events:none}
+.needle::before {content:"";position:absolute;left:var(--cursor);inset-block:0;border-left:.12rem solid var(--tool-text)}
+.ghost {position:absolute;bottom:10%;height:42%;left:10%;transform:translateX(-50%);opacity:.28;pointer-events:none}
+.astra .ghost,.reader .ghost {display:none}
+.framed * {scrollbar-width:none}
+.reader main {display:grid;grid-template-columns:1fr;grid-template-rows:1fr}
+.reader main > :not(.stage),.reader .path {display:none}
+.reader .stage {background:none;margin:0}
+.reader .art {width:min(100cqw,60cqh);height:auto;aspect-ratio:3/5;background:center/cover url(../../strip-editor/img/s1c2-slice-39.webp)}
+.reader .art .picked {outline:none}
+.reader .figure,.reader .speech {cursor:default}
+.compare {height:calc(100dvh - 4rem);display:grid;grid-template-columns:1fr 1fr;gap:1rem;align-items:center;padding:1rem}
+.sheet {min-width:0;position:relative;overflow:hidden}
+.sheet iframe {position:absolute;inset:0;transform-origin:top left;border:0;pointer-events:none}
+.compare button {margin:1rem auto;border:var(--line);border-radius:2rem;padding:0 1rem}
+.framed main {height:calc(100dvh - 4rem)}
+.framed footer {display:none}
+.camera-study {grid-template-columns:clamp(14rem,21vw,21rem) 1fr clamp(16rem,24vw,22rem);grid-template-rows:1fr}
+.camera-study #cameraTree {display:flex;flex-direction:column;align-self:stretch}
+.camera-study .stage {grid-column:2;grid-row:1}
+.camera-study #cameraPanel {grid-column:3}
+#overview {position:relative;flex:1;min-height:0;container-type:size;margin:1rem}
+#mapStrip {position:absolute;height:100%;aspect-ratio:390/3125;left:50%;transform:translateX(-50%);cursor:ns-resize;touch-action:none}
+.stripArt img {width:100%;height:auto;display:block;user-select:none;pointer-events:none}
+#mapStrip::before {position:absolute;content:"";left:50%;height:100%;border-left:.1rem dashed var(--tool-reader-paper);filter:drop-shadow(0 0 .11rem var(--ink))}
+#window {position:absolute;inset-inline:0;top:0;height:20%;outline:.15rem solid var(--tool-reader-paper);box-shadow:0 0 0 .25rem var(--tool-over-dark);pointer-events:none}
+#window::after {content:"";position:absolute;left:100%;top:50%;width:1.5rem;border-top:.1rem solid var(--tool-reader-paper)}
+.pinLabel {position:absolute;right:calc(50% + 6.24cqh + .55rem);font-size:var(--editor-small);white-space:nowrap;transform:translateY(-50%)}
+#cameraViewport {height:min(98cqh,160cqw);aspect-ratio:390/625;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;outline:var(--line)}
+#cameraArtwork {position:relative;container-type:inline-size}
+#cameraArtwork .line {position:absolute;top:52.4%;left:10%;width:80%;background:var(--tool-reader-paper);color:var(--ink);
+  text-align:center;transform:rotate(-3deg);border-radius:50%;padding:5cqw;font:7cqw Bangers,sans-serif}
+.camera-study .details button {font-size:var(--editor-small);padding:0 .6rem;border:var(--line);border-radius:2rem}
+.camera-study .details .row {justify-content:space-between}
+.camera-study .details .marks {justify-content:start;flex-wrap:wrap}
+.camera-study .head {flex-shrink:0}
+.camera-study .details .pill {width:100%}
+.camera-study .details .pill button {flex:1;justify-content:center;border:none}
+@media(max-width:980px){
+  main {padding:0 .5rem .5rem;gap:.5rem}
+  .row,.details,header {font-size:var(--editor-small)}
+  .pill > * {padding:0 .6rem}
+  .fable .rail {--left:7rem}
+  .fable .rows button {height:1.8rem}
+  .fable:not(.reader) .art .speech {font-size:6cqw;width:55%}
+  .fable .details {padding:.25rem .55rem .5rem}
+  .fable .details .row {min-height:1.9rem}
+  .fable .rail .row {gap:.6rem}
+  .astra #bottom {width:95%}
+  .astra:not(.reader) .stage {margin:0 -.5rem -.5rem}
+  .astra .details {padding:.3rem .6rem .7rem}
+  .astra .details .row {min-height:1.98rem}
+  .astra .details .label {margin:.6rem 0 .3rem;padding-top:.45rem}
+  .wires {font-size:var(--editor-small)}
+  footer small:last-child {display:none}
+  .pinLabel {font-size:.76rem}
+}
+</style>
+<body class="study">
+<header>
+  <div class="pill"><span><i data-i="book"></i> Cat Pope <small>/</small> Cathedral</span></div>
+  <div id="workspace" class="pill"></div>
+  <div class="pill"><button id="language" title="Switch between English and German"><i data-i="globe"></i><span>EN</span></button>
+    <button id="preview"><i data-i="eye"></i> Preview</button></div>
+</header>
+<main>
+  <aside id="tree"></aside>
+  <section class="stage">
+    <div class="art">
+      <svg class="path" viewBox="0 0 1200 724" preserveAspectRatio="none"></svg>
+      <img class="ghost" alt="" src="../../character-page/img/full-catpope.webp">
+      <img class="figure" alt="Cat Pope" src="../../character-page/img/full-catpope.webp">
+      <div class="speech"></div>
+    </div>
+  </section>
+  <aside id="inspector"><div class="head">Inspector <small id="kind"></small></div><div class="details"></div></aside>
+  <section id="bottom"></section>
+</main>
+<main class="camera-study" hidden>
+  <aside id="cameraTree">
+    <div class="head">Cathedral <small>Scene</small></div>
+    <div class="rows"><button aria-pressed="true" id="frameCamera"><i data-i="eye"></i> Camera <small>Path</small></button></div>
+    <div id="overview">
+      <div id="mapStrip" class="stripArt" title="Drag the camera along the artwork"><div id="window"></div></div>
+      <span class="pinLabel" style="top:10%">Door ◇</span>
+      <span class="pinLabel" style="top:50%">Nave ◇</span>
+      <span class="pinLabel" style="top:90%">Altar ◇</span>
+    </div>
+  </aside>
+  <section class="stage">
+    <div id="cameraViewport" tabindex="0" aria-label="Scroll through the cathedral">
+      <div id="cameraArtwork" class="stripArt"><div class="line"></div></div>
+    </div>
+  </section>
+  <aside id="cameraPanel" class="panel">
+    <div class="head">Inspector <small>Camera</small></div>
+    <div class="details">
+      <div class="row"><small>Projection</small>Orthographic</div>
+      <div class="row"><small>Framing</small>Fit width</div>
+      <div class="row"><small>Drive</small>Scroll ↓</div>
+      <label class="row" for="cameraTravel">Path <output id="cameraPercent"></output></label>
+      <input id="cameraTravel" type="range" min="0" max="1000">
+      <div class="row marks"><button data-stop="0">Door</button><button data-stop=".5">Nave</button><button data-stop="1">Altar</button></div>
+      <span class="label">Resume</span>
+      <div class="row"><small>Last marker</small><output id="resume"></output></div>
+      <div class="row marks"><button id="remember">Bookmark</button><button id="restore">Restore</button></div>
+      <span class="label">In the scene</span>
+      <div class="row"><small>Lettering</small>On artwork</div>
+      <div class="row"><small>Choir area</small><output id="choir"></output></div>
+    </div>
+  </aside>
+</main>
+<div class="compare" hidden></div>
+<footer>
+  <small>Design drawings · not saved</small>
+  <nav class="pill" aria-label="Compare proposals">
+    <button data-version="astra">Astra</button>
+    <button data-version="fable">Fable 5.2</button>
+    <button data-version="compare">Side by side</button>
+    <button data-version="camera">Scroll camera</button>
+  </nav>
+  <small>Stills stand in for 3D and video</small>
+</footer>
+<script src="../../strip-editor/icons.js"></script>
+<script>
+const $ = selector => document.querySelector(selector);
+const icon = name => `<svg class="i" aria-hidden="true"><use href="#${name}"/></svg>`;
+const params = new URLSearchParams(location.search);
+const framed = params.has('frame');
+if (framed) document.body.classList.add('framed');
+let version = params.get('frame') || 'astra';
+function compare() {
+  $('.compare').innerHTML = ['astra','fable'].map(key =>
+    `<div><div class="sheet"><iframe title="${key}" src="?frame=${key}" tabindex="-1"></iframe></div>
+       <button data-open="${key}">${key === 'astra' ? 'Astra' : 'Fable 5.2'} ${icon('right')}</button></div>`).join('');
+  $('.compare').querySelectorAll('button').forEach(el => el.onclick = () => show(el.dataset.open));
+  fit();
+}
+function fit() {
+  for (const sheet of document.querySelectorAll('.sheet')) {
+    const scale = Math.min(sheet.clientWidth/1200,(innerHeight-175)/760);
+    sheet.style.height = `${760*scale/14}rem`;
+    Object.assign(sheet.firstChild.style,{width:`${1200/14}rem`,height:`${760/14}rem`,
+      transform:`translateX(${(sheet.clientWidth-1200*scale)/28}rem) scale(${scale})`});
+  }
+}
+window.addEventListener('resize',fit);
+let preview = false, picked = 'pope', editingPath = false, wiring = false;
+let locale = 'de', position = 62, glow = 80, axis = 'Vertical', altar = {x:811,y:400};
+const words = {astra:{de:'Hörst du das?',en:'Can you hear it?'},fable:{de:'Kein Laut.',en:'Not a sound.'}};
+let copy = words.astra;
+const mark = {door:0,altar:100,nave:50};
+const field = (name,value) => `<div class="row"><small>${name}</small><span>${value}</span></div>`;
+const label = name => `<div class="label">${name}</div>`;
+const btn = (id,name,on=false) => `<button id="${id}" aria-pressed="${on}">${name}</button>`;
+function tree(title,rows) {
+  $('#tree').innerHTML = `<div class="head">${title}<small>${icon('list')}</small></div><div class="rows">` +
+    rows.map(([id,glyph,text,detail='',level=0]) => id ?
+      `<button data-pick="${id}" style="padding-left:${.55+level*.9}rem" aria-pressed="${picked===id}">
+        ${icon(glyph)}<span>${text}</span><small>${detail}</small></button>` : label(text)).join('') + '</div>';
+  for (const el of document.querySelectorAll('[data-pick]')) el.onclick = () => select(el.dataset.pick);
+}
+function inspector(kind,html) {
+  $('#kind').textContent = kind;
+  $('.details').innerHTML = html;
+}
+function inspectCommon() {
+  if (picked === 'line') {
+    inspector('Lettering',field('Anchor','Cat Pope · head')+field('Space','Screen')+label('Whisper · '+locale.toUpperCase())+
+      `<input id="line" type="text" maxlength="32" aria-label="Whisper" style="width:100%">`+field('Font','Bangers'));
+    $('#line').value = copy[locale];
+    $('#line').oninput = e => {copy[locale] = e.target.value; update();};
+  } else if (picked === 'bloom') {
+    inspector('Bloom',field('Effect','Light bloom')+field('Amount','<output id="amount"></output>')+
+      '<input type="range" min="0" max="100" aria-label="Bloom amount" id="strength">');
+    $('#strength').value = glow;
+    $('#strength').oninput = e => {glow = +e.target.value; update();};
+  } else if (picked === 'film') {
+    inspector('Backdrop',field('Cathedral','Video plane')+field('Playback','Loop · muted')+field('Fit','Cover')+field('Clock','Media'));
+  } else if (picked === 'bell') {
+    inspector('Bell area',field('Source','Cat Pope')+field('On entry','Bell · once per visit')+
+      field('While inside','Bloom')+field('On exit','Restore light')+field('State','<output id="area"></output>'));
+  } else if (picked === 'camera') {
+    inspector('Nave',field('Lens','Orthographic')+field('Frame','Portrait')+field('View height','4.0 m'));
+  } else return false;
+  return true;
+}
+function scrubber() {
+  return `<div class="track"><div class="region"></div><input id="travel" type="range" min="0" max="100" aria-label="Travel"></div>
+    <div class="stops"><button data-at="door" style="left:0">◇ Door</button>
+    ${version==='astra'?'<button id="atBell">◇ Bell</button>':'<button data-at="nave" style="left:50%;transform:translateX(-50%)">◇ Nave</button>'}
+    <button data-at="altar" style="right:0">◇ Altar</button></div>`;
+}
+function pathPoint(t) {
+  const u = 1-t;
+  const cubic = (a,b,c,d) => u*u*u*a + 3*u*u*t*b + 3*u*t*t*c + t*t*t*d;
+  return [cubic(330,457,646,altar.x),cubic(575,441,548,altar.y)];
+}
+function inBells(p) {
+  if (version==='fable') return p>=35 && p<=85;
+  const [x,y]=pathPoint(p/100);
+  return x>=667 && x<=833 && y>=412 && y<=508;
+}
+function bellRange() {
+  if (!$('.region')) return;
+  const inside = Array.from({length:101},(_,i)=>i).filter(inBells);
+  $('.region').hidden=!inside.length;
+  if ($('#atBell')) $('#atBell').hidden=!inside.length;
+  if (!inside.length) return;
+  $('.region').style.left=inside[0]+'%';
+  $('.region').style.right=(100-inside.at(-1))+'%';
+  if ($('#atBell')) {
+    const midpoint = inside[Math.floor(inside.length/2)];
+    $('#atBell').style.left=`${Math.min(75,midpoint)}%`;
+    $('#atBell').onclick=()=>move(midpoint);
+  }
+}
+function drawAstra() {
+  $('#workspace').innerHTML = `<span>Story</span><small>/</small><span>The bell</span>`;
+  tree('Story',[
+    ['scene','down','The bell','08'],['camera','eye','Nave','Camera',1],
+    ['film','image','Cathedral','Video',1],['pope','package','Cat Pope','3D',1],
+    ['line','type','Whisper','DE · EN',2],['bell','music','Bell area','',1],
+    ['bloom','star','Bloom','FX',1]]);
+  if (!inspectCommon()) {
+    if (picked === 'scene') inspector('Nave',field('Scene','Cathedral')+field('Camera','Nave')+field('Cast','Cat Pope'));
+    else inspector('Cat Pope',field('Character','Cat Pope · 3D')+label('Transform')+
+      field('Path position','<output class="percent"></output>')+field('Scale','1.00')+label('Movement')+
+      field('Driven by','Scroll')+field('From / To','Door → Altar')+
+      `<div class="pill">${btn('edit',editingPath ? 'Done' : 'Edit path',editingPath)}</div>`+
+      label('Interaction')+field('Enter','Bell area')+field('Actions','Bell · Bloom')+
+      `<div class="pill">${btn('wiring',wiring ? 'Direction' : 'Open in Spores ↗',wiring)}</div>`);
+  }
+  $('#bottom').innerHTML = wiring ? `<div class="panel wires"><div class="panel">Cat Pope<small>Position</small></div>
+    <span class="link"></span><div class="panel">Bell area<small>Enter / inside</small></div>
+    <div class="fork"><div class="panel">Bell<small>Enter · once per visit</small></div>
+    <div class="panel">Bloom<small>While inside</small></div></div></div>` :
+    `<div class="panel rail"><div class="row">Direction <small>Scroll</small>
+      <select aria-label="Scroll axis" id="axis"><option>Vertical</option><option>Horizontal</option></select>
+      <output class="percent"></output></div>${scrubber()}</div>`;
+  if ($('#edit')) $('#edit').onclick = () => {editingPath = !editingPath; draw();};
+  if ($('#wiring')) $('#wiring').onclick = () => {wiring = !wiring; draw();};
+  if ($('#axis')) {
+    $('#axis').value = axis;
+    $('#axis').onchange = e => axis = e.target.value;
+  }
+}
+function drawPath() {
+  if (version === 'fable') {
+    $('.path').setAttribute('viewBox','0 0 486 436');
+    $('.path').innerHTML = `<rect x="162" y="106" width="187.3" height="280" rx="8"/>
+      <text x="172" y="365">♫ Bells</text>
+      <path d="M50 388L210 372 409 326" stroke-dasharray="4 5"/>
+      <circle class="pin" cx="50" cy="388" r="5"/><circle class="pin" cx="210" cy="372" r="5"/>
+      <circle class="pin" cx="409" cy="326" r="5"/>
+      <text x="34" y="413">Door</text><text x="190" y="400">Nave</text><text x="391" y="355">Altar</text>`;
+    return;
+  }
+  $('.path').setAttribute('viewBox','0 0 1200 724');
+  $('.path').innerHTML = `<path d="M330 575C457 441 646 548 ${altar.x} ${altar.y}" stroke-dasharray="5 6"/>
+    <rect x="667" y="412" width="166" height="96" rx="8"/><text x="739" y="486">♫ Bell</text>
+    <circle class="pin" cx="330" cy="575" r="6"/><text x="345" y="583">Door</text>
+    <circle id="end" class="${editingPath?'grip':'pin'}" cx="${altar.x}" cy="${altar.y}" r="${editingPath?14:6}"/>
+    <text x="${altar.x}" y="${altar.y-19}" text-anchor="middle">Altar</text>`;
+}
+let reveal = 'nave', stays = false, reached = true;
+const lanes = [
+  ['pope','Walk',0,100],['camera','Camera',0,100],['line','Box',50,100],
+  ['bloom','Glow',50,65],['bell','Bells',35,85],['candle','Give candle',95,95]
+];
+function drawFable() {
+  $('#workspace').innerHTML = '<span>Story</span><small>Scene</small><small>Rig</small><small>Show</small>';
+  tree('Story',[
+    ['scene','down','Cathedral','17'],['film','image','Cathedral','Video',1],
+    ['pope','package','Cat Pope','3D',1],['track','down','Track','Travel'],
+    ['walk','arrowdown','Walk','Path',1],['camera','eye','Camera','',1],
+    ['line','type','Box','DE · EN',1],['bloom','star','Glow','FX',1],['bell','music','Bells area','',1],
+    ['candle','zap','Give candle','',1]
+  ]);
+  if (picked === 'line') {
+    inspector('Reveal',`<label class="row">When<select id="when"><option value="door">Reach Door</option>
+      <option value="nave">Reach Nave</option><option value="altar">Reach Altar</option></select></label>
+      <label class="row" for="line">Shows <small>${locale.toUpperCase()}</small></label>
+      <input id="line" aria-label="Dialogue" type="text" maxlength="32" style="width:100%">
+      <label class="row">Going back<select id="back"><option>Hides again</option><option>Stays</option></select></label>
+      ${field('Placement','Follows Cat Pope')}${label('Targets')}${field('Deck','Live')}
+      ${field('Phone','Prepared frames')}${field('Fallback','Still at marker')}
+      <div class="pill">${btn('wiring',wiring?'Track':'Open in Spores ↗',wiring)}</div>`);
+    $('#line').value = copy[locale];
+    $('#line').oninput = e => {copy[locale]=e.target.value;update();};
+    $('#when').value = reveal;
+    $('#when').onchange = e => {reveal=e.target.value;reached=position>=mark[reveal];draw();};
+    $('#back').selectedIndex = stays ? 1 : 0;
+    $('#back').onchange = e => {stays=e.target.selectedIndex===1;update();};
+    $('#wiring').onclick = () => {wiring=!wiring;draw();};
+  } else if (picked === 'pope' || picked === 'walk') {
+    inspector('Cat Pope',field('Source','3D character')+field('Movement','Door → Nave → Altar')+field('Walk phase','Distance')+field('Position','<output class="percent"></output>'));
+  } else if (picked === 'bell') {
+    inspector('Bells area',field('Source','Cat Pope')+field('Travel','35% – 85%')+
+      field('On entry','Bell · once per visit')+field('State','<output id="area"></output>'));
+  } else if (picked === 'candle') {
+    inspector('Give candle',field('Crossing','Forward · 95%')+field('Action','Give candle')+field('Repeat','Once')+field('Scrub / restore','No grant'));
+  } else if (!inspectCommon()) {
+    inspector('Travel',field('Scene','Cathedral')+field('Markers','Door · Nave · Altar')+field('Current','<output class="percent"></output>'));
+  }
+  const start = mark[reveal];
+  $('#bottom').innerHTML = wiring ? `<div class="panel wires"><div class="panel">Reach marker<small>${reveal}</small></div>
+    <span class="link"></span><div class="panel">Reveal<small>${stays?'Stays':'Hides on return'}</small></div>
+    <span class="link"></span><div class="panel">Box<small>Cat Pope</small></div></div>` :
+    `<div class="panel rail"><div class="row">Track <small>Travel</small>
+      <select id="axis" aria-label="Driver"><option>Vertical</option><option>Horizontal</option><option>GO</option></select>
+      ${axis==='GO'?btn('next','Next marker'):''}<output class="percent"></output></div>${scrubber()}
+      <div class="lanes">${lanes.map(([id,name,a,b])=>{
+        if (id==='line') a=start;
+        return `<div class="lane"><button data-lane="${id}">${name}</button><div class="band">
+          <button title="${name} · ${a===b?a+'%':a+'–'+b+'%'}" class="${a===b?'point':''}" style="left:${a}%;${a===b?'':`width:${b-a}%`}"
+          data-lane="${id}" aria-pressed="${picked===id}"></button></div></div>`;
+      }).join('')}<div class="needle"></div></div></div>`;
+  if ($('#axis')) {
+    $('#axis').value=axis;
+    $('#axis').onchange=e=>{axis=e.target.value;draw();};
+    if ($('#next')) $('#next').onclick=()=>move(position<50?50:position<100?100:0);
+    for (const el of document.querySelectorAll('[data-lane]')) el.onclick=()=>select(el.dataset.lane);
+  }
+}
+function select(id) {
+  if (preview) return;
+  picked=id;wiring=false;editingPath=false;draw();
+}
+function move(p) {
+  position=Math.min(100,Math.max(0,Math.round(p)));
+  if (position>=mark[reveal]) reached=true;
+  else if (!stays) reached=false;
+  update();
+}
+function update() {
+  const fable = version === 'fable';
+  const t = position/100;
+  const [x,y] = pathPoint(t);
+  const inside = inBells(position);
+  const light = fable ? position>=50 && position<=65 : inside;
+  const art = $('.art');
+  const xPct = fable ? (t<=.5 ? 50+320*t : 210+398*(t-.5))/4.86 : x/12;
+  const yPct = fable ? (t<=.5 ? 388-32*t : 372-92*(t-.5))/4.36 : y/7.24;
+  art.style.setProperty('--x',`${preview?20+xPct*.60:xPct}%`);
+  art.style.setProperty('--y',`${yPct}%`);
+  art.style.setProperty('--size',`${fable ? 42 : 34}%`);
+  art.style.setProperty('--glow',light?glow/100:0);
+  art.style.setProperty('--halo',`${light?glow/50:0}rem`);
+  $('.path rect').classList.toggle('inside',inside);
+  $('.speech').textContent=copy[locale];
+  $('.speech').hidden=fable && position<mark[reveal] && !(stays&&reached);
+  $('.speech').classList.toggle('picked',picked==='line');
+  $('.figure').classList.toggle('picked',picked==='pope' || picked==='walk');
+  $('#bottom').style.setProperty('--cursor',`${position}%`);
+  for (const el of document.querySelectorAll('.percent')) el.textContent = `${position}%`;
+  if ($('#travel')) $('#travel').value=position;
+  if ($('#amount')) $('#amount').textContent=`${glow}%`;
+  if ($('#area')) $('#area').textContent=inside?'Inside':'Outside';
+}
+function draw() {
+  document.body.classList.toggle('reader',preview);
+  $('#language span').textContent=locale.toUpperCase();
+  $('#preview').innerHTML=preview?`${icon('pencil')} Edit`:`${icon('eye')} Reader`;
+  if (version==='astra') drawAstra(); else drawFable();
+  drawPath();
+  bellRange();
+  if ($('#travel')) $('#travel').oninput=e=>move(+e.target.value);
+  for (const el of document.querySelectorAll('[data-at]')) el.onclick=()=>move(mark[el.dataset.at]);
+  update();
+}
+function show(choice) {
+  version=choice;
+  document.body.classList.remove('astra','fable','reader');
+  for (const el of document.querySelectorAll('[data-version]')) el.setAttribute('aria-pressed',el.dataset.version===choice);
+  const both = choice==='compare';
+  const camera = choice==='camera';
+  $('main').hidden=both || camera;
+  $('.camera-study').hidden=!camera;
+  $('header').hidden=both;
+  $('#preview').hidden=camera;
+  $('.compare').hidden=!both;
+  if (both) return compare();
+  $('.compare').replaceChildren();
+  document.body.classList.add(choice);
+  if (camera) {
+    $('#workspace').innerHTML='<span>Story</span><small>/</small><span>Scroll camera</span>';
+    cameraWords();
+    return seekCamera(.5);
+  }
+  copy=words[choice];axis='Vertical';preview=false;reached=true;
+  position=choice==='astra'?62:58;
+  select(choice==='astra'?'pope':'line');
+}
+for (const el of document.querySelectorAll('[data-version]')) el.onclick=()=>show(el.dataset.version);
+$('#language').onclick=()=>{locale=locale==='en'?'de':'en';if (version==='camera') cameraWords(); else draw();};
+$('#preview').onclick=()=>{preview=!preview;draw();};
+$('.figure').onclick=()=>select('pope');
+$('.speech').onclick=()=>select('line');
+$('.stage').addEventListener('wheel',e=>{
+  if (e.ctrlKey || axis==='GO') return;
+  e.preventDefault();
+  const delta = axis==='Horizontal' && e.deltaX ? e.deltaX : e.deltaY;
+  move(position+delta*(e.deltaMode?2:.1));
+},{passive:false});
+let drag;
+$('.art').onpointerdown=e=>{
+  if (e.target.id!=='end' && !preview) return;
+  $('.art').setPointerCapture(e.pointerId);
+  drag = {x:e.clientX,y:e.clientY,p:position};
+};
+$('.art').onlostpointercapture=()=>drag=null;
+$('.art').onpointermove=e=>{
+  if (!drag) return;
+  const r=$('.art').getBoundingClientRect();
+  if (preview) {
+    if (axis!=='GO') move(drag.p+100*(axis==='Horizontal'?(drag.x-e.clientX)/r.width:(drag.y-e.clientY)/r.height));
+    return;
+  }
+  altar.x=Math.max(425,Math.min(875,(e.clientX-r.left)*1200/r.width));
+  altar.y=Math.max(400,Math.min(565,(e.clientY-r.top)*724/r.height));
+  drawPath();bellRange();update();
+};
+const viewport = $('#cameraViewport');
+const stops = ['Door','Nave','Altar'];
+let bookmark = 'Nave', cameraAt = .5;
+for (const strip of document.querySelectorAll('.stripArt')) {
+  for (let i=37;i<=41;i++) {
+    const img = new Image(390,625);
+    img.src=`../../strip-editor/img/s1c2-slice-${i}.webp`;
+    img.alt='';
+    strip.append(img);
+  }
+}
+function cameraWords() {
+  $('#language span').textContent=locale.toUpperCase();
+  $('#cameraArtwork .line').textContent=locale==='de'?'Hörst du den Chor?':'Can you hear the choir?';
+}
+function cameraFrame() {
+  const extent = viewport.scrollHeight-viewport.clientHeight;
+  if (!extent) return;
+  cameraAt = Math.max(0,Math.min(1,viewport.scrollTop/extent));
+  const height = 100*viewport.clientHeight/viewport.scrollHeight;
+  $('#window').style.height=height+'%';
+  $('#window').style.top=cameraAt*(100-height)+'%';
+  $('#cameraTravel').value=cameraAt*1000;
+  $('#cameraPercent').textContent=`${Math.round(cameraAt*100)}%`;
+  $('#choir').textContent=cameraAt>=.38 && cameraAt<=.62?'Inside':'Outside';
+  $('#resume').textContent=bookmark;
+}
+function seekCamera(t) {
+  viewport.scrollTop=t*(viewport.scrollHeight-viewport.clientHeight);
+  cameraFrame();
+}
+viewport.onscroll=cameraFrame;
+new ResizeObserver(()=>{if(version==='camera') seekCamera(cameraAt);}).observe(viewport);
+$('#frameCamera').onclick=()=>viewport.focus();
+$('#cameraTravel').oninput=e=>seekCamera(e.target.value/1000);
+for (const el of document.querySelectorAll('[data-stop]')) el.onclick=()=>seekCamera(+el.dataset.stop);
+$('#remember').onclick=()=>{bookmark=stops[Math.floor(cameraAt*2+.001)];cameraFrame();};
+$('#restore').onclick=()=>seekCamera(stops.indexOf(bookmark)/2);
+function dragFrame(e) {
+  const box=$('#mapStrip').getBoundingClientRect();
+  seekCamera(Math.min(1,Math.max(0,((e.clientY-box.top)/box.height-.1)/.8)));
+}
+$('#mapStrip').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);dragFrame(e);};
+$('#mapStrip').onpointermove=e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)) dragFrame(e);};
+const variant = location.hash.slice(1);
+const initial = ['astra','fable','camera'].includes(variant) ? variant : 'compare';
+show(framed ? version : params.has('camera') ? 'camera' : initial);
+</script>

@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<meta charset="utf-8">
+<title>Story · Scene 19 · Design study</title>
+<link rel="stylesheet" href="../../../../shared/tokens/tokens.css">
+<link rel="stylesheet" href="../../../../shared/tokens/editor.css">
+<link rel="stylesheet" href="../../../../shared/tokens/tool-colours.css">
+<link rel="stylesheet" href="../../../../shared/tokens/kit.css">
+<link rel="stylesheet" href="../../../../shared/tokens/tools.css">
+<style>
+@font-face {font-family:"Noto Sans";src:url(../../../../deck/kit/assets/NotoSans-Regular-latin.ttf)}
+@font-face {font-family:Bangers;src:url(../../../../deck/outlet/assets/Bangers-latin.ttf)}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+html {font:var(--editor-base)/1.4 var(--editor-sans);background:var(--tool-ground);color:var(--tool-text)}
+body {margin:0;min-width:53.15rem;--line:var(--editor-edge) solid var(--tool-line);font-variant-numeric:tabular-nums}
+header,footer,.row,button,.head,nav {display:flex;align-items:center;gap:var(--editor-pad)}
+header,footer {justify-content:space-between;padding:0 1.4rem}
+header {height:4rem;border-bottom:var(--line)}
+footer {height:2.5rem;border-top:var(--line)}
+a {color:var(--tool-text)}
+small,footer,.muted,.label {color:var(--tool-muted);font-size:var(--editor-small)}
+.label {letter-spacing:var(--editor-label-spacing);text-transform:uppercase}
+.i {width:1.12rem;height:1.12rem;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button {font:inherit;color:inherit;background:none;border:none;cursor:pointer;min-height:var(--editor-row);padding:0 var(--editor-pad);border-radius:var(--editor-radius)}
+button:hover {background:var(--kit-list-row-hover-ground)}
+button:focus-visible {outline:.14rem solid var(--kit-focus-rest-ring)}
+main {height:calc(100dvh - 6.5rem);min-height:40rem;display:grid;grid-template-columns:clamp(15rem,22vw,21rem) 1fr clamp(16rem,24vw,23rem);padding:0 .7rem .7rem;gap:.7rem;align-items:start}
+main>* {min-width:0;min-height:0}
+#art {height:100%;display:grid;place-items:center;container-type:size}
+#page {position:relative;width:min(92cqw,58cqh);aspect-ratio:390/624;container-type:inline-size}
+#paper {width:100%;height:100%;display:block}
+.object {position:absolute;white-space:pre-line;cursor:pointer}
+.object.on {outline:.17rem dashed var(--editor-bright);outline-offset:.25rem;box-shadow:0 0 0 .45rem var(--tool-over-dark)}
+.words {color:var(--tool-reader-paper);text-shadow:var(--tool-halo);font:4cqw/1.26 ui-monospace,monospace}
+.sound {font-family:Bangers;line-height:1;text-align:center}
+#lens {display:grid;align-content:center;align-self:stretch}
+.panel,.spore {border:var(--line);border-radius:.7rem;background:var(--kit-panel-rest-ground);text-shadow:var(--tool-halo)}
+.panel {padding:.6rem;max-height:100%;overflow:auto}
+.head {height:2.6rem;padding:0 .65rem;justify-content:space-between;border-bottom:var(--line)}
+.panel {margin-top:.7rem;max-height:calc(100% - .7rem)}
+#tree {display:flex;flex-direction:column;padding:0;overflow:hidden}
+#treeRows {overflow:auto;padding:.35rem;scrollbar-width:thin}
+#treeRows button {width:100%;min-height:var(--editor-tree-row);text-align:left;padding:.18rem .4rem;gap:.42rem}
+#treeRows .slice {padding-left:1.75rem;font-size:var(--editor-small)}
+#treeRows .child {padding-left:2.6rem;font-size:var(--editor-small);color:var(--tool-muted)}
+#treeRows .current {background:var(--kit-list-row-selected-ground);color:var(--kit-list-row-selected-text)}
+#treeRows img {width:1.15rem;height:1.8rem;object-fit:cover}
+.name {min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.marks {display:flex;align-items:center;gap:.48rem;margin-left:auto;font-size:var(--editor-small)}
+.marks span {display:flex;align-items:center;gap:.1rem}
+.marks .i {width:.92rem;height:.92rem}
+.filter {border-top:var(--line);padding:.55rem .9rem;justify-content:space-between}
+select {background:var(--tool-control);color:inherit;border:var(--line);font:inherit;padding:.3rem;border-radius:var(--editor-radius);max-width:100%}
+option {background:var(--tool-ground)}
+#inspector .head {justify-content:space-between}
+#details {padding:.6rem}
+#details .row {justify-content:space-between;min-height:2.3rem;flex-wrap:wrap}
+#details .label {display:block;border-top:var(--line);padding-top:.7rem;margin:.75rem 0 .4rem}
+#details p {white-space:pre-line;margin:.5rem 0;overflow-wrap:anywhere}
+#details button {border:var(--line);border-radius:2rem;margin:.6rem 0}
+input[type=range] {width:100%;accent-color:var(--tool-text)}
+#page.camera {overflow:hidden}
+#actor {position:absolute;left:50%;top:58%;transform:translate(-50%,-50%)}
+.graph {position:relative;display:grid;grid-template-columns:29% 44%;justify-content:space-between;align-items:center;gap:2rem 0;
+  background:radial-gradient(circle,color-mix(in srgb,var(--tool-line) 68%,transparent) .055rem,transparent .07rem) center / 1.2rem 1.2rem;
+  padding:2rem .7rem}
+.source {grid-row:1 / span var(--outputs)}
+.policy {position:absolute;width:25%;left:30.5%;text-align:center;transform:translateY(-50%);background:var(--tool-panel);font-size:var(--editor-small)}
+.focus {outline:var(--editor-edge) solid var(--tool-text)}
+.spore {position:relative;min-width:0}
+.spore .head {justify-content:flex-start;background:var(--tool-head);border-radius:.7rem .7rem 0 0}
+.spore .head span:last-child {margin-left:auto}
+.spore .row {justify-content:space-between;padding:.4rem .7rem}
+.port {position:absolute;top:50%;left:0;transform:translate(-50%,-50%);width:.76rem;height:.76rem;border-radius:50%;background:var(--signal-event)}
+.source .port {left:100%}
+.cables {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;stroke:var(--signal-event);fill:none;stroke-width:1.6}
+.wave {width:100%;height:3.2rem;display:block;stroke:var(--signal-audio);stroke-width:2}
+#audition {font-size:var(--editor-small);border:var(--line);border-radius:2rem;padding:0 .8rem}
+#waiting {text-align:center;padding:10rem 1rem}
+@media(max-width:1090px){
+  .graph {font-size:var(--editor-small);padding:1rem 0;grid-template-columns:33% 48%}
+  .policy {font-size:.77rem}
+  .spore .head,.spore .row {height:auto;padding:.4rem;gap:.22rem;flex-wrap:wrap}
+  .spore .head .i {display:none}
+  #details {font-size:var(--editor-small);padding:.45rem}
+  .policy {width:18%;left:33%}
+}
+</style>
+<body>
+<header>
+  <div class="row"><i data-i="book"></i> Story <small>/</small> Cat Pope <small>/</small> 02 · Ärger</div>
+  <div class="row" id="place"></div>
+</header>
+<div id="waiting" role="status">Opening Cat Pope …</div>
+<main hidden>
+  <aside class="panel" id="tree">
+    <div class="head"><i data-i="book"></i> Story</div>
+    <div id="treeRows"></div>
+    <label class="row filter"><i data-i="list"></i>
+      <select id="filter" aria-label="Filter Story tree">
+        <option value="all">All</option><option value="actions">Interactions &amp; audio</option>
+        <option value="events">Events</option><option value="audio">Audio</option>
+        <option value="items">Items</option><option value="texts">Lettering</option>
+      </select>
+    </label>
+  </aside>
+  <section id="art"><div id="page"></div></section>
+  <section id="lens" hidden></section>
+  <aside class="panel" id="inspector">
+    <div class="head">Inspector <small id="kind"></small></div>
+    <div id="details"></div>
+  </aside>
+</main>
+<footer><span>Design study · not saved</span><span id="status"></span><a href="space-and-target.html">3D and XR drawings →</a></footer>
+<script src="../../strip-editor/icons.js"></script>
+<script>
+const $ = selector => document.querySelector(selector);
+const icon = id => `<svg class="i" aria-hidden="true"><use href="#${id}"/></svg>`;
+const cdn = 'https://cdn.scutoons.com/catpope/';
+const api = 'https://api.scutoons.com/api/library/toons/catpope/chapters/2?locale=de';
+const pct = n => `${Math.round(n * 100)}%`;
+const slices = new Map();
+const audition = new Audio();
+let picked = 47, layer = null, spores = false;
+const expanded = new Set(['scene-19']);
+const groups = new Map();
+const camera = {ortho:true, depth:4, height:3};
+
+async function openStudy() {
+  const res = await fetch(api, {credentials:'omit'});
+  if (!res.ok) throw Error(res.status);
+  const data = await res.json();
+  for (const story of data.scenes.filter(s => ['story-17','story-19'].includes(s.id))) {
+    for (const pick of story.picks.filter(p => p.by === 'webtoon')) {
+      const strip = story.representations.find(r => r.id === pick.rep);
+      groups.set(strip.id,strip);
+    }
+  }
+  for (const strip of groups.values()) {
+    for (const s of strip.slices) {
+      const n = Number(s.image.match(/slice-(\d+)\.webp$/)[1]);
+      slices.set(n, {n, strip:strip.id, picture:cdn+s.image, boxes:s.dialog ?? [], item:s.items?.[0],
+        events:s.events ?? [], mix:s.audio?.music?.tracks, sample:s.audio?.audio?.samples?.[0]});
+    }
+  }
+  audition.preload = 'none';
+  audition.src = cdn + data.audio.sampleLibrary.find(a => a.id === 'cloud_chorus').path;
+  audition.volume = slices.get(47).sample.volume;
+  $('#waiting').hidden = true;
+  $('main').hidden = false;
+  draw();
+  $('#filter').onchange = filterTree;
+}
+function go(n, id = null) {
+  audition.pause();
+  picked = n;
+  spores = false;
+  layer = id;
+  draw();
+}
+function draw() {
+  const s = slices.get(picked);
+  drawTree();
+  $('#lens').hidden = !spores;
+  $('#art').hidden = spores;
+  $('#lens').replaceChildren();
+  $('#page').replaceChildren();
+  $('#page').classList.toggle('camera',!s);
+  $('#status').textContent = '';
+  if (!s) return cameraStudy();
+  $('#place').textContent = `${s.strip === 'scene-17' ? 'Scene 17' : 'Scene 19'}   /   Slice ${picked} · DE`;
+  const image = new Image();
+  image.id = 'paper';
+  image.alt = `Cat Pope · ${picked}`;
+  image.src = s.picture;
+  image.onclick = () => go(s.n);
+  $('#page').append(image);
+  for (const o of [...s.boxes, s.item].filter(Boolean)) {
+    const el = document.createElement(o.item ? 'img' : 'div');
+    const r = o.rect;
+    if (o.item) {
+      el.src = 'https://cdn.scutoons.com/scutoons/items/sunglasses.webp';
+      el.alt = 'Sunglasses';
+    } else {
+      el.textContent = o.text;
+      el.classList.add('words');
+      if (o.font === 'lettering' || s.n === 24) el.classList.add('sound');
+      el.style.fontSize = `${o.size}cqw`;
+    }
+    el.classList.add('object');
+    el.classList.toggle('on',layer === o.id);
+    Object.assign(el.style,{left:r.x+'%',top:r.y+'%',width:r.width+'%',
+      transform:`${o.anchor === 'c' ? 'translate(-50%,-50%)' : ''} rotate(${o.rotation || 0}deg)`});
+    el.onclick = () => go(picked,o.id);
+    $('#page').append(el);
+  }
+  inspect(s);
+  if (spores) drawSpores(s);
+}
+function cues(s) {
+  const rows = [];
+  if (s.item) rows.push({owner:'Sunglasses',trigger:'Tap',action:'Pick up',value:'Sunglasses',id:s.item.id});
+  const frame = {owner:`Slice ${s.n}`,trigger:'In view'};
+  if (s.mix) rows.push({...frame,action:'Mix',id:'mix',value:s.mix.map(t => pct(t.volume)).join(' / ')});
+  if (s.sample) rows.push({...frame,action:'Cloud chorus',id:'sample',value:pct(s.sample.volume)});
+  for (const e of s.events) {
+    const box = s.boxes.find(b => b.id === e.params.dialog);
+    rows.push({...frame,action:box ? 'Reveal' : 'Unlock',value:box ? box.text : 'Cathedral',
+      id:e.id,target:box?.id,once:e.trigger.repeat?.mode === 'view'});
+  }
+  return rows;
+}
+const markKinds = {texts:['type','text boxes'],items:['package','items'],audio:['music','slices with audio'],
+  places:['globe','map actions'],events:['zap','scripted events']};
+function counts(list,own = []) {
+  const events = [...own,...list.flatMap(s => s.events)];
+  return {texts:list.reduce((sum,s) => sum+s.boxes.length,0),items:list.filter(s => s.item).length,
+    audio:list.filter(s => s.mix || s.sample).length,places:events.filter(e => e.type === 'unlockLocation').length,
+    events:events.length};
+}
+function marks(numbers) {
+  return `<span class="marks">${Object.entries(markKinds).map(([k,[glyph,label]]) => {
+    const n = numbers[k];
+    return n ? `<span title="${n} ${label}">${icon(glyph)}${n > 1 ? n : ''}</span>` : '';
+  }).join('')}</span>`;
+}
+function matches(s) {
+  const filter = $('#filter').value;
+  return filter === 'all' || (filter === 'actions' ? cues(s).length : counts([s])[filter]);
+}
+function filterTree() {
+  const hits = [...slices.values()].filter(matches);
+  expanded.clear();
+  for (const s of hits) expanded.add(s.strip);
+  if (hits.some(s => s.n === picked)) drawTree();
+  else go(hits[0].n);
+}
+function drawTree() {
+  const rows = $('#treeRows');
+  const top = rows.scrollTop;
+  rows.replaceChildren();
+  function row(cls, html, click, selected = false) {
+    const el = document.createElement('button');
+    el.innerHTML = html;
+    el.className = cls;
+    el.classList.toggle('current',selected);
+    el.onclick = click;
+    rows.append(el);
+    return el;
+  }
+  if ($('#filter').value === 'all') row('example',`${icon('image')} Camera study`,() => go(null),picked === null);
+  for (const strip of groups.values()) {
+    const list = [...slices.values()].filter(s => s.strip === strip.id);
+    const visible = list.filter(matches);
+    if (!visible.length) continue;
+    const open = expanded.has(strip.id);
+    const label = strip.id.replace('scene-','').replace('-b','b');
+    const group = row('group',`${icon(open ? 'down' : 'right')} Webtoon ${label}${marks(counts(list,strip.events))}`,() => {
+      if (open) expanded.delete(strip.id); else expanded.add(strip.id);
+      drawTree();
+    },!open && list.some(s => s.n === picked));
+    group.setAttribute('aria-expanded',open);
+    group.title = `${list.length} slices · totals for the whole group`;
+    if (!open) continue;
+    for (const s of visible) {
+      const el = row('slice',`<img alt="">Slice ${s.n}${marks(counts([s]))}`,() => go(s.n),s.n === picked && !layer);
+      el.dataset.slice = s.n;
+      el.querySelector('img').src = s.picture;
+      if (s.n !== picked) continue;
+      for (const o of [...s.boxes].reverse().concat(s.item || [])) {
+        const child = row('child',`${icon(o.item ? 'package' : 'type')}<span class="name"></span>`,() => go(s.n,o.id),layer === o.id);
+        child.querySelector('.name').textContent = o.text || 'Sunglasses';
+      }
+    }
+  }
+  rows.scrollTop = top;
+  rows.querySelector('.current')?.scrollIntoView({block:'nearest'});
+}
+function inspect(s) {
+  const details = $('#details');
+  const object = [...s.boxes,s.item].find(o => o?.id === layer);
+  $('#kind').textContent = object ? (object.item ? 'Item' : 'Lettering') : 'Slice';
+  details.innerHTML = `<div class="row">Slice ${s.n}<small>Still · 390 × 624</small></div>`;
+  const heading = label => details.insertAdjacentHTML('beforeend',`<span class="label">${label}</span>`);
+  function field(name,value) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = '<small></small><span></span>';
+    row.firstChild.textContent = name;
+    row.lastChild.textContent = value;
+    details.append(row);
+  }
+  if (object) {
+    heading('Placement');
+    field('Position',`${object.rect.x}% · ${object.rect.y}%`);
+    field('Width',`${object.rect.width}%`);
+    if (object.text) {
+      const text = document.createElement('p');
+      text.textContent = object.text;
+      details.append(text);
+    }
+  }
+  const actions = cues(s).filter(c => !layer || c.id === layer || c.target === layer);
+  let trigger;
+  for (const c of actions) {
+    const when = c.once ? `${c.trigger} · once per page view` : c.trigger;
+    if (trigger !== when) heading(trigger = when);
+    if (c.id === 'mix') {
+      for (const t of s.mix) field(t.id[0].toUpperCase()+t.id.slice(1),pct(t.volume));
+    } else field(c.action,c.value);
+    if (c.id === 'sample') field('Gate','If not playing');
+  }
+  if (actions.length || spores) {
+    const toggle = document.createElement('button');
+    toggle.innerHTML = spores ? `${icon('book')} Page` : `${icon('zap')} Spores`;
+    toggle.onclick = () => { audition.pause(); spores = !spores; draw(); };
+    details.append(toggle);
+  }
+}
+function cameraStudy() {
+  $('#place').textContent = 'Camera study · proposed slice';
+  $('#kind').textContent = 'Camera';
+  $('#status').textContent = 'Illustrative cutouts · not a Deck render';
+  $('#page').innerHTML = `<img id="paper" src="../../strip-editor/img/s1c2-slice-39.webp" alt="Cathedral">
+    <img id="actor" src="../../character-page/img/full-catpope.webp" alt="Cat Pope">`;
+  $('#details').innerHTML = `<div class="row">Cathedral <small>5:8 · 390 × 624</small></div>
+    <span class="label">Shot</span>
+    <label class="row">Lens <select id="projection"><option>Orthographic</option><option>Perspective</option></select></label>
+    <label class="row" for="height">View height at pivot <output id="extent"></output></label>
+    <input id="height" type="range" min="2" max="5" step=".1">
+    <span class="label">Figure · 1.8 m</span>
+    <label class="row" for="depth">Camera distance <output id="distance"></output></label>
+    <input id="depth" type="range" min="3" max="7" step=".1">
+    <div class="row">Frame coverage <output id="coverage"></output></div>`;
+  $('#projection').selectedIndex = camera.ortho ? 0 : 1;
+  $('#height').value = camera.height;
+  $('#depth').value = camera.depth;
+  function project() {
+    camera.ortho = $('#projection').selectedIndex === 0;
+    camera.depth = Number($('#depth').value);
+    camera.height = Number($('#height').value);
+    const scale = 1.8 / camera.height * (camera.ortho ? 1 : 4 / camera.depth);
+    $('#actor').style.height = `${scale*100}%`;
+    $('#extent').textContent = `${camera.height.toFixed(1)} m`;
+    $('#distance').textContent = `${camera.depth.toFixed(1)} m`;
+    $('#coverage').textContent = pct(scale);
+  }
+  for (const control of document.querySelectorAll('#details input,#details select')) control.oninput = project;
+  project();
+}
+function drawSpores(s) {
+  const node = (name, type, content, cls = '') => `<div class="spore ${cls}">
+    <i class="port"></i><div class="head">${icon(type)} ${name}</div>${content}</div>`;
+  const line = (k,v) => `<div class="row"><small>${k}</small><span>${v}</span></div>`;
+  function destination(cue) {
+    const cls = layer === cue.id ? 'focus' : '';
+    if (cue.id === 'mix') return node('Music mix','sliders',s.mix.map(t =>
+      line(t.id[0].toUpperCase()+t.id.slice(1),pct(t.volume))).join(''),cls);
+    if (cue.id === 'sample') return node(cue.action,'music',
+      `<svg class="wave" viewBox="0 0 260 100" preserveAspectRatio="none" aria-label="Cloud chorus waveform"></svg>
+      <div class="row"><button id="audition" title="Audition this sample only">▶ Listen</button>${cue.value}</div>`,cls);
+    return node(cue.action,'package',line('Item',cue.value),cls);
+  }
+  const triggers = Object.groupBy(cues(s),c => c.trigger + (c.once ? ':once' : ''));
+  $('#lens').innerHTML = Object.values(triggers).map(rows => {
+    const {trigger,owner,once} = rows[0];
+    const script = s.events.length > 0;
+    return `<div class="graph" style="--outputs:${script ? 1 : rows.length}"><svg class="cables"></svg>
+      ${node(trigger,trigger === 'Tap' ? 'package' : 'eye',`<div class="row"><small>${owner}</small></div>` +
+        (once ? '<div class="row"><small>Once per page view</small></div>' : ''),'source')}
+      ${script ? node('Script','list',rows.map((c,i) => line(`${i+1} · ${c.action}`,'')).join('')) : rows.map(destination).join('')}
+      ${rows.some(c => c.id === 'sample') ? '<span class="policy" title="Mono · gate on">If not playing</span>' : ''}</div>`;
+  }).join('');
+  if (s.events.length) document.querySelectorAll('.spore:not(.source) .row span').forEach((el,i) => {
+    el.textContent = cues(s)[i].value;
+  });
+  if (s.sample) {
+    const peaks = [34,28,17,43,43,54,36,40,38,50,67,59,46,22,40,43,32,34,34,33,40,39,31,36,48,53,47,48,51,44,54,50,43,21,43,51,42,43,41,36,38,36,30,21,48,56,80,65,70,46,84,79,75,56,36,65,62,60,57,70,88,87,82,53,71,57,67,76,70,51,54,48,52,48,31,42,42,41,40,70,44,45,24,17,7];
+    $('.wave').innerHTML = `<path d="${peaks.map((h,i) => `M${i*3+4} ${50-h/2}v${h}`).join('')}"/>`;
+    $('#audition').onclick = () => audition.paused ? audition.play().catch(() => {
+      $('#status').textContent = 'Could not play Cloud chorus';
+    }) : audition.pause();
+  }
+  wires();
+}
+function wires() {
+  for (const graph of document.querySelectorAll('.graph')) {
+    const svg = graph.querySelector('.cables');
+    const frame = svg.getBoundingClientRect();
+    const [a,...ends] = Array.from(graph.querySelectorAll('.port'),p => {
+      const r = p.getBoundingClientRect();
+      return [r.left-frame.left+r.width/2,r.top-frame.top+r.height/2];
+    });
+    svg.innerHTML = ends.map(([x,y]) => {
+      const mid = (a[0]+x)/2;
+      return `<path d="M${a} C${mid},${a[1]} ${mid},${y} ${x},${y}"/>`;
+    }).join('');
+    const policy = graph.querySelector('.policy');
+    if (policy) policy.style.top = `${50*(a[1]+ends.at(-1)[1])/frame.height}%`;
+  }
+}
+audition.onplay = audition.onpause = () => {
+  if ($('#audition')) $('#audition').textContent = audition.paused ? '▶ Listen' : 'Ⅱ Pause';
+};
+new ResizeObserver(wires).observe($('#lens'));
+openStudy().catch(() => {
+  $('main').hidden = true;
+  $('#waiting').hidden = false;
+  $('#waiting').textContent = 'Scene 19 unavailable · check the connection or published chapter';
+});
+</script>
