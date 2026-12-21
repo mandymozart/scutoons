@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LOCAL, across, href, inline, links, ordered, page, parse, place, record, type Rec } from './atlas.ts';
+import { LOCAL, across, href, inline, links, ordered, page, parse, place, record, schemas, sources, type Rec } from './atlas.ts';
 
 const TEXT = [
 	'---',
@@ -152,4 +152,23 @@ test('on the public site drafts and pictures are served by the site, documents s
 	assert.equal(place('agents/research/nav/', site), 'https://example.org/repo/blob/main/agents/research/nav/');
 	assert.equal(place('deck/lab/README.md', site), 'https://example.org/repo/blob/main/deck/lab/README.md');
 	assert.equal(place('atlas/previews/creator.nav.d.jpg', LOCAL), 'previews/creator.nav.d.jpg');
+});
+
+test('a schema is a plain fenced block that is drawn with lines or arrows', () => {
+	const drawn = ['┌────┐', '│ a  │ --> b', '└────┘', 'core'].join('\n');
+	const text = ['intro', '```', drawn, '```', '```ts', 'const a = () => 1;', 'a -> b', 'c -> d', 'e -> f', '```', '```', 'npm run atlas', 'npm run check', 'one', 'two', '```'].join('\n');
+	assert.deepEqual(schemas(text), [drawn]);
+	assert.deepEqual(sources(rec({})), ['agents/research/NAV.md']);
+	assert.deepEqual(sources(rec({ notes: ['[d](../../agents/decisions/creator.md)', '[x](../../agents/research/x.html)'] })), []);
+});
+
+test('the card draws the first schema when there is no picture, the details show every one, the areas stand at the side', () => {
+	const drawn = 'a <b>\n│\n└─ c\n   └─ d';
+	const html = page([rec({ next: '', schemas: [{ from: 'agents/research/NAV.md', text: drawn }] })]);
+	assert.match(html, /<div class="shot drawn" style="--cols:7;--rows:4"><pre>a &lt;b&gt;/);
+	assert.match(html, /<figure><pre>a &lt;b&gt;[^<]*<\/pre><figcaption>agents\/research\/NAV\.md<\/figcaption><\/figure>/);
+	assert.match(html, /<select data-size><option>12<\/option><option selected>24<\/option>/);
+	assert.match(html, /<div class="pager"><button type="button" data-step="-1">Back<\/button>/);
+	assert.match(html, /data-picture="yes"/);
+	assert.match(html, /<nav class="side"><button type="button" data-area="" class="on">All <b>1<\/b><\/button><button type="button" data-area="creator">creator <b>1<\/b><\/button><\/nav>/);
 });

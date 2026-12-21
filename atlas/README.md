@@ -77,6 +77,10 @@ The public page is https://mandymozart.github.io/scutoons/. There the site serve
 `atlas/previews/`, `deck/kit/assets/` and `shared/tokens/` itself, so a draft runs and a picture shows; a document
 (`.md`) and a folder lead to the repository.
 
+The areas stand at the left, the cards come in pages (12, 24, 48, 96 or all at once), and an opened card takes the
+full width. A schema drawn in a record's source document (a plain fenced block with lines or arrows) is read at build
+time: the first one is the card's picture when the record has no `preview`, and all of them show under Details.
+
 A record's picture is its `preview`. For an HTML draft without a screenshot, a rendering of the draft lies in
 `atlas/previews/<id>.jpg` (headless browser, 1440 × 900, scaled to 960 wide). A record without a picture shows its kind.
 

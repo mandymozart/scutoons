@@ -23,9 +23,14 @@ export type Rec = {
 	work: string;
 	next: string;
 	preview: string;
+	schemas: Schema[];
 	summary: string;
 	notes: string[];
 };
+
+export type Schema = { from: string; text: string };
+const DRAWN = /[│┌└┐┘├┤┬┴┼─═║╔╗╚╝▼▲►◄→↓↑←]|-->|<--|->|<-|\+-{2,}/;
+const SCHEMAS = 6;
 
 export type Site = { base: string; tokens: string; published: string[] };
 export const LOCAL: Site = { base: '', tokens: '../shared/tokens/editor.css', published: [] };
@@ -54,6 +59,36 @@ export function parse(text: string): Parsed | null {
 
 export function links(body: string): string[] {
 	return [...body.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]);
+}
+
+export function schemas(text: string): string[] {
+	const found: string[] = [];
+	let block: string[] | null = null;
+	let plain = false;
+	for (const line of text.replaceAll('\r\n', '\n').split('\n')) {
+		const fence = /^\s*```(.*)$/.exec(line);
+		if (!fence) {
+			block?.push(line);
+			continue;
+		}
+		if (block === null) {
+			block = [];
+			plain = fence[1].trim() === '' || fence[1].trim() === 'text';
+			continue;
+		}
+		const drawn = block.filter((row) => DRAWN.test(row)).length;
+		if (plain && block.length >= 4 && drawn >= 3) found.push(block.join('\n'));
+		block = null;
+	}
+	return found;
+}
+
+export function sources(rec: Rec): string[] {
+	const from = dirname(rec.path);
+	return [...new Set(links([rec.summary, ...rec.notes].join('\n')))]
+		.filter((link) => !/^[a-z]+:/i.test(link))
+		.map((link) => normalize(join(from, link.split('#')[0])).replaceAll('\\', '/'))
+		.filter((path) => path.endsWith('.md') && !path.startsWith('agents/decisions/') && path !== 'agents/RULES.md');
 }
 
 export function record(path: string, text: string): { rec: Rec | null; problems: string[] } {
@@ -92,6 +127,7 @@ export function record(path: string, text: string): { rec: Rec | null; problems:
 		work: f.work ?? '',
 		next: f.next ?? '',
 		preview: f.preview ?? '',
+		schemas: [],
 		summary,
 		notes,
 	};
@@ -175,6 +211,17 @@ function options(label: string, values: string[]): string {
 	return `<label>${label}<select data-filter="${label.toLowerCase()}"><option value="">all</option>${list}</select></label>`;
 }
 
+function fit(text: string): string {
+	const rows = text.split('\n');
+	const cols = Math.max(...rows.map((row) => [...row].length), 1);
+	return `--cols:${cols};--rows:${rows.length}`;
+}
+
+function side(recs: Rec[], areas: string[]): string {
+	const one = (area: string, label: string, n: number) => `<button type="button" data-area="${escape(area)}"${area ? '' : ' class="on"'}>${escape(label)} <b>${n}</b></button>`;
+	return `<nav class="side">${one('', 'All', recs.length)}${areas.map((area) => one(area, area, recs.filter((rec) => rec.area === area).length)).join('')}</nav>`;
+}
+
 function row(rec: Rec, ids: Set<string>, site: Site): string {
 	const from = dirname(rec.path).split('/').slice(1).join('/');
 	const next = rec.next && ids.has(rec.next) ? `<li>Next: <a href="#${escape(rec.next)}">${escape(rec.next)}</a></li>` : '';
@@ -187,9 +234,15 @@ function row(rec: Rec, ids: Set<string>, site: Site): string {
 	const pictures = linked.filter((link) => IMAGE.test(link));
 	const preview = rec.preview ? place(rec.preview, site) : '';
 	const first = designs[0] ? href(designs[0], from, site) : preview;
+	const drawn = rec.schemas[0];
 	const shot = preview
 		? `<a class="shot" href="${escape(first)}"><img loading="lazy" alt="" src="${escape(preview)}"></a>`
-		: `<div class="shot none">${escape(rec.kind)}</div>`;
+		: drawn
+			? `<div class="shot drawn" style="${fit(drawn.text)}"><pre>${escape(drawn.text)}</pre></div>`
+			: `<div class="shot none">${escape(rec.kind)}</div>`;
+	const figures = rec.schemas
+		.map((schema) => `<figure><pre>${escape(schema.text)}</pre><figcaption>${escape(schema.from)}</figcaption></figure>`)
+		.join('');
 	const open = designs
 		.map((link) => `<a class="open" href="${escape(href(link, from, site))}">Open ${escape(link.split('/').at(-1) ?? link)}</a>`)
 		.join('');
@@ -198,20 +251,20 @@ function row(rec: Rec, ids: Set<string>, site: Site): string {
 		.join('');
 	const rank = rec.rank === null ? '' : `<span class="rank">rank ${rec.rank}</span>`;
 	return [
-		`<article id="${escape(rec.id)}" data-area="${escape(rec.area)}" data-kind="${escape(rec.kind)}" data-decision="${escape(rec.decision)}" data-built="${escape(rec.built)}" data-date="${escape(rec.asOf)}" data-rank="${rec.rank ?? ''}" data-picture="${preview ? 'yes' : ''}" data-design="${designs.length ? 'yes' : ''}">`,
+		`<article id="${escape(rec.id)}" data-area="${escape(rec.area)}" data-kind="${escape(rec.kind)}" data-decision="${escape(rec.decision)}" data-built="${escape(rec.built)}" data-date="${escape(rec.asOf)}" data-rank="${rec.rank ?? ''}" data-picture="${preview || drawn ? 'yes' : ''}" data-design="${designs.length ? 'yes' : ''}">`,
 		shot,
 		`<h2>${escape(rec.title)}</h2>`,
 		`<p class="id">${escape(rec.id)} · ${escape(rec.asOf)}${rank}</p>`,
 		`<p class="chips"><span class="kind">${escape(rec.kind)}</span><span class="state ${slug(rec.decision)}">${escape(rec.decision)}</span><span class="state ${slug(rec.built)}">${escape(rec.built)}</span></p>`,
 		open ? `<p class="opens">${open}</p>` : '',
-		`<details><summary>Details</summary>${summary}<ul>${notes}${work}${next}</ul>${strip ? `<div class="strip">${strip}</div>` : ''}<p><a href="${escape(href(file, '', site))}">${escape(rec.id)}.md</a></p></details>`,
+		`<details><summary>Details</summary>${summary}<ul>${notes}${work}${next}</ul>${figures}${strip ? `<div class="strip">${strip}</div>` : ''}<p><a href="${escape(href(file, '', site))}">${escape(rec.id)}.md</a></p></details>`,
 		'</article>',
 	].join('');
 }
 
 const STYLE = `
 html{font-size:var(--editor-base,14px)}
-body{margin:0;padding:var(--editor-gap,1rem);background:var(--editor-stage,#000);color:var(--editor-text,#f3f3f0);font-family:var(--editor-sans,system-ui,sans-serif);font-size:var(--editor-font,1rem);line-height:1.45}
+body{margin:0;padding:var(--editor-gap,1rem);display:grid;grid-template-columns:11rem minmax(0,1fr);gap:calc(var(--editor-gap,1rem)*1.5);align-items:start;background:var(--editor-stage,#000);color:var(--editor-text,#f3f3f0);font-family:var(--editor-sans,system-ui,sans-serif);font-size:var(--editor-font,1rem);line-height:1.45}
 h1{font-size:var(--editor-title,1.15rem);margin:0 0 .3rem}
 a{color:inherit}
 p{margin:.4rem 0;max-width:46rem}
@@ -224,6 +277,20 @@ select option{color:#171916;background:#fff}
 input{min-width:14rem}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(21rem,1fr));gap:var(--editor-gap,1rem)}
 article{display:flex;flex-direction:column;gap:.35rem;min-width:0;padding:var(--editor-pad,.57rem);border:var(--editor-edge,1px) solid var(--editor-line,#3a4034);border-radius:var(--editor-radius,.36rem)}
+article:has(details[open]){grid-column:1/-1}
+article:has(details[open]) .shot{width:24rem;max-width:100%}
+.side{position:sticky;top:var(--editor-gap,1rem);display:grid;gap:.15rem}
+.side button{display:flex;justify-content:space-between;gap:.5rem;font:inherit;text-align:left;text-transform:capitalize;color:var(--editor-muted,#a7af9b);background:none;border:0;border-radius:var(--editor-radius,.36rem);height:var(--editor-row,2.15rem);padding:0 var(--editor-pad,.57rem);cursor:pointer}
+.side button:hover{background:var(--editor-hover,#f3f3f01a)}
+.side button.on{color:var(--editor-text,#f3f3f0);background:var(--editor-selected,#f3f3f029)}
+.side b{font-weight:400}
+pre{margin:0;font-family:ui-monospace,Consolas,monospace;line-height:1.25}
+.drawn{container-type:inline-size;display:grid;place-items:center}
+.drawn pre{font-size:min(calc(100cqw / (var(--cols) * .62)),calc(62.5cqw / (var(--rows) * 1.25)));color:var(--editor-muted,#a7af9b)}
+figure{margin:.6rem 0;padding:var(--editor-pad,.57rem);overflow-x:auto;border-radius:var(--editor-radius,.36rem);background:var(--editor-control,#f3f3f00f)}
+figure pre{font-size:var(--editor-small,.86rem)}
+figcaption{margin-top:.4rem;font-size:var(--editor-label,.72rem);color:var(--editor-muted,#a7af9b)}
+@media (max-width:52rem){body{grid-template-columns:minmax(0,1fr)}.side{position:static;display:flex;flex-wrap:wrap}}
 article:target{background:var(--editor-selected,#f3f3f029)}
 article p{margin:0}
 h2{font-size:var(--editor-font,1rem);font-weight:400;margin:.2rem 0 0}
@@ -235,6 +302,9 @@ h2{font-size:var(--editor-font,1rem);font-weight:400;margin:.2rem 0 0}
 .open{display:inline-flex;align-items:center;height:var(--editor-tree-row,1.8rem);padding:0 var(--editor-pad,.57rem);border-radius:var(--editor-radius,.36rem);background:var(--editor-pressed,#f3f3f0);color:var(--editor-pressed-text,#171916);font-size:var(--editor-small,.86rem);text-decoration:none}
 .strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(8rem,1fr));gap:.4rem;margin:.4rem 0}
 .strip img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top left;border-radius:var(--editor-radius,.36rem)}
+.pager{display:flex;justify-content:center;align-items:center;gap:var(--editor-gap,1rem);margin:calc(var(--editor-gap,1rem)*1.5) 0}
+.pager button{font:inherit;color:var(--editor-text,#f3f3f0);background:var(--editor-control,#f3f3f00f);border:0;border-radius:var(--editor-radius,.36rem);height:var(--editor-row,2.15rem);padding:0 var(--editor-gap,1rem);cursor:pointer}
+.pager button:disabled{opacity:.4;cursor:default}
 label.tick{display:flex;align-items:center;gap:.4rem;height:var(--editor-row,2.15rem)}
 label.tick input{min-width:0;height:auto}
 summary{cursor:pointer}
@@ -255,20 +325,32 @@ const SCRIPT = `
 if (matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'day';
 const rows = [...document.querySelectorAll('.cards article')];
 const ticks = [...document.querySelectorAll('[data-tick]')];
+const sides = [...document.querySelectorAll('.side button')];
+let area = '';
 const filters = [...document.querySelectorAll('[data-filter]')];
 const search = document.querySelector('[type=search]');
 const order = document.querySelector('[data-order]');
 const shown = document.querySelector('[data-shown]');
-function apply() {
+const size = document.querySelector('[data-size]');
+const pager = document.querySelector('.pager');
+const where = document.querySelector('[data-where]');
+let at = 0;
+function apply(keep) {
 	const words = search.value.toLowerCase().split(' ').filter(Boolean);
-	let n = 0;
-	for (const row of rows) {
+	const found = [...document.querySelectorAll('.cards article')].filter((row) => {
 		const text = row.textContent.toLowerCase();
-		const ok = filters.every((f) => !f.value || row.dataset[f.dataset.filter] === f.value) && words.every((w) => text.includes(w)) && ticks.every((t) => !t.checked || row.dataset[t.dataset.tick] === 'yes');
-		row.hidden = !ok;
-		if (ok) n += 1;
-	}
-	shown.textContent = n + ' of ' + rows.length;
+		return (!area || row.dataset.area === area) && filters.every((f) => !f.value || row.dataset[f.dataset.filter] === f.value) && words.every((w) => text.includes(w)) && ticks.every((t) => !t.checked || row.dataset[t.dataset.tick] === 'yes');
+	});
+	const per = Number(size.value) || found.length || 1;
+	const pages = Math.max(1, Math.ceil(found.length / per));
+	at = keep === true ? Math.min(at, pages - 1) : 0;
+	const from = at * per;
+	const on = new Set(found.slice(from, from + per));
+	for (const row of rows) row.hidden = !on.has(row);
+	shown.textContent = found.length + ' of ' + rows.length;
+	where.textContent = found.length ? (from + 1) + '–' + Math.min(from + per, found.length) + ' · page ' + (at + 1) + ' of ' + pages : 'nothing found';
+	pager.querySelector('[data-step="-1"]').disabled = at === 0;
+	pager.querySelector('[data-step="1"]').disabled = at >= pages - 1;
 }
 function sort() {
 	const by = order.value;
@@ -283,10 +365,22 @@ function sort() {
 		return a.id < b.id ? -1 : 1;
 	});
 	document.querySelector('.cards').append(...sorted);
+	apply();
 }
 for (const f of [...filters, ...ticks]) f.addEventListener('change', apply);
 search.addEventListener('input', apply);
+for (const b of sides) b.addEventListener('click', () => {
+	area = b.dataset.area;
+	for (const o of sides) o.classList.toggle('on', o === b);
+	apply();
+});
 order.addEventListener('change', sort);
+size.addEventListener('change', apply);
+for (const b of pager.querySelectorAll('[data-step]')) b.addEventListener('click', () => {
+	at += Number(b.dataset.step);
+	apply(true);
+	scrollTo(0, 0);
+});
 apply();
 `;
 
@@ -305,12 +399,13 @@ export function page(recs: Rec[], site: Site = LOCAL): string {
 		`<style>${STYLE}</style>`,
 		'</head>',
 		'<body>',
+		side(list, areas),
+		'<main>',
 		'<h1>Atlas</h1>',
 		`<p class="lead">Designs, concepts, architectures and prototypes, and what became of each. ${list.length} records. Written by scripts/atlas.ts from the records beside this file: change a record, not this page. <a href="${escape(href('README.md', '', site))}">How it works</a></p>`,
 		`<div class="tally">${tally(list, DECISIONS, (rec) => rec.decision)}</div>`,
 		`<div class="tally">${tally(list, BUILT, (rec) => rec.built)}</div>`,
 		'<div class="bar">',
-		options('Area', areas),
 		options('Kind', KINDS),
 		options('Decision', DECISIONS),
 		options('Built', BUILT),
@@ -318,11 +413,14 @@ export function page(recs: Rec[], site: Site = LOCAL): string {
 		'<label>Search<input type="search"></label>',
 		'<label class="tick"><input type="checkbox" data-tick="picture">With a picture</label>',
 		'<label class="tick"><input type="checkbox" data-tick="design">Opens as a page</label>',
+		'<label>Per page<select data-size><option>12</option><option selected>24</option><option>48</option><option>96</option><option value="0">all</option></select></label>',
 		'<span class="lead" data-shown></span>',
 		'</div>',
 		'<div class="cards">',
 		...list.map((rec) => row(rec, ids, site)),
 		'</div>',
+		'<div class="pager"><button type="button" data-step="-1">Back</button><span class="lead" data-where></span><button type="button" data-step="1">Next</button></div>',
+		'</main>',
 		`<script>${SCRIPT}</script>`,
 		'</body>',
 		'</html>',
@@ -344,6 +442,12 @@ export function read(root: string): { recs: Rec[]; problems: string[] } {
 			const got = record(path, text);
 			problems.push(...got.problems);
 			if (got.rec) {
+				for (const from of sources(got.rec)) {
+					if (!existsSync(join(root, from)) || !statSync(join(root, from)).isFile()) continue;
+					for (const drawn of schemas(readFileSync(join(root, from), 'utf8'))) {
+						if (got.rec.schemas.length < SCHEMAS) got.rec.schemas.push({ from, text: drawn });
+					}
+				}
 				recs.push(got.rec);
 				bodies.set(path, parse(text)?.body ?? '');
 			}
