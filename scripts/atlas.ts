@@ -1,6 +1,7 @@
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Marked } from 'marked';
 
 export const KINDS = ['visual design', 'concept', 'architecture', 'prototype', 'research', 'reference'];
 export const DECISIONS = ['unreviewed', 'candidate', 'chosen', 'parked', 'rejected', 'superseded'];
@@ -179,19 +180,14 @@ export function href(link: string, from: string, site: Site): string {
 }
 
 export function inline(text: string, from: string, site: Site = LOCAL): string {
-	let out = '';
-	let rest = text;
-	for (;;) {
-		const m = /\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest);
-		if (!m) break;
-		out += `${code(rest.slice(0, m.index))}<a href="${escape(href(m[2], from, site))}">${code(m[1])}</a>`;
-		rest = rest.slice(m.index + m[0].length);
-	}
-	return out + code(rest);
-}
-
-function code(text: string): string {
-	return escape(text).replace(/`([^`]+)`/g, '<code>$1</code>');
+	const md = new Marked({
+		gfm: true,
+		walkTokens(token) {
+			if (token.type === 'link') token.href = href(token.href, from, site);
+			if (token.type === 'html') Object.assign(token, { type: 'text', text: escape(token.raw), tokens: undefined });
+		},
+	});
+	return String(md.parseInline(text));
 }
 
 function slug(value: string): string {

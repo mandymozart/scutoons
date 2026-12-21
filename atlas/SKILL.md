@@ -55,7 +55,7 @@ Open work is not a record: it stays in GitHub issues.
 
 ## Finish
 
-1. `npm run atlas` writes `atlas/index.html` again.
+1. `npm run atlas` writes `atlas/index.html` again. In a fresh checkout run `npm ci --prefix scripts` once before it.
 2. `npm run check:atlas` must pass: the form, every link, the page.
 3. Commit the record, the material and the page together, in the same commit as the decision line or the build it
    records (RULES K3). Name the record in the issue's **Docs:** line.

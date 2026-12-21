@@ -93,6 +93,10 @@ npm run atlas          write index.html again after a record changed
 npm run check:atlas    the records keep their form, every link leads somewhere, the page is current
 ```
 
+A record's sentences and bullet lines are Markdown; the page renders them with `marked` (bold, emphasis, code, links).
+That is the generator's one package: a fresh checkout runs `npm ci --prefix scripts` once (`Cannot find package
+'marked'` means it is missing).
+
 The page is public: on a push to `main` that changes a record, `.github/workflows/atlas.yml` writes it again for GitHub
 Pages (`scripts/atlas.ts --site`), with every link leading to the file in the repository. Every record is public, as the
 repository is.

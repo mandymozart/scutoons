@@ -11,6 +11,8 @@ on:
       - 'deck/outlet/assets/**'
       - 'shared/tokens/**'
       - 'scripts/atlas.ts'
+      - 'scripts/package.json'
+      - 'scripts/package-lock.json'
       - '.github/workflows/atlas.yml'
   workflow_dispatch:
 
@@ -34,6 +36,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm ci --prefix scripts --no-audit --no-fund
       - run: node --experimental-transform-types --no-warnings scripts/atlas.ts --site "$RUNNER_TEMP/atlas" "https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/"
       - uses: actions/upload-pages-artifact@v3
         with:

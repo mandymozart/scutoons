@@ -103,6 +103,7 @@ test('a note becomes safe html with links that work from the page', () => {
 		'a &lt;b&gt; <a href="../agents/research/NAV.md">NAV.md</a> and <code>x</code>',
 	);
 	assert.equal(inline('[web](https://e.org/a)', 'creator'), '<a href="https://e.org/a">web</a>');
+	assert.equal(inline('**bold** *soft* ~~gone~~ `a<b`', 'creator'), '<strong>bold</strong> <em>soft</em> <del>gone</del> <code>a&lt;b</code>');
 });
 
 test('the page lists every record with its states and is the same on every run', () => {

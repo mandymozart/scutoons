@@ -1,0 +1,8 @@
+{
+	"name": "scutoons-scripts",
+	"private": true,
+	"type": "module",
+	"devDependencies": {
+		"marked": "18.4.2"
+	}
+}
