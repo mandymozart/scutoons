@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,6 +23,9 @@ export type Rec = {
 	summary: string;
 	notes: string[];
 };
+
+export type Site = { base: string; tokens: string };
+export const LOCAL: Site = { base: '', tokens: '../shared/tokens/editor.css' };
 
 export type Parsed = { fields: Record<string, string>; body: string };
 
@@ -121,14 +124,20 @@ export function escape(text: string): string {
 	return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
-export function inline(text: string, from: string): string {
+export function href(link: string, from: string, site: Site): string {
+	if (/^[a-z]+:/i.test(link)) return link;
+	const local = normalize(join(from, link)).replaceAll('\\', '/');
+	if (!site.base) return local;
+	return site.base + normalize(join('atlas', local)).replaceAll('\\', '/');
+}
+
+export function inline(text: string, from: string, site: Site = LOCAL): string {
 	let out = '';
 	let rest = text;
 	for (;;) {
 		const m = /\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest);
 		if (!m) break;
-		const href = /^[a-z]+:/i.test(m[2]) ? m[2] : normalize(join(from, m[2])).replaceAll('\\', '/');
-		out += `${code(rest.slice(0, m.index))}<a href="${escape(href)}">${code(m[1])}</a>`;
+		out += `${code(rest.slice(0, m.index))}<a href="${escape(href(m[2], from, site))}">${code(m[1])}</a>`;
 		rest = rest.slice(m.index + m[0].length);
 	}
 	return out + code(rest);
@@ -155,17 +164,17 @@ function options(label: string, values: string[]): string {
 	return `<label>${label}<select data-filter="${label.toLowerCase()}"><option value="">all</option>${list}</select></label>`;
 }
 
-function row(rec: Rec, ids: Set<string>): string {
+function row(rec: Rec, ids: Set<string>, site: Site): string {
 	const from = dirname(rec.path).split('/').slice(1).join('/');
 	const next = rec.next && ids.has(rec.next) ? `<li>Next: <a href="#${escape(rec.next)}">${escape(rec.next)}</a></li>` : '';
 	const work = rec.work ? `<li>Work: ${escape(rec.work)}</li>` : '';
-	const notes = rec.notes.map((note) => `<li>${inline(note, from)}</li>`).join('');
-	const summary = rec.summary ? `<p>${inline(rec.summary, from)}</p>` : '';
+	const notes = rec.notes.map((note) => `<li>${inline(note, from, site)}</li>`).join('');
+	const summary = rec.summary ? `<p>${inline(rec.summary, from, site)}</p>` : '';
 	const file = rec.path.split('/').slice(1).join('/');
 	return [
 		`<tr id="${escape(rec.id)}" data-area="${escape(rec.area)}" data-kind="${escape(rec.kind)}" data-decision="${escape(rec.decision)}" data-built="${escape(rec.built)}" data-date="${escape(rec.asOf)}" data-rank="${rec.rank ?? ''}">`,
 		`<td class="rank">${rec.rank ?? ''}</td>`,
-		`<td><details><summary>${escape(rec.title)}</summary>${summary}<ul>${notes}${work}${next}</ul><p><a href="${escape(file)}">${escape(rec.id)}.md</a></p></details><span class="id">${escape(rec.id)}</span></td>`,
+		`<td><details><summary>${escape(rec.title)}</summary>${summary}<ul>${notes}${work}${next}</ul><p><a href="${escape(href(file, '', site))}">${escape(rec.id)}.md</a></p></details><span class="id">${escape(rec.id)}</span></td>`,
 		`<td>${escape(rec.kind)}</td>`,
 		`<td><span class="state ${slug(rec.decision)}">${escape(rec.decision)}</span></td>`,
 		`<td><span class="state ${slug(rec.built)}">${escape(rec.built)}</span></td>`,
@@ -243,7 +252,7 @@ order.addEventListener('change', sort);
 apply();
 `;
 
-export function page(recs: Rec[]): string {
+export function page(recs: Rec[], site: Site = LOCAL): string {
 	const list = ordered(recs);
 	const ids = new Set(list.map((rec) => rec.id));
 	const areas = [...new Set(list.map((rec) => rec.area))].sort();
@@ -254,12 +263,12 @@ export function page(recs: Rec[]): string {
 		'<meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1">',
 		'<title>Atlas</title>',
-		'<link rel="stylesheet" href="../shared/tokens/editor.css">',
+		`<link rel="stylesheet" href="${escape(site.tokens)}">`,
 		`<style>${STYLE}</style>`,
 		'</head>',
 		'<body>',
 		'<h1>Atlas</h1>',
-		`<p class="lead">Designs, concepts, architectures and prototypes, and what became of each. ${list.length} records. Written by scripts/atlas.ts from the records beside this file: change a record, not this page. <a href="README.md">How it works</a></p>`,
+		`<p class="lead">Designs, concepts, architectures and prototypes, and what became of each. ${list.length} records. Written by scripts/atlas.ts from the records beside this file: change a record, not this page. <a href="${escape(href('README.md', '', site))}">How it works</a></p>`,
 		`<div class="tally">${tally(list, DECISIONS, (rec) => rec.decision)}</div>`,
 		`<div class="tally">${tally(list, BUILT, (rec) => rec.built)}</div>`,
 		'<div class="bar">',
@@ -274,7 +283,7 @@ export function page(recs: Rec[]): string {
 		'<table>',
 		'<thead><tr><th>Rank</th><th>Record</th><th>Kind</th><th>Decision</th><th>Built</th><th>As of</th></tr></thead>',
 		'<tbody>',
-		...list.map((rec) => row(rec, ids)),
+		...list.map((rec) => row(rec, ids, site)),
 		'</tbody>',
 		'</table>',
 		`<script>${SCRIPT}</script>`,
@@ -320,10 +329,29 @@ export function run(root: string, check: boolean): { problems: string[]; count: 
 	return { problems, count: recs.length };
 }
 
+export function publish(root: string, out: string, base: string): { problems: string[]; count: number } {
+	const { recs, problems } = read(root);
+	if (problems.length) return { problems, count: recs.length };
+	mkdirSync(out, { recursive: true });
+	copyFileSync(join(root, 'shared', 'tokens', 'editor.css'), join(out, 'editor.css'));
+	writeFileSync(join(out, 'index.html'), page(recs, { base, tokens: 'editor.css' }));
+	return { problems, count: recs.length };
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-	const check = process.argv.includes('--check');
-	const { problems, count } = run(resolve(dirname(fileURLToPath(import.meta.url)), '..'), check);
+	const args = process.argv.slice(2);
+	const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+	const check = args.includes('--check');
+	const site = args.indexOf('--site');
+	const out = site < 0 ? '' : args[site + 1];
+	const base = site < 0 ? '' : args[site + 2];
+	if (site >= 0 && (!out || !base)) {
+		console.error('usage: atlas.ts --site <folder> <address of the repository files, ending in />');
+		process.exit(2);
+	}
+	const { problems, count } = site < 0 ? run(root, check) : publish(root, resolve(out), base);
 	for (const problem of problems) console.error(problem);
 	if (problems.length) process.exit(1);
-	console.log(check ? `atlas: ${count} records, the page is current` : `atlas: ${count} records, atlas/index.html written`);
+	const done = site >= 0 ? `the site written to ${out}` : check ? 'the page is current' : 'atlas/index.html written';
+	console.log(`atlas: ${count} records, ${done}`);
 }

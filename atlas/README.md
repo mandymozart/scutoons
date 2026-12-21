@@ -74,6 +74,10 @@ npm run atlas          write index.html again after a record changed
 npm run check:atlas    the records keep their form, every link leads somewhere, the page is current
 ```
 
+The page is public: on a push to `main` that changes a record, `.github/workflows/atlas.yml` writes it again for GitHub
+Pages (`scripts/atlas.ts --site`), with every link leading to the file in the repository. Every record is public, as the
+repository is.
+
 `check:atlas` is part of `npm run check`. It fails on a missing field, a state that is not in the tables above, an id
 that does not match its file and folder, a `next` that names no record, a link that leads nowhere and a stale page.
 

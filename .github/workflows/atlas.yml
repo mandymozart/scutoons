@@ -1,0 +1,39 @@
+name: atlas
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'atlas/**'
+      - 'scripts/atlas.ts'
+      - 'shared/tokens/editor.css'
+      - '.github/workflows/atlas.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: atlas
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --experimental-transform-types --no-warnings scripts/atlas.ts --site "$RUNNER_TEMP/atlas" "https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/atlas
+      - id: deploy
+        uses: actions/deploy-pages@v4

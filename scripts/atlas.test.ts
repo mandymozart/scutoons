@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { across, inline, links, ordered, page, parse, record, type Rec } from './atlas.ts';
+import { across, href, inline, links, ordered, page, parse, record, type Rec } from './atlas.ts';
 
 const TEXT = [
 	'---',
@@ -116,4 +116,16 @@ test('the page lists every record with its states and is the same on every run',
 	assert.match(html, /<a href="creator\/creator\.nav\.d\.md">/);
 	assert.ok(html.indexOf('id="creator.workspace-host"') < html.indexOf('id="creator.nav.d"'));
 	assert.doesNotMatch(html, /\d{4}-\d{2}-\d{2}T/);
+});
+
+test('on the public site every repository link goes to the repository, the tokens sit beside the page', () => {
+	const site = { base: 'https://example.org/repo/blob/main/', tokens: 'editor.css' };
+	assert.equal(href('../../agents/research/NAV.md', 'creator', site), 'https://example.org/repo/blob/main/agents/research/NAV.md');
+	assert.equal(href('creator/creator.nav.d.md', '', site), 'https://example.org/repo/blob/main/atlas/creator/creator.nav.d.md');
+	assert.equal(href('https://e.org/a', 'creator', site), 'https://e.org/a');
+	const html = page([rec({ next: '' })], site);
+	assert.match(html, /<link rel="stylesheet" href="editor\.css">/);
+	assert.match(html, /href="https:\/\/example\.org\/repo\/blob\/main\/atlas\/README\.md"/);
+	assert.match(html, /href="https:\/\/example\.org\/repo\/blob\/main\/agents\/research\/NAV\.md"/);
+	assert.doesNotMatch(html, /href="\.\.\//);
 });
