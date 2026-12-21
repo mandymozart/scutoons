@@ -7,6 +7,8 @@ GitHub issues and the board.
 Areas so far: [creator](creator/) · [deck](deck/) · [xr](xr/) · [platform](platform/) · [reader](reader/) ·
 [items](items/) · [characters](characters/) · [story](story/) · [map](map/).
 
+How to add or update a record, step by step: [SKILL.md](SKILL.md).
+
 ## A record
 
 ```
