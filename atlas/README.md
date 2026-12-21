@@ -114,7 +114,11 @@ git grep -h '^rank: [0-9]' -- atlas/ | sort
 Started 2026-12-20 (#1285). 141 records: every area's top-level research documents, the redesign laps, the draft
 folders and the prototypes, read from each source's first line, the decision files and the issues' state on that
 day. `as_of` is the date of the evidence, often the source's own status date: an old `as_of` means the state was not
-checked since, and `not established` means nobody looked. They are not yet confirmed by the owner.
+checked since.
+
+On 2026-12-21 the owner delegated one review to Astra (GPT-6.3): every record got a `rank` (1–141) and every
+`unreviewed` and `not established` state was settled from the decision files, the issues and the code. A state set in
+that review says so in the record's Decision line; it is Astra's judgement, not the owner's words.
 
 Without a record: the papers below `redesign/lap2/` and `lap3/` that only carry a lap's notes, reviews and lane logs,
 and the tools that are not prototypes (`tools/mcp`, `tools/figma-bridge`, `tools/vinyl3d`, `tools/clock-measure`,
