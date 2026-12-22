@@ -91,19 +91,41 @@ Before lifting the start gate, stop independent writers and reconcile each ticke
 
 ### Capacity forecast
 
-Fleet estimate on 2026-12-22: 13 open tickets, 427 summed worker minutes (sum of p80s 1,122), 12.2M new tokens (28.0M). Per ticket, median/p80 minutes: M 32/90, UI 5/9, E2 89/195, G2 read-only 13/18. These are historical proxies, not quotes for the assigned models. M and L use SCUTOONS Opus history; UI and G2 rely on Agents samples. No credit yet for either manual branch.
+**22 December 2026, before start.** Earlier work on #1272 (5,756 active seconds, 167,474 new tokens) and #1273 (0 seconds recorded, 36,729 new tokens) predates the order. Zero recorded seconds does not prove zero effort. Preserve this history separately. Budget the remaining checks on the two existing branches, not another implementation. Re-estimate if either repair needs replacing.
 
-With integration time and owner waits excluded, A and B run together. Reach UI review after 37/99 minutes, R review after 69/189 and the first encounter after 165/459. The longest timed dependency chain goes through A → UI → R → C → D → E1 → E2 → G2 (299/762), not the ticket-count path through F. Story edits to `deck/ui/src/story_editor/`, `deck/editor/src/story/` and `deck/story/src/flow.rs` serialize E and F. When both gestures are approved, do F1/F2 first so G1 can overlap E1/E2. Otherwise take the approved work. G2 checks the combined result last.
+The original planning snapshot was 427 worker minutes and 12.2M new tokens (1,122 and 28.0M at the slower settings). It used default model and size groups, including unrelated reviews from Agents. In Progress, the project-only medium benchmark was 32 minutes (33 timed tickets) and 761,222 new tokens (67 tickets). There was no measured SCUTOONS read-only sample for #1283. Neither estimate measures completion.
 
-| Offered lanes | Peak busy | Worker utilization (median / slower) | Elapsed worker minutes (median / slower) |
+**Revised basis:** [named comparisons](first-production.order.json) from `GET /api/ticket-records?project=scutoons&order=deck-unification`, verified against the Agents #504 calculation. Each row uses four or five merged, individually booked tickets with positive, complete time and new-token counts. The similarities are judgments about the remaining task, not matches on model or routing size. #1283 uses short inventory and planning reports as a weak proxy for reviewing evidence, **not** the live demonstration itself. Compare again at start. Agents versions before #504 ignore `estimate_peers`.
+
+| Ticket | Remaining work / comparison | Earlier SCUTOONS tickets | Active min | New tokens (k) |
+|---|---|---|---:|---:|
+| #1272 | Recovery, competing saves and validation | 706, 789, 815, 1085 | 36 / 54 | 474 / 821 |
+| #1273 | Replay reader probes and check failures | 789, 815, 1041, 1091 | 19 / 28 | 569 / 1,103 |
+| #1274 | Native controls, text entry and replay | 655, 656, 796, 1131, 1132 | 23 / 26 | 436 / 560 |
+| #1295 | Reader integration and WASM first-page comparison | 515, 1086, 1090, 1092 | 87 / 150 | 471 / 2,691 |
+| #1275 | Placement controls and saved identity | 656, 796, 1082, 1083, 1085 | 28 / 40 | 598 / 821 |
+| #1276 | Text input, anchors and locale preservation | 656, 706, 1085, 1131, 1132 | 23 / 45 | 508 / 560 |
+| #1277 | Author-to-reader round trip | 515, 706, 1086, 1091 | 54 / 150 | 651 / 2,691 |
+| #1278 | Project the saved link into the canvas | 1082, 1197, 1202, 1205 | 49 / 78 | 610 / 819 |
+| #1280 | Edit the same link from both views | 1084, 1197, 1199, 1205 | 74 / 347 | 1,341 / 1,962 |
+| #1279 | Stable choice data and conditional routes | 706, 1082, 1084, 1090, 1199 | 42 / 54 | 508 / 1,863 |
+| #1281 | Regression and saved-encounter checks | 789, 793, 815, 1041 | 25 / 31 | 380 / 1,103 |
+| #1282 | Sequence, reader and show integration | 515, 686, 1041, 1090, 1091 | 31 / 33 | 698 / 960 |
+| #1283 | Review paired evidence only | 654, 703, 1081, 1116 | 11 / 14 | 177 / 516 |
+
+Pairs are median / nearest-rank P80 per metric. With four observations the latter is the maximum: #1199 drives the 347-minute case for #1280. Sums of ticket percentiles are scenarios, **not** percentiles of the order. Before display rounding: 502 / 1,050 worker minutes, 7,419,566 / 16,471,742 new tokens and $119.21 / $218.42 historical list-price equivalents. These are not bills, subscription allocations or allowance readings.
+
+A and B can overlap. Reach UI review at 59 / 80 minutes, the reader comparison at 146 / 230, and the first phone handoff at 251 / 465. Dependencies alone take at least 385 / 904 minutes through A → UI → R → C → D → E1 → E2 → G2. E and F both edit `deck/ui/src/story_editor/`, `deck/editor/src/story/` and `deck/story/src/flow.rs`. In file order they serialize, yielding 483 / 1,022 minutes with two workers. When both gestures are approved, prefer F1/F2 first: G1 can then overlap E1/E2, saving 31 / 33 minutes. The table uses that overlap.
+
+| Offered lanes | Peak busy | Worker utilization (median / slower) | Elapsed minutes (median / slower) |
 |---|---|---|---|
-| 1 | 1 | 100% / 100% | 427 / 1,122 |
-| 2 | 2 | 59% / 60% | 363 / 942 |
-| 3 | 2 | 39% / 40% | 363 / 942 |
-| 6 | 2 | 20% / 20% | 363 / 942 |
-| 9 | 2 | 13% / 13% | 363 / 942 |
+| 1 | 1 | 100% / 100% | 502 / 1,050 |
+| 2 | 2 | 56% / 53% | 452 / 989 |
+| 3 | 2 | 37% / 35% | 452 / 989 |
+| 6 | 2 | 19% / 18% | 452 / 989 |
+| 9 | 2 | 12% / 12% | 452 / 989 |
 
-Recommend two concurrent slots, not three reservations. Story occupies 318/834 minutes, Reader 64/180 and Live 45/108 on successive assignments. The overlap assumes eligible watchers and independent device locks; verify Furby, Airbender and Video Station at start. Extra capacities are hypothetical. A shared lock or unavailable watcher can serialize work. Add actual review, integration, per-epic builds, final verification and owner waits to these lower bounds; durations are unknown. Reforecast after reconciliation and model selection. No calendar ETA or allowance follows from these numbers.
+Recommend two concurrent slots, not three reservations. Story occupies 354/825 minutes, Reader 106/178 and Live 42/47 on successive assignments. The overlap assumes eligible watchers and independent device locks; verify Furby, Airbender and Video Station at start. Extra capacities are hypothetical. A shared lock or unavailable watcher can serialize work. Add integration, per-epic builds, final verification and owner review and demonstration waits separately; durations are unknown. No calendar ETA follows from these numbers.
 
 ## Cross-media acceptance test
 
