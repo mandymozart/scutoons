@@ -7,7 +7,11 @@ GitHub issues and the board.
 Areas so far: [creator](creator/) · [deck](deck/) · [xr](xr/) · [platform](platform/) · [reader](reader/) ·
 [items](items/) · [characters](characters/) · [story](story/) · [map](map/).
 
-How to add or update a record, step by step: [SKILL.md](SKILL.md).
+Use the [shared Agents Atlas workflow](../.agents/skills/atlas/SKILL.md) with SCUTOONS rule K3.
+Keep documents, pictures and HTML drafts in `agents/research/` and decision evidence in `agents/decisions/`.
+Link every HTML draft under Material. For a draft without a screenshot, render at 1440 x 900 and save a
+960-pixel-wide preview in `atlas/previews/<id>.jpg`. Commit the record, material and regenerated page
+with the decision or implementation. Name the record in the issue's **Docs:** line.
 
 ## A record
 

@@ -2,6 +2,8 @@
 
 OpenCode sessions follow the same law book as every other agent. Start with `CLAUDE.md` (it gives the start-up order), then `agents/RULES.md` (the law book) and `agents/HANDOVER.md` (the current state). Keep context small: grep and targeted reads, never whole files.
 
+For planning, design, drafts, research, prototypes and outcome changes, follow the [Atlas entry point](.agents/skills/atlas/SKILL.md) in the same session.
+
 For planned multi-agent work, follow the [order](C:/Development/agents/skills/coding/with-project-management/order/SKILL.md) and [shepherd](C:/Development/agents/skills/coding/with-project-management/shepherd/SKILL.md) cards.
 
 ## Model selection while using OpenCode
