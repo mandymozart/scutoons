@@ -4,6 +4,7 @@ The owner's words, one line each, newest first, append-only (how: agents/DECISIO
 Keys here: `[reader]` 47 the reader app · `[ui]` 19 UI design rules · `[fx]` 11 FX and sound effects · `[design]` 9 design system · `[pwa]` 10 PWA and push
 
 ## 2026-12
+- 2026-12-21 · reader deck · [reader] **Preserve browser reading flow and loading; add Deck capabilities when the composition uses them.** Owner: “already got read good flow and loading logics etc in the browser reader.” · “slice is only a nessecity for webtoons. not a dramaturgical or creative cincept.” → #1266, research/FIRST-PRODUCTION-RECUT.md
 - 2026-12-03 · creator PWA · [pwa] superseded, owner 2026-12-03: the creator loses its PWA – service worker, manifest / install prompt and its web push; the creator kinds of the 2026-10-18 team-push decision are superseded, while the reader and embassy push stay · "get rid of the creator Pwa" · → #672
 
 ## 2026-10

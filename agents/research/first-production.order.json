@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "order": "first-production",
+  "title": "First Production",
+  "project": "scutoons",
+  "repo": "mandymozart/scutoons",
+  "board": {"owner": "mandymozart", "number": 3},
+  "plan": "agents/research/FIRST-PRODUCTION-REVIEW.md",
+  "base": "order/first-production",
+  "build": {"every": "epic"},
+  "holds": [{"epic": 1270}, {"epic": 1271}],
+  "stages": [
+    {"id": "A", "name": "Keep existing artwork, events and translations together", "epic": 1270, "tickets": [1272], "needs": [], "lane": "codex-a"},
+    {"id": "B", "name": "Verify item taps in the reader and probe choices", "epic": 1270, "tickets": [1273], "needs": [], "lane": "devin-a"},
+    {"id": "UI", "name": "Demonstrate editing and returning from preview in native Story", "epic": 1270, "tickets": [1274], "needs": ["A"], "lane": "codex-a"},
+    {"id": "R", "name": "Reveal translated text across images without delaying reading", "epic": 1270, "tickets": [1295], "needs": ["UI", "B"], "lane": "devin-a"},
+    {"id": "C", "name": "Place items and letter directly in Story", "epic": 1270, "tickets": [1275, 1276], "needs": ["R"], "lane": "codex-a"},
+    {"id": "D", "name": "Author, read and revise a tap-to-reveal encounter", "epic": 1270, "tickets": [1277], "needs": ["B", "C"], "lane": "codex-a"},
+    {"id": "E1", "name": "Trace the saved reveal in Spores", "epic": 1271, "tickets": [1278], "needs": ["D"], "lane": "codex-a"},
+    {"id": "E2", "name": "Retarget the same reveal from either view", "epic": 1271, "tickets": [1280], "needs": ["E1"], "lane": "codex-a"},
+    {"id": "F1", "name": "Author two distinct choice outcomes", "epic": 1271, "tickets": [1279], "needs": ["B", "D"], "lane": "codex-a"},
+    {"id": "F2", "name": "Independently make and revise another encounter", "epic": 1271, "tickets": [1281], "needs": ["F1"], "lane": "codex-a"},
+    {"id": "G1", "name": "Connect the authored choice to live cues", "epic": 1271, "tickets": [1282], "needs": ["F2"], "lane": "codex-b"},
+    {"id": "G2", "name": "Verify the revised encounter in both media", "epic": 1271, "tickets": [1283], "needs": ["E2", "G1"], "lane": "codex-b", "kind": "read-only"}
+  ],
+  "lanes": [
+    {
+      "id": "codex-a", "agent": "Codex", "builders": 1,
+      "files": [
+        "deck/ui/src/story_editor.rs", "deck/ui/src/story_editor/", "deck/editor/src/story.rs", "deck/editor/src/story/",
+        "deck/editor/src/library.rs", "deck/kit/src/base/text.rs", "deck/kit/src/editor/text_box.rs",
+        "deck/story/src/story.rs", "deck/story/src/lettering.rs", "deck/story/src/text_box.rs",
+        "deck/story/src/flow.rs", "deck/story/src/reach.rs", "deck/story/src/vn.rs",
+        "deck/spores/src/", "scripts/dev/story-reader-check.mjs"
+      ]
+    },
+    {
+      "id": "devin-a", "agent": "Devin", "builders": 1,
+      "files": [
+        "viewer/test/vn-safety.test.ts", "deck/story/src/validate/group.rs",
+        "scripts/dev/chain-vn-check.mjs", "scripts/dev/item-events-check.mjs", "scripts/dev/item-only-check.mjs",
+        "deck/sequence/src/", "deck/sequence-web/src/lib.rs", "viewer/src/lib/sequence-core.ts",
+        "viewer/src/lib/components/toon/slice.svelte", "viewer/test/sequence-core.test.ts"
+      ]
+    },
+    {
+      "id": "codex-b", "agent": "Codex", "builders": 1,
+      "files": ["deck/show/src/", "deck/show/tests/", "deck/editor/src/show/", "deck/space/src/linked.rs", "viewer/test/reader-session.test.ts"]
+    }
+  ],
+  "gates": [
+    {"id": "agents-ready", "text": "Wait for BOTH Agents orders to finish and release their runs: Delta vs GitHub (agents#400, fleet-workspace), then Model Assignment UI (agents#441, model-preferences). Check both finished records in Progress, not just idle lanes or closed tickets. Record evidence on #1266. No early dispatch.", "blocks": ["A", "B", "UI", "R"]},
+    {"id": "start", "text": "Owner starts First Production after the Agents handoff. Verify release proof and approved canary (agents#371/#362), test-first worker instructions, settings and estimate. Use a cheap eligible shepherd, no paid overage. Reconcile #1272/#1273 with order/first-production before assigning work.", "blocks": ["A", "B", "UI", "R"]},
+    {"id": "story-design", "text": "Owner accepts the native #1274 desktop replay: two instances, in-place lettering, target selection and return from preview. Browser drawings alone do not pass. Agree device and comparison limits for #1295.", "blocks": ["R"]},
+    {"id": "reader-contract", "text": "Review #1272 recovery, #1273 item-only evidence and the #1295 comparison. Require one shared reveal across images, normal first-page loading and no extra runtime for a flat strip before production editing.", "blocks": ["C"]},
+    {"id": "encounter", "text": "Owner confirms the saved and revised encounter from #1277 works unaided.", "blocks": ["E1", "F1"]},
+    {"id": "weave-design", "text": "Owner approves the gesture for editing the same reveal in Spores.", "blocks": ["E1"]},
+    {"id": "choice-design", "text": "Review #1273 choice evidence and obtain owner approval of the two-answer interaction.", "blocks": ["F1"]},
+    {"id": "live-run", "text": "Owner approves the isolated linked-reader and live outlet demonstration. No public release.", "blocks": ["G1"]},
+    {"id": "live-evidence", "text": "Verify the epic build on the combined #1280 and #1282 revision. Owner supplies paired reader and stage evidence on that revision, including both answers and the edit/retest, for read-only review.", "blocks": ["G2"]}
+  ]
+}
