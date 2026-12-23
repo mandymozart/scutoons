@@ -140,7 +140,6 @@ impl Story {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn timeline_pending(&self, target: &DraftTarget) -> bool {
         self.edits.pending.contains_key(target)
     }
