@@ -1,6 +1,9 @@
 use super::*;
 use serde_json::json;
 
+#[path = "slice_tests.rs"]
+mod slice_tests;
+
 fn chapter() -> ChapterKey {
     ChapterKey { toon: "catpope".into(), number: 3 }
 }
@@ -727,7 +730,7 @@ fn the_page_adds_moves_and_removes_slices_through_the_chapter_draft() {
     let slices = saves[0].content["scenes"][0]["representations"][2]["slices"].as_array().unwrap();
     assert_eq!(slices.len(), 3);
     assert_eq!(slices[1], json!({ "width": 390, "height": 624 }), "a new slice stands empty at the standard's size");
-    story.finish_fixture_timeline_saves();
+    story.finish_timeline_save(saves.into_iter().next().unwrap(), Ok(1));
     let page = story.page().unwrap();
     assert_eq!(page.slices.len(), 3);
     assert!(matches!(page.slices[1].shows, deck_story::story::SliceShows::Empty));
@@ -739,13 +742,16 @@ fn the_page_adds_moves_and_removes_slices_through_the_chapter_draft() {
     story.finish_fixture_timeline_saves();
     assert!(story.page().unwrap().slices[0].value.get("image").is_none());
     assert_eq!(story.page().unwrap().slices[1].image, Some("catpope/3/25-1.webp"));
-    // a remove splices the slice out; the focus lands on the slice that took its place
+    // Keep the picture, but allow removing the empty slice before it.
     story.page_press(PagePress::Remove(1));
     assert!(matches!(story.focused, Some(Pick::Slice(ref key)) if key.index == 1));
+    assert!(story.take_timeline_saves().is_empty());
+    story.page_press(PagePress::Remove(0));
+    assert!(matches!(story.focused, Some(Pick::Slice(ref key)) if key.index == 0));
     story.finish_fixture_timeline_saves();
     let page = story.page().unwrap();
     assert_eq!(page.slices.len(), 2);
-    assert!(page.slices.iter().all(|slice| slice.image.is_none()));
+    assert_eq!(page.slices[0].image, Some("catpope/3/25-1.webp"));
     // removing the last slice of a page drops the focus
     story.pick(Pick::Scene("story-28".into()));
     story.pick(Pick::Representation("scene-28".into()));
