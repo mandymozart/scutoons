@@ -1,10 +1,7 @@
-//! The Canvas float's wildcard details and a master's try-on (#1176 unit 2): the host shows what the core returns.
 use super::*;
 use crate::story::replay::wildcards::{store_master, MASTER};
 use deck_ui::story_editor::{ChapterKey, Pick};
 
-/// The wildcards fixture's chapter open, the master stored and used as the instance of `story-fixture/render`,
-/// the slot selected.
 fn story() -> Story {
     let mut story = Story::default();
     story.load_fixture(include_str!("../../../ui/src/story_editor/fixtures/wildcards.json")).unwrap();
@@ -47,14 +44,12 @@ fn a_master_opened_with_no_slot_reads_unresolved_refuses_run_and_offers_the_slot
     assert!(matches!(offer.as_slice(), [(HeadButton::TryOn, result_master::TRY_ON)]), "the try-on where Run would be");
     assert!(canvas.read_only(&mut story));
     assert_eq!(story.status.as_deref(), Some(result_master::READ_ONLY));
-    // the by-hand play is refused with the core's sentence: the wildcards stand for nothing here
     let fire = canvas.run_end().expect("the master keeps its by-hand event");
     canvas.fire(&mut story, fire);
     assert_eq!(
         story.status.as_deref(),
         Some("This scene's canon, This slot stand for nothing without a slot: pick a slot to try it on.")
     );
-    // the try-on lists the slot that uses it; choosing it opens the canvas there
     assert!(canvas.offer_try_on(&mut story, (0.0, 0.0)));
     let rows: Vec<_> = canvas.menu.as_ref().unwrap().rows.iter().map(|(_, a)| a.clone()).collect();
     let [Action::TryOn(slot)] = rows.as_slice() else { panic!("one try-on row") };
@@ -80,8 +75,6 @@ fn a_master_without_wildcards_offers_no_try_on_and_its_right_click_says_it_is_sh
     assert_eq!(story.status.as_deref(), Some(result_master::READ_ONLY));
 }
 
-/// MASTERS.md rule 7: the editor sends its gesture to the core, which lays an added spore over the master and makes a
-/// copy of the slot's canvas for a change of the master's own weave – one undo step each.
 #[test]
 fn taking_out_a_masters_spore_on_an_instance_makes_the_slots_canvas_a_copy() {
     let mut story = story();
@@ -101,7 +94,6 @@ fn taking_out_a_masters_spore_on_an_instance_makes_the_slots_canvas_a_copy() {
     assert!(master.spores.iter().any(|spore| spore.id == "canon"), "the master keeps its spore");
 }
 
-/// The head never draws the use's words over its controls: in a narrow float they take a row of their own.
 #[test]
 fn the_heads_words_stand_clear_of_its_controls_at_every_width() {
     let mut story = story();
@@ -121,7 +113,6 @@ fn the_heads_words_stand_clear_of_its_controls_at_every_width() {
     }
 }
 
-/// #1208 U2: the slot host feeds the Library items it holds into the one add list; the fixture item is a row.
 #[test]
 fn a_library_item_is_in_the_slots_add_rows() {
     let mut story = story();
@@ -144,8 +135,6 @@ fn a_library_item_is_in_the_slots_add_rows() {
     assert!(drawn.weave.spores.iter().any(|spore| spore.kind == protocol::spore_checks::LIBRARY_SOURCE), "the Library source is projected");
 }
 
-/// #1225 unit 11: Render's preset item offers every deck-video preset, and the chosen one lands on the canvas where
-/// the next run reads it.
 #[test]
 fn the_renders_preset_offers_the_presets_and_the_chosen_one_is_stored() {
     let mut story = story();
@@ -178,12 +167,10 @@ fn the_renders_preset_offers_the_presets_and_the_chosen_one_is_stored() {
         ],
         "every preset is offered, the stored one is the row already set"
     );
-    // pick master-png on the row the menu drew
     let menu = canvas.menu.as_mut().unwrap();
     menu.rects = (0..menu.rows.len()).map(|i| Rect { x: 0.0, y: i as f32 * 20.0, w: 100.0, h: 20.0 }).collect();
     assert!(canvas.press(&mut story, (50.0, 21.0), false));
     assert!(story.status.is_none(), "{:?}", story.status);
-    // the overwrite is stored on the slot; the run reads the chosen name
     let chapter = story.chapter_key().expect("the chapter").address();
     let doc = story.canvas_doc().expect("the chapter draft");
     let weave = result_story::project(doc, &chapter, "story-fixture", "render", "render").unwrap();
@@ -191,8 +178,6 @@ fn the_renders_preset_offers_the_presets_and_the_chosen_one_is_stored() {
     assert_eq!(deck_spores::builtin::render_preset(render), "master-png");
 }
 
-/// #1198 unit 3: a running loop's card reads its round and offers the Stop; a press on it stops the loop in the
-/// core, and the next projection reads how far it got with no Stop left.
 #[test]
 fn a_running_loops_card_reads_its_round_and_its_stop_stops_it() {
     let mut story = loop_story();
@@ -207,16 +192,13 @@ fn a_running_loops_card_reads_its_round_and_its_stop_stops_it() {
     canvas.release_with_library(&mut story, &[]);
     canvas.sync(&story);
     assert_eq!(canvas.node_detail("around"), Some("stopped by hand after 2 rounds"), "the card says how far it got");
-    // the hits are the drawn card's: draw the stopped card again and it offers no Stop
     canvas.draw(&story, &mut d, &t, area, (-1.0, -1.0));
     assert!(stop_row(&canvas).is_none(), "a stopped loop offers no Stop: {:?}", story.status);
-    // the core's state, read back from the draft
     let chapter = story.chapter_key().expect("the chapter").address();
     let results = result_story::results(story.canvas_doc().unwrap(), &chapter, "story-25", "blocking").unwrap().unwrap();
     assert_eq!(results.loop_run("around").map(|run| (run.round, run.phase)), Some((2, deck_spores::results::LoopPhase::Stopped)));
 }
 
-/// The Stop row as the canvas drew the loop spore's card ("around"), not the By hand card's own choice rows.
 fn stop_row(canvas: &StoryCanvas) -> Option<Rect> {
     let node = canvas.host.drawn.as_ref()?.graph.nodes.iter().position(|node| node.id == "around")?;
     canvas
@@ -227,8 +209,6 @@ fn stop_row(canvas: &StoryCanvas) -> Option<Rect> {
         .map(|(row, _)| *row)
 }
 
-/// The loop fixture: story-25's blocking is an instance of "Script to scene" with a loop spore of three rounds
-/// between By hand and Render, seeded running at round 2 (as a run of a loop without an end would leave it).
 fn loop_story() -> Story {
     let mut story = Story::default();
     story
@@ -241,3 +221,30 @@ fn loop_story() -> Story {
     story
 }
 
+#[test]
+fn saved_reveal_canvas_selects_placement_without_saving() {
+    let fixture = include_str!("../../../ui/src/story_editor/fixtures/reveal-trace.json");
+    let key = ChapterKey { toon: "catpope".into(), number: 2 };
+    let mut story = Story::default();
+    story.load_fixture(fixture).unwrap();
+    story.open_chapter(key.clone());
+    story.pick(Pick::Scene("cathedral".into()));
+    story.pick(Pick::Representation("cathedral-page".into()));
+    let before = story.canvas_doc().unwrap().clone();
+    let revision = story.chapter_draft_version(&key);
+    assert!(story.open_canvas());
+    let mut canvas = StoryCanvas::default();
+    let t = Tokens::new(deck_kit::base::tokens::Theme::Night, 16.0);
+    let mut d = DrawList::new(0.6);
+    let area = Rect { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 };
+    canvas.draw(&story, &mut d, &t, area, (-1.0, -1.0));
+    let at = canvas.point_on(Some("item:catpope-2")).expect("the placement's card");
+    assert!(canvas.press(&mut story, at, false));
+    canvas.release_with_library(&mut story, &[]);
+    assert_eq!(canvas.selected(), ["item:catpope-2"]);
+    let weave = &canvas.host.drawn.as_ref().unwrap().weave;
+    assert_eq!(deck_spores::reveal_trace::selected_threads(weave, canvas.selected()).len(), 2);
+    assert_eq!(story.canvas_doc(), Some(&before));
+    assert_eq!(story.chapter_draft_version(&key), revision);
+    assert!(story.take_timeline_saves().is_empty());
+}

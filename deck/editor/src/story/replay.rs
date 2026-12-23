@@ -210,8 +210,6 @@ impl App {
         Ok(())
     }
 
-    /// the point of a drawn hit a press reaches: its middle, else the nearest point to it that no floating panel covers
-    /// (a shot scrolled under the canvas panel is clicked where it shows, as a hand does)
     fn uncovered(&self, rect: Rect) -> Option<(f32, f32)> {
         let floats = &self.story_editor.panels.floats;
         let (mx, my) = mid(rect);
@@ -271,10 +269,6 @@ fn mid(rect: Rect) -> (f32, f32) {
     (rect.x + rect.w * 0.5, rect.y + rect.h * 0.5)
 }
 
-/// Partial Inspector replay (#1097): the origin mark moves to another representation and back.
-/// Attachment and script/content opening remain unverified; this is not a full acceptance replay. Driven
-/// against the shared `fixtures/cameras.json` (`--story-fixture`): toon catpope, chapter 3, scene story-fixture,
-/// canon `blocking`.
 const I_LAST: u64 = 21;
 
 impl App {
@@ -337,6 +331,41 @@ impl App {
             .map(|(r, _)| *r)
             .ok_or_else(|| format!("No drawn Inspector control for {press:?}"))?;
         self.replay_story_click(mid(rect), MouseButton::Left);
+        Ok(())
+    }
+}
+
+impl App {
+    pub(in crate::story) fn replay_reveal_trace(&mut self, frames: u64) -> Result<(), String> {
+        if frames != 14 { return Err("The reveal trace needs 14 frames".into()); }
+        let key = ChapterKey { toon: "catpope".into(), number: 2 };
+        match self.frames {
+            2 => self.story_click(&Pick::Toon("catpope".into()), true, MouseButton::Left)?,
+            3 => self.story_click(&Pick::Season(1), true, MouseButton::Left)?,
+            4 => self.story_click(&Pick::Chapter(key.clone()), true, MouseButton::Left)?,
+            5 => self.story_click(&Pick::Scene("cathedral".into()), true, MouseButton::Left)?,
+            6 => self.story_click(&Pick::Representation("cathedral-page".into()), true, MouseButton::Left)?,
+            7 => {
+                let area = self.story_editor.panels.floats.view(deck_ui::story_editor::INSPECTOR_PANEL.id).ok_or("No Inspector")?.content;
+                self.story_editor.panels.floats.wheel(area.x + area.w * 0.5, area.y + area.h * 0.5, -2.0);
+            }
+            8 => self.inspector_click(&InspectorPress::Canvas)?,
+            10 => self.canvas_click(Some("item:catpope-2"))?,
+            12 => {
+                let selected = self.story_editor.canvas.selected();
+                let weave = &self.story_editor.canvas.host.drawn.as_ref().ok_or("No reveal weave")?.weave;
+                if selected != ["item:catpope-2"] || deck_spores::reveal_trace::selected_threads(weave, selected).len() != 2 {
+                    return Err("Expected the two connections from the selected placement".into());
+                }
+                let doc = self.story_editor.story.canvas_doc().ok_or("No chapter draft")?;
+                let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../ui/src/story_editor/fixtures/reveal-trace.json")).map_err(|why| why.to_string())?;
+                if doc != &fixture["chapters"][key.address()] {
+                    return Err("Viewing the trace changed the saved encounter".into());
+                }
+                println!("Selected catpope-2, traced its reveal to line-1 without changing the saved chapter");
+            }
+            _ => {}
+        }
         Ok(())
     }
 }

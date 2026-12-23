@@ -24,7 +24,6 @@ pub(crate) use replay::navigation_shot;
 
 const PANELS: [deck_kit::editor::floats::Spec; 9] = [
     view::STORY_PANEL, view::INSPECTOR_PANEL, view::SCRIPT_PANEL, view::CANVAS_PANEL, view::PAGE_PANEL, panels::HOME[0], panels::HOME[1], panels::BUILD[8],
-    // the Inspector's Attach opens it as the full-screen pick of an existing file (closed else)
     deck_kit::editor::floats::Spec {
         id: crate::library::PANEL,
         name: "Library",
@@ -47,12 +46,10 @@ pub struct Native {
     reads: Vec<Reading>,
     script_reads: Vec<ScriptReading>,
     script_seen: u64,
-    /// the slot canvas's widget state (canvas.rs, #1114) and the serial it last reopened the float for
     canvas: canvas::StoryCanvas,
     far_sources: Option<far::Discovery>,
     canvas_seen: u64,
     next_loop_turn: std::time::Instant,
-    /// the masters and bundles of the catalog, the review of a newer version (masters.rs)
     masters: masters::Masters,
     linked_scene: Option<(ChapterKey, String)>,
     awaiting_login: Option<ChapterKey>,
@@ -65,7 +62,6 @@ pub struct Native {
 }
 
 impl Native {
-    /// the Story Inspector's control under a point (file_drop.rs reads the shot's picture row, #1184)
     pub(crate) fn inspector_at(&self, (x, y): (f32, f32)) -> Option<view::InspectorPress> {
         view::inspector_hit(&self.controls.inspector, x, y)
     }
@@ -120,8 +116,6 @@ impl Native {
         self.linked_scene = None;
     }
 
-    /// The loops a change beside the canvas – a canvas picked into its slot – would close (#1197): the canvas float
-    /// marks the wires of the slot it shows, a hint beside a change the pick already went through.
     pub(crate) fn mark_canvas_loops(&mut self, found: &[deck_spores::results::story::loops::LoopWarning], scene: &str, representation: &str) {
         self.canvas.mark_loops(found, scene, representation);
     }
@@ -327,7 +321,6 @@ impl Native {
                 self.panels.floats.reopen(view::SCRIPT_PANEL.id);
             }
         }
-        // the base's draft version bump reaches the chapter's `event:changed` listeners (#1151)
         self.canvas.listen(&mut self.story);
         if self.canvas_seen != self.story.canvas_serial() {
             self.canvas_seen = self.story.canvas_serial();
@@ -343,7 +336,6 @@ impl Native {
         self.controls.page.clear();
         for id in self.panels.floats.paint_order() {
             if !shown.iter().any(|p| p.0 == id) { continue; }
-            // the host's Library fills its own float (the pick's cards are the editor's, not the model's)
             if id == crate::library::PANEL { continue; }
             if let Some(open) = self.panels.open(d, t, id, pointer, 0) {
                 if id == view::STORY_PANEL.id {
@@ -427,10 +419,8 @@ impl App {
 
     pub(crate) fn open_story_link(&mut self, chapter: ChapterKey, scene: Option<String>) {
         let address = chapter.address();
-        // An explicit launch starts at the chapter overview, even if this tab already shows a shot.
         self.story_editor.story.close_chapter();
         if self.tabs.front().is_some_and(|tab| tab.key == address) {
-            // open_item normally leaves the front tab alone. A launch needs a fresh chapter.
             self.enter_story(Some(chapter.clone()));
         } else {
             self.open_item(&address, &crate::tabs::name_of(&address));
@@ -479,7 +469,6 @@ impl App {
             self.story_timeline_blur();
             return self.story_stage_press(x, y);
         }
-        // a panel of the host's takes its own presses; Story's are all read below
         let own = [view::STORY_PANEL.id, view::INSPECTOR_PANEL.id, view::SCRIPT_PANEL.id, view::CANVAS_PANEL.id, view::PAGE_PANEL.id];
         let float = self.panels_mut().floats.raise_at(x, y);
         if float.is_some_and(|id| !own.contains(&id)) {
@@ -501,7 +490,6 @@ impl App {
             story.timeline.previous_press = None;
         }
         if story.canvas.press(&mut story.story, (x, y), self.mods.shift_key()) {
-            // beside a canvas the Inspector follows its selection; a press elsewhere gives it back
             story.story.canvas_selected(story.canvas.selected());
             if let Some(ask) = story.canvas.asked.take() {
                 self.canvas_asked(ask);
@@ -533,7 +521,6 @@ impl App {
         !panel && self.story_stage_press(x, y)
     }
 
-    /// The add menu the slot canvas asked for, opened as the kit's typeahead where it was asked.
     pub(crate) fn open_story_add_menu(&mut self) {
         let Some(ask) = self.story_editor.canvas.take_add() else { return };
         let at = crate::adding::AddAt::Story { near: ask.near.clone() };
@@ -561,7 +548,6 @@ impl App {
         self.story_request(request)
     }
 
-    /// a key on the Inspector text being typed: a script's, or the picked shot's action (#1184)
     pub(crate) fn story_ime_active(&self) -> bool {
         self.workspace == show::Workspace::Story && !self.panel.field.focused
             && self.main_menu.is_none() && !self.tab_list && !self.switcher && self.panels().full.is_none()
@@ -698,6 +684,7 @@ impl App {
                 "shot" => self.replay_story_shot(frames),
                 "way-in" => self.replay_story_way_in(frames),
                 "canvas" => self.replay_story_canvas(frames),
+                "reveal-trace" => self.replay_reveal_trace(frames),
                 "masters" => self.replay_story_masters(frames),
                 "bundles" => self.replay_story_bundles(frames),
                 "proof" => self.replay_story_proof(frames),

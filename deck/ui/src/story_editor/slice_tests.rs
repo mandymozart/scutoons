@@ -196,3 +196,44 @@ fn stale_slice_save_cannot_overwrite_the_newer_revision() {
     assert_doc(&story, &newer);
     assert!(story.take_timeline_saves().is_empty());
 }
+
+#[test]
+fn saved_reveal_trace_survives_view_and_moving_slice() {
+    let mut story = two_slices(|doc| {
+        let page = doc.pointer_mut(PAGE).unwrap();
+        page["slices"][1]["items"] = json!([
+            {"id":"first","item":"asset"},
+            {"id":"second","item":"asset","action":"events","events":[{"id":"second-reveal","type":"showTextBox","params":{"dialog":"a"}}]}
+        ]);
+        page["slices"].as_array_mut().unwrap().push(json!({"width":390,"height":624}));
+    });
+    let before = story.canvas_doc().unwrap().clone();
+    let revision = story.chapter_draft_version(&chapter());
+    let trace = |story: &Story| {
+        let slot = story.canvas_slot().unwrap();
+        deck_story::flow::saved_reveals(story.canvas_doc().unwrap(), &slot.scene, &slot.representation).unwrap()
+    };
+    assert!(story.open_canvas());
+    let projected = trace(&story);
+    assert!(projected[0].events.is_empty());
+    let linked = &projected[1].events[0];
+    assert_eq!(linked.event, "second-reveal");
+    assert_eq!(linked.box_id, "a");
+    assert_eq!(before.pointer(linked.source.as_ref().unwrap()), Some(&json!("a")));
+    assert_doc(&story, &before);
+    assert_eq!(story.chapter_draft_version(&chapter()), revision);
+    assert!(story.take_timeline_saves().is_empty());
+    story.close_canvas();
+    story.page_press(PagePress::Move { index: 0, to: 2 });
+    assert!(story.status.is_none());
+    story.page_press(PagePress::Insert(0));
+    assert!(story.status.is_none());
+    story.finish_fixture_timeline_saves();
+    let mut reopened = open(&story.saved_fixture().unwrap());
+    assert!(reopened.open_canvas());
+    let moved = trace(&reopened);
+    let moved_link = &moved[1].events[0];
+    assert_eq!(moved_link.key, linked.key);
+    assert_ne!(moved_link.source, linked.source);
+    assert_eq!(reopened.canvas_doc().unwrap().pointer(moved_link.source.as_ref().unwrap()), Some(&json!("a")));
+}
