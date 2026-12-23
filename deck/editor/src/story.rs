@@ -16,11 +16,13 @@ mod stage;
 mod timeline;
 #[cfg(test)]
 mod script_tests;
+#[cfg(test)]
+mod history_tests;
 pub(crate) use stage::Paint;
 pub(crate) use replay::navigation_shot;
 
-const PANELS: [deck_kit::editor::floats::Spec; 8] = [
-    view::STORY_PANEL, view::INSPECTOR_PANEL, view::SCRIPT_PANEL, view::CANVAS_PANEL, view::PAGE_PANEL, panels::HOME[0], panels::HOME[1],
+const PANELS: [deck_kit::editor::floats::Spec; 9] = [
+    view::STORY_PANEL, view::INSPECTOR_PANEL, view::SCRIPT_PANEL, view::CANVAS_PANEL, view::PAGE_PANEL, panels::HOME[0], panels::HOME[1], panels::BUILD[8],
     // the Inspector's Attach opens it as the full-screen pick of an existing file (closed else)
     deck_kit::editor::floats::Spec {
         id: crate::library::PANEL,
@@ -84,6 +86,32 @@ impl Native {
             }
         }
         Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, canvas: canvas::StoryCanvas::default(), far_sources: None, canvas_seen: 0, next_loop_turn: std::time::Instant::now(), masters, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
+    }
+
+    pub(crate) fn history_doc(&self) -> Option<(show::api::Route, Option<u64>)> {
+        if self.fixture {
+            return None;
+        }
+        let key = self.story.chapter_key()?;
+        Some((show::api::Route::Entity(key.address()), self.story.chapter_draft_version(&key)))
+    }
+
+    pub(crate) fn history_settled(&self) -> bool {
+        self.story.chapter_key().is_none_or(|key| {
+            self.story.chapter_history_settled(&key)
+                && !self.reads.iter().any(|(read, _)| read == &Read::Chapter(key.clone()))
+        })
+    }
+
+    pub(crate) fn history_reopen(&mut self, key: &ChapterKey, api: &show::api::Api) -> Result<(), String> {
+        let draft = api.read_story(&Read::Chapter(key.clone()))?;
+        let version = draft.version.ok_or("Chapter draft has no version ID")?;
+        self.story.receive_history_chapter(key, draft.content, version)
+    }
+
+    pub(super) fn write_saved_fixture(&self, path: &Path) -> Result<(), String> {
+        let saved = self.story.saved_fixture().ok_or("No Story saves")?;
+        std::fs::write(path, saved).map_err(|why| why.to_string())
     }
 
     pub(crate) fn cancel_scene_link(&mut self) {

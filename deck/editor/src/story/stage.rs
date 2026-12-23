@@ -85,6 +85,9 @@ impl NativeStage {
                 }
             };
             self.save = None;
+            if let Ok(version) = &result {
+                crate::autosave::remember(*version);
+            }
             story.finish_camera_save(result);
         }
     }
