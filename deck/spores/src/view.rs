@@ -1,7 +1,3 @@
-//! The widget on screen: its head (the direction, Fit, Group and Note, the zoom, the legend of the signals shown), then
-//! the canvas in two phases – `lay` (the layout, the framing, what the pointer is on, where spores, ports and threads
-//! are) and `paint` (frames, reveals, threads, cards, notes, values, the box), which returns what can be pressed. A host
-//! draws its own overlays (a wire in the hand, a drop) between `paint` and clearing the clip.
 use crate::card::FaceRow;
 use crate::focus;
 use crate::paint::{self, Cam, Frame};
@@ -19,16 +15,12 @@ use deck_kit::editor::colour;
 use deck_kit::editor::controls::{self, Rect};
 use protocol::spore_network::{Canvas, Direction as Side, Level, Point, Weave};
 
-/// The head in `a` (its height is the row's): the direction, Fit, Group (with a selection) and Note, the zoom and the
-/// signals the graph shows. What can be pressed.
 pub fn head(d: &mut DrawList, t: &Tokens, s: &State, (g, levels): (&Graph, &[Level]), a: Rect, pointer: (f32, f32)) -> Vec<(Rect, Hit)> {
     let (hits, x) = head_controls(d, t, s, levels, a, pointer);
     legend(d, t, g, a, x);
     hits
 }
 
-/// The head's controls and the zoom, without the legend: what can be pressed and where they end, for a host that puts
-/// words of its own into the head and gives the `legend` what is left.
 pub fn head_controls(d: &mut DrawList, t: &Tokens, s: &State, levels: &[Level], a: Rect, pointer: (f32, f32)) -> (Vec<(Rect, Hit)>, f32) {
     let (pad, small) = (t.size.pad, t.size.small);
     let head = t.size.row;
@@ -78,13 +70,11 @@ pub fn head_controls(d: &mut DrawList, t: &Tokens, s: &State, levels: &[Level], 
     (hits, x)
 }
 
-/// The signals the graph shows, from `x` on in the head `a`: as many as have room.
 pub fn legend(d: &mut DrawList, t: &Tokens, g: &Graph, a: Rect, mut x: f32) {
     let (pad, small, head) = (t.size.pad, t.size.small, t.size.row);
     let before = d.current_clip();
     d.clip(Some(a));
     let mut used: Vec<Signal> = g.nodes.iter().flat_map(|n| n.ins.iter().chain(&n.outs)).map(|p| p.signal).collect();
-    // the table's order (the contract's enum derives no Ord): every signal by its place in ALL
     used.sort_by_key(|s| Signal::ALL.iter().position(|a| a == s).unwrap_or(usize::MAX));
     used.dedup();
     let r = small * 0.45;
@@ -100,7 +90,6 @@ pub fn legend(d: &mut DrawList, t: &Tokens, g: &Graph, a: Rect, mut x: f32) {
     d.clip(before);
 }
 
-/// where the ports of the open spores are pressed on screen (`reach` round each), those on the canvas only
 pub fn pins(g: &Graph, placed: &[Placed], cam: &Cam, canvas: Rect, reach: f32) -> Vec<(At, Rect)> {
     let mut out = Vec::new();
     for (i, (_, p)) in g.nodes.iter().zip(placed).enumerate().filter(|(_, (n, _))| !n.collapsed) {
@@ -116,8 +105,6 @@ pub fn pins(g: &Graph, placed: &[Placed], cam: &Cam, canvas: Rect, reach: f32) -
     out
 }
 
-/// what `lay` worked out for `paint` (and a host's overlays): the canvas on screen, where the spores are, the camera, the
-/// open groups' frames, the threads on screen
 pub struct Border {
     pub side: Side,
     pub rect: Rect,
@@ -196,7 +183,6 @@ fn layout_positions(frames: &Frames, doc: &Canvas, g: &Graph, placed: &mut [Plac
     }
 }
 
-/// Find room for a newly placed card using the same rectangles the canvas draws.
 pub fn vacant_position(drawn: &weave::Drawn, state: &State, id: &str) -> Option<Point> {
     let index = drawn.graph.node(id)?;
     let tokens = Tokens::default();
@@ -230,13 +216,10 @@ pub struct Laid<'a> {
     pub hidden_counts: Vec<usize>,
     pub faces: Vec<Vec<FaceRow<'a>>>,
     pub problems: Vec<Vec<&'a protocol::spore_network::Problem>>,
-    /// a condition spore's expression, in the graph's order (#1199)
     pub expressions: Vec<Option<&'a str>>,
     broken: Vec<bool>,
 }
 
-/// The canvas in `canvas` laid out: the graph's layout in the view's direction, framed while it was not zoomed or panned
-/// by hand, the reveals following what the pointer (`cursor`) is on, and the state's record of what is where.
 pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Frames, &Canvas, Option<&'a Weave>), cursor: (f32, f32), canvas: Rect) -> Laid<'a> {
     let unit = t.size.rem(1.0);
     let dir = s.direction;
@@ -346,7 +329,6 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
     for (i, w) in &wires {
         s.wire_mids[*i] = Some(w.at(0.5));
     }
-    // what the pointer is on: a spore, else a thread, else a group's frame
     let hover = s
         .over(cursor.0, cursor.1)
         .then(|| {
@@ -364,8 +346,6 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
     Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces, problems, expressions, broken }
 }
 
-/// what the host lends a frame of `paint`: the flowing beads' clock (none: still), the thread its hand lifted (not
-/// drawn) and those it marks as the wires of a loop that would close (#1197), the text of a note being typed
 pub struct Lent<'a> {
     pub weave: Option<&'a Weave>,
     pub runtime: Option<protocol::spore_network::Driver>,
@@ -409,9 +389,6 @@ pub fn paint_border_targets(
     }
 }
 
-/// The canvas painted as `lay` left it: the line under the head, the groups' grounds, the reveals, the threads, the
-/// cards, the groups' labels, the notes, the pinned values, a hovered thread's value, the box. The clip stays on the
-/// canvas for the host's overlays (it clears it). What can be pressed, the canvas first.
 pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Graph, &Laid<'_>, &Canvas), lent: Lent<'_>, cursor: (f32, f32)) -> Vec<(Rect, Hit)> {
     let Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces, problems, expressions, broken } = laid;
     s.expressions.clear();
@@ -427,13 +404,18 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         paint::reveal(d, r, (&*s, cam, canvas), (frames, wires, g, placed));
     }
     let pinned = |i: usize| s.wire_keys.get(i).cloned().flatten().is_some_and(|k| s.pinned.contains(&k));
+    let reveal_projection = lent.weave.is_some_and(crate::reveal_trace::is_projection);
+    let trace = lent.weave.filter(|_| reveal_projection).map(|weave| {
+        let ids = crate::reveal_trace::selected_threads(weave, &s.selected);
+        weave.threads.iter().filter(|thread| ids.contains(&thread.id)).collect::<Vec<_>>()
+    }).unwrap_or_default();
     for (i, w) in wires.iter().filter(|(i, _)| Some(*i) != lent.lifted) {
         let l = &g.links[*i];
-        let lit = s.hover.as_deref() == Some(&format!("wire:{i}")) || pinned(*i);
+        let lit = s.hover.as_deref() == Some(&format!("wire:{i}")) || pinned(*i)
+            || trace.iter().any(|thread| thread.from.spore == g.nodes[l.from.0].id && thread.to.spore == g.nodes[l.to.0].id);
         if broken.get(*i) == Some(&true) {
             paint::broken_wire(d, t, cam, l, w);
         } else if lent.marked.contains(i) {
-            // a loop that would close through it: the warning's marker where the event would come back
             paint::looped(d, t, cam, l, w);
         } else if g.nodes[l.from.0].far && g.nodes[l.from.0].kind == "event" && l.signal == Signal::Event {
             for pair in w.points().windows(2).step_by(2) {
@@ -469,12 +451,11 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
     for (i, (node, p)) in g.nodes.iter().zip(placed).enumerate() {
         let tint = node.id.strip_prefix(graph::PILL).and_then(|id| groups.iter().find(|grp| grp.id == id)).and_then(|grp| grp.colour.as_deref().and_then(colour::rgb));
         let spore = lent.weave.and_then(|w| w.spores.iter().find(|spore| spore.id == node.id));
-        // the … only where the host draws the menu it opens
         let enterable = s.menus && spore.is_some_and(|spore| spore.enter.is_some());
         let openable = spore.is_some_and(|spore| spore.can_open_editor == Some(true));
         let has_footer = hidden_counts[i] > 0 && !node.collapsed;
         let playable = spore.and_then(weave::event_outlet).is_some();
-        let worded = spore.is_some_and(|spore| crate::wildcard::Wildcard::of(spore).is_some() || ((spore.kind == crate::builtin::CONDITION || spore.kind == crate::builtin::LOOP) && spore.detail.is_some()));
+        let worded = reveal_projection || spore.is_some_and(|spore| crate::wildcard::Wildcard::of(spore).is_some() || ((spore.kind == crate::builtin::CONDITION || spore.kind == crate::builtin::LOOP) && spore.detail.is_some()));
         let not_running = spore.filter(|spore| !protocol::spore_checks::spore_runs_with(spore, |driver| lent.runtime == Some(driver))).map(|_| {
             if lent.german { protocol::spore_text::Language::German } else { protocol::spore_text::Language::English }.text().not_running_here
         });
