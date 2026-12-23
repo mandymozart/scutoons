@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// The item-only case (#1273): a group with NO `events` and NO `slice.events` — only `slice.items[].events`. The
-// runtime mounts no VN box for it (hasVisualNovel), so the question is what the reader actually shows and does:
-//   - do the showTextBox-referenced boxes render anyway (dialogHidden without a vn context)?
-//   - does the tap fire anything: a VN overlay/message, a revealed box, scroll blocking (data-vn-blocking)?
-//   node scripts/dev/item-only-check.mjs        (same isolated stack as item-events-check)
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -57,7 +52,6 @@ const probeScene = {
 							events: [{ id: 't1274-b1', type: 'showTextBox', params: { dialog: 't1274-box-b' } }]
 						}
 					]
-					// no slice.events, no group events: hasVisualNovel is false for this group
 				}
 			]
 		}
@@ -136,7 +130,6 @@ const STATE = `(() => {
 	return {
 		dialogs: g ? [...g.querySelectorAll('.dialog')].map((d) => ({ text: d.textContent.trim(), visible: !d.closest('[hidden]') && getComputedStyle(d).visibility !== 'hidden' })) : [],
 		items: g ? [...g.querySelectorAll('.slice-item.tappable')].map((i) => i.dataset.index) : [],
-		// a visible message can belong to another group's script on the same page: attribute it
 		message: msg ? { text: msg.querySelector('.text')?.innerText.trim() ?? null, group: msg.closest('[data-group-id]')?.dataset.groupId ?? 'page' } : null,
 		choices: [...document.querySelectorAll('.vn-choice')].map((b) => ({ label: b.innerText.trim(), group: b.closest('[data-group-id]')?.dataset.groupId ?? 'page' })),
 		blocking: document.documentElement.dataset.vnBlocking ?? null
@@ -158,10 +151,9 @@ try {
 	check(s && !s.dialogs.some((d) => d.text === 'LEAK-A' || d.text === 'LEAK-B') && s.dialogs.find((d) => d.text === 'VISIBLE-C')?.visible === true, 'hidden contract holds WITHOUT a group script: both referenced boxes are absent, the unreferenced one shows', JSON.stringify(s?.dialogs));
 	const before0 = s;
 	console.log(`   message overlay before the tap: ${JSON.stringify(s?.message)} — belongs to another group’s script, not this group (none mounted)`);
-	// scroll blocking is the freeze marker, not motion: the item-only group never sets it (nothing of its own runs)
 	check(s && !s.blocking, 'no scroll blocking around the item-only group (html[data-vn-blocking] never set by it)', JSON.stringify(s?.blocking));
 	await js(`document.querySelector('[data-group-id="t1274"] .slice-item.tappable[data-index="0"]')?.click(), true`);
-	await sleep(2500); // give any (hypothetical) run time to fire
+	await sleep(2500);
 	s = await state();
 	check(s && s.dialogs.filter((d) => d.text === 'LEAK-A' && d.visible).length === 1 && !s.dialogs.some((d) => d.text === 'LEAK-B'), 'the item-only tap FIRES through the shared page-level vn context: showTextBox reveals box-a', JSON.stringify(s?.dialogs));
 	check(s && !s.blocking && !(s.choices || []).some((c) => c.group === 't1274') && !(s.message && s.message.group === 't1274'), 'the tap mounts NO vn overlay of its own: no message/choices/blocking attributed to the item-only group', JSON.stringify({ message: s?.message, choices: s?.choices, blocking: s?.blocking }));

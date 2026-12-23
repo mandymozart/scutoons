@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-// A placed item's tap events on the local dev stack (#1273): what the draft reader actually plays. One probe group
-// appended to sandbox chapter 8's draft (swept afterwards): two items on a slice, two text boxes they reveal, and a
-// choice question with a hidden option. Headless Chrome (phone size) reads the draft preview.
-//   - a box referenced by an item's showTextBox is hidden until the tap, and only THAT box appears
-//   - addChoice / showChoices in the item's own events: the visible choices, each outcome from a fresh page, a
-//     condition-hidden option, a repeat tap, and event ids the validator accepts
-//   - an invalid jump target is refused at save time (stuck:missing-label) – recorded, not played
-//   node scripts/dev/item-events-check.mjs        (viewer :8000, API :9000, cdn :8001, MariaDB container)
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -24,7 +16,6 @@ const KEY = 'chapter:sandbox:8';
 const NOTE = 'item-events-check (removed again)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ── the probe content ──────────────────────────────────────────────────────────────────────────────────────────
 const t = (de, en = de) => ({ de, en });
 const slice = {
 	image: '../catpope/s1/c2/s1c2-slice-9.webp',
@@ -47,13 +38,10 @@ const slice = {
 			item: 'camera',
 			rect: { x: 60, y: 60, width: 25 },
 			action: 'events',
-			// one divert = the group's script from that point (runTrigger); the question's outcomes live there
 			events: [{ id: 't1273-b0', type: 'divert', params: { to: 'p-ask' } }]
 		}
 	]
 };
-// the group's script: the arrival run plays e0 then diverts past the trigger sections to p-done; the item's tap
-// enters at p-ask. Labels after the arrival divert are reachable only through the item (or another divert).
 const probeScene = {
 	id: 'story-t1273',
 	canon: 't1273',
@@ -70,7 +58,6 @@ const probeScene = {
 				{ id: 't1273-e2', type: 'label', params: { name: 'p-ask' } },
 				{ id: 't1273-e3', type: 'addChoice', params: { label: t('stay'), onSelect: { divert: { to: 'p-stay' } } } },
 				{ id: 't1273-e4', type: 'addChoice', params: { label: t('go'), onSelect: { divert: { to: 'p-go' } } } },
-				// hidden by its condition: never joins the question
 				{ id: 't1273-e5', type: 'addChoice', params: { label: t('hidden'), onSelect: { divert: { to: 'p-go' } } }, if: { variable: 't1273_never', op: 'set' } },
 				{ id: 't1273-e6', type: 'showChoices', params: {} },
 				{ id: 't1273-e7', type: 'label', params: { name: 'p-stay' } },
@@ -85,7 +72,6 @@ const probeScene = {
 	]
 };
 
-// ── API + DB ──────────────────────────────────────────────────────────────────────────────────────────────────
 async function api(method, path, body) {
 	const res = await fetch(`${API}${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
 	const json = await res.json().catch(() => null);
@@ -109,7 +95,6 @@ async function restore() {
 	created.length = 0;
 }
 
-// the probe draft (the scene appended once)
 const content = structuredClone(before.json.content);
 if (!content.scenes.some((s) => s.id === probeScene.id)) content.scenes.push(probeScene);
 const saved = await api('PUT', `/entities/${KEY}`, { content, base: before.json.version.id, message: NOTE });
@@ -125,7 +110,6 @@ const authoredRep = probeScene.representations[0];
 const eventIds = (events) => events?.map((event) => event.id).join(',');
 check(persisted.status === 200 && eventIds(persistedRep?.events) === eventIds(authoredRep.events) && eventIds(persistedRep?.slices[0].items[0].events) === eventIds(authoredRep.slices[0].items[0].events) && eventIds(persistedRep?.slices[0].items[1].events) === eventIds(authoredRep.slices[0].items[1].events), 'validated draft retains the authored event IDs in order');
 
-// an invalid jump target in an item's events must not save (the validator's contract for "invalid target")
 const badDraft = structuredClone(content);
 badDraft.scenes.find((s) => s.id === probeScene.id).representations[0].events.splice(4, 0, {
 	id: 't1273-bad',
@@ -135,7 +119,6 @@ badDraft.scenes.find((s) => s.id === probeScene.id).representations[0].events.sp
 const refused = await api('PUT', `/entities/${KEY}`, { content: badDraft, base: saved.json.version.id, message: NOTE });
 check(refused.status === 422 && /missing-label/.test(JSON.stringify(refused.json)), 'an item event jumping into nothing is refused at save time (stuck:missing-label)', `status ${refused.status}: ${JSON.stringify(refused.json?.problems ?? '').slice(0, 200)}`);
 
-// ── headless Chrome ─────────────────────────────────────────────────────────────────────────────────────────────
 const CHROME = process.env.CHROME || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome'].find((p) => existsSync(p));
 if (!CHROME) throw new Error('no Chrome/Edge found (set CHROME)');
 const port = 9800 + Math.floor(Math.random() * 150);
@@ -178,7 +161,6 @@ async function until(expression, ms = 10000) {
 	return null;
 }
 
-/** the probe group's visible lettering, items, choices and message */
 const STATE = `(() => {
 	const g = document.querySelector('[data-group-id="t1273"]');
 	const dialogs = g ? [...g.querySelectorAll('.dialog')].map((d) => d.textContent.trim()) : [];
@@ -191,7 +173,6 @@ const STATE = `(() => {
 	};
 })()`;
 const state = () => js(STATE);
-/** a fresh page on the probe group */
 async function fresh() {
 	await send('Page.navigate', { url: `${VIEWER}/sandbox/chapter/8?label=t1273` });
 	const result = await until(`(${STATE}).items.length === 2 ? (${STATE}) : null`, 30000);
@@ -212,7 +193,6 @@ try {
 	await js(`localStorage.setItem('scutoons_session', ${JSON.stringify(token)})`);
 	await js(`localStorage.setItem('scutoons.draft-preview', '1')`);
 
-	// 1 – reveal: before the tap nothing is revealed; the tap reveals only its own box
 	let s = await fresh();
 	check(s && s.items.length === 2, 'the probe group renders both placed items (tappable)', JSON.stringify(s));
 	check(s && s.dialogs.length === 0, 'both text boxes are hidden before any tap (referenced by item events only)', JSON.stringify(s));
@@ -225,7 +205,6 @@ try {
 	s = await state();
 	check(s.dialogs.filter((d) => d === 'REVEAL-A').length === 1 && !s.dialogs.includes('REVEAL-B'), 'repeated item tap leaves exactly one own box visible', JSON.stringify(s));
 
-	// 2 – the question: two visible choices (the conditioned one never arrives); 'stay' reveals box-b + STAYED
 	s = await fresh();
 	await tapItem(1);
 	s = await until(`(${STATE}).choices.length >= 2 ? (${STATE}) : null`, 8000);
@@ -244,7 +223,6 @@ try {
 	await sleep(250);
 	s = await state();
 	check(repeatedPicked === false && s.text === 'STAYED' && s.dialogs.filter((d) => d === 'REVEAL-B').length === 1 && s.choices.length === 0, 'repeating the selected answer leaves the destination unchanged', JSON.stringify(s));
-	// a repeat tap on the same visit: events run again (the placement's default repeat)
 	await js('document.querySelector(".vn-message.visible .continue-overlay")?.click(), true').catch(() => {});
 	await tapItem(1);
 	s = await until(`(${STATE}).choices.length >= 2 ? (${STATE}) : null`, 8000);
@@ -253,7 +231,6 @@ try {
 	s = await until(`(${STATE}).text === 'WENT' ? (${STATE}) : null`, 8000);
 	check(s?.text === 'WENT', 'the repeat run’s "go" also reaches p-go', JSON.stringify(s));
 
-	// 3 – fresh state, the other outcome: 'go' → p-go, and box-b is NOT revealed (the outcome really differs)
 	s = await fresh();
 	await tapItem(1);
 	await until(`(${STATE}).choices.length >= 2 ? (${STATE}) : null`, 8000);
