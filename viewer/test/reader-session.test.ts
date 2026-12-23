@@ -1,10 +1,3 @@
-// #518 (plan E2b): a reader in a session sends the story events it fires – the runner's `fired` (script-runner.ts), the
-// ear (reader-story.ts) and the link (reader-session.ts: deck-space's relay client, relay-web's wasm, as role `reader`);
-// normal reading opens nothing and sends nothing. #528: it joins without claiming – only the person's yes (`drive`) does;
-// the core's place (`{ driving }`) is what the question and the linked sign show. #552: a story question's vote result
-// is the driving reader's choice where it stands (the core's `{ choice }`; the pick as a tap). The wasm tests skip, saying so, when relay-web isn't built
-// (`npm run build:wasm -w shared/live-deck -- --relay`); the relay test when deck/target/debug/relay.exe isn't (`cargo
-// build -p relay`).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -12,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { Envelope } from '@scutoons/live';
 import type { VNEvent } from '@scutoons/content';
 import { loadRelay } from '@scutoons/live-deck';
-import { runEvents, type RunnerEnv } from '../src/lib/visual-novel/script-runner.ts';
+import { runEvents, runTrigger, type RunnerEnv } from '../src/lib/visual-novel/script-runner.ts';
 import { createBox, createBoxData } from '../src/lib/visual-novel/box-state.ts';
 import { listenPick, listenSession, tellChoicesClosed, tellSession } from '../src/lib/reader-story.ts';
 import { ReaderLink, joinSession, leaveSession, sessionOf, type Driving, type VoteChoice } from '../src/lib/reader-session.ts';
@@ -20,8 +13,7 @@ import type { SocketLike } from '../src/lib/live-vote-link.ts';
 import { deckTarget } from '../../shared/live-core/scripts/wasm.ts';
 import { loadContentCore } from '@scutoons/live-deck/content-core';
 
-// #1169: runEvents' labelIndex / testCondition are the wasm core's – install it before the tests run
-await loadContentCore({ bytes: readFileSync(new URL('../../shared/live-deck/wasm/space_web_bg.wasm', import.meta.url)) });
+await loadContentCore({ glue: new URL('../../shared/live-deck/wasm/space_web.js', import.meta.url).href, bytes: readFileSync(new URL('../../shared/live-deck/wasm/space_web_bg.wasm', import.meta.url)) });
 
 const wasmDir = new URL('../../shared/live-deck/wasm/', import.meta.url);
 const NO_CORE = existsSync(new URL('relay_web_bg.wasm', wasmDir)) ? false : 'relay-web is not built (npm run build:wasm -w shared/live-deck -- --relay)';
@@ -59,7 +51,7 @@ class FakeSocket implements SocketLike {
 }
 
 const told = (ws: FakeSocket) => ws.sent.filter((e) => e.kind === 'story').map((e) => e.p);
-/** the core's `{ driving }` words (#528) into a list */
+
 const hear = (into: Driving[]) => (o: Record<string, never>) => void ('driving' in o && into.push(o.driving));
 
 test('the runner says each event that passes its condition, in order, every type alike – not one whose condition fails', async () => {
@@ -175,7 +167,6 @@ test('what fires while relay-web still loads reaches the core, which drops it: t
 	link.dispose();
 });
 
-/** a raw client on the relay: its messages */
 function raw(url: string, hello: Record<string, unknown>): Promise<{ msgs: Envelope[]; ws: WebSocket }> {
 	const code = url.split('/live/')[1];
 	const ws = new WebSocket(`${url}?role=${hello.role}${hello.group ? `&group=${hello.group}` : ''}`);
@@ -200,7 +191,6 @@ const until = async (what: () => boolean) => {
 	}
 };
 
-/** a relay of its own on `port` (the dev token admits a conductor) and its conductor, joined to `url` */
 async function relayWithConductor(port: number, code: string) {
 	const env = { ...process.env };
 	delete env.LIVE_TOKEN_SECRET;
@@ -229,7 +219,6 @@ test('real relay (#528): asked first – nothing before the yes; the yes drives 
 		const readers = () => Object.keys(presence().readers ?? {}).length;
 		const stories = (to: { msgs: Envelope[] }) => to.msgs.filter((m) => m.kind === 'story');
 
-		// no: the reader leaves the session
 		const no: Driving[] = [];
 		joinSession(url, { core: core(), socket: WebSocket as never, onOther: hear(no) });
 		await until(() => no.length > 0 && readers() === 1);
@@ -237,7 +226,6 @@ test('real relay (#528): asked first – nothing before the yes; the yes drives 
 		leaveSession();
 		await until(() => readers() === 0);
 
-		// the first reader: asked first, nothing before the yes
 		const a: Driving[] = [];
 		const first = joinSession(url, { core: core(), socket: WebSocket as never, onOther: hear(a) });
 		await until(() => a.length > 0 && readers() === 1);
@@ -252,7 +240,6 @@ test('real relay (#528): asked first – nothing before the yes; the yes drives 
 		await until(() => stories(deck).length > 0 && stories(c).length > 0);
 		for (const to of [c, deck]) assert.deepEqual(stories(to)[0].p, JOIN, 'as fired');
 
-		// a newcomer: it sees another drives before it answers; its yes takes over, the first shows taken over
 		const b: Driving[] = [];
 		const second = new ReaderLink({ relay: url, core: core(), socket: WebSocket as never, onOther: hear(b) });
 		await until(() => b.length > 0);
@@ -271,13 +258,11 @@ test('real relay (#528): asked first – nothing before the yes; the yes drives 
 	}
 });
 
-/** #552: a reader page with the pure box (box-state.ts): the runner with the reader's ears (`fired`, `choicesClosed`), and the
- *  choice buttons' pick as choices.svelte does it for a divert (the divert, then the choices go) – `picked` lists each */
-function reading() {
+function reading(fired = tellSession) {
 	const data = createBoxData<unknown, any>();
 	const box = createBox(data);
 	const vn = { ...box, findInScene: (id: string) => ({ name: id }), joinScene: () => {}, leaveScene: () => {}, showTextBox: () => true, setTextBoxResolver: () => {} };
-	const env: RunnerEnv = { readerKnown: () => Promise.resolve(), setReaderName: () => Promise.resolve(), readerNameMax: 32, setVariable: () => {}, cleanText: (t) => t, fired: tellSession, choicesClosed: tellChoicesClosed };
+	const env: RunnerEnv = { readerKnown: () => Promise.resolve(), setReaderName: () => Promise.resolve(), readerNameMax: 32, setVariable: () => {}, cleanText: (t) => t, fired, choicesClosed: tellChoicesClosed };
 	const game = { getVariable: () => undefined, setVariable: () => {}, state: { toonId: 't' } };
 	const picked: number[] = [];
 	const tap = (i: number) => {
@@ -289,10 +274,9 @@ function reading() {
 		return true;
 	};
 	const release = listenPick(tap);
-	return { data, picked, tap, release, run: (events: VNEvent[]) => runEvents(events, 0, { vn, game, env, navigate: () => {} } as never) };
+	return { data, picked, tap, release, run: (events: VNEvent[]) => runEvents(events, 0, { vn, game, env, navigate: () => {} } as never), trigger: (events: VNEvent[], script: VNEvent[]) => runTrigger(events, { vn, game, env, script, label: 'page' } as never) };
 }
 
-/** the door of ch 3: stay, an option its "Only if" hides from this reader, go – each diverts; then what each leads to */
 const DOOR = [
 	{ type: 'label', id: 'ch3-e1', params: { name: 'nave' } },
 	{ type: 'addChoice', id: 'ch3-stay', params: { label: 'Stay', onSelect: { divert: { to: 'stay' } } } },
@@ -306,7 +290,7 @@ const DOOR = [
 	{ type: 'joinScene', id: 'ch3-e21', params: { characters: [{ character: 'catpope' }] } },
 	{ type: 'label', id: 'ch3-e99', params: { name: 'end' } }
 ] as unknown as VNEvent[];
-/** the vote's story as the conductor opens it (deck-show `vote::open`: the showChoices' id, every option's id) */
+
 const ASKS_DOOR = { event: 'ch3-door', options: ['ch3-stay', 'ch3-key', 'ch3-go'] };
 
 test('real relay (#552): a story question\'s result is the driving reader\'s choice – at the choice it picks the voted option and its events go out; the option hidden here, or a reader elsewhere: ignored, said, nothing picked', { skip: NO_RELAY }, async () => {
@@ -320,7 +304,7 @@ test('real relay (#552): a story question\'s result is the driving reader\'s cho
 		await until(() => said.length > 0);
 		link.drive();
 		await until(() => said.at(-1)?.claim === 'drives');
-		/** the relay takes 5 messages a second from a reader (session.rs `handle`): each burst of the story waits for it */
+
 		const breathe = () => new Promise((r) => setTimeout(r, 1100));
 		let n = 0;
 		const vote = async (option: number) => {
@@ -334,7 +318,6 @@ test('real relay (#552): a story question\'s result is the driving reader\'s cho
 			return until(() => choices.length === n);
 		};
 
-		// at the choice: the audience's Go is picked as a tap – its divert, the events after it go out as story
 		await breathe();
 		const first = page.run(DOOR);
 		await until(() => page.data.choicesVisible);
@@ -345,7 +328,6 @@ test('real relay (#552): a story question\'s result is the driving reader\'s cho
 		await until(() => ids().includes('ch3-e99'));
 		assert.deepEqual(ids(), ['ch3-e1', 'ch3-stay', 'ch3-go', 'ch3-door', 'ch3-e20', 'ch3-e21', 'ch3-e99'], 'what fired, in order: go, not stay');
 
-		// the option hidden here (its "Only if"): ignored, the choice stays open; the reader taps itself
 		await breathe();
 		const second = page.run(DOOR);
 		await until(() => page.data.choicesVisible);
@@ -356,7 +338,6 @@ test('real relay (#552): a story question\'s result is the driving reader\'s cho
 		assert.ok(page.tap(0), 'the reader stays');
 		assert.equal(await second, 'done');
 
-		// a reader elsewhere – past the choice, standing at none: ignored, nothing picked
 		await vote(2);
 		assert.deepEqual(choices[2], { event: 'ch3-door', option: 'ch3-go', ignored: 'elsewhere' });
 		assert.deepEqual(page.picked, [1, 0], 'only its own tap since');
@@ -375,4 +356,44 @@ test("#535: a link with the relay's QUIC door (the core's reader_link text, deck
 	assert.equal(sessionOf(new URL(link).searchParams, 'wss://live.scutoons.com'), 'ws://192.168.1.116:7070/live/A7K2?quic=192.168.1.116%3A7071&quichash=0a1B');
 	const own = 'https://scutoons.com/catpope/chapter/3?live=A7K2&relay=ws%3A%2F%2F192.168.1.116%3A7070&quic=';
 	assert.equal(sessionOf(new URL(own).searchParams, 'wss://live.scutoons.com'), 'ws://192.168.1.116:7070/live/A7K2?quic=', "an empty door: the relay's own");
+});
+
+const questionFixture = process.env.SCUTOONS_QUESTION_READER_FIXTURE;
+test('Story saved and revised question routes work in fresh reader states', { skip: !questionFixture }, async () => {
+	const revisions = JSON.parse(readFileSync(questionFixture!, 'utf8')) as Array<{ events: VNEvent[]; slices: Array<{ items: Array<{ events?: VNEvent[] }> }> }>;
+	assert.equal(revisions.length, 2);
+	for (const [revision, labels] of revisions.map((group, i) => [group, [i ? 'Stay here' : 'Stay', 'Go']] as const)) {
+		for (const [index, destination] of ['stayed', 'went'].entries()) {
+			const fired: (string | undefined)[] = [];
+			const page = reading((event: VNEvent) => { fired.push(event.id); });
+			try {
+				assert.equal(await page.run(revision.events), 'done');
+				assert.equal(page.data.choicesVisible, false);
+				assert.ok(!fired.includes('stayed') && !fired.includes('went'));
+				const trigger = page.trigger(revision.slices[0].items[1].events!, revision.events);
+				await until(() => page.data.choicesVisible);
+				assert.deepEqual(page.data.pendingChoices.map((choice) => choice.label), labels);
+				assert.ok(page.tap(index));
+				assert.equal(await trigger, null);
+				assert.equal(page.tap(index), false);
+				assert.deepEqual(fired.filter((id) => id === 'stayed' || id === 'went'), [destination]);
+			} finally { page.release(); }
+		}
+	}
+	const hidden = structuredClone(revisions[1]);
+	const first = hidden.events.find((event) => event.type === 'addChoice')!;
+	first.if = { variable: 'hidden', op: 'set' };
+	const fired: (string | undefined)[] = [];
+	const page = reading((event: VNEvent) => { fired.push(event.id); });
+	try {
+		const trigger = page.trigger(hidden.slices[0].items[1].events!, hidden.events);
+		await until(() => page.data.choicesVisible);
+		assert.deepEqual(page.data.pendingChoices.map((choice) => choice.label), ['Go']);
+		assert.equal(page.tap(page.data.pendingChoices.findIndex((choice) => choice.label === 'Stay here')), false);
+		assert.ok(page.data.choicesVisible);
+		assert.ok(page.tap(0));
+		assert.equal(await trigger, null);
+		assert.equal(page.tap(0), false);
+		assert.deepEqual(fired.filter((id) => id === 'stayed' || id === 'went'), ['went']);
+	} finally { page.release(); }
 });

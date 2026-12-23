@@ -456,6 +456,38 @@ impl App {
                 std::fs::write(output, snapshot.to_string()).map_err(|why| why.to_string())?;
                 story.page_press(PagePress::Compose(Action::Return));
             }
+            46 => {
+                let story = &mut self.story_editor.story;
+                story.page_press(PagePress::Compose(Action::Locale("en".into())));
+                story.page_press(PagePress::Compose(Action::Item("catpope-1".into())));
+            }
+            47 => self.compose_button(Action::Question)?,
+            48 | 51 => {
+                let (index, label) = if step == 48 { (0, "Stay") } else { (1, "Go") };
+                self.compose_button(Action::QuestionText(index))?;
+                self.story_ime(winit::event::Ime::Commit(label.into()));
+            }
+            49 | 52 => self.compose_button(Action::QuestionDestination(if step == 49 { 0 } else { 1 }))?,
+            50 => self.compose_button(Action::QuestionPick("stay".into()))?,
+            53 => self.compose_button(Action::QuestionPick("go".into()))?,
+            54 => self.compose_button(Action::QuestionSave)?,
+            55 => {
+                let story = &mut self.story_editor.story;
+                story.close_chapter();
+                story.open_chapter(ChapterKey { toon: "catpope".into(), number: 2 });
+                story.pick(Pick::Scene("cathedral".into()));
+                story.pick(Pick::Representation("cathedral-page".into()));
+                story.page_press(PagePress::Compose(Action::Start));
+                story.page_press(PagePress::Compose(Action::Item("catpope-1".into())));
+                let group = &story.canvas_doc().ok_or("Missing saved chapter")?["scenes"][0]["representations"][0];
+                let events = group["events"].as_array().ok_or("Missing saved question")?;
+                let answers: Vec<_> = events.iter().filter(|event| event["type"] == "addChoice").collect();
+                if answers.len() != 2 || answers[0]["params"]["label"]["en"] != "Stay" || answers[1]["params"]["label"]["en"] != "Go" || answers[0]["params"]["onSelect"]["divert"]["to"] != "stay" || answers[1]["params"]["onSelect"]["divert"]["to"] != "go" {
+                    return Err("The reopened native question lost its answers or destinations".into());
+                }
+            }
+            56 => self.compose_button(Action::Question)?,
+            57 => println!("Native Story question replay: both existing destinations and localized labels reopened."),
             _ => {}
         }
         Ok(())
