@@ -286,10 +286,20 @@ impl Story {
                 let Some(item) = self.compose.item.clone() else {
                     return;
                 };
-                if self.edit_page("Link placement to lettering", |slices| {
-                    link(slices, &item, &id)
-                }) {
+                if self.canvas_doc().is_none_or(|doc| placements(doc).filter(|v| v["id"] == item).count() != 1) {
+                    self.status = Some("This placement's identity is ambiguous.".into());
+                    return;
+                }
+                let mut linked = false;
+                self.edit_page("Link placement to lettering", |slices| {
+                    linked = link(slices, &item, &id).is_some();
+                    linked.then_some(())
+                });
+                if linked {
                     self.compose.tool = Tool::Select;
+                    self.status = None;
+                } else {
+                    self.status = Some("The lettering link could not be saved.".into());
                 }
             }
             ComposePress::Box(id) if self.compose.tool == Tool::Select => {
@@ -903,6 +913,56 @@ mod tests {
             slices[1]["items"][1]["events"],
             json!([{"id":"asset-2-reveal","type":"showTextBox","params":{"dialog":"same-words-a"}}])
         );
+    }
+
+    #[test]
+    fn pick_reveal_save_reopen_repeat_and_conflict() {
+        let fixture = json!({"toons":[{"id":"catpope"}],"details":{"catpope":{"entry":{"sourceLanguage":"en","languages":["en","de"]},"seasons":[{"number":1,"chapters":[{"number":2}]}]}},"chapters":{"chapter:catpope:2":{"number":2,"scenes":[{"id":"cathedral","canon":"page","representations":[{"id":"page","kind":"webtoon","slices":[{"image":"top","items":[{"id":"first","item":"asset"},{"id":"second","item":"asset","action":"events","events":[{"id":"before","type":"label","params":{"name":"before"}}]}]},{"image":"bottom","dialog":[{"id":"words","text":{"en":"One","de":"Eins"}}]}]}]}]}}});
+        let key = ChapterKey { toon: "catpope".into(), number: 2 };
+        let open = |fixture: &str| {
+            let mut story = Story::default();
+            story.load_fixture(fixture).unwrap();
+            story.open_chapter(key.clone());
+            story.pick(Pick::Scene("cathedral".into()));
+            story.pick(Pick::Representation("page".into()));
+            story.compose_press(ComposePress::Start);
+            story.compose_press(ComposePress::Item("second".into()));
+            story
+        };
+        let mut story = open(&fixture.to_string());
+        let before = story.canvas_doc().unwrap().clone();
+        story.compose_press(ComposePress::Reveal);
+        story.compose_press(ComposePress::Pick);
+        story.compose_press(ComposePress::Box("missing".into()));
+        assert_eq!(story.canvas_doc(), Some(&before));
+        assert!(story.take_timeline_saves().is_empty());
+        story.compose_press(ComposePress::Box("words".into()));
+        let mut linked = before;
+        linked["scenes"][0]["representations"][0]["slices"][0]["items"][1]["events"].as_array_mut().unwrap().push(json!({"id":"second-reveal","type":"showTextBox","params":{"dialog":"words"}}));
+        assert_eq!(story.canvas_doc(), Some(&linked));
+        story.finish_fixture_timeline_saves();
+        let mut reopened = open(&story.saved_fixture().unwrap());
+        assert_eq!(reopened.canvas_doc(), Some(&linked));
+        reopened.compose_press(ComposePress::Reveal);
+        reopened.compose_press(ComposePress::Pick);
+        reopened.compose_press(ComposePress::Box("words".into()));
+        assert_eq!(reopened.canvas_doc(), Some(&linked));
+        assert!(reopened.take_timeline_saves().is_empty());
+        reopened.compose_press(ComposePress::Locale("de".into()));
+        reopened.compose_press(ComposePress::Box("words".into()));
+        reopened.edit_text_field(|field| { field.select_all(); field.insert("Zwei"); });
+        assert!(reopened.finish_lettering());
+        let mut revised = linked.clone();
+        revised["scenes"][0]["representations"][0]["slices"][1]["dialog"][0]["text"]["de"] = json!("Zwei");
+        assert_eq!(reopened.canvas_doc(), Some(&revised));
+        let save = reopened.take_timeline_saves().pop().unwrap();
+        reopened.finish_timeline_save(save, Err(crate::story_editor::TimelineSaveError::Conflict { latest: Some(2) }));
+        reopened.compose_press(ComposePress::Item("second".into()));
+        reopened.compose_press(ComposePress::Reveal);
+        reopened.compose_press(ComposePress::Pick);
+        reopened.compose_press(ComposePress::Box("words".into()));
+        assert_eq!(reopened.canvas_doc(), Some(&revised));
+        assert!(reopened.take_timeline_saves().is_empty());
     }
 
     #[test]
