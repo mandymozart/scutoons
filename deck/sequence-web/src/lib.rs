@@ -110,6 +110,16 @@ impl ChapterSequence {
     }
 }
 
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+pub fn reveal_bindings(group: &str, event: Option<String>, placement: Option<String>) -> String {
+    let Ok(group) = serde_json::from_str(group) else { return "[]".into() };
+    let event = match event {
+        Some(value) => match serde_json::from_str(&value) { Ok(event) => Some(event), Err(_) => return "[]".into() },
+        None => None,
+    };
+    serde_json::to_string(&deck_story::reveal::bindings(&group, event.as_ref(), placement.as_deref())).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
