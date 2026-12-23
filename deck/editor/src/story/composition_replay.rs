@@ -151,7 +151,7 @@ impl App {
                     self.story_ime(Ime::Commit("\u{fc}".into()));
                 }
             }
-            85 => { if !self.story_editor.story.finish_lettering() { return Err("Lettering did not save".into()); } }
+            85 if !self.story_editor.story.finish_lettering() => return Err("Lettering did not save".into()),
             _ => {}
         }
         Ok(())

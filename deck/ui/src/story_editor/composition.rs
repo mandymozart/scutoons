@@ -36,6 +36,8 @@ enum Tool {
     New,
 }
 
+type Drag = (String, usize, Rect, (f32, f32), (f32, f32));
+
 #[derive(Default)]
 pub(super) struct Composition {
     pub(super) locale: Option<String>,
@@ -47,7 +49,7 @@ pub(super) struct Composition {
     tool: Tool,
     zoom: f32,
     scroll: f32,
-    drag: Option<(String, usize, Rect, (f32, f32), (f32, f32))>,
+    drag: Option<Drag>,
     preview_version: Option<u64>,
     context: Option<(super::ChapterKey, String, String)>,
     pictures: std::collections::BTreeMap<String, String>,
@@ -303,8 +305,8 @@ impl Story {
                 }
             }
             ComposePress::Box(id) if self.compose.tool == Tool::Select => {
-                if self.compose.dialog.as_deref() != Some(&id) || self.compose.field.is_none() {
-                    if self.finish_lettering() { self.type_in(id); }
+                if (self.compose.dialog.as_deref() != Some(&id) || self.compose.field.is_none()) && self.finish_lettering() {
+                    self.type_in(id);
                 }
             },
             ComposePress::Cursor(byte) => {
