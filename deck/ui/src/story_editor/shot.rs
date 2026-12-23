@@ -170,7 +170,7 @@ impl Story {
     }
 
     pub fn blur_text_field(&mut self) {
-        self.compose.field = None;
+        self.finish_lettering();
         self.blur_script_text();
         self.action_edit = None;
         self.own_edit = None;

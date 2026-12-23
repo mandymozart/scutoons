@@ -172,6 +172,51 @@ fn story_history_placement_round_trip_reopens_same_reader_items() {
     assert_eq!(items, &Json::parse(&expected.pointer(PAGE).unwrap()["slices"][0]["items"].to_string()).unwrap());
 }
 
+#[test]
+fn story_history_lettering_round_trip_preserves_link_and_locale() {
+    use deck_ui::story_editor::ComposePress;
+    let dir = TempDraft::new();
+    let source = dir.0.join("source.json");
+    let saved = dir.0.join("saved.json");
+    let fixture = fixture();
+    std::fs::write(&source, fixture.to_string()).unwrap();
+    let mut native = Native::new(Some(&source));
+    open(&mut native);
+    let top = Rect { x: 0.0, y: 0.0, w: 400.0, h: 800.0 };
+    let bottom = Rect { y: 800.0, ..top };
+    native.story.page_press(PagePress::Compose(ComposePress::Start));
+    native.story.page_press(PagePress::Compose(ComposePress::Place("asset".into())));
+    native.story.compose_pointer_press(&PagePress::Compose(ComposePress::Surface(0, top)), Some((0, top)), (80.0, 80.0));
+    native.story.page_press(PagePress::Compose(ComposePress::New));
+    native.story.compose_pointer_press(&PagePress::Compose(ComposePress::Surface(0, top)), Some((0, top)), (160.0, 160.0));
+    native.story.edit_text_field(|field| { field.preedit("\u{65e5}".into(), Some((0, 3))); });
+    native.story.edit_text_field(|field| { field.insert("\u{65e5}\u{672c}"); });
+    assert!(native.story.finish_lettering());
+    native.story.compose_pointer_press(&PagePress::Compose(ComposePress::Box("line-1".into())), Some((0, top)), (180.0, 180.0));
+    native.story.compose_release_on((200.0, 996.0), Some((1, bottom)));
+    let expected = native.story.canvas_doc().unwrap().clone();
+    let page = expected.pointer(PAGE).unwrap();
+    let dialog = &page["slices"][1]["dialog"][1];
+    assert_eq!(dialog["id"], "line-1");
+    assert_eq!(dialog["rect"]["x"], 45.0);
+    assert_eq!(dialog["rect"]["y"], 22.0);
+    assert_eq!(page["slices"][0]["items"][0]["events"][0]["params"]["dialog"], "line-1");
+    native.poll_timeline("");
+    native.write_saved_fixture(&saved).unwrap();
+    native.story.close_chapter();
+    drop(native);
+    let mut cold = Native::new(Some(&saved));
+    open(&mut cold);
+    assert_document(&cold, &expected);
+    let bindings = deck_story::reveal::bindings(page, None, None);
+    assert!(bindings.iter().any(|b| b.box_id == "line-1" && b.placement.as_deref() == Some("asset-1")));
+    let group = Json::parse(&page.to_string()).unwrap();
+    let languages = NeutralLanguages { source: "en", languages: &["en".into(), "es".into()] };
+    let served = resolve_group(&group, "en", &languages);
+    let moved = &served.get("slices").unwrap().as_array().unwrap()[1].get("dialog").unwrap().as_array().unwrap()[1];
+    assert_eq!(moved.get("text").unwrap().as_str(), Some("\u{65e5}\u{672c}"));
+}
+
 struct Server {
     api: Api,
     store: Arc<Store>,
@@ -380,6 +425,48 @@ fn story_history_placement_stale_save_preserves_the_proposal() {
     assert_eq!(server.store.newest_of(CHAPTER).0, newer);
     assert_eq!(server.store.versions(&Route::Entity(CHAPTER.into())).unwrap().len(), 2);
     assert!(native.story.take_timeline_saves().is_empty());
+}
+
+#[test]
+fn story_history_lettering_conflict_reload_cancel_and_undo() {
+    use deck_ui::story_editor::ComposePress;
+    let mut before = fixture()["chapters"][CHAPTER].clone();
+    before.pointer_mut(PAGE).unwrap()["slices"][0]["dialog"][0]["rect"] = json!({"x":20,"y":20,"width":30,"height":10});
+    let server = Server::new(before.clone(), FIRST_VERSION + 400);
+    let mut native = live_native(&server);
+    let key = ChapterKey::parse(CHAPTER).unwrap();
+    let art = Rect { x: 0.0, y: 0.0, w: 400.0, h: 800.0 };
+    native.story.page_press(PagePress::Compose(ComposePress::Start));
+    native.story.page_press(PagePress::Compose(ComposePress::Locale("es".into())));
+    native.story.page_press(PagePress::Compose(ComposePress::Box("a".into())));
+    native.story.edit_text_field(|field| { field.select_all(); field.insert("Propuesta"); });
+    assert!(native.story.finish_lettering());
+    let proposal = native.story.canvas_doc().unwrap().clone();
+    let (_, version) = native.history_doc().unwrap();
+    let mut newer = before.clone();
+    newer.pointer_mut(PAGE).unwrap()["slices"][0]["dialog"][0]["text"]["en"] = json!("First");
+    let latest = server.api.save_draft(CHAPTER, &newer, version, "Competing source change").unwrap();
+    poll_save(&mut native, &server);
+    assert_document(&native, &proposal);
+    assert_eq!(server.store.newest_of(CHAPTER).0, newer);
+    native.story.receive_versioned(&Read::Chapter(key.clone()), newer.clone(), Some(latest)).unwrap();
+    assert_document(&native, &newer);
+    native.story.page_press(PagePress::Compose(ComposePress::Start));
+    native.story.compose_pointer_press(&PagePress::Compose(ComposePress::Box("a".into())), Some((0, art)), (100.0, 180.0));
+    native.story.compose_release((120.0, 196.0));
+    poll_save(&mut native, &server);
+    let moved = native.story.canvas_doc().unwrap().clone();
+    assert_ne!(moved, newer);
+    native.story.page_press(PagePress::Compose(ComposePress::Box("a".into())));
+    native.story.edit_text_field(|field| field.insert("cancel"));
+    assert!(native.story.compose_cancel());
+    assert_document(&native, &moved);
+    let (route, version) = native.history_doc().unwrap();
+    let mut history = History::new(Arc::new(server.api.clone()));
+    history.undo(&route, version.unwrap());
+    assert!(matches!(history.settle().as_slice(), [Done::Stored(..)]));
+    native.history_reopen(&key, &server.api).unwrap();
+    assert_document(&native, &newer);
 }
 
 #[test]

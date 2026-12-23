@@ -124,6 +124,39 @@ impl App {
             .ok_or_else(|| "Missing Cathedral page".into())
     }
 
+    pub(super) fn replay_lettering_latency(&mut self) -> Result<(), String> {
+        use winit::event::Ime;
+        match self.frames {
+            2 => {
+                let story = &mut self.story_editor.story;
+                story.open_chapter(ChapterKey { toon: "catpope".into(), number: 1 });
+                story.pick(Pick::Scene("story-scenes-1-to-10".into()));
+                story.pick(Pick::Representation("scenes-1-to-10".into()));
+                story.page_press(PagePress::Compose(Action::Start));
+                if story.page().map(|p| p.slices.len()) != Some(95) { return Err("Expected the 95-slice chapter".into()); }
+                story.page_press(PagePress::Compose(Action::NewBox));
+            }
+            12 => {
+                let area = self.story_editor.controls.page.iter().find_map(|(_, action)| match action {
+                    PagePress::Compose(Action::Surface(0, art)) => Some(*art),
+                    _ => None,
+                }).ok_or("The first image is not visible")?;
+                self.compose_click((area.x + area.w * 0.2, area.y + area.h * 0.2));
+                if !self.story_editor.story.lettering_typing() { return Err("New text box did not focus".into()); }
+            }
+            20..=79 => {
+                if self.frames % 3 == 2 {
+                    self.story_ime(Ime::Preedit("u".into(), Some((0, 1))));
+                } else if self.frames % 3 == 0 {
+                    self.story_ime(Ime::Commit("\u{fc}".into()));
+                }
+            }
+            85 => { if !self.story_editor.story.finish_lettering() { return Err("Lettering did not save".into()); } }
+            _ => {}
+        }
+        Ok(())
+    }
+
     pub(super) fn replay_composition(&mut self) -> Result<(), String> {
         match self.frames {
             97 => return self.compose_tree_click(Pick::FilterPick(Some(StoryFilter::Events))),
@@ -260,12 +293,14 @@ impl App {
                 }
                 self.compose_button(Action::Locale("de".into()))?;
             }
-            15 => self.compose_click(self.compose_hit(&Action::Box("dialog-b".into()))?),
+            15 => {
+                self.compose_click(self.compose_hit(&Action::Box("dialog-b".into()))?);
+                self.story_editor.story.edit_text_field(|f| f.select_all());
+                self.story_ime(winit::event::Ime::Preedit("Kein Lau".into(), Some((0, 8))));
+            },
             16 => {
-                self.story_editor.story.edit_text_field(|f| {
-                    f.select_all();
-                    f.insert("Kein Laut.");
-                });
+                self.story_ime(winit::event::Ime::Commit("Kein Laut.".into()));
+                self.story_editor.story.finish_lettering();
                 if self.composition_slice()?["dialog"][1]["text"]["de"] != "Kein Laut." {
                     return Err("German line was not edited".into());
                 }
@@ -293,10 +328,8 @@ impl App {
             26 | 29 => self.compose_button(Action::New)?,
             30 => self.compose_click(self.compose_art_point(0.37, 0.34)?),
             31 => {
-                self.story_editor.story.edit_text_field(|f| {
-                    f.select_all();
-                    f.insert("Ein Schritt.");
-                });
+                self.story_ime(winit::event::Ime::Commit("Ein Schritt.".into()));
+                self.story_editor.story.finish_lettering();
                 let slice = self.composition_slice()?;
                 if slice["items"][1]["events"][0]["params"]["dialog"] != "line-1"
                     || slice["dialog"][2]["text"]["de"] != "Ein Schritt."
@@ -316,7 +349,29 @@ impl App {
                     return Err("Missing pending save".into());
                 }
             }
-            32 | 33 => self.compose_tree_click(Pick::Filter)?,
+            32 => {
+                let area = self.story_editor.panels.floats.view(deck_ui::story_editor::PAGE_PANEL.id).ok_or("No Page")?.content;
+                let top = self.compose_art_point(0.5, 0.0)?.1;
+                let delta = area.y + area.h * 0.12 - top;
+                self.story_editor.wheel((area.x + area.w * 0.5, area.y + area.h * 0.5), (0.0, delta), false);
+                self.compose_tree_click(Pick::Filter)?;
+            }
+            33 => {
+                let area = self.story_editor.panels.floats.view(deck_ui::story_editor::PAGE_PANEL.id).ok_or("No Page")?.content;
+                let target = self.story_editor.controls.page.iter().find_map(|(_, action)| match action {
+                    PagePress::Compose(Action::Surface(0, art)) => Some(*art),
+                    _ => None,
+                }).ok_or("First image is outside the viewport")?;
+                let (x, y) = self.compose_hit(&Action::Box("line-1".into()))?;
+                self.pointer(x, y);
+                self.story_press(x, y);
+                if !self.story_editor.story.compose_dragging() { return Err("The line did not start moving".into()); }
+                self.pointer(target.x + target.w * 0.55, area.y + area.h * 0.025);
+                self.story_timeline_input(deck_kit::editor::timeline::Event::Release);
+                let page = self.story_editor.story.page().ok_or("Missing Cathedral page")?;
+                if !page.slices[0].value["dialog"].as_array().is_some_and(|boxes| boxes.iter().any(|b| b["id"] == "line-1")) { return Err("The line did not move to the first image".into()); }
+                self.compose_tree_click(Pick::Filter)?;
+            },
             34 => self.compose_button(Action::Preview)?,
             35 => {
                 let snapshot = self

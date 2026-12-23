@@ -516,6 +516,7 @@ impl Story {
     }
 
     pub fn open_chapter(&mut self, key: ChapterKey) {
+        if !self.finish_lettering() { return; }
         self.cancel_script();
         if self.chapter.as_ref() != Some(&key) {
             self.select_scene(None);
@@ -529,6 +530,7 @@ impl Story {
     }
 
     pub fn close_chapter(&mut self) {
+        if !self.finish_lettering() { return; }
         self.chapter = None;
         self.chapter_open = false;
         self.select_scene(None);
@@ -553,6 +555,7 @@ impl Story {
     }
 
     pub fn pick(&mut self, pick: Pick) -> Option<Read> {
+        if !self.finish_lettering() { return None; }
         if pick == Pick::Add {
             #[cfg(not(target_arch = "wasm32"))]
             self.make_scene();

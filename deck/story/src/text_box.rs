@@ -3,6 +3,52 @@ use crate::lettering::{self, Lettering};
 use serde_json::Value;
 use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, PixmapPaint, Stroke, Transform};
 
+pub fn move_dialog(
+    slices: &mut [Value], id: &str, from: usize, to: usize,
+    next: (f32, f32), ratio: (f32, f32), offset: (f32, f32),
+) -> Option<()> {
+    if ![next.0, next.1, ratio.0, ratio.1, offset.0, offset.1].iter().all(|n| n.is_finite())
+        || ratio.0 <= 0.0 || ratio.1 <= 0.0
+    {
+        return None;
+    }
+    let rows = |slice: &Value| slice.get("dialog").and_then(Value::as_array)
+        .map_or(0, |boxes| boxes.iter().filter(|box_| box_["id"] == id).count());
+    if slices.iter().map(rows).sum::<usize>() != 1 { return None; }
+    let source = slices.get(from)?;
+    let index = source["dialog"].as_array()?.iter().position(|box_| box_["id"] == id)?;
+    let mut dialog = source["dialog"][index].clone();
+    let target = slices.get(to)?;
+    if !target.is_object() { return None; }
+    if from != to && (target.get("dialog").is_some_and(|v| !v.is_array())
+        || source["events"].as_array().into_iter().flatten().any(|e| e["type"] == "showTextBox" && e["params"]["dialog"] == id))
+    {
+        return None;
+    }
+    let rect = dialog.get_mut("rect")?.as_object_mut()?;
+    rect.insert("x".into(), serde_json::json!(next.0));
+    rect.insert("y".into(), serde_json::json!(next.1));
+    for (key, scale) in [("width", ratio.0), ("height", ratio.1)] {
+        if let Some(value) = rect.get_mut(key).filter(|_| scale != 1.0) {
+            *value = serde_json::json!(value.as_f64()? * scale as f64);
+        }
+    }
+    if from != to {
+        if let Some(tip) = dialog.get_mut("tail").and_then(|tail| tail.get_mut("tip")).and_then(Value::as_object_mut) {
+            for (key, delta, scale) in [("x", offset.0, ratio.0), ("y", offset.1, ratio.1)] {
+                let coord = tip.get_mut(key)?;
+                *coord = serde_json::json!(delta as f64 + coord.as_f64()? * scale as f64);
+            }
+        }
+        slices[from]["dialog"].as_array_mut()?.remove(index);
+        let boxes = slices[to].as_object_mut()?.entry("dialog").or_insert_with(|| serde_json::json!([])).as_array_mut()?;
+        boxes.insert(index.min(boxes.len()), dialog);
+    } else {
+        slices[from]["dialog"][index] = dialog;
+    }
+    Some(())
+}
+
 fn number(v: &Value, key: &str, default: f32) -> f32 {
     v[key].as_f64().filter(|v| v.is_finite()).map_or(default, |v| v as f32)
 }
