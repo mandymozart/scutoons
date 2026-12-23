@@ -45,6 +45,10 @@ pub(super) struct Host {
 
 impl Native {
     pub(super) fn poll_timeline(&mut self, base: &str) {
+        self.poll_timeline_with_api(|| api::Api::new(base.into()));
+    }
+
+    pub(super) fn poll_timeline_with_api(&mut self, make_api: impl Fn() -> api::Api) {
         self.stage.scene.sync_keys(&mut self.story);
         self.stage.scene.sync_review(&mut self.story);
         self.stage.scene.sync_way_in(&mut self.story);
@@ -73,11 +77,14 @@ impl Native {
             if let (DraftTarget::Scene(id), Ok(version)) = (&save.target, &result) {
                 stage.keep_draft(id, serde_json::json!({ "content": save.content.clone(), "version": { "id": version } }));
             }
+            if let Ok(version) = &result {
+                crate::autosave::remember(*version);
+            }
             self.story.finish_timeline_save(save, result);
             false
         });
         for save in self.story.take_timeline_saves() {
-            let api = api::Api::new(base.into());
+            let api = make_api();
             let (send, receive) = mpsc::channel();
             let target = save.target.clone();
             let content = save.content.clone();

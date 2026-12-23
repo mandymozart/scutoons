@@ -88,7 +88,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, a: Rect, h: &history::History, doc: Op
         let said = match (&h.why, doc) {
             (Some(why), Some(_)) => why.clone(),
             (_, Some(_)) => "asking the server …".into(),
-            (_, None) => "Open a rig, a scene or a show: its saved steps show here.".into(),
+            (_, None) => "Open a document to see its saved steps here.".into(),
         };
         d.sans(a.x, y + 2.0, small, &fit_sans(d, small, &said, a.w), t.color.muted);
         return out;
@@ -211,6 +211,7 @@ impl App {
                 let version = self.show.saves.get(&id).and_then(|a| a.version);
                 Some((Route::Show(id), version))
             }
+            show::Workspace::Story => self.story_editor.history_doc(),
             _ => None,
         }
     }
@@ -226,6 +227,7 @@ impl App {
                 None => self.rigs.auto.settled(),
             },
             show::Workspace::Show => self.show.saves.get(&self.show.shown().id).is_none_or(|a| a.settled()),
+            show::Workspace::Story => self.story_editor.history_settled(),
             _ => true,
         }
     }
@@ -265,6 +267,12 @@ impl App {
         let (x, y) = self.cursor;
         match route {
             Route::Entity(key) => {
+                if let Some(chapter) = deck_ui::story_editor::ChapterKey::parse(key) {
+                    if let Err(why) = self.story_editor.history_reopen(&chapter, self.show.api()) {
+                        self.refuse(why, x, y);
+                    }
+                    return;
+                }
                 if let Some(subject) = key.strip_prefix("rig:").filter(|s| *s == self.rigs.subject && self.scene.is_none()) {
                     let subject = subject.to_string();
                     if let Err(why) = self.rigs.open(&subject) {
@@ -316,8 +324,15 @@ impl App {
             return self.take_back();
         }
         let Some((route, base)) = self.history_doc() else { return };
+        if self.workspace == show::Workspace::Story {
+            self.story_timeline_blur();
+            self.story_editor.story.blur_text_field();
+        }
         if !self.history_settled() {
             self.save_now();
+            if self.workspace == show::Workspace::Story {
+                return self.note("Story: finish or resolve the pending draft before using History.".into());
+            }
             return self.note(format!("{}: saving first – press again once it is saved", route.key()));
         }
         let Some(base) = base else { return self.note(format!("{}: nothing saved yet", route.key())) };
@@ -343,7 +358,7 @@ impl App {
         }
         let Some(p) = hit else { return false };
         let doc = self.history_doc();
-        let rows = self.history.listed.as_ref().map(|l| l.rows.iter().map(|r| r.step.clone()).collect::<Vec<_>>()).unwrap_or_default();
+        let rows = self.history.listed.as_ref().filter(|l| doc.as_ref().is_some_and(|(r, v)| *r == l.route && *v == l.base)).map(|l| l.rows.iter().map(|r| r.step.clone()).collect::<Vec<_>>()).unwrap_or_default();
         match (p, doc) {
             (Press::Undo, _) => self.history_key(false),
             (Press::Redo, _) => self.history_key(true),
@@ -379,7 +394,9 @@ impl App {
             }
             return;
         }
+        if !self.history_settled() { return; }
         let (Some(l), Some((route, Some(base)))) = (self.history.listed.as_ref(), self.history.doc.clone()) else { return };
+        if l.route != route || l.base != Some(base) { return; }
         let Some(step) = l.rows.get(s.row).map(|r| r.step.clone()).filter(|_| l.route == route) else { return };
         if s.back {
             self.history.ask_back(&route, step.last as u64, base);

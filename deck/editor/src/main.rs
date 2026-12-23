@@ -1180,7 +1180,7 @@ fn run() -> Result<i32> {
     let app_workspace = args.workspace;
     // an experience's check run is a round trip against the API it names: it saves and publishes like a normal run
     let app_autosaves = (args.frames.is_none() || experience_gesture::saves(args.gesture.as_ref())) && args.story_fixture.is_none();
-    let story_editor = story::Native::new(args.story_fixture.as_deref());
+    let mut story_editor = story::Native::new(args.story_fixture.as_deref());
     // a check run keeps no grid settings
     let app_grid_file = args.frames.is_none().then(|| grid::cache_file(&cache));
     // a check run (--frames) never asks for a sign-in: SCUTOONS_TOKEN or the kept token only
@@ -1258,7 +1258,7 @@ fn run() -> Result<i32> {
         }
     }
     if args.history {
-        for p in [&mut build, &mut app_module.panels, &mut app_show.show_panels] {
+        for p in [&mut build, &mut app_module.panels, &mut app_show.show_panels, &mut story_editor.panels] {
             p.floats.reopen(history_panel::PANEL);
         }
     }

@@ -58,6 +58,49 @@ pub fn page_picture_key(path: &str) -> u64 {
 }
 
 impl Story {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn receive_history_chapter(&mut self, key: &super::ChapterKey, data: Value, version: u64) -> Result<(), String> {
+        if !self.chapter_history_settled(key) {
+            return Err("Story has a pending draft; reopen the chapter after resolving it.".into());
+        }
+        if self.chapter_draft_version(key).is_some_and(|held| version < held) {
+            return Err("Story received an older history revision.".into());
+        }
+        let open = self.chapter_key().as_ref() == Some(key);
+        let focused = match (&self.focused, open) {
+            (Some(Pick::Slice(slice)), true) => self.scene_by_id(&slice.scene)
+                .and_then(|scene| scene.page(&slice.representation))
+                .and_then(|page| page.slices.get(slice.index).map(|s| (slice.clone(), s.value.clone()))),
+            _ => None,
+        };
+        self.receive_versioned(&Read::Chapter(key.clone()), data, Some(version))?;
+        if open {
+            self.status = None;
+            self.close_canvas();
+            if let Some((mut slice, value)) = focused {
+                let next = self.scene_by_id(&slice.scene).and_then(|scene| scene.page(&slice.representation)).and_then(|page| {
+                    let mut matches = page.slices.iter().filter(|s| s.value == &value);
+                    let found = matches.next()?;
+                    matches.next().is_none().then(|| (found.index, found.shot.map(str::to_owned)))
+                });
+                if let Some((index, shot)) = next {
+                    slice.index = index;
+                    slice.shot = shot;
+                    if matches!(self.level, super::Level::Keys(_)) {
+                        self.level = super::Level::Keys(slice.clone());
+                    }
+                    self.focused = Some(Pick::Slice(slice));
+                } else {
+                    if matches!(self.level, super::Level::Keys(_)) {
+                        self.level = super::Level::Page { scene: slice.scene, rep: slice.representation };
+                    }
+                    self.focused = None;
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn slice_refusal(&self, press: &PagePress, scene: &str, rep: &str) -> Option<&'static str> {
         let page = self.page()?;
         let len = page.slices.len();

@@ -110,6 +110,16 @@ impl Story {
         true
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn chapter_draft_version(&self, key: &ChapterKey) -> Option<u64> {
+        self.acknowledged(&DraftTarget::Chapter(key.clone())).map(|(_, version)| version)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn chapter_history_settled(&self, key: &ChapterKey) -> bool {
+        !self.timeline_pending(&DraftTarget::Chapter(key.clone())) && self.camera_draft_available(key)
+    }
+
     /// The held draft version of a scene (`scene:<id>`), as the server last stamped it – a base's
     /// "is at v\u{2026}" for the canvas's review mark (#1154, TRANSFORMS §5).
     pub fn scene_draft_version(&self, id: &str) -> Option<u64> {
