@@ -117,7 +117,14 @@ impl Story {
         } else if let Some(view) = self.shot_inspector() {
             view.draw(d, t, area, hits);
         } else if let Some(view) = self.inspector() {
-            view.draw(d, t, area, hits);
+            let mut view_area = area;
+            if self.page().is_some() {
+                let r = controls::button(d, t, (area.x, area.y, t.size.row), "Compose page", "button_plain", "rest");
+                hits.push((r, InspectorPress::Compose(super::ComposePress::Start)));
+                view_area.y += t.size.row;
+                view_area.h -= t.size.row;
+            }
+            view.draw(d, t, view_area, hits);
         }
     }
 

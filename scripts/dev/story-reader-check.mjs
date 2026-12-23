@@ -136,6 +136,24 @@ async function openCompositionReader(snapshotFile, interactive, width = 1024) {
 				new Promise((resolve) => (process.stdin.readableEnded ? resolve() : process.stdin.once('end', resolve)))
 			]);
 		} else {
+			const placed = rep.slices.flatMap((slice) => slice.items ?? []);
+			if (placed.length !== 2 || new Set(placed.map((item) => item.id)).size !== 2 || placed.some((item) => item.item !== 'catpope')) {
+				throw new Error(`Saved placements have inconsistent identities: ${JSON.stringify(placed)}`);
+			}
+			const rendered = await items.evaluateAll((elements) => elements.map((element) => ({
+				item: element.dataset.item,
+				x: Number.parseFloat(element.style.left),
+				y: Number.parseFloat(element.style.top)
+			})));
+			if (rendered.length !== placed.length || rendered.some((item, index) =>
+				item.item !== placed[index].item || Math.abs(item.x - placed[index].rect.x) > 0.001 || Math.abs(item.y - placed[index].rect.y) > 0.001)) {
+				throw new Error(`Reader placement positions differ from saved revision ${saved.revision}: ${JSON.stringify(rendered)}`);
+			}
+			console.log(`Reader revision ${saved.revision}: both placed identities have matching catalog references and positions.`);
+			if (typeof snapshotFile === 'string') {
+				await items.first().scrollIntoViewIfNeeded({ timeout: 10000 });
+				await page.screenshot({path: snapshotFile.replace(/\.json$/, '-reader.png'), timeout: 10000});
+			}
 			const line = group.locator('.dialog').filter({ hasText: 'Ein Schritt.' });
 			if (await line.count()) throw new Error('Linked line was visible before the tap');
 			await items.first().dispatchEvent('click');

@@ -475,6 +475,7 @@ impl Story {
 
     /// how many tree rows the Inspector wants for its panel
     pub fn inspector_rows(&self) -> usize {
+        if self.composing() { return 16; }
         if let Some(view) = self.canvas_inspector() {
             return view.rows();
         }
@@ -492,7 +493,7 @@ impl Story {
             3 + usize::from(slice.shows.is_some())
         });
         4 + view.fields.len() + slice + based + review + downstream + picks + open + 3 + 2 * view.rendering.len()
-            + 2 * view.slice_pictures.len()
+            + 2 * view.slice_pictures.len() + usize::from(self.page().is_some())
             + if view.kind == "script" { 2 + view.script_text.as_deref().unwrap_or("").split('\n').count() } else { 0 }
     }
 

@@ -157,6 +157,7 @@ pub enum Pick {
     Shots,
     Shot(ShotKey),
     Slice(SliceKey),
+    Placement(SliceKey, String),
     /// the tree footer's plus
     Add,
     /// the tree footer's filter icon
@@ -598,6 +599,11 @@ impl Story {
             }
             Pick::Shots => self.shots = !self.shots,
             Pick::Shot(key) => self.show_shot(&key),
+            Pick::Placement(key, id) => {
+                self.representation = Some(key.representation.clone());
+                if !self.composing() { self.compose_press(ComposePress::Start); }
+                self.compose_press(ComposePress::Item(id));
+            }
             Pick::Slice(key) => {
                 if let Some(shot) = key.shot_key() {
                     self.show_shot(&shot);
@@ -822,14 +828,20 @@ impl Story {
                                         Some(Pick::Representation(rep.id().into())), RowKind::Event);
                                 }
                                 for (index, slice) in group.get("slices").and_then(Value::as_array).into_iter().flatten().enumerate() {
-                                    let pick = Pick::Slice(SliceKey {
+                                    let slice_key = SliceKey {
                                         scene: scene.id.clone(), representation: rep.id().into(), index,
                                         shot: slice["shot"].as_str().map(str::to_owned),
-                                    });
+                                    };
+                                    let pick = Pick::Slice(slice_key.clone());
                                     if slice["events"].as_array().is_some_and(|events| !events.is_empty()) {
                                         row(5, format!("Slice {} events", index + 1), "entry", None, false, String::new(), Some(pick.clone()), RowKind::Event);
                                     }
                                     for item in slice["items"].as_array().into_iter().flatten() {
+                                        if let Some(id) = item["id"].as_str() {
+                                            let active = self.composing() && self.selected_placement() == Some(id) && self.representation.as_deref() == Some(rep.id());
+                                            let position = format!("x {:.2}%  y {:.2}%", item["rect"]["x"].as_f64().unwrap_or_default(), item["rect"]["y"].as_f64().unwrap_or_default());
+                                            row(5, id.into(), "package", None, active, position, Some(Pick::Placement(slice_key.clone(), id.into())), RowKind::Plain);
+                                        }
                                         if item["events"].as_array().is_some_and(|events| !events.is_empty()) {
                                             let label = item["id"].as_str().or_else(|| item["item"].as_str()).unwrap_or("Item");
                                             row(5, format!("{label} tap"), "entry", None, false, String::new(), Some(pick.clone()), RowKind::Event);

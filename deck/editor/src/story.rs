@@ -378,7 +378,7 @@ impl Native {
     pub fn wheel(&mut self, at: (f32, f32), delta: (f32, f32), zoom: bool) -> bool {
         if self.story.composing() {
             if let Some(page) = self.panels.floats.view(view::PAGE_PANEL.id).filter(|v| v.content.has(at.0, at.1)) {
-                self.story.compose_wheel(delta.1, zoom, page.content, at.1);
+                self.story.compose_wheel(delta, zoom, page.content, at);
                 return true;
             }
         }
