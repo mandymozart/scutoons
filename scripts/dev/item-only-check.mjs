@@ -38,7 +38,8 @@ const probeScene = {
 					height: 625,
 					dialog: [
 						{ id: 't1274-box-a', rect: { x: 10, y: 10, width: 60, height: 20 }, text: t('LEAK-A'), variant: 'caption', size: 4 },
-						{ id: 't1274-box-b', rect: { x: 10, y: 40, width: 60, height: 20 }, text: t('LEAK-B'), variant: 'caption', size: 4 }
+						{ id: 't1274-box-b', rect: { x: 10, y: 40, width: 60, height: 20 }, text: t('LEAK-B'), variant: 'caption', size: 4 },
+						{ id: 't1274-box-c', rect: { x: 10, y: 70, width: 60, height: 20 }, text: t('VISIBLE-C'), variant: 'caption', size: 4 }
 					],
 					items: [
 						{
@@ -47,6 +48,13 @@ const probeScene = {
 							rect: { x: 5, y: 60, width: 25 },
 							action: 'events',
 							events: [{ id: 't1274-a1', type: 'showTextBox', params: { dialog: 't1274-box-a' } }]
+						},
+						{
+							id: 't1274-item-b',
+							item: 'camera',
+							rect: { x: 60, y: 60, width: 25 },
+							action: 'events',
+							events: [{ id: 't1274-b1', type: 'showTextBox', params: { dialog: 't1274-box-b' } }]
 						}
 					]
 					// no slice.events, no group events: hasVisualNovel is false for this group
@@ -145,9 +153,9 @@ try {
 	await js(`localStorage.setItem('scutoons_session', ${JSON.stringify(token)})`);
 	await js(`localStorage.setItem('scutoons.draft-preview', '1')`);
 	await send('Page.navigate', { url: `${VIEWER}/sandbox/chapter/8?label=t1274` });
-	let s = await until(`(${STATE}).items.length === 1 ? (${STATE}) : null`, 30000);
-	check(s && s.items.length === 1, 'the item-only group renders its placed item (tappable)', JSON.stringify(s));
-	check(s && !s.dialogs.some((d) => d.text === 'LEAK-A') && s.dialogs.find((d) => d.text === 'LEAK-B')?.visible === true, 'hidden contract holds WITHOUT a group script: the showTextBox-referenced box is not rendered, the unreferenced one shows', JSON.stringify(s?.dialogs));
+	let s = await until(`(${STATE}).items.length === 2 ? (${STATE}) : null`, 30000);
+	check(s && s.items.length === 2, 'the item-only group renders its placed item (tappable)', JSON.stringify(s));
+	check(s && !s.dialogs.some((d) => d.text === 'LEAK-A' || d.text === 'LEAK-B') && s.dialogs.find((d) => d.text === 'VISIBLE-C')?.visible === true, 'hidden contract holds WITHOUT a group script: both referenced boxes are absent, the unreferenced one shows', JSON.stringify(s?.dialogs));
 	const before0 = s;
 	console.log(`   message overlay before the tap: ${JSON.stringify(s?.message)} — belongs to another group’s script, not this group (none mounted)`);
 	// scroll blocking is the freeze marker, not motion: the item-only group never sets it (nothing of its own runs)
@@ -155,8 +163,22 @@ try {
 	await js(`document.querySelector('[data-group-id="t1274"] .slice-item.tappable[data-index="0"]')?.click(), true`);
 	await sleep(2500); // give any (hypothetical) run time to fire
 	s = await state();
-	check(s && s.dialogs.find((d) => d.text === 'LEAK-A')?.visible === true && s.dialogs.find((d) => d.text === 'LEAK-B')?.visible === true, 'the item-only tap FIRES through the shared page-level vn context: showTextBox reveals box-a', JSON.stringify(s?.dialogs));
+	check(s && s.dialogs.filter((d) => d.text === 'LEAK-A' && d.visible).length === 1 && !s.dialogs.some((d) => d.text === 'LEAK-B'), 'the item-only tap FIRES through the shared page-level vn context: showTextBox reveals box-a', JSON.stringify(s?.dialogs));
 	check(s && !s.blocking && !(s.choices || []).some((c) => c.group === 't1274') && !(s.message && s.message.group === 't1274'), 'the tap mounts NO vn overlay of its own: no message/choices/blocking attributed to the item-only group', JSON.stringify({ message: s?.message, choices: s?.choices, blocking: s?.blocking }));
+	await js(`document.querySelector('[data-group-id="t1274"] .slice-item.tappable[data-index="0"]')?.click(), true);
+	await sleep(250);
+	s = await state();
+	check(s.dialogs.filter((d) => d.text === 'LEAK-A' && d.visible).length === 1 && !s.dialogs.some((d) => d.text === 'LEAK-B'), 'repeated A tap retains exactly its own box', JSON.stringify(s?.dialogs));
+	await send('Page.navigate', { url: `${VIEWER}/sandbox/chapter/8?label=t1274` });
+	s = await until(`(${STATE}).items.length === 2 ? (${STATE}) : null`, 30000);
+	check(s && !s.dialogs.some((d) => d.text === 'LEAK-A' || d.text === 'LEAK-B'), 'both referenced boxes are hidden on a fresh visit', JSON.stringify(s?.dialogs));
+	await js(`document.querySelector('[data-group-id="t1274"] .slice-item.tappable[data-index="1"]')?.click(), true);
+	s = await until(`(${STATE}).dialogs.some((d) => d.text === 'LEAK-B' && d.visible) ? (${STATE}) : null`, 8000);
+	check(s && s.dialogs.filter((d) => d.text === 'LEAK-B' && d.visible).length === 1 && !s.dialogs.some((d) => d.text === 'LEAK-A'), 'fresh B tap reveals only its own box', JSON.stringify(s?.dialogs));
+	await js(`document.querySelector('[data-group-id="t1274"] .slice-item.tappable[data-index="1"]')?.click(), true);
+	await sleep(250);
+	s = await state();
+	check(s.dialogs.filter((d) => d.text === 'LEAK-B' && d.visible).length === 1 && !s.dialogs.some((d) => d.text === 'LEAK-A') && !s.blocking, 'repeated B tap retains its own box without blocking reading', JSON.stringify(s));
 	check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '));
 } catch (error) {
 	check(false, 'the run', String(error?.stack ?? error));
