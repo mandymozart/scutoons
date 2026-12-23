@@ -1,10 +1,9 @@
-// What the service worker may cache (lib/sw/cache-rules.ts, agents/research/PWA.md §2 "Phase 2"): public CDN images and
-// public library reads only – nothing private ever qualifies; the media cache's LRU cap per data tier.
-//   npm test -w viewer
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	evictions,
+	isReaderCorePath,
+	missingReaderCoreFiles,
 	isCacheableAnswer,
 	isLibraryRequest,
 	isMediaRequest,
@@ -25,7 +24,6 @@ function req(url: string, init: Partial<Omit<RequestLike, 'headers'>> & { header
 test('media: images on the public CDN, whole, without a query', () => {
 	for (const path of ['catpope/s1/c1/s1c1-01.webp', 'catpope/s1/c1/s1c1-key-visual.webp', 'characters/cat_front-neutral.png', 'items/icons/x.svg', 'catpope/map/terrain/paint/v2/3-4.jpg'])
 		assert.ok(isMediaRequest(req(`${CDN}/${path}`), CDN), path);
-	// an <img> without crossorigin: no-cors + credentials include (the browser's default)
 	assert.ok(isMediaRequest(req(`${CDN}/catpope/s1/c1/s1c1-01.webp`, { mode: 'no-cors', credentials: 'include' }), CDN));
 });
 
@@ -106,4 +104,23 @@ test('eviction: least recently used first, down to 90 % of the cap', () => {
 	assert.deepEqual(evictions(entries, 100), ['b', 'c'], '160 → 80 ≤ 90');
 	assert.deepEqual(evictions(entries, 160), [], 'exactly the cap');
 	assert.deepEqual(evictions(entries, 150), ['b'], '160 > 150 → 120 ≤ 135');
+});
+
+
+test('reader core: only the two space files qualify', () => {
+	assert.ok(isReaderCorePath('/live/space_web.js'));
+	assert.ok(isReaderCorePath('/live/space_web_bg.wasm'));
+	assert.equal(isReaderCorePath('/live/sequence_web.js'), false);
+	assert.equal(isReaderCorePath('/way-b/space_web.js'), false);
+	assert.equal(isReaderCorePath('/live/space_web_bg.wasm.bak'), false);
+});
+
+test('reader core: first save fills missing files, later saves reuse them', async () => {
+	const stored = new Set<string>();
+	const cache = { match: async (path: RequestInfo | URL) => stored.has(String(path)) ? new Response() : undefined };
+	assert.deepEqual(await missingReaderCoreFiles(cache), ['/live/space_web.js', '/live/space_web_bg.wasm']);
+	stored.add('/live/space_web.js');
+	assert.deepEqual(await missingReaderCoreFiles(cache), ['/live/space_web_bg.wasm']);
+	stored.add('/live/space_web_bg.wasm');
+	assert.deepEqual(await missingReaderCoreFiles(cache), []);
 });
