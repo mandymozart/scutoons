@@ -119,6 +119,11 @@ if (saved.status !== 200) {
 	process.exit(1);
 }
 created.push(saved.json.version.id);
+const persisted = await api('GET', `/entities/${KEY}?draft=1&wrap=1`);
+const persistedRep = persisted.json?.content?.scenes?.find((scene) => scene.id === probeScene.id)?.representations[0];
+const authoredRep = probeScene.representations[0];
+const eventIds = (events) => events?.map((event) => event.id).join(',');
+check(persisted.status === 200 && eventIds(persistedRep?.events) === eventIds(authoredRep.events) && eventIds(persistedRep?.slices[0].items[0].events) === eventIds(authoredRep.slices[0].items[0].events) && eventIds(persistedRep?.slices[0].items[1].events) === eventIds(authoredRep.slices[0].items[1].events), 'validated draft retains the authored event IDs in order');
 
 // an invalid jump target in an item's events must not save (the validator's contract for "invalid target")
 const badDraft = structuredClone(content);
@@ -189,9 +194,13 @@ const state = () => js(STATE);
 /** a fresh page on the probe group */
 async function fresh() {
 	await send('Page.navigate', { url: `${VIEWER}/sandbox/chapter/8?label=t1273` });
-	return until(`(${STATE}).items.length === 2 ? (${STATE}) : null`, 30000);
+	const result = await until(`(${STATE}).items.length === 2 ? (${STATE}) : null`, 30000);
+	await js(`import('/src/lib/reader-story.ts').then(({ listenSession }) => { window.probeEventIds = []; listenSession({ fired: (event) => window.probeEventIds.push(event.id), closed: () => {} }); })`);
+	return result;
 }
 const tapItem = (index) => js(`document.querySelector('[data-group-id="t1273"] .slice-item.tappable[data-index="${index}"]')?.click(), true`);
+const trace = () => js('window.probeEventIds.filter((id) => typeof id === "string" && id.startsWith("t1273-"))');
+const pickIndex = (index) => js(`import('/src/lib/reader-story.ts').then(({ pickChoice }) => pickChoice(${index}))`);
 const pick = (label) => js(`[...document.querySelectorAll('.vn-choice')].find((b) => b.innerText.trim() === ${JSON.stringify(label)})?.click() ?? false, true`);
 
 try {
@@ -222,17 +231,19 @@ try {
 	s = await until(`(${STATE}).choices.length >= 2 ? (${STATE}) : null`, 8000);
 	check(s && s.choices.length === 2 && s.choices[0] === 'stay' && s.choices[1] === 'go', 'the question offers exactly the two unconditional choices, in script order', JSON.stringify(s));
 	check(s && !s.choices.includes('hidden'), 'the conditioned option is hidden (its event never fires)', JSON.stringify(s));
-	await pick('hidden');
+	const hiddenPicked = await pickIndex(2);
 	await sleep(250);
 	s = await state();
-	check(s.choices.join(',') === 'stay,go' && !s.dialogs.includes('REVEAL-B'), 'attempting the hidden answer leaves the question open', JSON.stringify(s));
+	check(hiddenPicked === false && s.choices.join(',') === 'stay,go' && !s.dialogs.includes('REVEAL-B'), 'attempting the hidden answer leaves the question open', JSON.stringify(s));
 	await pick('stay');
 	s = await until(`(${STATE}).text === 'STAYED' ? (${STATE}) : null`, 8000);
 	check(s?.text === 'STAYED' && s.dialogs.includes('REVEAL-B'), 'fresh state, "stay" → p-stay: its box reveals and the story message follows', JSON.stringify(s));
-	await pick('stay');
+	const stayTrace = await trace();
+	check(stayTrace.slice(-7).join(',') === 't1273-e2,t1273-e3,t1273-e4,t1273-e6,t1273-e7,t1273-e8,t1273-e9', 'stay fires the validated choices and destination events in order', JSON.stringify(stayTrace));
+	const repeatedPicked = await pickIndex(0);
 	await sleep(250);
 	s = await state();
-	check(s.text === 'STAYED' && s.dialogs.filter((d) => d === 'REVEAL-B').length === 1 && s.choices.length === 0, 'repeating the selected answer leaves the destination unchanged', JSON.stringify(s));
+	check(repeatedPicked === false && s.text === 'STAYED' && s.dialogs.filter((d) => d === 'REVEAL-B').length === 1 && s.choices.length === 0, 'repeating the selected answer leaves the destination unchanged', JSON.stringify(s));
 	// a repeat tap on the same visit: events run again (the placement's default repeat)
 	await js('document.querySelector(".vn-message.visible .continue-overlay")?.click(), true').catch(() => {});
 	await tapItem(1);
@@ -249,6 +260,8 @@ try {
 	await pick('go');
 	s = await until(`(${STATE}).text === 'WENT' ? (${STATE}) : null`, 8000);
 	check(s?.text === 'WENT' && !s.dialogs.includes('REVEAL-B'), 'fresh state, "go" → p-go: WENT, the other branch’s box stays hidden', JSON.stringify(s));
+	const goTrace = await trace();
+	check(goTrace.slice(-6).join(',') === 't1273-e2,t1273-e3,t1273-e4,t1273-e6,t1273-e11,t1273-e12', 'go fires the validated choices and destination events in order', JSON.stringify(goTrace));
 
 	check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '));
 	console.log(`console warnings during the run: ${warns.length ? warns.slice(0, 5).join(' | ') : 'none'}`);
