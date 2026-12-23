@@ -1,26 +1,9 @@
-// "Save chapter to device" – the page side (PWA phase 3, agents/research/PWA.md §2 "Phase 3", DATA.md §6, FEATURES 10.74,
-// owner 2026-10-16 "Go 2 and 3", "alle Pakete angehen"). The page downloads (progress, cancel); the service worker only
-// answers from the caches (lib/sw/saved-cache.ts). Rules: lib/sw/saved-rules.ts + saved-update-rules.ts (tested); the
-// download steps: ./save-files.ts; when a saved chapter is checked for a new version: ./refresh-saved.svelte.ts; a whole
-// season: ./save-season.svelte.ts.
-// - One cache per chapter `scutoons-chapter-<toon>-<n>-v1`: the server's file list (`…/chapters/<n>/files`) at the
-//   reader's quality level (with or without the videos), the chapter / toon / cast / toons-list / credits JSON and the
-//   item catalog, the fonts the page uses; the manifest last (no manifest = an unfinished save, tidied away).
-// - A new version (`update`): only the changed files are downloaded, the documents again, then the new manifest, then
-//   the files the new version no longer names go – a failed or stopped refresh leaves the saved version as it was.
-// - Files the media cache already holds are copied, not downloaded again.
-// - `navigator.storage.persist()` is asked on the first save (the browser may then not evict the saves).
-// - Access: only offered for chapters the reader may read; a gated chapter keeps the access end it was saved with
-//   (offline reading until then); on every start with the access known, a reader without access loses the gated ones.
-// - The app code of the pages a saved chapter opens with (toon page, chapter page, account) is loaded through the worker
-//   (`preloadCode` → the shell cache) when saving and on every start with saves – the shell caches app files only when
-//   used, and a new build brings new chunks.
-// Only with a service worker controlling the page (production builds; never in dev or the creator's Reader frame).
 import { browser } from '$app/environment';
 import { preloadCode } from '$app/navigation';
 import { localizeHref } from '$lib/paraglide/runtime.js';
 import { API_URL } from '$lib/config.ts';
 import { asset } from '$lib/utils/cdn.ts';
+import { whenFirstScreen } from '$lib/lookahead.ts';
 import { MEDIA_CACHE } from '$lib/sw/cache-rules.ts';
 import {
 	aliasesFor,
@@ -43,14 +26,10 @@ import { loadedFonts, manifestUrl, measureCache, storeAll, storeDocs, writeManif
 import { SaveError, failureOf, type SaveFailure } from './save-failure.ts';
 
 export interface SaveJob {
-	/** a first save, or a saved chapter taking in its new version */
 	mode: 'save' | 'refresh';
-	/** bytes so far / expected */
 	done: number;
 	total: number;
-	/** the same per kind – the account page's bars (pictures, music, videos, the rest) */
 	kinds: Record<SaveKind, { done: number; total: number }>;
-	/** how the toon page names it – for the account page */
 	label: string;
 	controller: AbortController;
 }
@@ -63,51 +42,71 @@ export interface SaveOptions {
 	level: Level;
 	videos: boolean;
 	list: ChapterFiles;
-	/** the access end the chapter is saved with (gated chapters) */
 	accessUntil: string | null;
 }
 
 const key = (toon: string, chapter: number) => `${toon}/${chapter}`;
 const href = (path: string) => new URL(asset(path)).href;
 
-/** another level's file of a saved media → the saved file, as CDN URLs */
 function aliasUrls(list: ChapterFiles, saved: ChapterFiles['files']): Record<string, string> {
 	const out: Record<string, string> = {};
 	for (const [from, to] of Object.entries(aliasesFor(list.files, saved))) out[href(from)] = href(to);
 	return out;
 }
 
+function cacheReaderCore(signal: AbortSignal): Promise<void> {
+	return new Promise((resolve, reject) => {
+		const worker = navigator.serviceWorker.controller;
+		if (!worker) return reject(new SaveError('storage', 'No service worker'));
+		if (signal.aborted) return reject(signal.reason);
+		const channel = new MessageChannel();
+		const finish = (error?: unknown) => {
+			clearTimeout(timer);
+			signal.removeEventListener('abort', abort);
+			channel.port1.close();
+			if (error) reject(error);
+			else resolve();
+		};
+		const abort = () => finish(signal.reason);
+		const timer = setTimeout(() => finish(new SaveError('network', 'Reader core save timed out')), 300000);
+		signal.addEventListener('abort', abort, { once: true });
+		channel.port1.onmessage = ({ data }) => {
+			finish(data?.name === 'TypeError' ? new TypeError(data.message) : data ? new DOMException(data.message, data.name) : undefined);
+		};
+		try {
+			worker.postMessage({ type: 'CACHE_READER_CORE' }, [channel.port2]);
+		} catch (error) {
+			finish(error);
+		}
+	});
+}
+
 class SavedChapters {
-	/** what is saved on this device (manifests), newest first */
 	list = $state<SavedManifest[]>([]);
-	/** running saves and refreshes by `<toon>/<n>` */
 	jobs = $state<Record<string, SaveJob>>({});
-	/** saved chapters with a new version waiting for the reader's tap (bytes to download) – refresh-saved.svelte.ts */
 	outdated = $state<Record<string, number>>({});
-	/** a service worker controls the page: saving is possible */
 	supported = $state(false);
-	/** why the last save / update of a chapter failed ("toon/n" → reason; gone when it saves again) */
 	failures = $state<Record<string, SaveFailure>>({});
 	#loaded: Promise<void> | null = null;
-	/** the caches being filled on this page (not tidied away as unfinished) */
 	#running = new Set<string>();
 
 	init() {
 		if (!browser || !('caches' in window) || !('serviceWorker' in navigator)) return;
 		this.supported = !!navigator.serviceWorker.controller;
 		navigator.serviceWorker.addEventListener('controllerchange', () => (this.supported = !!navigator.serviceWorker.controller));
-		void this.refresh().then(() => {
-			// this build's code for the pages the saves open with (an app update brings new chunks)
-			if (this.supported && navigator.onLine) for (const m of this.list) void this.#preload(m.toon, m.chapter);
+		void this.refresh().then(async () => {
+			if (this.supported && navigator.onLine && this.list.length) {
+				await whenFirstScreen();
+				void cacheReaderCore(AbortSignal.timeout(300000)).catch(() => {});
+				for (const m of this.list) void this.#preload(m.toon, m.chapter);
+			}
 		});
 	}
 
-	/** the toon page's, the chapter page's and the account page's code into the shell cache (through the worker) */
 	async #preload(toon: string, chapter: number) {
 		for (const path of [`/${toon}`, `/${toon}/chapter/${chapter}`, '/account']) await preloadCode(localizeHref(path)).catch(() => {});
 	}
 
-	/** reads the manifests; unfinished saves (no manifest, not running here) are deleted */
 	refresh(): Promise<void> {
 		this.#loaded = (async () => {
 			const out: SavedManifest[] = [];
@@ -119,9 +118,7 @@ class SavedChapters {
 					if (manifest) out.push(manifest);
 					else if (!this.#running.has(name)) await caches.delete(name);
 				}
-			} catch {
-				/* no Cache API */
-			}
+			} catch {}
 			this.list = out.sort((a, b) => b.savedAt - a.savedAt);
 		})();
 		return this.#loaded;
@@ -135,7 +132,6 @@ class SavedChapters {
 		return this.list.find((m) => m.toon === toon && m.chapter === chapter);
 	}
 
-	/** saved and still readable here (a gated one until the access it was saved with ends) */
 	readable(toon: string, chapter: number): boolean {
 		const saved = this.get(toon, chapter);
 		return !!saved && savedReadable(saved);
@@ -149,7 +145,6 @@ class SavedChapters {
 		return this.list.reduce((sum, m) => sum + m.bytes, 0);
 	}
 
-	/** the server's list of a chapter's files (sizes + levels) – one request */
 	async files(toon: string, chapter: number, locale: string): Promise<ChapterFiles> {
 		const url = `${API_URL}/library/toons/${encodeURIComponent(toon)}/chapters/${chapter}/files?locale=${encodeURIComponent(locale)}`;
 		const response = await fetch(url, { credentials: 'omit' });
@@ -157,10 +152,6 @@ class SavedChapters {
 		return (await response.json()) as ChapterFiles;
 	}
 
-	/**
-	 * A job in `jobs` (the rows' rings, the account page's bars): `progress(bytes, kind, unplanned)` counts – documents
-	 * and fonts have no size beforehand, they grow their kind's total as they come; `end()` takes it out.
-	 */
 	#begin(toon: string, chapter: number, mode: SaveJob['mode'], files: ChapterFiles['files'], label: string) {
 		const id = key(toon, chapter);
 		const name = savedCacheName(toon, chapter);
@@ -191,14 +182,12 @@ class SavedChapters {
 		return { name, controller, progress, end };
 	}
 
-	/** a failed save / update: its reason for the reader (./save-failure.ts), the real error in the console */
 	#failed(toon: string, chapter: number, error: unknown) {
 		const failure = failureOf(error, navigator.onLine);
 		this.failures = { ...this.failures, [key(toon, chapter)]: failure };
 		console.warn(`[saved] ${toon} ${chapter}: ${failure}`, error);
 	}
 
-	/** why the last save of this chapter failed (null: it didn't, or it saved since) */
 	failure(toon: string, chapter: number): SaveFailure | null {
 		return this.failures[key(toon, chapter)] ?? null;
 	}
@@ -208,17 +197,12 @@ class SavedChapters {
 		const plan = planSave(options.list.files, options.level, options.videos);
 		const { name, controller, progress, end } = this.#begin(toon, chapter, 'save', plan.files, `${options.toonTitle} · ${options.label}`);
 		try {
-			// the first save: ask the browser to keep the site's storage (no prompt in Chrome; Safari 17+ decides itself) –
-			// never awaited: Firefox asks the reader in a bar and the promise waits for that answer (the save hung at 0 %)
 			if (!this.list.length) void navigator.storage?.persist?.().catch(() => false);
 			await caches.delete(name);
 			const cache = await caches.open(name);
-
-			// the code of the pages it opens with (the shell caches app files only when used)
 			await this.#preload(toon, chapter);
-			// the documents: exactly the URLs the app asks (lib/api.ts, the public client)
+			await cacheReaderCore(controller.signal);
 			const docs = await storeDocs(cache, documentUrls(API_URL, toon, chapter, options.locale), controller.signal, (b) => progress(b, 'data', true));
-			// the media (+ the fonts the page uses – not in the plan: they add to the total as they come)
 			const files = [...plan.files.map((f) => ({ url: href(f.path), kind: f.kind })), ...loadedFonts().map((url) => ({ url, kind: 'font' }))];
 			await storeAll(cache, await caches.open(MEDIA_CACHE), files, controller.signal, (b, kind) => progress(b, saveKindOf(kind), kind === 'font'));
 
@@ -255,11 +239,6 @@ class SavedChapters {
 		}
 	}
 
-	/**
-	 * A saved chapter takes in its new version (`plan` from saved-update-rules.ts `planRefresh`): the new files, the
-	 * documents again, the new manifest, then the files it no longer names go. Failed or stopped: the files it added go,
-	 * the saved version stays readable as it was.
-	 */
 	async update(saved: SavedManifest, list: ChapterFiles, plan: RefreshPlan): Promise<'updated' | 'cancelled' | 'failed'> {
 		const { toon, chapter } = saved;
 		if (this.jobs[key(toon, chapter)]) return 'cancelled';
@@ -269,6 +248,7 @@ class SavedChapters {
 		const files = plan.add.map((f) => ({ url: href(f.path), kind: f.kind }));
 		try {
 			await this.#preload(toon, chapter);
+			await cacheReaderCore(controller.signal);
 			await storeAll(cache, await caches.open(MEDIA_CACHE), files, controller.signal, (b, kind) => progress(b, saveKindOf(kind)));
 			const docs = await storeDocs(cache, documentUrls(API_URL, toon, chapter, saved.locale), controller.signal, (b) => progress(b, 'data', true), saved.docs);
 			const drop = new Set(plan.drop);
@@ -323,11 +303,6 @@ class SavedChapters {
 		await this.refresh();
 	}
 
-	/**
-	 * On a start (root layout, once the session and the device code are checked): a reader without access loses the
-	 * gated saves (`known` = online and checked; offline: by the end each was saved with); with access, the saves get
-	 * the current access end (a renewal reaches offline reading).
-	 */
 	async checkAccess(access: { known: boolean; valid: boolean; until: string | null }) {
 		await this.loaded();
 		const gone = toPurge(this.list, access);
@@ -342,11 +317,9 @@ class SavedChapters {
 		await this.refresh();
 	}
 
-	/** the worker re-reads the manifests (its URL → cache index) */
 	tellWorker() {
 		navigator.serviceWorker?.controller?.postMessage({ type: 'SAVED_CHANGED' });
 	}
 }
 
-/** One per page (module state). */
 export const savedChapters = new SavedChapters();
