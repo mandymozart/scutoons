@@ -428,6 +428,43 @@ fn story_history_placement_stale_save_preserves_the_proposal() {
 }
 
 #[test]
+fn story_history_reveal_stale_save_leaves_the_newer_chapter_intact() {
+    use deck_ui::story_editor::ComposePress;
+    let mut before = fixture()["chapters"][CHAPTER].clone();
+    before.pointer_mut(PAGE).unwrap()["slices"][0]["items"] = json!([
+        {"id":"asset-1","item":"asset","rect":{"x":20,"y":20,"width":18,"height":10}},
+        {"id":"asset-2","item":"asset","rect":{"x":60,"y":20,"width":18,"height":10}}
+    ]);
+    let server = Server::new(before.clone(), FIRST_VERSION + 500);
+    let mut native = live_native(&server);
+    let revision = native.history_doc().unwrap().1.unwrap();
+    native.story.page_press(PagePress::Compose(ComposePress::Start));
+    native.story.page_press(PagePress::Compose(ComposePress::Item("asset-2".into())));
+    native.story.page_press(PagePress::Compose(ComposePress::Reveal));
+    native.story.page_press(PagePress::Compose(ComposePress::Pick));
+    native.story.page_press(PagePress::Compose(ComposePress::Box("missing".into())));
+    assert_document(&native, &before);
+    assert!(native.story.take_timeline_saves().is_empty());
+    native.story.page_press(PagePress::Compose(ComposePress::Box("a".into())));
+    let mut proposal = before.clone();
+    let item = &mut proposal.pointer_mut(PAGE).unwrap()["slices"][0]["items"][1];
+    item["action"] = json!("events");
+    item["events"] = json!([{"id":"asset-2-reveal","type":"showTextBox","params":{"dialog":"a"}}]);
+    assert_document(&native, &proposal);
+    let mut newer = before;
+    newer.pointer_mut(PAGE).unwrap()["slices"][0]["dialog"][0]["text"]["es"] = json!("Primero");
+    let latest = server.api.save_draft(CHAPTER, &newer, Some(revision), "Competing translation").unwrap();
+    assert!(latest > revision);
+    poll_save(&mut native, &server);
+    assert_document(&native, &proposal);
+    assert!(!native.history_settled());
+    assert!(native.story.timeline_needs_reload(&Read::Chapter(ChapterKey::parse(CHAPTER).unwrap())));
+    assert_eq!(server.store.newest_of(CHAPTER).0, newer);
+    assert_eq!(server.store.versions(&Route::Entity(CHAPTER.into())).unwrap().len(), 2);
+    assert!(native.story.take_timeline_saves().is_empty());
+}
+
+#[test]
 fn story_history_lettering_conflict_reload_cancel_and_undo() {
     use deck_ui::story_editor::ComposePress;
     let mut before = fixture()["chapters"][CHAPTER].clone();

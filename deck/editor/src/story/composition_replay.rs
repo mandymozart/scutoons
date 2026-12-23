@@ -422,6 +422,40 @@ impl App {
                     .page_press(PagePress::Compose(Action::Return));
                 println!("Native Cathedral replay complete. Pointer and text input were scripted. Preview uses the saved revision exported by the native editor.");
             }
+            40 => {
+                self.story_editor.story.page_press(PagePress::Compose(Action::Locale("en".into())));
+                self.story_editor.story.page_press(PagePress::Compose(Action::Box("line-1".into())));
+                self.story_editor.story.edit_text_field(|field| { field.select_all(); field.insert("One step."); });
+                if !self.story_editor.story.finish_lettering() { return Err("English lettering did not save".into()); }
+            }
+            41 => {
+                let story = &mut self.story_editor.story;
+                story.close_chapter();
+                story.open_chapter(ChapterKey { toon: "catpope".into(), number: 2 });
+                story.pick(Pick::Scene("cathedral".into()));
+                story.pick(Pick::Representation("cathedral-page".into()));
+                story.page_press(PagePress::Compose(Action::Start));
+                story.page_press(PagePress::Compose(Action::Locale("de".into())));
+                story.page_press(PagePress::Compose(Action::Preview));
+                let snapshot = story.preview_snapshot().ok_or("Reopened Story has no saved revision")?;
+                let output = self.args.screenshot.as_ref().ok_or("Replay needs an output path")?.with_extension("first.json");
+                std::fs::write(output, snapshot.to_string()).map_err(|why| why.to_string())?;
+                story.page_press(PagePress::Compose(Action::Return));
+            }
+            42 => {
+                let story = &mut self.story_editor.story;
+                story.page_press(PagePress::Compose(Action::Box("line-1".into())));
+                story.edit_text_field(|field| { field.select_all(); field.insert("Noch ein Schritt."); });
+                if !story.finish_lettering() { return Err("Revised German lettering did not save".into()); }
+            }
+            44 => {
+                let story = &mut self.story_editor.story;
+                story.page_press(PagePress::Compose(Action::Preview));
+                let snapshot = story.preview_snapshot().ok_or("Revised Story has no saved revision")?;
+                let output = self.args.screenshot.as_ref().ok_or("Replay needs an output path")?.with_extension("revised.json");
+                std::fs::write(output, snapshot.to_string()).map_err(|why| why.to_string())?;
+                story.page_press(PagePress::Compose(Action::Return));
+            }
             _ => {}
         }
         Ok(())

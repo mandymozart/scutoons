@@ -25,7 +25,7 @@ import { tempProfile } from './chrome-profile.mjs';
 import { local } from './ports.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-async function openCompositionReader(snapshotFile, interactive, width = 1024) {
+async function openCompositionReader(snapshotFile, interactive, width = 1024, language) {
 	const { createRequire } = await import('node:module');
 	const { chromium } = createRequire(
 		resolve(dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim()), 'package.json')
@@ -43,7 +43,7 @@ async function openCompositionReader(snapshotFile, interactive, width = 1024) {
 	const saved = typeof snapshotFile === 'string' ? JSON.parse(readFileSync(snapshotFile, 'utf8')) : snapshotFile;
 	const scene = saved.chapter.scenes.find((s) => s.id === saved.scene);
 	const rep = structuredClone(scene.representations.find((r) => r.id === saved.representation));
-	const locale = saved.locale;
+	const locale = language ?? saved.locale;
 	for (const slice of rep.slices)
 		for (const dialog of slice.dialog ?? []) {
 			if (typeof dialog.text === 'object' && !Array.isArray(dialog.text)) dialog.text = dialog.text[locale];
@@ -70,7 +70,7 @@ async function openCompositionReader(snapshotFile, interactive, width = 1024) {
 	};
 	const browser = await chromium.launch({ executablePath: chrome, headless: !interactive, timeout: 25000 });
 	try {
-		const ctx = await browser.newContext({ locale: 'de-DE', serviceWorkers: 'block', viewport: { width, height: 860 } });
+		const ctx = await browser.newContext({ locale: locale === 'de' ? 'de-DE' : 'en-US', serviceWorkers: 'block', viewport: { width, height: 860 }, hasTouch: width === 390 });
 		const page = await ctx.newPage();
 		const problems = [];
 		const fixturePaths = new Set();
@@ -154,11 +154,19 @@ async function openCompositionReader(snapshotFile, interactive, width = 1024) {
 				await items.first().scrollIntoViewIfNeeded({ timeout: 10000 });
 				await page.screenshot({path: snapshotFile.replace(/\.json$/, '-reader.png'), timeout: 10000});
 			}
-			const line = group.locator('.dialog').filter({ hasText: 'Ein Schritt.' });
+			const expected = rep.slices.flatMap((slice) => slice.dialog ?? []).find((box) => box.id === 'line-1')?.text;
+			if (!expected) throw new Error(`Missing ${locale} lettering in revision ${saved.revision}`);
+			const line = group.locator('.dialog').filter({ hasText: expected });
 			if (await line.count()) throw new Error('Linked line was visible before the tap');
-			await items.first().dispatchEvent('click');
+			if (width === 390) {
+				await items.first().scrollIntoViewIfNeeded({ timeout: 10000 });
+				const target = await items.first().boundingBox({ timeout: 10000 });
+				if (!target) throw new Error('Unlinked placement has no tap bounds');
+				await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
+			} else await items.first().dispatchEvent('click');
 			if (await line.count()) throw new Error('Unlinked placement revealed the line');
-			await items.nth(1).dispatchEvent('click');
+			if (width === 390) await items.nth(1).tap({ timeout: 10000 });
+			else await items.nth(1).dispatchEvent('click');
 			await line.waitFor({ state: 'visible', timeout: 10000 });
 			if ((await line.count()) !== 1) throw new Error('Reader revealed the line more than once');
 			const slice = rep.slices.findIndex((slice) => slice.dialog?.some((box) => box.id === 'line-1'));
@@ -166,6 +174,13 @@ async function openCompositionReader(snapshotFile, interactive, width = 1024) {
 			const position = await line.evaluate((el) => ({ slice: Number(el.closest('[data-slice-index]')?.getAttribute('data-slice-index')), x: Number.parseFloat(el.style.left), y: Number.parseFloat(el.style.top) }));
 			if (position.slice !== slice || Math.abs(position.x - box.rect.x) > 0.001 || Math.abs(position.y - box.rect.y) > 0.001) throw new Error(`Moved lettering position differs: ${JSON.stringify(position)} vs ${JSON.stringify(box.rect)}`);
 			console.log(`Reader moved line: slice ${position.slice}, x ${position.x}%, y ${position.y}%.`);
+			if (width === 390) await items.nth(1).tap({ timeout: 10000 });
+			else await items.nth(1).dispatchEvent('click');
+			if ((await line.count()) !== 1) throw new Error('Repeated tap duplicated the line');
+			if (width === 390 && typeof snapshotFile === 'string') {
+				await line.scrollIntoViewIfNeeded({ timeout: 10000 });
+				await page.screenshot({ path: snapshotFile.replace(/\.json$/, `-${locale}-revealed.png`), timeout: 10000 });
+			}
 			console.log(`Reader revision ${saved.revision}, ${locale}: unlinked tap kept the box hidden, linked tap revealed it once.`);
 		}
 	} finally {
@@ -271,7 +286,7 @@ if (process.argv[2] === '--composition') {
 				'--gesture',
 				'story,composition',
 				'--frames',
-				'120',
+				'135',
 				'--screenshot',
 				screenshot
 			],
@@ -282,6 +297,15 @@ if (process.argv[2] === '--composition') {
 	}
 	for (const width of [1440, 744]) {
 		await openCompositionReader(join(output, `story-${width}.json`), false, width);
+		const first = JSON.parse(readFileSync(join(output, `story-${width}.first.json`), 'utf8'));
+		const revised = JSON.parse(readFileSync(join(output, `story-${width}.revised.json`), 'utf8'));
+		const expected = structuredClone(first.chapter);
+		const box = expected.scenes.find((scene) => scene.id === first.scene).representations.find((rep) => rep.id === first.representation).slices.flatMap((slice) => slice.dialog ?? []).find((box) => box.id === 'line-1');
+		if (box.text.en !== 'One step.' || box.text.de !== 'Ein Schritt.') throw new Error('Unexpected original lettering');
+		box.text.de = 'Noch ein Schritt.';
+		if (JSON.stringify(expected) !== JSON.stringify(revised.chapter) || revised.revision <= first.revision) throw new Error('Revision changed more than the chosen German wording');
+		console.log(`Scripted rehearsal: revision ${first.revision} to ${revised.revision}, line-1 text.de: Ein Schritt. => Noch ein Schritt.`);
+		for (const phase of ['first', 'revised']) for (const locale of ['de', 'en']) await openCompositionReader(join(output, `story-${width}.${phase}.json`), false, 390, locale);
 	}
 	process.exit(0);
 }
