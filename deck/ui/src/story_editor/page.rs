@@ -113,6 +113,9 @@ impl Story {
             PagePress::Move { index, to } => i == index || i == to,
             _ => false,
         };
+        if matches!(press, PagePress::Move { .. }) && page.slices.iter().any(|slice| affected(slice.index) && slice.value["items"].as_array().is_some_and(|items| !items.is_empty())) {
+            return Some("Reordering slices with placements may change their tap priority or ownership.");
+        }
         let doc = self.canvas_doc()?;
         let prefix = format!("{rep}/slices/");
         let level = format!("{scene}/{prefix}");
@@ -153,7 +156,7 @@ impl Story {
     /// the picture file a page cell draws live (#1111 u6): what its `from` resolves to (the same
     /// rule the server serves, `StoryScene::from_picture`), or – when `from` names nothing with a
     /// file to serve – the slice's own `image`, as the reader reads it served as stored
-    fn slice_picture(&self, slice: &deck_story::story::PageSlice<'_>) -> Option<String> {
+    pub(super) fn slice_picture(&self, slice: &deck_story::story::PageSlice<'_>) -> Option<String> {
         let (scene, _) = self.selection()?;
         Some(match scene.from_picture(slice.value) {
             Some(path) => path,
@@ -170,6 +173,13 @@ impl Story {
             if let Some(path) = self.slice_picture(slice) {
                 if !refs.contains(&path) {
                     refs.push(path);
+                }
+            }
+            if self.composing() {
+                for item in slice.value["items"].as_array().into_iter().flatten() {
+                    if let Some(path) = item["item"].as_str().and_then(|item| self.placement_picture(item)) {
+                        if !refs.iter().any(|held| held == path) { refs.push(path.into()); }
+                    }
                 }
             }
         }

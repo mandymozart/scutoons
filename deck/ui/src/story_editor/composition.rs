@@ -19,6 +19,8 @@ pub enum ComposePress {
     Locale(String),
     Preview,
     Return,
+    Start,
+    Finish,
     Surface(usize, Rect),
 }
 
@@ -41,8 +43,10 @@ pub(super) struct Composition {
     tool: Tool,
     zoom: f32,
     scroll: f32,
-    drag: Option<(String, Rect, (f32, f32), (f32, f32))>,
+    drag: Option<(String, usize, Rect, (f32, f32), (f32, f32))>,
     preview_version: Option<u64>,
+    context: Option<(super::ChapterKey, String, String)>,
+    pictures: std::collections::BTreeMap<String, String>,
 }
 
 fn array<'a>(doc: &'a Value, key: &str) -> &'a [Value] {
@@ -98,7 +102,9 @@ fn object_rect(art: Rect, value: &Value) -> Rect {
 
 impl Story {
     pub fn composing(&self) -> bool {
-        self.binding
+        self.compose.context.as_ref().is_some_and(|(key, scene, rep)| {
+            self.chapter_key().as_ref() == Some(key) && self.selection().is_some_and(|(s, r)| &s.id == scene && r.id() == rep)
+        }) || self.binding
             .fixture
             .as_ref()
             .and_then(|f| f.get("composition"))
@@ -128,11 +134,23 @@ impl Story {
             return None;
         }
         Some(
-            json!({"revision": version, "chapter": doc, "scene": self.study()["scene"],
-            "representation": self.study()["representation"], "locale": self.locale(), "item": self.compose.item,
+            json!({"revision": version, "chapter": doc, "scene": self.selection()?.0.id,
+            "representation": self.selection()?.1.id(), "locale": self.locale(), "item": self.compose.item,
             "zoom": self.compose.zoom, "scroll": self.compose.scroll}),
         )
     }
+
+    pub fn receive_placement_picture(&mut self, item: &str, path: &str) {
+        if self.compose.pictures.get(item).is_none_or(|held| held != path) {
+            self.compose.pictures.insert(item.into(), path.into());
+        }
+    }
+
+    pub(super) fn placement_picture(&self, item: &str) -> Option<&str> {
+        self.study()["library"][item].as_str().or_else(|| self.compose.pictures.get(item).map(String::as_str))
+    }
+
+    pub(super) fn selected_placement(&self) -> Option<&str> { self.compose.item.as_deref() }
 
     pub fn placing_asset(&self) -> Option<&str> {
         match &self.compose.tool {
@@ -142,7 +160,7 @@ impl Story {
     }
 
     fn study(&self) -> &Value {
-        &self.binding.fixture.as_ref().unwrap()["composition"]
+        self.binding.fixture.as_ref().map(|fixture| &fixture["composition"]).unwrap_or(&Value::Null)
     }
 
     fn edit_page(
@@ -234,6 +252,14 @@ impl Story {
     }
 
     pub(crate) fn compose_press(&mut self, press: ComposePress) {
+        if press == ComposePress::Start {
+            if let (Some(key), Some((scene, rep))) = (self.chapter_key(), self.selection()) {
+                if rep.kind() == "webtoon" {
+                    self.compose = Composition { context: Some((key, scene.id.clone(), rep.id().into())), ..Default::default() };
+                }
+            }
+            return;
+        }
         if !self.composing() {
             return;
         }
@@ -241,6 +267,8 @@ impl Story {
             return;
         }
         match press {
+            ComposePress::Start => {},
+            ComposePress::Finish => self.compose = Composition::default(),
             ComposePress::Library => {}
             ComposePress::Place(asset) => self.compose.tool = Tool::Place(asset),
             ComposePress::Item(id) => {
@@ -323,13 +351,18 @@ impl Story {
             match &self.compose.tool {
                 Tool::Place(asset) => {
                     let asset = asset.clone();
+                    if !(0.0..=82.0).contains(&x) || !(0.0..=90.0).contains(&y) {
+                        self.status = Some("Place the item entirely inside the slice.".into());
+                        return true;
+                    }
+                    let Some(doc) = self.canvas_doc() else { return true };
+                    let id = chapter_placement_id(doc, &asset);
                     let mut placed = None;
                     if self.edit_page("Place Library item", |slices| {
-                        let id = next_id(slices, "items", &asset);
                         append(slices.get_mut(index)?, "items", json!({"id":id,"item":asset,"rect":{"x":x,"y":y,"width":18,"height":10}}))?;
                         placed = Some(id);
                         Some(())
-                    }) { self.compose.item = placed; self.compose.tool = Tool::Select; }
+                    }) { self.compose.item = placed; self.compose.dialog = None; self.compose.field = None; self.compose.tool = Tool::Select; self.status = None; }
                     return true;
                 }
                 Tool::New => {
@@ -354,7 +387,7 @@ impl Story {
                                 item["rect"]["x"].as_f64().unwrap_or_default() as f32,
                                 item["rect"]["y"].as_f64().unwrap_or_default() as f32,
                             );
-                            self.compose.drag = Some((id.clone(), rect, (x, y), origin));
+                            self.compose.drag = Some((id.clone(), index, rect, (x, y), origin));
                         }
                     }
                 }
@@ -370,19 +403,52 @@ impl Story {
     }
 
     pub fn compose_release(&mut self, at: (f32, f32)) {
-        let Some((id, rect, start, origin)) = self.compose.drag.take() else {
+        let Some((id, index, rect, start, origin)) = self.compose.drag.take() else {
             return;
         };
         let to = pos(rect, at);
         if (to.0 - start.0).abs() + (to.1 - start.1).abs() < 0.1 {
             return;
         }
-        self.edit_page("Move placement", |slices| {
-            let r = &mut find(slices, "items", &id)?["rect"];
-            r["x"] = json!(origin.0 + to.0 - start.0);
-            r["y"] = json!(origin.1 + to.1 - start.1);
+        let next = (origin.0 + to.0 - start.0, origin.1 + to.1 - start.1);
+        let Some(page) = self.page() else { return };
+        let Some(slice) = page.slices.get(index) else { return };
+        let items = array(slice.value, "items");
+        let Some(doc) = self.canvas_doc() else { return };
+        if placements(doc).filter(|v| v["id"] == id).take(2).count() != 1 {
+            self.status = Some("This placement's identity is ambiguous.".into());
+            return;
+        }
+        let Some(item) = items.iter().find(|v| v["id"] == id) else {
+            self.status = Some("This placement has changed ownership.".into());
+            return;
+        };
+        let Some(before) = tap_rect(item) else {
+            self.status = Some("This placement's tap bounds cannot be verified.".into());
+            return;
+        };
+        if item["rect"]["x"].as_f64().map(|x| x as f32) != Some(origin.0) || item["rect"]["y"].as_f64().map(|y| y as f32) != Some(origin.1) {
+            self.status = Some("The placement changed while it was being moved.".into());
+            return;
+        }
+        let after = Rect { x: before.x + next.0 - origin.0, y: before.y + next.1 - origin.1, ..before };
+        if !rect.has(at.0, at.1) || after.x < 0.0 || after.y < 0.0 || after.x + after.w > 100.0 || after.y + after.h > 100.0 {
+            self.status = Some("Moving outside the slice would change placement ownership.".into());
+            return;
+        }
+        let targets = items.iter().filter(|other| other["id"] != id)
+            .chain(array(slice.value, "events").iter().map(|event| &event["trigger"]).filter(|trigger| trigger["rect"].is_object()))
+            .chain(array(&slice.value["audio"]["audio"], "samples").iter().map(|sample| &sample["trigger"]).filter(|trigger| trigger["rect"].is_object()));
+        if targets.into_iter().any(|other| tap_rect(other).is_none_or(|bounds| overlaps(after, bounds) || overlaps(before, bounds))) {
+            self.status = Some("This move would change overlapping tap targets.".into());
+            return;
+        }
+        if self.edit_page("Move placement", |slices| {
+            let item = slices.get_mut(index)?.get_mut("items")?.as_array_mut()?.iter_mut().find(|v| v["id"] == id)?;
+            item["rect"]["x"] = json!(next.0);
+            item["rect"]["y"] = json!(next.1);
             Some(())
-        });
+        }) { self.status = None; }
     }
 
     pub fn compose_cancel(&mut self) -> bool {
@@ -393,25 +459,25 @@ impl Story {
         true
     }
 
-    pub fn compose_wheel(&mut self, delta: f32, zoom: bool, area: Rect, y: f32) {
-        if self.compose.preview_version.is_some() {
+    pub fn compose_wheel(&mut self, delta: (f32, f32), zoom: bool, area: Rect, at: (f32, f32)) {
+        if self.compose.preview_version.is_some() || self.compose.drag.is_some() {
             return;
         }
+        let Some(page) = self.page() else { return };
+        let horizontal = page.flow == deck_story::story::PageFlow::Horizontal;
         let old = self.compose.zoom.max(1.0);
+        let along = if horizontal { at.0 - area.x } else { at.1 - area.y };
         if zoom {
-            let next = (old * (1.0 + delta * 0.003)).clamp(1.0, 4.0);
-            self.compose.scroll =
-                ((self.compose.scroll + y - area.y) * next / old - y + area.y).max(0.0);
+            let next = (old * (1.0 + delta.1 * 0.003)).clamp(1.0, 4.0);
+            self.compose.scroll = ((self.compose.scroll + along) * next / old - along).max(0.0);
             self.compose.zoom = next;
         } else {
-            let total: f32 = self
-                .page()
-                .into_iter()
-                .flat_map(|p| p.slices)
-                .map(|s| area.w * old * aspect(s.value))
-                .sum();
-            self.compose.scroll =
-                (self.compose.scroll - delta).clamp(0.0, (total - area.h).max(0.0));
+            let total: f32 = page.slices.iter().map(|slice| {
+                if horizontal { area.h * old / aspect(slice.value) } else { area.w * old * aspect(slice.value) }
+            }).sum();
+            let viewport = if horizontal { area.w } else { area.h };
+            let scroll = if horizontal && delta.0 != 0.0 { delta.0 } else { delta.1 };
+            self.compose.scroll = (self.compose.scroll - scroll).clamp(0.0, (total - viewport).max(0.0));
         }
     }
 
@@ -424,34 +490,37 @@ impl Story {
         hits: &mut Vec<(Rect, PagePress)>,
     ) {
         let Some(page) = self.page() else { return };
-        let mut y = area.y - self.compose.scroll;
-        let width = area.w * self.compose.zoom.max(1.0);
+        let horizontal = page.flow == deck_story::story::PageFlow::Horizontal;
+        let mut along = if horizontal { area.x } else { area.y } - self.compose.scroll;
+        let zoom = self.compose.zoom.max(1.0);
         for slice in &page.slices {
-            let art = Rect {
-                x: area.x - (width - area.w) * 0.5,
-                y,
-                w: width,
-                h: width * aspect(slice.value),
+            let art = if horizontal {
+                let height = area.h * zoom;
+                Rect { x: along, y: area.y - (height - area.h) * 0.5, w: height / aspect(slice.value), h: height }
+            } else {
+                let width = area.w * zoom;
+                Rect { x: area.x - (width - area.w) * 0.5, y: along, w: width, h: width * aspect(slice.value) }
             };
-            y += art.h;
-            if art.y + art.h < area.y || art.y > area.y + area.h {
-                continue;
-            }
-            if let Some(path) = slice.image {
+            along += if horizontal { art.w } else { art.h };
+            if !overlaps(art, area) { continue; }
+            if let Some(path) = self.slice_picture(slice) {
                 d.picture(
                     art.x,
                     art.y,
                     art.w,
                     art.h,
-                    super::page::page_picture_key(path),
+                    super::page::page_picture_key(&path),
                 );
             }
             for item in array(slice.value, "items") {
                 let Some(id) = item["id"].as_str() else {
                     continue;
                 };
-                let mut rect = object_rect(art, item);
-                if let Some((held, _, start, _)) = &self.compose.drag {
+                let mut rect = tap_rect(item).map(|r| Rect {
+                    x: art.x + r.x * art.w / 100.0, y: art.y + r.y * art.h / 100.0,
+                    w: r.w * art.w / 100.0, h: r.h * art.h / 100.0,
+                }).unwrap_or_else(|| object_rect(art, item));
+                if let Some((held, _, _, start, _)) = &self.compose.drag {
                     if held == id {
                         let current = pos(art, pointer);
                         rect.x += (current.0 - start.0) * art.w / 100.0;
@@ -459,7 +528,7 @@ impl Story {
                     }
                 }
                 let label = item["item"].as_str().unwrap_or(id);
-                if let Some(path) = self.study()["library"][label].as_str() {
+                if let Some(path) = self.placement_picture(label) {
                     if let Some((w, h, _)) = self.page_pictures.get(path) {
                         let scale = (rect.w / *w as f32).min(rect.h / *h as f32);
                         let (width, height) = (*w as f32 * scale, *h as f32 * scale);
@@ -483,6 +552,9 @@ impl Story {
                         (t.size.edge, t.size.edge),
                         t.color.text,
                     );
+                }
+                if self.placement_picture(label).is_none_or(|path| !self.page_pictures.contains_key(path)) {
+                    d.sans(rect.x, rect.y, t.size.font, label, t.color.text);
                 }
                 if self.compose.tool != Tool::Pick {
                     hits.push((rect, PagePress::Compose(ComposePress::Item(id.into()))));
@@ -554,6 +626,12 @@ impl Story {
             d.sans(area.x, y, t.size.font, &headline, t.color.text);
             y += t.size.row;
         }
+        if let Some(item) = self.compose.item.as_deref().and_then(|id| self.object("items", id)) {
+            let rect = &item["rect"];
+            let text = format!("{}   x {:.2}%   y {:.2}%", item["item"].as_str().unwrap_or_default(), rect["x"].as_f64().unwrap_or_default(), rect["y"].as_f64().unwrap_or_default());
+            d.sans(area.x, y, t.size.font, &text, t.color.text);
+            y += t.size.row;
+        }
         let mut button = |d: &mut DrawList, text: &str, action| {
             let r = controls::button(d, t, (area.x, y, t.size.row), text, "button_plain", "rest");
             hits.push((r, InspectorPress::Compose(action)));
@@ -581,13 +659,14 @@ impl Story {
             }
             Tool::Select => {
                 button(d, "Library", ComposePress::Library);
+                if self.compose.context.is_some() { button(d, "Return to page", ComposePress::Finish); }
                 if self.compose.item.is_some() {
                     button(d, "Reveal", ComposePress::Reveal);
                 }
                 for locale in self.script_locales() {
                     button(d, &locale, ComposePress::Locale(locale.clone()));
                 }
-                button(d, "Preview", ComposePress::Preview);
+                if self.study().is_object() { button(d, "Preview", ComposePress::Preview); }
                 if let Some(key) = self.chapter_key() {
                     let state = if self.timeline_pending(&DraftTarget::Chapter(key.clone())) {
                         "Save pending".to_owned()
@@ -614,6 +693,32 @@ impl Story {
     }
 }
 
+fn placements(doc: &Value) -> impl Iterator<Item = &Value> {
+    array(doc, "scenes").iter()
+        .flat_map(|scene| array(scene, "representations"))
+        .flat_map(|rep| array(rep, "slices"))
+        .flat_map(|slice| array(slice, "items"))
+}
+
+fn chapter_placement_id(doc: &Value, asset: &str) -> String {
+    let used: std::collections::HashSet<&str> = placements(doc).filter_map(|item| item["id"].as_str()).collect();
+    (1..).map(|i| format!("{asset}-{i}")).find(|id| !used.contains(id.as_str())).unwrap()
+}
+
+fn tap_rect(item: &Value) -> Option<Rect> {
+    if item["rotation"].as_f64().unwrap_or_default() != 0.0 { return None; }
+    let rect = &item["rect"];
+    let anchor = deck_story::json::Json::parse(&item["anchor"].to_string()).ok()?;
+    let bounds = deck_story::validate::anchor::anchored_rect(&deck_story::validate::anchor::PercentBox {
+        x: rect["x"].as_f64()?, y: rect["y"].as_f64()?, width: rect["width"].as_f64()?, height: Some(rect["height"].as_f64()?),
+    }, &anchor, None);
+    Some(Rect { x: bounds.left as f32, y: bounds.top as f32, w: bounds.width as f32, h: bounds.height as f32 })
+}
+
+fn overlaps(a: Rect, b: Rect) -> bool {
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+}
+
 fn aspect(slice: &Value) -> f32 {
     (slice["height"].as_f64().unwrap_or(624.0).max(1.0)
         / slice["width"].as_f64().unwrap_or(390.0).max(1.0)) as f32
@@ -627,6 +732,67 @@ fn link(slices: &mut [Value], item: &str, id: &str) -> Option<()> {
 mod tests {
     use super::*;
     use crate::story_editor::{ChapterKey, Pick, RowKind, StoryFilter};
+
+    #[test]
+    fn placement_round_trip_uses_chapter_identity_and_preserves_other_data() {
+        let fixture = json!({"toons":[{"id":"catpope","title":{"en":"Cat Pope"}}],
+            "details":{"catpope":{"seasons":[{"number":1,"chapters":[{"number":2}]}]}},
+            "chapters":{"chapter:catpope:2":{"number":2,"scenes":[
+                {"id":"other","canon":"other","representations":[{"id":"other","kind":"webtoon","slices":[{"items":[{"id":"asset-1","item":"asset"}]}]}]},
+                {"id":"cathedral","canon":"page","representations":[{"id":"page","kind":"webtoon","slices":[
+                    {"image":"top","dialog":[{"id":"words","text":{"en":"One","de":"Eins"}}]}, {"image":"bottom"}]}]}
+            ]}}});
+        let key = ChapterKey { toon: "catpope".into(), number: 2 };
+        let mut story = Story::default();
+        story.load_fixture(&fixture.to_string()).unwrap();
+        story.open_chapter(key.clone());
+        story.pick(Pick::Scene("cathedral".into()));
+        story.pick(Pick::Representation("page".into()));
+        story.compose_press(ComposePress::Start);
+        assert!(story.composing());
+        let art = Rect { x: -100.0, y: -200.0, w: 400.0, h: 800.0 };
+        for at in [(0.0, 0.0), (140.0, 120.0)] {
+            story.compose_press(ComposePress::Place("asset".into()));
+            story.compose_pointer_press(&PagePress::Compose(ComposePress::Surface(0, art)), Some((0, art)), at);
+        }
+        let first = story.object("items", "asset-2").unwrap().clone();
+        assert_eq!(first, json!({"id":"asset-2","item":"asset","rect":{"x":25.0,"y":25.0,"width":18,"height":10}}));
+        let second = story.object("items", "asset-3").unwrap().clone();
+        assert_eq!(second["item"], "asset");
+        let before = story.canvas_doc().unwrap().clone();
+        story.compose_pointer_press(&PagePress::Compose(ComposePress::Item("asset-3".into())), Some((0, art)), (140.0, 120.0));
+        story.compose_release((160.0, 136.0));
+        let mut expected = before;
+        expected["scenes"][1]["representations"][0]["slices"][0]["items"][1]["rect"]["x"] = json!(65.0);
+        expected["scenes"][1]["representations"][0]["slices"][0]["items"][1]["rect"]["y"] = json!(42.0);
+        assert_eq!(story.canvas_doc(), Some(&expected));
+        story.compose_pointer_press(&PagePress::Compose(ComposePress::Item("asset-3".into())), Some((0, art)), (160.0, 136.0));
+        story.compose_release((0.0, 0.0));
+        assert!(story.status.as_deref().unwrap().contains("tap targets"));
+        assert_eq!(story.canvas_doc(), Some(&expected));
+        story.compose_pointer_press(&PagePress::Compose(ComposePress::Item("asset-3".into())), Some((0, art)), (160.0, 136.0));
+        story.compose_release((320.0, 136.0));
+        assert!(story.status.as_deref().unwrap().contains("ownership"));
+        assert_eq!(story.canvas_doc(), Some(&expected));
+        story.page_press(PagePress::Move { index: 0, to: 1 });
+        assert_eq!(story.canvas_doc(), Some(&expected));
+        story.finish_fixture_timeline_saves();
+        let saved = story.binding.fixture.clone().unwrap();
+        let mut reopened = Story::default();
+        reopened.load_fixture(&saved.to_string()).unwrap();
+        reopened.open_chapter(key);
+        assert_eq!(reopened.canvas_doc(), Some(&expected));
+        reopened.pick(Pick::Scene("cathedral".into()));
+        reopened.pick(Pick::Representation("page".into()));
+        reopened.compose_press(ComposePress::Start);
+        reopened.compose_press(ComposePress::Place("asset".into()));
+        reopened.compose_pointer_press(&PagePress::Compose(ComposePress::Surface(1, art)), Some((1, art)), (0.0, 0.0));
+        let proposed = reopened.canvas_doc().unwrap().clone();
+        let save = reopened.take_timeline_saves().pop().unwrap();
+        reopened.finish_timeline_save(save, Err(crate::story_editor::TimelineSaveError::Conflict { latest: Some(2) }));
+        assert_eq!(reopened.canvas_doc(), Some(&proposed));
+        assert!(reopened.take_timeline_saves().is_empty());
+    }
 
     #[test]
     fn first_link_and_retarget_only_change_the_chosen_copy() {

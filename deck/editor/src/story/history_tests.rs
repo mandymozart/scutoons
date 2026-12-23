@@ -134,6 +134,44 @@ fn story_history_saved_fixture_reopens_from_disk_with_both_canvas_owners_and_rea
     assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(saved).unwrap()).unwrap(), whole);
 }
 
+#[test]
+fn story_history_placement_round_trip_reopens_same_reader_items() {
+    use deck_kit::base::draw::Rect;
+    use deck_ui::story_editor::ComposePress;
+    let dir = TempDraft::new();
+    let source = dir.0.join("source.json");
+    let saved = dir.0.join("saved.json");
+    let fixture = fixture();
+    std::fs::write(&source, fixture.to_string()).unwrap();
+    let mut native = Native::new(Some(&source));
+    open(&mut native);
+    let art = Rect { x: 0.0, y: 0.0, w: 400.0, h: 800.0 };
+    native.story.page_press(PagePress::Compose(ComposePress::Start));
+    for at in [(80.0, 80.0), (240.0, 160.0)] {
+        native.story.page_press(PagePress::Compose(ComposePress::Place("asset".into())));
+        native.story.compose_pointer_press(&PagePress::Compose(ComposePress::Surface(0, art)), Some((0, art)), at);
+    }
+    native.story.compose_pointer_press(&PagePress::Compose(ComposePress::Item("asset-2".into())), Some((0, art)), (240.0, 160.0));
+    native.story.compose_release((260.0, 176.0));
+    let mut expected = fixture["chapters"][CHAPTER].clone();
+    expected.pointer_mut(PAGE).unwrap()["slices"][0]["items"] = json!([
+        {"id":"asset-1","item":"asset","rect":{"x":20.0,"y":10.0,"width":18,"height":10}},
+        {"id":"asset-2","item":"asset","rect":{"x":65.0,"y":22.0,"width":18,"height":10}}
+    ]);
+    assert_document(&native, &expected);
+    native.poll_timeline("");
+    native.write_saved_fixture(&saved).unwrap();
+    drop(native);
+    let mut cold = Native::new(Some(&saved));
+    open(&mut cold);
+    assert_document(&cold, &expected);
+    let group = Json::parse(&cold.story.canvas_doc().unwrap().pointer(PAGE).unwrap().to_string()).unwrap();
+    let languages = NeutralLanguages { source: "en", languages: &["en".into(), "es".into()] };
+    let served = resolve_group(&group, "es", &languages);
+    let items = served.get("slices").unwrap().as_array().unwrap()[0].get("items").unwrap();
+    assert_eq!(items, &Json::parse(&expected.pointer(PAGE).unwrap()["slices"][0]["items"].to_string()).unwrap());
+}
+
 struct Server {
     api: Api,
     store: Arc<Store>,
@@ -304,6 +342,33 @@ fn story_history_stale_save_uses_native_timeline_put_and_keeps_proposal() {
     let revision = native.history_doc().unwrap().1.unwrap();
     native.story.page_press(PagePress::Move { index: 0, to: 1 });
     let proposal = native.story.canvas_doc().unwrap().clone();
+    let mut newer = before;
+    newer.pointer_mut(PAGE).unwrap()["slices"][0]["dialog"][0]["text"]["es"] = json!("Primero");
+    let latest = server.api.save_draft(CHAPTER, &newer, Some(revision), "Competing translation").unwrap();
+    assert!(latest > revision);
+    poll_save(&mut native, &server);
+    assert_document(&native, &proposal);
+    assert!(!native.history_settled());
+    assert!(native.story.timeline_needs_reload(&Read::Chapter(ChapterKey::parse(CHAPTER).unwrap())));
+    assert_eq!(server.store.newest_of(CHAPTER).0, newer);
+    assert_eq!(server.store.versions(&Route::Entity(CHAPTER.into())).unwrap().len(), 2);
+    assert!(native.story.take_timeline_saves().is_empty());
+}
+
+#[test]
+fn story_history_placement_stale_save_preserves_the_proposal() {
+    use deck_kit::base::draw::Rect;
+    use deck_ui::story_editor::ComposePress;
+    let before = fixture()["chapters"][CHAPTER].clone();
+    let server = Server::new(before.clone(), FIRST_VERSION + 300);
+    let mut native = live_native(&server);
+    let revision = native.history_doc().unwrap().1.unwrap();
+    let art = Rect { x: 0.0, y: 0.0, w: 400.0, h: 800.0 };
+    native.story.page_press(PagePress::Compose(ComposePress::Start));
+    native.story.page_press(PagePress::Compose(ComposePress::Place("asset".into())));
+    native.story.compose_pointer_press(&PagePress::Compose(ComposePress::Surface(0, art)), Some((0, art)), (80.0, 80.0));
+    let proposal = native.story.canvas_doc().unwrap().clone();
+    assert_eq!(proposal.pointer(PAGE).unwrap()["slices"][0]["items"][0]["id"], "asset-1");
     let mut newer = before;
     newer.pointer_mut(PAGE).unwrap()["slices"][0]["dialog"][0]["text"]["es"] = json!("Primero");
     let latest = server.api.save_draft(CHAPTER, &newer, Some(revision), "Competing translation").unwrap();
