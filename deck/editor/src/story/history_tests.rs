@@ -258,6 +258,7 @@ impl Drop for Server {
 }
 
 fn answer(mut socket: TcpStream, store: &Store, first: u64) {
+    socket.set_nonblocking(false).unwrap();
     socket.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
     socket.set_write_timeout(Some(Duration::from_secs(4))).unwrap();
     let mut reader = BufReader::new(&mut socket);
