@@ -103,6 +103,25 @@ pub struct Glyph {
     pub y: f32,
 }
 
+pub fn editable_text(value: &Value, locale: &str) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        Value::Array(lines) => lines.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n"),
+        Value::Object(map) => map.get(locale).and_then(Value::as_str).unwrap_or_default().into(),
+        _ => String::new(),
+    }
+}
+
+pub fn set_localized_text(value: &mut Value, source: &str, locale: &str, text: &str) -> Option<()> {
+    if !value.is_object() {
+        if !matches!(value, Value::String(_) | Value::Array(_) | Value::Null) { return None; }
+        let original = editable_text(value, source);
+        *value = serde_json::json!({source: original});
+    }
+    value.as_object_mut()?.insert(locale.into(), Value::String(text.into()));
+    Some(())
+}
+
 /// What one dialog reads as; `None` = nothing to draw (no text).
 pub fn spec(dialog: &Value, locale: Option<&str>) -> Option<Spec> {
     let get = |key: &str| dialog.get(key);

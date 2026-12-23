@@ -403,9 +403,14 @@ impl App {
         }
         let native = &mut self.story_editor;
         match event {
-            Event::Release if native.story.compose_dragging() => { native.story.compose_release(self.cursor); true }
-            Event::Leave if native.story.compose_dragging() => native.story.compose_cancel(),
-            Event::Cancel if native.story.compose_cancel() => true,
+            Event::Release if native.story.compose_dragging() => { let (x, y) = self.cursor;
+                let surface = native.controls.page.iter().find_map(|(r, press)| match press {
+                    deck_ui::story_editor::PagePress::Compose(deck_ui::story_editor::ComposePress::Surface(i, art)) if r.has(x, y) => Some((*i, *art)),
+                    _ => None,
+                });
+                native.story.compose_release_on(self.cursor, surface); true }
+            Event::Leave if native.story.compose_dragging() => native.story.compose_cancel_gesture(),
+            Event::Cancel if native.story.compose_cancel_gesture() => true,
             Event::Move(x, y) if native.canvas.held() => native.canvas.move_to((x, y)),
             Event::Release if native.canvas.held() => {
                 let library = self.library.spore_sources();

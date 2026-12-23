@@ -59,7 +59,9 @@ impl Probe {
         }
     }
 
-    pub fn summary(&self) -> Option<String> {
+    pub fn summary(&self) -> Option<String> { self.summary_for("drag") }
+
+    pub fn summary_for(&self, interaction: &str) -> Option<String> {
         if !self.on || self.to_present.is_empty() {
             return None;
         }
@@ -72,7 +74,7 @@ impl Probe {
         let (sa, sm, s95) = stat(&self.to_screen);
         let (wa, ..) = stat(&self.waits);
         Some(format!(
-            "deck-editor latency: drag frames={} event->present avg={pa:.1} med={pm:.1} p95={p95:.1} ms; event->on screen avg={sa:.1} med={sm:.1} p95={s95:.1} ms; acquire wait avg={wa:.1} ms",
+            "deck-editor latency: {interaction} frames={} event->present avg={pa:.1} med={pm:.1} p95={p95:.1} ms; event->on screen avg={sa:.1} med={sm:.1} p95={s95:.1} ms; acquire wait avg={wa:.1} ms",
             self.to_present.len()
         ))
     }

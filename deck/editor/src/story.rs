@@ -562,6 +562,35 @@ impl App {
     }
 
     /// a key on the Inspector text being typed: a script's, or the picked shot's action (#1184)
+    pub(crate) fn story_ime_active(&self) -> bool {
+        self.workspace == show::Workspace::Story && !self.panel.field.focused
+            && self.main_menu.is_none() && !self.tab_list && !self.switcher && self.panels().full.is_none()
+            && self.history.asking.is_none() && self.scene_prompt.is_none() && self.edit.is_none()
+            && self.menu.is_none() && self.library.browser.typing.is_none()
+            && self.story_editor.story.text_field().is_some()
+    }
+
+    pub(crate) fn story_ime_cursor(&self) -> Option<Rect> {
+        if !self.story_ime_active() || !self.story_editor.story.lettering_typing() { return None; }
+        let cursor = self.story_editor.story.text_field()?.cursor;
+        self.story_editor.controls.page.iter().find_map(|(rect, press)| match press {
+            view::PagePress::Compose(view::ComposePress::Cursor(byte)) if *byte == cursor => Some(*rect),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn story_ime(&mut self, ime: winit::event::Ime) {
+        use winit::event::Ime;
+        let typing = self.story_editor.story.lettering_typing();
+        self.lettering_latency.event(typing && matches!(ime, Ime::Preedit(..) | Ime::Commit(_)));
+        self.story_editor.story.edit_text_field(|field| match ime {
+            Ime::Preedit(s, cursor) => field.preedit(s, cursor),
+            Ime::Commit(s) => field.insert(&s),
+            Ime::Disabled => field.preedit(String::new(), None),
+            Ime::Enabled => {},
+        });
+    }
+
     pub(crate) fn story_script_key(&mut self, event: &winit::event::KeyEvent) -> bool {
         use winit::keyboard::{Key, NamedKey};
         if self.story_editor.story.text_field().is_none() { return false; }
@@ -573,6 +602,11 @@ impl App {
             return true;
         }
         let character = match key { Key::Character(c) => c.to_ascii_lowercase(), _ => String::new() };
+        if command && character == "s" && self.story_editor.story.lettering_typing() {
+            self.story_editor.story.finish_lettering();
+            return true;
+        }
+        self.lettering_latency.event(self.story_editor.story.lettering_typing() && (!command || matches!(character.as_str(), "v" | "x")));
         if command && matches!(character.as_str(), "c" | "x") {
             let selected = self.story_editor.story.text_field().unwrap().selected().to_string();
             if !selected.is_empty() {
@@ -650,6 +684,7 @@ impl App {
         if self.exit == 0 {
             let result = match representation.as_str() {
                 "composition" => self.replay_composition(),
+                "lettering-latency" => self.replay_lettering_latency(),
                 "looks" => self.replay_story_looks(frames),
                 "keys" => self.replay_story_keys(frames),
                 "navigation" => self.replay_story_navigation(frames),

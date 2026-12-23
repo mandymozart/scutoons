@@ -161,6 +161,11 @@ async function openCompositionReader(snapshotFile, interactive, width = 1024) {
 			await items.nth(1).dispatchEvent('click');
 			await line.waitFor({ state: 'visible', timeout: 10000 });
 			if ((await line.count()) !== 1) throw new Error('Reader revealed the line more than once');
+			const slice = rep.slices.findIndex((slice) => slice.dialog?.some((box) => box.id === 'line-1'));
+			const box = rep.slices[slice].dialog.find((box) => box.id === 'line-1');
+			const position = await line.evaluate((el) => ({ slice: Number(el.closest('[data-slice-index]')?.getAttribute('data-slice-index')), x: Number.parseFloat(el.style.left), y: Number.parseFloat(el.style.top) }));
+			if (position.slice !== slice || Math.abs(position.x - box.rect.x) > 0.001 || Math.abs(position.y - box.rect.y) > 0.001) throw new Error(`Moved lettering position differs: ${JSON.stringify(position)} vs ${JSON.stringify(box.rect)}`);
+			console.log(`Reader moved line: slice ${position.slice}, x ${position.x}%, y ${position.y}%.`);
 			console.log(`Reader revision ${saved.revision}, ${locale}: unlinked tap kept the box hidden, linked tap revealed it once.`);
 		}
 	} finally {
@@ -178,6 +183,24 @@ if (process.argv[2] === '--fixture-preview') {
 	const snapshot = await new Promise((resolve) => input.once('line', resolve));
 	await openCompositionReader(JSON.parse(snapshot), true);
 	input.close();
+	process.exit(0);
+}
+if (process.argv[2] === '--lettering-latency') {
+	const [editor, output] = process.argv.slice(3);
+	if (!editor || !output) throw new Error('Expected --lettering-latency EDITOR OUTPUT_DIRECTORY');
+	const { mkdirSync } = await import('node:fs');
+	mkdirSync(output, { recursive: true });
+	const chapter = JSON.parse(readFileSync(resolve(ROOT, 'server/tests/fixtures/content/catpope/_/chapter1.json'), 'utf8'));
+	const fixture = {
+		toons: [{ id: 'catpope', title: { en: 'Cat Pope' } }],
+		details: { catpope: { entry: { sourceLanguage: 'en', languages: ['en', 'de'] }, seasons: [{ number: 1, chapters: [{ number: 1 }] }] } },
+		chapters: { 'chapter:catpope:1': chapter }
+	};
+	const input = join(output, 'lettering-fixture.json');
+	writeFileSync(input, JSON.stringify(fixture));
+	execFileSync(editor, ['--empty', 'story', '--api', 'http://127.0.0.1:1/api', '--story-fixture', input,
+		'--size', '1440,860', '--theme', 'night', '--gesture', 'story,lettering-latency', '--frames', '105',
+		'--screenshot', join(output, 'lettering-latency.png')], { stdio: 'inherit', timeout: 120000, env: { ...process.env, DECK_LATENCY: '1' } });
 	process.exit(0);
 }
 if (process.argv[2] === '--composition') {

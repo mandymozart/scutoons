@@ -12,9 +12,11 @@ pub enum ComposePress {
     Item(String),
     Box(String),
     Cursor(usize),
+    SaveLettering,
     Reveal,
     Pick,
     New,
+    NewBox,
     Cancel,
     Locale(String),
     Preview,
@@ -38,6 +40,8 @@ enum Tool {
 pub(super) struct Composition {
     pub(super) locale: Option<String>,
     pub(super) field: Option<Field>,
+    original: Option<Value>,
+    box_drag: Option<(String, usize, Rect, (f32, f32))>,
     item: Option<String>,
     dialog: Option<String>,
     tool: Tool,
@@ -210,44 +214,43 @@ impl Story {
             return;
         };
         let text = &dialog["text"];
-        let mut field = Field::with(text[&locale].as_str().or(text.as_str()).unwrap_or_default());
+        let mut field = Field::with(&deck_story::lettering::editable_text(text, &locale));
         field.end(false);
+        self.compose.original = Some(text.clone());
         self.compose.dialog = Some(id);
         self.compose.field = Some(field);
     }
 
     pub(super) fn edit_compose_field(&mut self, edit: impl FnOnce(&mut Field)) -> InspectorAnswer {
+        if !self.composing() { return InspectorAnswer::Ignored; }
         let Some(field) = self.compose.field.as_mut() else {
             return InspectorAnswer::Ignored;
         };
-        let before = field.text.clone();
         edit(field);
-        if before == field.text {
-            return InspectorAnswer::Ignored;
-        }
-        let text = field.text.clone();
-        let Some(id) = self.compose.dialog.clone() else {
-            return InspectorAnswer::Ignored;
-        };
+        InspectorAnswer::Edited
+    }
+
+    pub fn lettering_typing(&self) -> bool { self.composing() && self.compose.field.is_some() }
+
+    pub fn finish_lettering(&mut self) -> bool {
+        if self.compose.field.is_some() && !self.composing() { return false; }
+        let Some(field) = self.compose.field.take() else { return true };
+        let Some(original) = self.compose.original.take() else { return false };
+        let Some(id) = self.compose.dialog.clone() else { return false };
         let locale = self.locale();
-        let source = self
-            .script_locales()
-            .first()
-            .cloned()
-            .unwrap_or_else(|| locale.clone());
+        let before = deck_story::lettering::editable_text(&original, &locale);
+        if field.text == before { return true; }
+        let source = self.script_locales().first().cloned().unwrap_or_else(|| locale.clone());
         if self.edit_page("Edit lettering", |slices| {
             let value = &mut find(slices, "dialog", &id)?["text"];
-            if !value.is_object() {
-                let original = value.take();
-                *value = json!({source:original});
-            }
-            value[locale] = text.into();
+            if *value != original { return None; }
+            deck_story::lettering::set_localized_text(value, &source, &locale, &field.text)?;
             Some(())
-        }) {
-            InspectorAnswer::Edited
-        } else {
-            self.compose.field = None;
-            InspectorAnswer::Ignored
+        }) { true } else {
+            self.compose.original = Some(original);
+            self.compose.field = Some(field);
+            self.status = Some("The lettering could not be saved. Retry or cancel typing.".into());
+            false
         }
     }
 
@@ -266,8 +269,9 @@ impl Story {
         if self.compose.preview_version.is_some() && !matches!(press, ComposePress::Return) {
             return;
         }
+        if !matches!(press, ComposePress::Cursor(_) | ComposePress::Cancel | ComposePress::Box(_)) && !self.finish_lettering() { return; }
         match press {
-            ComposePress::Start => {},
+            ComposePress::Start | ComposePress::SaveLettering => {},
             ComposePress::Finish => self.compose = Composition::default(),
             ComposePress::Library => {}
             ComposePress::Place(asset) => self.compose.tool = Tool::Place(asset),
@@ -288,13 +292,17 @@ impl Story {
                     self.compose.tool = Tool::Select;
                 }
             }
-            ComposePress::Box(id) if self.compose.tool == Tool::Select => self.type_in(id),
+            ComposePress::Box(id) if self.compose.tool == Tool::Select => {
+                if self.compose.dialog.as_deref() != Some(&id) || self.compose.field.is_none() {
+                    if self.finish_lettering() { self.type_in(id); }
+                }
+            },
             ComposePress::Cursor(byte) => {
                 if let Some(field) = self
                     .compose
                     .field
                     .as_mut()
-                    .filter(|f| f.text.is_char_boundary(byte))
+                    .filter(|f| f.preedit.is_none() && f.text.is_char_boundary(byte))
                 {
                     field.go(byte, false);
                 }
@@ -302,9 +310,12 @@ impl Story {
             ComposePress::Reveal => self.compose.tool = Tool::Reveal,
             ComposePress::Pick => self.compose.tool = Tool::Pick,
             ComposePress::New => self.compose.tool = Tool::New,
+            ComposePress::NewBox => { self.compose.item = None; self.compose.tool = Tool::New; }
             ComposePress::Cancel => {
                 self.compose.tool = Tool::Select;
                 self.compose.drag = None;
+                self.compose.box_drag = None;
+                self.compose.original = None;
                 self.compose.field = None;
             }
             ComposePress::Locale(locale) => {
@@ -366,21 +377,27 @@ impl Story {
                     return true;
                 }
                 Tool::New => {
-                    let Some(item) = self.compose.item.clone() else {
-                        return false;
-                    };
+                    let item = self.compose.item.clone();
                     let locale = self.locale();
                     let mut created = None;
                     if self.edit_page("Create linked lettering", |slices| {
                         let id = next_id(slices, "dialog", "line");
                         append(slices.get_mut(index)?, "dialog", json!({"id":id,"text":{locale:""},"frame":true,"rect":{"x":x,"y":y,"width":38,"height":12}}))?;
-                        link(slices, &item, &id)?;
+                        if let Some(item) = &item { link(slices, item, &id)?; }
                         created = Some(id);
                         Some(())
                     }) { self.compose.tool = Tool::Select; self.type_in(created.unwrap()); }
                     return true;
                 }
                 Tool::Select if self.compose.preview_version.is_none() => {
+                    if let ComposePress::Box(id) = action {
+                        if self.compose.field.is_none() || self.compose.dialog.as_deref() != Some(id) {
+                            if !self.finish_lettering() { return true; }
+                            self.compose.dialog = Some(id.clone());
+                            self.compose.box_drag = Some((id.clone(), index, rect, at));
+                            return true;
+                        }
+                    }
                     if let ComposePress::Item(id) = action {
                         if let Some(item) = self.object("items", id) {
                             let origin = (
@@ -399,10 +416,29 @@ impl Story {
     }
 
     pub fn compose_dragging(&self) -> bool {
-        self.compose.drag.is_some()
+        self.compose.drag.is_some() || self.compose.box_drag.is_some()
     }
 
     pub fn compose_release(&mut self, at: (f32, f32)) {
+        self.compose_release_on(at, None);
+    }
+
+    pub fn compose_release_on(&mut self, at: (f32, f32), surface: Option<(usize, Rect)>) {
+        if let Some((id, from, source, start)) = self.compose.box_drag.take() {
+            if (at.0 - start.0).abs() + (at.1 - start.1).abs() < 3.0 {
+                self.type_in(id);
+                return;
+            }
+            let Some((to, target)) = surface.or_else(|| source.has(at.0, at.1).then_some((from, source))) else { return };
+            let Some(dialog) = self.object("dialog", &id) else { return };
+            let original = object_rect(source, dialog);
+            let next = pos(target, (original.x + at.0 - start.0, original.y + at.1 - start.1));
+            if self.edit_page("Move lettering", |slices| {
+                deck_story::text_box::move_dialog(slices, &id, from, to, next, (source.w / target.w, source.h / target.h), pos(target, (source.x, source.y)))
+            }) { self.status = None; }
+            else { self.status = Some("The lettering could not be moved here.".into()); }
+            return;
+        }
         let Some((id, index, rect, start, origin)) = self.compose.drag.take() else {
             return;
         };
@@ -451,8 +487,16 @@ impl Story {
         }) { self.status = None; }
     }
 
+    pub fn compose_cancel_gesture(&mut self) -> bool {
+        if !self.composing() || (self.compose.tool == Tool::Select && !self.compose_dragging()) { return false; }
+        self.compose.tool = Tool::Select;
+        self.compose.drag = None;
+        self.compose.box_drag = None;
+        true
+    }
+
     pub fn compose_cancel(&mut self) -> bool {
-        if !self.composing() || (self.compose.tool == Tool::Select && !self.compose_dragging()) {
+        if !self.composing() || (self.compose.tool == Tool::Select && !self.compose_dragging() && self.compose.field.is_none()) {
             return false;
         }
         self.compose_press(ComposePress::Cancel);
@@ -460,7 +504,7 @@ impl Story {
     }
 
     pub fn compose_wheel(&mut self, delta: (f32, f32), zoom: bool, area: Rect, at: (f32, f32)) {
-        if self.compose.preview_version.is_some() || self.compose.drag.is_some() {
+        if self.compose.preview_version.is_some() || self.compose_dragging() {
             return;
         }
         let Some(page) = self.page() else { return };
@@ -564,7 +608,10 @@ impl Story {
                 let Some(id) = dialog["id"].as_str() else {
                     continue;
                 };
-                let rect = object_rect(art, dialog);
+                let mut rect = object_rect(art, dialog);
+                if let Some((held, _, _, start)) = &self.compose.box_drag {
+                    if held == id { rect.x += pointer.0 - start.0; rect.y += pointer.1 - start.1; }
+                }
                 let key = Self::lettering_key(slice.index, i);
                 if let Some(field) = self
                     .compose
@@ -573,19 +620,25 @@ impl Story {
                     .filter(|_| self.compose.dialog.as_deref() == Some(id))
                 {
                     let mut top = rect.y;
+                    let (shown, col) = field.shown();
+                    let cursor = shown.char_indices().nth(col).map_or(shown.len(), |(byte, _)| byte);
                     super::inspector::text_area(
                         d,
                         t,
                         rect,
                         &mut top,
-                        &field.text,
-                        (Some(field.cursor), field.selection()),
+                        &shown,
+                        (Some(cursor), field.selection().filter(|_| field.preedit.is_none())),
                         hits,
                         |at| PagePress::Compose(ComposePress::Cursor(at)),
                         PagePress::Compose(ComposePress::Box(id.into())),
                     );
                 } else if self.lettering_sets.contains_key(&key) {
-                    deck_kit::editor::text_box::draw(d, art, key);
+                    let mut display = art;
+                    if let Some((held, _, _, start)) = &self.compose.box_drag {
+                        if held == id { display.x += pointer.0 - start.0; display.y += pointer.1 - start.1; }
+                    }
+                    deck_kit::editor::text_box::draw(d, display, key);
                 }
                 if self.compose.tool == Tool::Pick || self.compose.dialog.as_deref() == Some(id) {
                     d.outline(
@@ -658,6 +711,11 @@ impl Story {
                 button(d, "Cancel", ComposePress::Cancel);
             }
             Tool::Select => {
+                if self.compose.field.is_some() {
+                    button(d, "Save lettering", ComposePress::SaveLettering);
+                    button(d, "Cancel typing", ComposePress::Cancel);
+                }
+                button(d, "New box", ComposePress::NewBox);
                 button(d, "Library", ComposePress::Library);
                 if self.compose.context.is_some() { button(d, "Return to page", ComposePress::Finish); }
                 if self.compose.item.is_some() {
@@ -732,6 +790,44 @@ fn link(slices: &mut [Value], item: &str, id: &str) -> Option<()> {
 mod tests {
     use super::*;
     use crate::story_editor::{ChapterKey, Pick, RowKind, StoryFilter};
+
+    #[test]
+    fn localized_lettering_composition_cancel_and_move_preserve_link() {
+        let fixture = json!({"toons":[{"id":"catpope"}],"details":{"catpope":{"entry":{"sourceLanguage":"en","languages":["en","de"]},"seasons":[{"number":1,"chapters":[{"number":2}]}]}},"chapters":{"chapter:catpope:2":{"number":2,"scenes":[{"id":"cathedral","canon":"page","representations":[{"id":"page","kind":"webtoon","slices":[{"image":"top","dialog":[{"id":"words","text":{"en":"One","de":"Eins"},"rect":{"x":20,"y":20,"width":30,"height":10},"scale":1.2,"tail":{"kind":"speech","tip":{"x":25,"y":40}}}],"items":[{"id":"asset-1","item":"asset","action":"events","events":[{"id":"reveal","type":"showTextBox","params":{"dialog":"words"}}]}]},{"image":"bottom"}]}]}]}}});
+        let mut story = Story::default();
+        story.load_fixture(&fixture.to_string()).unwrap();
+        story.open_chapter(ChapterKey { toon: "catpope".into(), number: 2 });
+        story.pick(Pick::Scene("cathedral".into()));
+        story.pick(Pick::Representation("page".into()));
+        story.compose_press(ComposePress::Start);
+        story.compose_press(ComposePress::Locale("de".into()));
+        story.type_in("words".into());
+        let before = story.canvas_doc().unwrap().clone();
+        story.edit_text_field(|field| { field.select_all(); field.preedit("\u{65e5}\u{672c}".into(), None); });
+        assert_eq!(story.canvas_doc(), Some(&before));
+        story.edit_text_field(|field| field.insert("\u{65e5}\u{672c}\u{8a9e}"));
+        assert!(story.finish_lettering());
+        let mut expected = before;
+        let slices = &mut expected["scenes"][0]["representations"][0]["slices"];
+        slices[0]["dialog"][0]["text"]["de"] = json!("\u{65e5}\u{672c}\u{8a9e}");
+        assert_eq!(story.canvas_doc(), Some(&expected));
+        story.type_in("words".into());
+        story.edit_text_field(|field| field.insert("!"));
+        assert!(story.compose_cancel());
+        assert_eq!(story.canvas_doc(), Some(&expected));
+        let source = Rect { x: 0.0, y: 0.0, w: 100.0, h: 100.0 };
+        let target = Rect { y: 100.0, ..source };
+        story.compose_pointer_press(&PagePress::Compose(ComposePress::Box("words".into())), Some((0, source)), (25.0, 25.0));
+        story.compose_release_on((25.0, 125.0), Some((1, target)));
+        let slices = &mut expected["scenes"][0]["representations"][0]["slices"];
+        let mut moved = slices[0]["dialog"].as_array_mut().unwrap().remove(0);
+        moved["rect"]["x"] = json!(20.0);
+        moved["rect"]["y"] = json!(20.0);
+        moved["tail"]["tip"] = json!({"x":25.0,"y":-60.0});
+        slices[1]["dialog"] = json!([moved]);
+        assert_eq!(story.canvas_doc(), Some(&expected));
+        assert_eq!(story.compose.dialog.as_deref(), Some("words"));
+    }
 
     #[test]
     fn placement_round_trip_uses_chapter_identity_and_preserves_other_data() {
