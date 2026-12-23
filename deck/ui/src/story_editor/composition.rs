@@ -5,6 +5,9 @@ use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls;
 use serde_json::{json, Value};
 
+mod question;
+use question::QuestionForm;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum ComposePress {
     Library,
@@ -14,6 +17,13 @@ pub enum ComposePress {
     Cursor(usize),
     SaveLettering,
     Reveal,
+    Question,
+    QuestionText(usize),
+    QuestionDestination(usize),
+    QuestionPick(String),
+    QuestionBack,
+    QuestionPage(usize),
+    QuestionSave,
     Pick,
     New,
     NewBox,
@@ -32,6 +42,7 @@ enum Tool {
     Select,
     Place(String),
     Reveal,
+    Question,
     Pick,
     New,
 }
@@ -43,6 +54,7 @@ pub(super) struct Composition {
     pub(super) locale: Option<String>,
     pub(super) field: Option<Field>,
     original: Option<Value>,
+    question: Option<QuestionForm>,
     box_drag: Option<(String, usize, Rect, (f32, f32))>,
     item: Option<String>,
     dialog: Option<String>,
@@ -237,6 +249,7 @@ impl Story {
     pub fn finish_lettering(&mut self) -> bool {
         if self.compose.field.is_some() && !self.composing() { return false; }
         let Some(field) = self.compose.field.take() else { return true };
+        if self.compose.question.is_some() { return self.finish_question_field(field); }
         let Some(original) = self.compose.original.take() else { return false };
         let Some(id) = self.compose.dialog.clone() else { return false };
         let locale = self.locale();
@@ -320,6 +333,8 @@ impl Story {
                 }
             }
             ComposePress::Reveal => self.compose.tool = Tool::Reveal,
+            ComposePress::Question => self.open_question(),
+            ComposePress::QuestionText(_) | ComposePress::QuestionDestination(_) | ComposePress::QuestionPick(_) | ComposePress::QuestionBack | ComposePress::QuestionPage(_) | ComposePress::QuestionSave => self.question_press(press),
             ComposePress::Pick => self.compose.tool = Tool::Pick,
             ComposePress::New => self.compose.tool = Tool::New,
             ComposePress::NewBox => { self.compose.item = None; self.compose.tool = Tool::New; }
@@ -328,6 +343,7 @@ impl Story {
                 self.compose.drag = None;
                 self.compose.box_drag = None;
                 self.compose.original = None;
+                self.compose.question = None;
                 self.compose.field = None;
             }
             ComposePress::Locale(locale) => {
@@ -369,6 +385,7 @@ impl Story {
         if !self.composing() {
             return false;
         }
+        if self.compose.question.is_some() { return true; }
         if let Some((index, rect)) = art {
             let (x, y) = pos(rect, at);
             match &self.compose.tool {
@@ -501,6 +518,7 @@ impl Story {
 
     pub fn compose_cancel_gesture(&mut self) -> bool {
         if !self.composing() || (self.compose.tool == Tool::Select && !self.compose_dragging()) { return false; }
+        if self.compose.question.is_some() { self.compose_press(ComposePress::Cancel); return true; }
         self.compose.tool = Tool::Select;
         self.compose.drag = None;
         self.compose.box_drag = None;
@@ -680,6 +698,7 @@ impl Story {
         area: Rect,
         hits: &mut Vec<(Rect, InspectorPress)>,
     ) {
+        if self.compose.question.is_some() { self.draw_question(d, t, area, hits); return; }
         let mut y = area.y;
         let headline = match &self.compose.tool {
             Tool::Place(asset) => Some(format!("Place {asset}")),
@@ -719,7 +738,7 @@ impl Story {
                 button(d, "New box", ComposePress::New);
                 button(d, "Cancel", ComposePress::Cancel);
             }
-            Tool::Pick | Tool::New | Tool::Place(_) => {
+            Tool::Pick | Tool::New | Tool::Place(_) | Tool::Question => {
                 button(d, "Cancel", ComposePress::Cancel);
             }
             Tool::Select => {
@@ -732,6 +751,7 @@ impl Story {
                 if self.compose.context.is_some() { button(d, "Return to page", ComposePress::Finish); }
                 if self.compose.item.is_some() {
                     button(d, "Reveal", ComposePress::Reveal);
+                    button(d, "Question", ComposePress::Question);
                 }
                 for locale in self.script_locales() {
                     button(d, &locale, ComposePress::Locale(locale.clone()));
