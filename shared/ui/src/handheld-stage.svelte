@@ -1,5 +1,4 @@
 <script lang="ts" module>
-	/** the handheld stage's words (each page brings its own: the creator's phone-words, the reader's paraglide) */
 	export interface HandheldWords {
 		title: string;
 		start: string;
@@ -15,7 +14,6 @@
 		stage: string;
 	}
 
-	/** the handheld's side the stage drives (@scutoons/content/storyboard `Handheld`), its state as plain values */
 	export interface HandheldControls {
 		down(e: PointerEvent): void;
 		move(e: PointerEvent): void;
@@ -26,9 +24,6 @@
 </script>
 
 <script lang="ts">
-	// The one handheld's phone screen: the stage a finger drags (rotation only), what the phone tracks, Start (AR where
-	// the phone has it), Recenter – on ink, without the app's frame. The reader's camera page wraps it: its own
-	// header items (`top`), status line and buttons (`actions`).
 	import type { Snippet } from 'svelte';
 
 	interface Props {
@@ -65,8 +60,8 @@
 	const tracked = $derived(mode === 'xr' ? (tracking ? w.modeXr : w.trackingLost) : mode === 'orientation' ? w.modeOrientation : '');
 </script>
 
-<!-- the stage is always night (#1251): a phone held up in the dark, whatever the reader's look -->
 <main class="phone sc-tool" data-theme="night" bind:this={root} data-testid="handheld-phone">
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div class="stage" class:startable={mode === 'none' && live} role="application" aria-label={w.stage} onpointerdown={hand.down} onpointermove={hand.move} onpointerup={hand.up} onpointercancel={hand.up} onclick={begin} onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && begin()}>
 		<p class="big" data-testid="handheld-big">{big}</p>
 		{#if phase}<p class="state" class:alert role="status" aria-live="polite" data-testid="phone-state">{phase}</p>{/if}
