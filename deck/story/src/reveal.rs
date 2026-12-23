@@ -74,6 +74,7 @@ pub fn link(slices: &mut [Value], placement: &str, box_id: &str) -> Option<Revea
     {
         return None;
     }
+    let dialogs: Vec<String> = slices.iter().flat_map(|slice| rows(slice, "dialog")).filter_map(|dialog| dialog["id"].as_str().map(str::to_owned)).collect();
     let mut items = slices
         .iter_mut()
         .filter_map(|slice| slice.get_mut("items")?.as_array_mut())
@@ -82,6 +83,17 @@ pub fn link(slices: &mut [Value], placement: &str, box_id: &str) -> Option<Revea
     let item = items.next()?;
     if items.next().is_some() {
         return None;
+    }
+    let existing = rows(item, "events");
+    if let Some(event) = existing.iter().find(|event| event["type"] == "showTextBox") {
+        let id = event["id"].as_str().filter(|id| !id.is_empty())?;
+        let old = event["params"]["dialog"].as_str().filter(|id| !id.is_empty())?;
+        if item["action"] != "events"
+            || existing.iter().filter(|row| row["id"] == id).count() != 1
+            || dialogs.iter().filter(|id| id.as_str() == old).count() != 1
+        {
+            return None;
+        }
     }
     let mut changed = item.clone();
     let events = changed

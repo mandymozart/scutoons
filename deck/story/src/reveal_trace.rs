@@ -102,7 +102,8 @@ pub fn saved_reveals(
                             .count()
                             == 1
                     });
-                    let source = (unique && event_unique && boxes.len() == 1 && bindings.len() == 1).then(|| {
+                    let source = (unique && event_unique && boxes.len() == 1 && bindings.len() == 1
+                        && events.iter().filter(|row| row["type"] == "showTextBox").count() == 1).then(|| {
                         format!("/scenes/{scene_index}/representations/{rep_index}/slices/{slice_index}/items/{item_index}/events/{event_index}/params/dialog")
                     });
                     let event_key = if event_unique {
@@ -133,4 +134,35 @@ pub fn saved_reveals(
         }
     }
     Some(traces)
+}
+
+pub fn reveal_targets(doc: &Value, scene: &str, representation: &str) -> Option<Vec<(String, String)>> {
+    let mut scenes = rows(doc, "scenes").iter().filter(|row| row["id"] == scene);
+    let selected = scenes.next()?;
+    if scenes.next().is_some() { return None; }
+    let mut reps = rows(selected, "representations").iter().filter(|row| row["id"] == representation);
+    let rep = reps.next()?;
+    if reps.next().is_some() || rep["kind"] != "webtoon" { return None; }
+    let boxes = rows(rep, "slices").iter().flat_map(|slice| rows(slice, "dialog"));
+    Some(boxes.clone().filter_map(|dialog| {
+        let id = identity(dialog)?;
+        if boxes.clone().filter(|row| identity(row) == Some(id)).count() != 1 { return None; }
+        let text = &dialog["text"];
+        let label = text.as_str().or_else(|| text.as_object()?.values().find_map(Value::as_str)).unwrap_or(id);
+        Some((id.to_owned(), label.to_owned()))
+    }).collect())
+}
+
+pub fn retarget_saved_reveal(
+    doc: &mut Value, scene: &str, representation: &str, event_key: &str, from: &str, to: &str,
+) -> Option<()> {
+    let traces = saved_reveals(doc, scene, representation)?;
+    let (placement, event) = traces.iter().find_map(|trace| {
+        trace.events.iter().find(|event| event.key == event_key).map(|event| (&trace.placement, event))
+    })?;
+    if event.source.is_none() || event.box_id != from || from == to { return None; }
+    let selected = doc["scenes"].as_array_mut()?.iter_mut().find(|row| row["id"] == scene)?;
+    let rep = selected["representations"].as_array_mut()?.iter_mut().find(|row| row["id"] == representation)?;
+    crate::reveal::link(rep["slices"].as_array_mut()?, placement, to)?;
+    Some(())
 }

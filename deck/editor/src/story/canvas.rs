@@ -151,6 +151,7 @@ pub(crate) struct StoryCanvas {
     marker: Marker,
     source: Option<String>,
     reveal_projection: bool,
+    reveal_revision: Option<u64>,
     pointer: result_edit::Pointer,
     moving: bool,
     menu: Option<CanvasMenu>,
@@ -476,6 +477,7 @@ impl StoryCanvas {
 
     fn let_go(&mut self) {
         self.host.let_go();
+        self.reveal_revision = None;
         self.pointer.cancel();
         self.moving = false;
         self.menu = None;
@@ -870,7 +872,27 @@ impl StoryCanvas {
             let hit = self.host.hit_at((x, y)).unwrap_or(Hit::Canvas);
             self.host.state.handle(Event::Shift(shift));
             if let Some(drawn) = &self.host.drawn {
-                self.host.state.handle_weave(Event::Press { hit, at: (x, y) }, Some(&drawn.weave));
+                let lifted = self.host.hand.press_wire(&drawn.graph, &self.host.state.wires, Some(hit), shift, (x, y));
+                if !lifted {
+                    let (_, gesture) = self.host.state.handle_weave(Event::Press { hit, at: (x, y) }, Some(&drawn.weave));
+                    if let Some(Gesture::TakePin(pin)) = gesture {
+                        if !pin.1 && drawn.graph.links.iter().filter(|link| link.to == (pin.0, pin.2)).count() == 1 {
+                            self.host.hand.start(deck_spores::hand::Hand::take(&drawn.graph, pin), (x, y));
+                        } else {
+                            story.status = Some("Pick one reveal connection.".into());
+                        }
+                    }
+                }
+                if let Some(hand) = self.host.hand.hand() {
+                    let writable = hand.lifted.and_then(|index| drawn.thread_ids.get(index))
+                        .is_some_and(|id| drawn.weave.threads.iter().any(|thread| &thread.id == id && thread.home.is_some()));
+                    self.reveal_revision = story.chapter_key().filter(|key| story.chapter_history_settled(key))
+                        .and_then(|key| story.chapter_draft_version(&key)).filter(|_| writable);
+                    if self.reveal_revision.is_none() {
+                        self.host.hand.cancel();
+                        story.status = Some("This reveal link cannot be moved.".into());
+                    }
+                }
             }
             return true;
         }
@@ -1104,6 +1126,9 @@ impl StoryCanvas {
             if let Some(drawn) = &self.host.drawn {
                 self.host.state.handle_weave(Event::Release, Some(&drawn.weave));
             }
+            if let Some(revision) = self.reveal_revision.take() {
+                self.release_reveal(story, revision);
+            }
             return true;
         }
         let command = self.pointer.release(self.host.last_at);
@@ -1116,12 +1141,42 @@ impl StoryCanvas {
         }
     }
 
+    fn release_reveal(&mut self, story: &mut Story, revision: u64) {
+        use deck_spores::hand::{LetGo, WireIntent};
+        let Some(key) = story.chapter_key() else { self.host.hand.cancel(); return };
+        let Some(slot) = story.canvas_slot().cloned() else { self.host.hand.cancel(); return };
+        let chapter = key.address();
+        let current = story.canvas_doc().and_then(|doc| deck_spores::reveal_trace::project(doc, &chapter, &slot.scene, &slot.representation));
+        if story.chapter_draft_version(&key) != Some(revision) || !story.chapter_history_settled(&key)
+            || current.as_ref().and_then(|weave| serde_json::to_string(weave).ok()) != self.source {
+            self.host.hand.cancel();
+            story.status = Some("The draft changed. Pick the reveal again.".into());
+            return;
+        }
+        let Some(weave) = current else { self.host.hand.cancel(); return };
+        match self.host.finish_wire_with(None, Language::English, |from, to, lifted| {
+            spore_checks::check_wire(&weave, from, to, |id| Some(id) == lifted)
+                .map_err(|why| why.sentence(Language::English))
+        }) {
+            Some(LetGo::Edit(WireIntent::Reconnect { thread, to })) => {
+                let saved = story.edit_chapter("Retarget item reveal", |doc| {
+                    deck_spores::reveal_trace::retarget(doc, &chapter, &slot.scene, &slot.representation, &thread, &to)
+                });
+                story.status = (!saved).then(|| "The reveal target could not be saved.".into());
+            }
+            Some(LetGo::Refused(why)) => story.status = Some(why),
+            Some(_) => story.status = Some("Pick a lettering box to move the reveal.".into()),
+            None => {}
+        }
+    }
+
     pub(crate) fn held(&self) -> bool {
         self.moving || self.host.held()
     }
 
     pub(crate) fn cancel(&mut self) -> bool {
         self.moving = false;
+        self.reveal_revision = None;
         let hand = self.host.cancel();
         self.pointer.cancel() || hand
     }

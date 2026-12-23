@@ -43,6 +43,7 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
     }
     let name = match (to.as_str(), frame) {
         ("composition", 59) => "compose-pick.png",
+        ("reveal-retarget", 19) => "retarget-spores.png",
         ("composition", 46) => "compose-ime.png",
         ("navigation", 6) => "native-context-menu.png",
         ("navigation", 7) => "native-shots.png",
@@ -363,6 +364,90 @@ impl App {
                     return Err("Viewing the trace changed the saved encounter".into());
                 }
                 println!("Selected catpope-2, traced its reveal to line-1 without changing the saved chapter");
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+impl App {
+    pub(in crate::story) fn replay_reveal_retarget(&mut self, frames: u64) -> Result<(), String> {
+        use deck_ui::story_editor::{ComposePress, PagePress};
+        if frames != 32 { return Err("The reveal retarget needs 32 frames".into()); }
+        let key = ChapterKey { toon: "catpope".into(), number: 2 };
+        match self.frames {
+            2 => self.story_click(&Pick::Toon("catpope".into()), true, MouseButton::Left)?,
+            3 => self.story_click(&Pick::Season(1), true, MouseButton::Left)?,
+            4 => self.story_click(&Pick::Chapter(key.clone()), true, MouseButton::Left)?,
+            5 => self.story_click(&Pick::Scene("cathedral".into()), true, MouseButton::Left)?,
+            6 => self.story_click(&Pick::Representation("cathedral-page".into()), true, MouseButton::Left)?,
+            7 => {
+                let area = self.story_editor.panels.floats.view(deck_ui::story_editor::INSPECTOR_PANEL.id).ok_or("No Inspector")?.content;
+                self.story_editor.panels.floats.wheel(area.x + area.w * 0.5, area.y + area.h * 0.5, -2.0);
+            }
+            8 => self.inspector_click(&InspectorPress::Canvas)?,
+            10 => self.canvas_click(Some("item:catpope-2"))?,
+            12 => {
+                let at = self.story_editor.canvas.pin_on("dialog:line-1", "in", false).ok_or("No old reveal inlet")?;
+                self.pointer(at.0, at.1);
+                self.press();
+                if !self.story_editor.canvas.held() { return Err("The reveal wire is not held".into()); }
+            }
+            13 => {
+                let at = self.story_editor.canvas.pin_on("dialog:line-2", "in", false).ok_or("No new reveal inlet")?;
+                self.pointer(at.0, at.1);
+            }
+            14 => {
+                if !self.story_timeline_input(deck_kit::editor::timeline::Event::Release) {
+                    return Err("The reveal wire did not release".into());
+                }
+                self.release();
+            }
+            18 => {
+                let story = &self.story_editor.story;
+                let version = story.chapter_draft_version(&key).ok_or("No saved version")?;
+                if !story.chapter_history_settled(&key) || version == 0 {
+                    return Err(format!("Spores reveal did not save: {:?}", story.status));
+                }
+            }
+            20 => {
+                let story = &mut self.story_editor.story;
+                story.close_canvas();
+                story.close_chapter();
+                story.open_chapter(key.clone());
+                story.pick(Pick::Scene("cathedral".into()));
+                story.pick(Pick::Representation("cathedral-page".into()));
+                let version = story.chapter_draft_version(&key).ok_or("No saved version")?;
+                let doc = story.canvas_doc().ok_or("No chapter draft")?;
+                let output = self.args.screenshot.as_ref().ok_or("Replay needs an output path")?.with_file_name("retarget-b.json");
+                let snapshot = serde_json::json!({"revision":version,"chapter":doc,"scene":"cathedral","representation":"cathedral-page","locale":"en"});
+                std::fs::write(output, snapshot.to_string()).map_err(|why| why.to_string())?;
+                story.page_press(PagePress::Compose(ComposePress::Start));
+                story.page_press(PagePress::Compose(ComposePress::Item("catpope-2".into())));
+                story.page_press(PagePress::Compose(ComposePress::Reveal));
+                story.page_press(PagePress::Compose(ComposePress::Pick));
+                story.page_press(PagePress::Compose(ComposePress::Box("line-1".into())));
+            }
+            26 => {
+                let story = &mut self.story_editor.story;
+                let version = story.chapter_draft_version(&key).ok_or("No saved version")?;
+                if !story.chapter_history_settled(&key) || version < 2 { return Err("Story reveal did not save".into()); }
+                story.close_chapter();
+                story.open_chapter(key.clone());
+                story.pick(Pick::Scene("cathedral".into()));
+                story.pick(Pick::Representation("cathedral-page".into()));
+                let doc = story.canvas_doc().ok_or("No chapter draft")?;
+                let output = self.args.screenshot.as_ref().ok_or("Replay needs an output path")?.with_file_name("retarget-a.json");
+                let snapshot = serde_json::json!({"revision":version,"chapter":doc,"scene":"cathedral","representation":"cathedral-page","locale":"en"});
+                std::fs::write(output, snapshot.to_string()).map_err(|why| why.to_string())?;
+                if !story.open_canvas() { return Err("No reopened reveal canvas".into()); }
+            }
+            30 => {
+                let weave = &self.story_editor.canvas.host.drawn.as_ref().ok_or("No reopened weave")?.weave;
+                if !weave.threads.iter().any(|thread| thread.home.is_some() && thread.to.spore == "dialog:line-1") {
+                    return Err("The reopened canvas did not trace line-1".into());
+                }
             }
             _ => {}
         }
