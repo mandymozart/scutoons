@@ -1,9 +1,3 @@
-// The canvas tools (#1186) against a mocked API and the real core (space-web's `story_canvas`, built by build:wasm or
-// given by SCUTOONS_CORE_DIR): what a driver reads of a slot's canvas, what it writes as a new chapter draft, and the
-// refusals the core says – a missing own value refuses the run, a run for one shot refuses on a file output. Unit 2: an
-// instance's overwrites read back and taken back, a weave change makes a copy, a master edited and added to a bundle (a
-// bundle that would hold a master twice refused), a run for one shot merged into the picked scene. The chapter, the
-// master and the two scene runs are deck-spores' own test fixture (results/tests_driver.rs).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -21,7 +15,6 @@ const NOIR = 'canvas-bundle:noir';
 const SCENE = 'blocking-25';
 type Tool = { handler: (a: any) => Promise<{ content: { type: string; text: string }[]; isError?: boolean }> };
 
-/** a content API holding the chapter and the master: every PUT is the next draft version */
 function harness(write = true) {
 	const store: Record<string, { id: number; content: unknown }[]> = {
 		[CHAPTER]: [{ id: 7, content: structuredClone(fixture.chapter) }],
@@ -30,9 +23,7 @@ function harness(write = true) {
 		[NOIR]: [{ id: 4, content: { id: 'noir', name: 'Noir', masters: [] } }],
 		'canvas-bundle:day': [{ id: 5, content: { id: 'day', name: 'Day', masters: ['generator:other'] } }]
 	};
-	/** the deck scene's versions, each stamped (`version`) as the server does */
 	const scenes: { id: number; content: any }[] = [{ id: 20, content: { ...structuredClone(fixture.scenes.picked), version: 2 } }];
-	/** the masters' newest published versions, as scene-content's `placements` answers them */
 	const published: Record<string, any> = { [MASTER]: { id: 'script-to-scene', version: V1, data: structuredClone(fixture.master) } };
 	const puts: { key: string; body: any }[] = [];
 	const meta = (id: number) => ({ id, status: 'draft', created_at: '2026-12-07T10:00:00Z', author: 'u', message: null, size: 1 });
@@ -93,7 +84,6 @@ function harness(write = true) {
 	return { tools, run, puts, newest, scenes, published, store };
 }
 
-/** whether the core on this machine carries the driver's seam (an older build has no `story_canvas`) */
 async function driverCore(): Promise<boolean> {
 	if (coreDir() === null) return false;
 	try {
@@ -371,7 +361,6 @@ test('a run for one shot of a blocked scene merges into the picked version: the 
 	const view = await h.run('read_canvas', SLOT);
 	assert.equal(view.json.versions[1].result.passed.work, `scene:${SCENE}@3`);
 	assert.equal(view.json.versions[1].part.shot, '25-2');
-	// a scene needs a shot, and nothing is saved for a refused run
 	const whole = await h.run('run_by_hand', { ...SLOT, results: [{ scene: fixture.scenes.run }] });
 	assert.equal(whole.error, true);
 	const missing = await h.run('run_by_hand', { ...SLOT, shot: '25-9', results: [{ scene: fixture.scenes.run }] });
@@ -403,13 +392,12 @@ test('a slot is woven, kept as a new master in a new bundle: the master, the bun
 	assert.equal(again.error, true, 'a taken id');
 });
 
-/** a spore as the core's add list makes it (deck-spores `builtin::candidate_spore`): its Interface items and their ports */
 function spore(id: string, kind: string, family: string, address: string, items: any[]) {
 	const ports = items.map(({ id, label, signal, dir }) => ({ id, label, signal, dir }));
 	return { id, kind, family, label: id, address, driver: 'deck', ports, interface: { items } };
 }
 
-test('Frame alone to the pick makes a shot\'s picture in the app with no driver; an unblocked shot refuses', { skip }, async () => {
+test('Frame alone to the pick starts a shot\'s picture in the app with no driver; an unblocked shot refuses', { skip }, async () => {
 	const h = harness();
 	const picture = { chapter: CHAPTER, scene: 'story-25', representation: 'shots/25-2/asset' };
 	const woven = await h.run('weave_canvas', picture);
@@ -431,7 +419,6 @@ test('Frame alone to the pick makes a shot\'s picture in the app with no driver;
 		const edited = await h.run('edit_canvas', { ...picture, command });
 		assert.equal(edited.json?.saved, true, edited.text);
 	}
-	// the fixture's blocking names a scene: the shot is blocked, the run gets its frame
 	const inputs = await h.run('read_run', picture);
 	assert.deepEqual(inputs.json.refusals, [], inputs.text);
 	assert.deepEqual(inputs.json.fed, [{ item: 'scene', optional: false, from: [{ spore: 'shot', label: 'shot', address: 'scene:blocking-25 > shot:25-2' }] }]);
@@ -439,13 +426,19 @@ test('Frame alone to the pick makes a shot\'s picture in the app with no driver;
 	assert.equal(by.error, true, 'a driver hands nothing for the Frame');
 	const ran = await h.run('run_canvas', picture);
 	assert.equal(ran.error, false, ran.text);
-	assert.deepEqual([ran.json.refusals, ran.json.picked, ran.json.shown], [[], 'result.1', 'scene:blocking-25 > shot:25-2']);
+	assert.deepEqual([ran.json.refusals, ran.json.picked, ran.json.shown], [[], null, null]);
 	assert.equal(ran.json.saved, true);
-	// without a blocking the same canvas refuses with the sentence why, and nothing is picked
+	const pending = await h.run('read_canvas', picture);
+	assert.equal(pending.json.running, 1);
+	assert.deepEqual(pending.json.versions, []);
+	assert.equal(pending.json.picked, null);
 	const draft = structuredClone(h.newest().content) as any;
 	draft.scenes[0].representations = draft.scenes[0].representations.filter((r: any) => r.kind !== 'scene');
 	h.store[CHAPTER].push({ id: h.newest().id + 1, content: draft });
 	const refused = await h.run('run_canvas', picture);
 	assert.deepEqual(refused.json.refusals, ['shot: Nothing to frame yet: shot 25-2 is not blocked. Make the Blocking first.'], refused.text);
-	assert.equal(refused.json.picked, 'result.1', 'the picture made while it was blocked stays picked');
+	assert.deepEqual([refused.json.picked, refused.json.shown], [null, null]);
+	const stopped = await h.run('read_canvas', picture);
+	assert.equal(stopped.json.running, null);
+	assert.deepEqual(stopped.json.versions, []);
 });

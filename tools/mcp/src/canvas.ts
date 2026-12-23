@@ -1,12 +1,3 @@
-// A story slot's canvas in the MCP (#1186, MASTERS.md §7 decision 2): the owner's own AI is the driver – no model is
-// called by the app. It reads a slot's canvas (spores, wires, prompts per shot, own values, versions, the pick, what it
-// is an instance of) and what a run would get, and writes what a driver writes: own values, a run by hand with its
-// result as a new version, the pick, a master taken as an instance, a copy, a weave change, an instance's overwrites
-// and their take-back. Unit 2: a Library master's weave (catalog `generator:<id>`), a master added to or taken out of a
-// bundle (`canvas-bundle:<id>`), and a run for one shot of a blocked scene merged into the picked scene version. Every
-// rule is deck-spores' (`results::story::driver`, through space-web's `story_canvas`); this file only reads the drafts,
-// asks the core and saves its answer as a NEW draft (append-only, base / 409). The member checks and publishes in the
-// creator (RULES G2) – never here.
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import { createApiClient, createContentApi, createScenesApi } from '@scutoons/api';
@@ -19,13 +10,11 @@ type Result = { content: { type: 'text'; text: string }[]; isError?: boolean };
 const text = (value: unknown): Result => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 1) }] });
 const fail = (message: string): Result => ({ ...text(message), isError: true });
 
-/** `chapter:catpope:3` → itself; null: no chapter key (a chapter is one language-neutral document) */
 export function chapterKey(given: string): string | null {
 	const ref = parseEntityKey(given);
 	return ref?.kind === 'chapter' && !ref.locale ? given : null;
 }
 
-/** `scene:blocking-25@2` → { id: blocking-25, stamp: 2 }; `scene:blocking-25` → the newest draft; null: no scene */
 export function sceneWork(work: string): { id: string; stamp: number | null } | null {
 	const m = /^scene:([a-z0-9][a-z0-9_-]{0,63})(?:@(\d+))?$/.exec(work);
 	return m ? { id: m[1], stamp: m[2] ? Number(m[2]) : null } : null;
@@ -34,7 +23,6 @@ export function sceneWork(work: string): { id: string; stamp: number | null } | 
 const MASTER = /^generator:[a-z0-9][a-z0-9_.-]{0,63}$/;
 const BUNDLE = /^canvas-bundle:[a-z0-9][a-z0-9_.-]{0,63}$/;
 
-/** the driver's results as the core takes them: a work it made (a rejected one marked), or why it failed */
 export function takesOf(results: { work?: string; preview?: string; rejected?: boolean; failed?: string }[]): CanvasTake[] {
 	return results.map((r) => {
 		if (r.failed !== undefined) return { failed: r.failed };
@@ -71,13 +59,11 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 		if (!key) throw new Error(`"${given}" is no chapter key (chapter:<toon>:<n>)`);
 		return key;
 	};
-	/** the core's answer on the chapter's newest draft */
 	const ask = async (given: string, request: CanvasRequest) => {
 		const key = keyOf(given);
 		const draft = await content.getDraft(key);
 		return { key, draft, answer: (await options.core()).ask(draft.content, key, request) };
 	};
-	/** a write: the core changes the newest draft, its answer is saved as a NEW draft (never a publish) */
 	const save = async (given: string, at: number | undefined, request: CanvasRequest, message: string) => {
 		const key = keyOf(given);
 		const draft = await content.getDraft(key);
@@ -88,9 +74,7 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 		const r = await content.putDraft(key, doc, draft.version.id, signed(message));
 		return text({ saved: !r.unchanged, version: r.version.id, status: r.version.status, ...extra, open, publish: 'the member checks the draft in the creator (open) and publishes there' });
 	};
-	/** a personal token: the API signs the save "(AI: <connection name>)"; a copied session gets "(agent)" */
 	const signed = (message: string) => (config.token.startsWith('sct_') ? message : `${message} (agent)`);
-	/** a catalog document's write (a master, a bundle): the core changes its newest draft, saved as a NEW draft */
 	const saveDoc = async (key: string, at: number | undefined, change: (doc: unknown) => Promise<CanvasWritten>, message: string) => {
 		const draft = await content.getDraft(key);
 		if (at !== undefined && draft.version.id !== at) return fail(`409 conflict: the newest draft of ${key} is version ${draft.version.id}, not ${at} – read it again and redo the change on it.`);
@@ -100,11 +84,6 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 		const r = await content.putDraft(key, doc, draft.version.id, signed(message));
 		return text({ key, saved: !r.unchanged, version: r.version.id, status: r.version.status, content: doc, open, publish: 'the member checks the draft in the creator and publishes there' });
 	};
-	/**
-	 * A run for one shot of a blocked scene (#1182, MASTERS.md rule 11): the driver's scene for `shot` merged by the core
-	 * into the picked version the rest comes from (read_run `rest_result`), saved as a NEW draft of that scene – its work
-	 * is the take's. Refused before anything is saved for every reason read_run names.
-	 */
 	const mergedWork = async (key: string, scene: string, representation: string, shot: string, run: unknown, at?: { spore: string; port: string }) => {
 		const draft = await content.getDraft(key);
 		const inputs = (await options.core()).ask(draft.content, key, { op: 'inputs', scene, representation, shot, fire: at }) as { refusals: string[]; rest_result?: { work: string } | null };
@@ -239,7 +218,7 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 		'run_canvas',
 		{
 			description:
-				"Presses an event spore's play on the slot's canvas in the app, as the canvas's play button does (default the \"by hand\" one): a producer the app makes its result with – the built-in Frame, one frame of the shot through its camera in the blocking – lands its result as a new version with no driver and the pick picks by its rule; any other producer leaves the stub's marked version (hand a driver's result with run_by_hand instead). Answers `refusals` (the core's sentences why it did not run, e.g. a shot that is not blocked yet), `picked` and what the slot `shown` now. Saved as a new chapter draft.",
+				"Presses an event spore's play on the slot's canvas in the app, as the canvas's play button does (default the \"by hand\" one): the built-in Frame starts a run for the shot through its camera in the blocking, with no driver. Frame and Render wait for the app's stage to draw and upload their file, then the version lands and the pick picks by its rule. Read `running` in read_canvas to see a pending run. Other producers leave the stub's marked version (hand a driver's result with run_by_hand instead). Answers `refusals` (the core's sentences why it did not run, e.g. a shot that is not blocked yet), `picked` and what the slot `shown` now. Saved as a new chapter draft.",
 			inputSchema: z.object({ ...slot, shot: z.string().optional().describe('one shot of the story scene (default: all shots)'), fire, base }),
 			annotations: write
 		},
@@ -292,7 +271,6 @@ export function registerCanvasTools(server: McpServer, config: Config, options: 
 		guard(async ({ chapter, scene, representation, base: at }) => save(chapter, at, { op: 'weave', scene, representation }, 'canvas woven for the slot'))
 	);
 
-	/** the universe's bundles (their drafts) and the masters there are */
 	const universe = async (without?: string) => {
 		const { entities } = await content.contentIndex('');
 		const others = await Promise.all(entities.filter((e) => BUNDLE.test(e.key) && e.key !== without).map(async (e) => (await content.getDraft(e.key)).content));
