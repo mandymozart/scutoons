@@ -1,4 +1,4 @@
-import { READER_RESIDENT, type ExprResolver, type JumpToTarget, type VNEvent } from '@scutoons/content';
+import { READER_RESIDENT, type Group, type ExprResolver, type JumpToTarget, type VNEvent } from '@scutoons/content';
 import { cleanText, READER_NAME_MAX, readerKnown, readerName } from '$lib/reader-name.svelte.ts';
 import type { GameContext } from '$lib/contexts/game.svelte';
 import type { VisualNovelContext } from '$lib/contexts/visual-novel.svelte';
@@ -26,6 +26,7 @@ export interface RunnerDeps {
 	currentLabel?: () => string | null;
 	/** the group of the page whose script / slice events run (its text boxes, linked groups share a page) */
 	scope?: string;
+	revealGroup?: Group;
 	/**
 	 * where the events come from, for their texts' identity (visits of `{a|b|c}`): `script` = the group's script (default),
 	 * else e.g. a slice trigger / a placed item – a message is `<group label>/<origin>/<event index>`

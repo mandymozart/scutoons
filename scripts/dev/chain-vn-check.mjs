@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-// VN events in linked groups (owner 2026-10-06, agents/DATA.md "Linked groups"), played in headless Chrome (phone size)
-// on the local dev stack as the local test user: a test chain of three groups with scripts, a scroll trigger and a text
-// box revealed by a script is saved as a DRAFT of sandbox chapter 8, read with the draft preview, and the draft rows are
-// removed again afterwards (the dev DB is as before – nothing else is touched).
-//   - scripts start when their group's first slice is seen, one after another; the page is frozen (pause mark under the
-//     logo) while anything waits; the follow-up bar only when everything is through
-//   - `?label=` into the middle: the groups above count as read (no script, text boxes shown, scrolling up works)
-//   - a choice jumping back into the same chain starts that page again
-//
-//   node scripts/dev/chain-vn-check.mjs        (viewer :8000, API :9000, MariaDB container)
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,15 +15,15 @@ const { token } = JSON.parse(readFileSync(resolve(ROOT, 'logs/dev/test-user.json
 const KEY = 'chapter:sandbox:8';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ── the test chain ──────────────────────────────────────────────────────────────────────────────────────────────
 const t = (de, en = de) => ({ de, en });
 const slice = (n, dialog) => ({ image: `../catpope/s1/c2/s1c2-slice-${n}.webp`, width: 390, height: 625, ...(dialog ? { dialog } : {}) });
 const msg = (text, wait = true) => ({ type: 'showMessage', params: { text: t(text), wait } });
+const scene = (group) => ({ id: `story-${group.id}`, canon: group.id, picks: [{ by: 'webtoon', rep: group.id }], representations: [{ kind: 'webtoon', ...group }] });
 const chain = (base) => ({
 	...base,
-	groups: [
-		{
-			label: 'vn-chain-a',
+	scenes: [
+		scene({
+			id: 'vn-chain-a',
 			continues: true,
 			renderer: { type: 'vertical' },
 			slices: [slice(9), slice(10, [{ id: 'vn-chain-a-box', rect: { x: 10, y: 10, width: 60, height: 20 }, text: t('BOX-A'), variant: 'caption', size: 4 }])],
@@ -43,16 +33,16 @@ const chain = (base) => ({
 				{ type: 'showTextBox', params: { dialog: 'vn-chain-a-box' } },
 				msg('A2', false)
 			]
-		},
-		{
-			label: 'vn-chain-b',
+		}),
+		scene({
+			id: 'vn-chain-b',
 			continues: true,
 			renderer: { type: 'vertical' },
 			slices: [slice(11, undefined), slice(12)].map((s, i) => (i === 0 ? { ...s, events: [{ ...msg('B-trigger'), trigger: { type: 'intersect' } }] } : s)),
 			events: [msg('B1')]
-		},
-		{
-			label: 'vn-chain-c',
+		}),
+		scene({
+			id: 'vn-chain-c',
 			renderer: { type: 'vertical' },
 			slices: [slice(13)],
 			events: [
@@ -62,11 +52,10 @@ const chain = (base) => ({
 				{ type: 'showChoices' },
 				msg('C-end')
 			]
-		}
+		})
 	]
 });
 
-// ── API + DB ────────────────────────────────────────────────────────────────────────────────────────────────────
 async function api(method, path, body) {
 	const res = await fetch(`${API}${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
 	const json = await res.json().catch(() => null);
@@ -76,14 +65,11 @@ async function api(method, path, body) {
 function sql(query) {
 	return execFileSync('docker', ['exec', CONTAINER, 'sh', '-c', `mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -N ${DB} -e "${query}"`]).toString().trim();
 }
-// a run that died before its restore (a hung Docker, Ctrl+C) left its draft: it goes first (else this run's identical
-// save is "unchanged", returns that draft and the restore removes it – reported as a failed restore)
 sql(`DELETE FROM entity_versions WHERE entity_key = '${KEY}' AND status = 'draft' AND message = 'chain-vn-check (removed again)'`);
 const before = await api('GET', `/entities/${KEY}?draft=1&wrap=1`);
 const created = [];
 async function restore() {
 	if (!created.length) return;
-	// the test drafts go again: the entity's newest version is the one it had before
 	sql(`DELETE FROM entity_versions WHERE entity_key = '${KEY}' AND id IN (${created.join(',')})`);
 	const after = await api('GET', `/entities/${KEY}?draft=1&wrap=1`);
 	const same = after.version.id === before.version.id && JSON.stringify(after.content) === JSON.stringify(before.content);
@@ -94,7 +80,6 @@ async function restore() {
 const saved = await api('PUT', `/entities/${KEY}`, { content: chain(before.content), base: before.version.id, message: 'chain-vn-check (removed again)' });
 created.push(saved.version.id);
 
-// ── headless Chrome ─────────────────────────────────────────────────────────────────────────────────────────────
 const CHROME = process.env.CHROME || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome'].find((p) => existsSync(p));
 if (!CHROME) throw new Error('no Chrome/Edge found (set CHROME)');
 const port = 9800 + Math.floor(Math.random() * 150);
@@ -137,12 +122,11 @@ async function until(expression, ms = 10000) {
 const results = [];
 const check = (ok, what, detail = '') => (results.push(!!ok), console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${!ok && detail ? `  — ${detail}` : ''}`));
 
-/** what the page shows: the box's text, choices, frozen, the pause mark, the follow-up bar */
 const STATE = `(() => ({
 	text: document.querySelector('.vn-message.visible .text')?.innerText.trim() ?? null,
 	waiting: !!document.querySelector('.vn-message.visible .continue-overlay'),
 	choices: [...document.querySelectorAll('.vn-choice')].map((b) => b.innerText.trim()),
-	frozen: document.documentElement.style.overflow === 'hidden',
+	frozen: document.documentElement.dataset.vnBlocking !== undefined,
 	paused: !!document.querySelector('[data-testid="scroll-paused"]'),
 	bar: !!document.querySelector('.next-host.shown, [data-testid="next-bar"]'),
 	box: [...document.querySelectorAll('.slice')].some((s) => s.innerText.includes('BOX-A')),
@@ -150,7 +134,6 @@ const STATE = `(() => ({
 }))()`;
 const state = () => js(STATE);
 const waitText = (text, ms) => until(`(${STATE}).text === ${JSON.stringify(text)} ? (${STATE}) : null`, ms);
-/** the speaker's feet against the shown box's top (px; the characters stand on the box – also on the end actions) */
 const FEET = `(() => { const box = document.querySelector('.vn-message.visible'); const p = document.querySelector('.character-portrait'); return box && p ? Math.round(p.getBoundingClientRect().bottom - box.getBoundingClientRect().top) : null; })()`;
 const click = () => js(`document.querySelector('.vn-message.visible .continue-overlay')?.click(), true`);
 const scrollTo = (index) => js(`document.querySelector('[data-slice-index="${index}"]')?.scrollIntoView({ block: 'center' }), true`);
@@ -164,7 +147,6 @@ try {
 	await js(`localStorage.setItem('scutoons_session', ${JSON.stringify(token)})`);
 	await js(`localStorage.setItem('scutoons.draft-preview', '1')`);
 
-	// 1 – from the chain's top: A starts when its first slice is seen, the page is frozen with the pause mark
 	await send('Page.navigate', { url: `${VIEWER}/sandbox/chapter/8` });
 	let s = await waitText('A1', 15000);
 	check(s, 'chain top: script A starts (its first slice is seen)', JSON.stringify(await state()));
@@ -172,7 +154,6 @@ try {
 	check(!s?.box, 'the box A reveals is hidden before its event');
 	await sleep(800);
 	const onMessage = await js(FEET);
-	// CHAIN_VN_SHOT=<file.png>: a phone screenshot of the frozen page (the pause mark under the logo)
 	if (process.env.CHAIN_VN_SHOT) writeFileSync(process.env.CHAIN_VN_SHOT, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
 	const y0 = await js('scrollY');
 	await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 180, y: 400, deltaX: 0, deltaY: 600 });
@@ -186,7 +167,6 @@ try {
 	check(s?.box, 'script A revealed its text box');
 	check(!s?.bar, 'no follow-up bar yet');
 
-	// 2 – group B: its scroll trigger and its script, one after another (the trigger first – it fires on the slice)
 	await scrollTo(2);
 	const first = await until(`(() => { const s = ${STATE}; return s.waiting && (s.text === 'B-trigger' || s.text === 'B1') ? s : null; })()`, 8000);
 	check(first?.frozen, `group B: ${first?.text} shows, frozen`, JSON.stringify(first));
@@ -198,7 +178,6 @@ try {
 	s = await state();
 	check(!s.frozen && !s.paused, 'B through: scrolling again', JSON.stringify(s));
 
-	// 3 – group C (the chain's last): C1, the question, "stay" → C-end; the follow-up bar only after it
 	await scrollTo(4);
 	s = await waitText('C1', 8000);
 	check(s?.frozen, 'group C: C1, frozen', JSON.stringify(await state()));
@@ -214,23 +193,19 @@ try {
 	await js('scrollTo(0, document.documentElement.scrollHeight), true');
 	s = await until(`(${STATE}).bar ? (${STATE}) : null`, 6000);
 	check(s?.bar && !s.frozen, 'everything through: the follow-up bar shows', JSON.stringify(await state()));
-	// BACKLOG 10.48: the end actions are choices of the message box, the scene's characters stand on it
 	await sleep(800);
-	const end = await js(`(() => { const bar = document.querySelector('.vn-message.visible [data-testid="next-bar"]'); return { inBox: !!bar, choices: bar ? bar.querySelectorAll('.vn-end-choice').length : 0, feet: ${FEET}, onMessage: ${JSON.stringify(onMessage)} }; })()`);
+	const end = await js(`(() => { const bar = document.querySelector('.vn-message.visible [data-testid="next-bar"]'); return { inBox: !!bar, choices: bar ? bar.querySelectorAll('[data-testid^="next-bar-"]:is(button, a)').length : 0, feet: ${FEET}, onMessage: ${JSON.stringify(onMessage)} }; })()`);
 	check(end?.inBox && end.choices >= 1 && end.feet !== null && end.onMessage !== null && Math.abs(end.feet - end.onMessage) <= 2, 'the end actions are choices in the message box, the character stands on it as on a message', JSON.stringify(end));
 
-	// "Nochmal": the chain from its top – every script again, the stage cleared, A's box hidden again
 	await js(`document.querySelector('[data-testid="next-bar-replay"]')?.click(), true`);
 	s = await waitText('A1', 8000);
 	check(s && !s.box && !s.bar, '"Nochmal" plays A again from the top (its box hidden again)', JSON.stringify(await state()));
 	await click();
 	await sleep(300);
 
-	// 4 – `?label=` into the middle: A counts as read (no script, its box shown), B runs; scrolling up works
 	await send('Page.navigate', { url: `${VIEWER}/sandbox/chapter/8?label=vn-chain-b` });
 	s = await until(`(() => { const s = ${STATE}; return s.text === 'B-trigger' || s.text === 'B1' ? s : null; })()`, 15000);
 	check(s, `deep link to B: B's story starts (${s?.text})`, JSON.stringify(await state()));
-	// a FULL page load scrolls to B too (the page may mount after the navigation ended: it waits for B's first slice)
 	const atB = await until(`(() => { const el = document.querySelector('.chapter-view [data-slice-index="2"]'); if (!el) return null; const top = Math.round(el.getBoundingClientRect().top); return Math.abs(top) <= 1 && scrollY > 0 ? { top, y: Math.round(scrollY) } : null; })()`, 5000);
 	check(atB, `deep link (full load): B's first slice at the top (${JSON.stringify(atB)})`);
 	const sawA = await js(`[...document.querySelectorAll('.vn-message .text')].some((t) => /^A[12]$/.test(t.innerText.trim()))`);
@@ -244,7 +219,6 @@ try {
 	await sleep(300);
 	check((await js('scrollY')) === 0 && !(await state()).frozen, 'scrolling back up to A works, nothing starts there');
 
-	// 5 – a choice jumping back into the same chain starts that page again (B from the start)
 	await scrollTo(4);
 	await waitText('C1', 8000);
 	await click();

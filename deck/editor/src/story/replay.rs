@@ -42,6 +42,8 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         return None;
     }
     let name = match (to.as_str(), frame) {
+        ("composition", 59) => "compose-pick.png",
+        ("composition", 46) => "compose-ime.png",
         ("navigation", 6) => "native-context-menu.png",
         ("navigation", 7) => "native-shots.png",
         ("navigation", 9) => "native-slices.png",

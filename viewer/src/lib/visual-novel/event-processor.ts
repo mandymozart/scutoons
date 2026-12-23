@@ -1,4 +1,4 @@
-import type { VNEvent } from '@scutoons/content';
+import type { Group, VNEvent } from '@scutoons/content';
 import type { GameContext } from '$lib/contexts/game.svelte';
 import type { VisualNovelContext } from '$lib/contexts/visual-novel.svelte';
 import { readerEnv } from './runner.ts';
@@ -10,6 +10,7 @@ export interface GroupScript {
 	/** the group's id */
 	id: string | null;
 	scope: string;
+	revealGroup?: Group;
 }
 
 /**
@@ -44,6 +45,7 @@ export class EventProcessor {
 			script,
 			label,
 			scope: this.group?.scope ?? '',
+			revealGroup: this.group?.revealGroup,
 			origin: this.origin,
 			mapReveal: this.mapReveal
 		});

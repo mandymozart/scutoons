@@ -52,17 +52,8 @@
 
 	let cancelled = false;
 
-	// text boxes the group script reveals (showTextBox params.dialog) stay hidden until then – per group; registered
-	// before the slices render (this component comes first in group.svelte)
-	const dialogRefs = () =>
-		(group.events ?? []).flatMap((e) => (e.type === 'showTextBox' && typeof e.params?.dialog === 'string' && e.params.dialog ? [e.params.dialog] : []));
-	// svelte-ignore state_referenced_locally
-	if (!done) vn.registerDialogRefs(dialogRefs(), scope);
-
 	function run() {
 		if (cancelled) return Promise.resolve('cancelled' as const);
-		// again: a page going away may have cleared the context in between
-		vn.registerDialogRefs(dialogRefs(), scope);
 		// the running script + its label (a choice's random jump, the fallback for diverts)
 		vn.setScript(group.events, group.id ?? null);
 		vn.beginEvents();
@@ -73,6 +64,7 @@
 			cancelled: () => cancelled,
 			currentLabel: () => group.id ?? null,
 			scope,
+			revealGroup: group,
 			// a slice trigger's run holding the box pauses the script before its next event (box-state.ts)
 			yieldToRuns: true
 		}).then((result) => {

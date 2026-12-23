@@ -171,9 +171,11 @@ impl Field {
         match &self.preedit {
             Some((p, c)) => {
                 let mut s = self.text.clone();
-                s.insert_str(self.cursor, p);
-                let inside = c.map_or(p.len(), |(_, end)| end.min(p.len()));
-                let cursor = self.chars_before(self.cursor) + p[..inside].chars().count();
+                let (from, to) = self.selection().unwrap_or((self.cursor, self.cursor));
+                s.replace_range(from..to, p);
+                let mut inside = c.map_or(p.len(), |(_, end)| end.min(p.len()));
+                while !p.is_char_boundary(inside) { inside -= 1; }
+                let cursor = self.chars_before(from) + p[..inside].chars().count();
                 (s, cursor)
             }
             None => (self.text.clone(), self.chars_before(self.cursor)),
@@ -184,6 +186,17 @@ impl Field {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preedit_replaces_selection_only_in_the_display_until_commit() {
+        let mut field = Field::with("abc");
+        field.select_all();
+        field.preedit("\u{fc}".into(), Some((0, 1)));
+        assert_eq!(field.shown(), ("\u{fc}".into(), 0));
+        assert_eq!(field.text, "abc");
+        field.insert("\u{fc}");
+        assert_eq!(field.text, "\u{fc}");
+    }
 
     #[test]
     fn vertical_motion_preserves_unicode_columns_and_selects_across_lines() {

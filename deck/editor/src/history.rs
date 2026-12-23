@@ -256,6 +256,9 @@ impl Plan {
 
 fn plan_revert(remote: &dyn Remote, docs: &Docs, r: &Route, ask: Ask, (before, after): (u64, u64), base: u64) -> Result<Plan, String> {
     let (a, b, now) = (docs.get(remote, r, before)?, docs.get(remote, r, after)?, docs.get(remote, r, base)?);
+    if matches!(r, Route::Entity(key) if key.starts_with("chapter:")) && now != b {
+        return Err("Story changed since this step. Use Back to here to recover a whole saved chapter.".into());
+    }
     let mut revert = core::revert(&a, &b, &now);
     let mut described = core::describe(&now, &revert.doc);
     let mut sides = Vec::new();
@@ -591,7 +594,7 @@ pub mod tests {
             (last.4.clone(), last.3.clone())
         }
 
-        fn stored(&self, key: &str, base: u64, message: String, doc: Value) -> Result<u64, Refusal> {
+        pub(crate) fn stored(&self, key: &str, base: u64, message: String, doc: Value) -> Result<u64, Refusal> {
             if base != self.latest(key) {
                 return Err(Refusal::Conflict { theirs: Some(self.latest(key)), words: "someone saved a newer version".into() });
             }

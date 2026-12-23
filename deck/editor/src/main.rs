@@ -963,6 +963,8 @@ struct App {
     ui_ms: Vec<f32>,
     frame_ms: Vec<f32>,
     latency: latency::Probe,
+    lettering_latency: latency::Probe,
+    ime_allowed: bool,
     /// the window's own frame (Windows, windowed): the toolbar is its title bar
     own_frame: Option<deck_kit::editor::window::Side>,
     frame: frame::Own,
@@ -1180,7 +1182,7 @@ fn run() -> Result<i32> {
     let app_workspace = args.workspace;
     // an experience's check run is a round trip against the API it names: it saves and publishes like a normal run
     let app_autosaves = (args.frames.is_none() || experience_gesture::saves(args.gesture.as_ref())) && args.story_fixture.is_none();
-    let story_editor = story::Native::new(args.story_fixture.as_deref());
+    let mut story_editor = story::Native::new(args.story_fixture.as_deref());
     // a check run keeps no grid settings
     let app_grid_file = args.frames.is_none().then(|| grid::cache_file(&cache));
     // a check run (--frames) never asks for a sign-in: SCUTOONS_TOKEN or the kept token only
@@ -1258,7 +1260,7 @@ fn run() -> Result<i32> {
         }
     }
     if args.history {
-        for p in [&mut build, &mut app_module.panels, &mut app_show.show_panels] {
+        for p in [&mut build, &mut app_module.panels, &mut app_show.show_panels, &mut story_editor.panels] {
             p.floats.reopen(history_panel::PANEL);
         }
     }
@@ -1319,6 +1321,8 @@ fn run() -> Result<i32> {
         ui_ms: Vec::new(),
         frame_ms: Vec::new(),
         latency: latency::Probe::from_env(),
+        lettering_latency: latency::Probe::from_env(),
+        ime_allowed: false,
         own_frame,
         frame: frame::Own::default(),
         exit: 0,
@@ -1414,6 +1418,7 @@ fn run() -> Result<i32> {
     if let Some(l) = app.latency.summary() {
         println!("{l}");
     }
+    if let Some(l) = app.lettering_latency.summary_for("lettering") { println!("{l}"); }
     Ok(app.exit)
 }
 
@@ -3539,10 +3544,19 @@ impl App {
     }
 
     fn focus(&mut self, on: bool) {
-        if self.panel.field.focused != on {
-            self.panel.field.focused = on;
-            if let Some(w) = &self.window {
-                w.set_ime_allowed(on);
+        self.panel.field.focused = on;
+        self.sync_ime();
+    }
+
+    fn sync_ime(&mut self) {
+        let allowed = self.panel.field.focused || self.story_ime_active();
+        if let Some(window) = &self.window {
+            if self.ime_allowed != allowed {
+                window.set_ime_allowed(allowed);
+                self.ime_allowed = allowed;
+            }
+            if let Some(rect) = self.story_ime_cursor() {
+                window.set_ime_cursor_area(winit::dpi::LogicalPosition::new(rect.x, rect.y), winit::dpi::LogicalSize::new(2.0, rect.h));
             }
         }
     }
@@ -3628,6 +3642,7 @@ impl App {
     }
 
     fn redraw(&mut self, el: &ActiveEventLoop) {
+        self.sync_ime();
         self.latency.frame();
         if self.frames == 0 {
             self.start_tabs();
@@ -3642,6 +3657,7 @@ impl App {
         self.follow_history();
         self.follow_modules();
         self.script_play();
+        self.lettering_latency.frame();
         if self.publish.is_none() {
             self.autosave();
         }
@@ -4598,13 +4614,13 @@ impl App {
                     self.panel.advance = adv;
                     self.panel.field_rect = Rect { x: fx + 6.0, y, w: fw - 6.0, h: row };
                     let (shown, cursor_col) = self.panel.field.shown();
-                    if let Some((a, b)) = self.panel.field.selection() {
+                    if let Some((a, b)) = self.panel.field.selection().filter(|_| self.panel.field.preedit.is_none()) {
                         let (ca, cb) = (self.panel.field.chars_before(a) as f32, self.panel.field.chars_before(b) as f32);
                         ui.rect(fx + 6.0 + ca * adv, y + 4.0, (cb - ca) * adv, row - 8.0, t.color.selection);
                     }
                     ui.text(fx + 6.0, y + 6.0, font, &shown, t.color.text);
                     if let Some((p, _)) = &self.panel.field.preedit {
-                        let c0 = self.panel.field.chars_before(self.panel.field.cursor) as f32;
+                        let c0 = self.panel.field.chars_before(self.panel.field.selection().map_or(self.panel.field.cursor, |(from, _)| from)) as f32;
                         ui.rect(fx + 6.0 + c0 * adv, y + row - 5.0, p.chars().count() as f32 * adv, 1.5, t.color.text);
                     }
                     if focused && (self.started.elapsed().as_millis() / 500) % 2 == 0 {
@@ -4943,6 +4959,7 @@ impl App {
         gpu.queue.submit([enc.finish()]);
         gpu.queue.present(frame);
         self.latency.presented();
+        self.lettering_latency.presented();
         if let Some(ms) = self.gpu_time.as_mut().and_then(|g| g.after_submit(&gpu.device)) {
             let frame_s = f64::from(self.frame_ms.last().copied().unwrap_or(16.7).max(1.0)) / 1000.0;
             if let Some((share, span)) = self.gpu_busy.add(f64::from(ms) / 1000.0, frame_s, 1) {
@@ -5004,6 +5021,7 @@ impl App {
                 tracing::error!("render: {e:#}");
             }
             self.latency.acquired(asked, g.config.desired_maximum_frame_latency as usize);
+            self.lettering_latency.acquired(asked, g.config.desired_maximum_frame_latency as usize);
         }
         window.request_redraw();
     }
@@ -5339,7 +5357,10 @@ impl ApplicationHandler for App {
                     self.panel.tab = TABS[(i + 1) % TABS.len()].0;
                 }
             }
-            WindowEvent::Ime(ime) => match ime {
+            WindowEvent::Ime(ime) if self.story_ime_active() => {
+                self.story_ime(ime);
+            }
+            WindowEvent::Ime(ime) if self.panel.field.focused => match ime {
                 Ime::Preedit(s, cursor) => self.panel.field.preedit(s, cursor),
                 Ime::Commit(s) => self.panel.field.insert(&s),
                 Ime::Enabled | Ime::Disabled => {}
@@ -5347,6 +5368,7 @@ impl ApplicationHandler for App {
             WindowEvent::RedrawRequested => self.redraw(el),
             _ => {}
         }
+        self.sync_ime();
     }
 }
 

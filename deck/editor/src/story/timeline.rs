@@ -45,6 +45,10 @@ pub(super) struct Host {
 
 impl Native {
     pub(super) fn poll_timeline(&mut self, base: &str) {
+        self.poll_timeline_with_api(|| api::Api::new(base.into()));
+    }
+
+    pub(super) fn poll_timeline_with_api(&mut self, make_api: impl Fn() -> api::Api) {
         self.stage.scene.sync_keys(&mut self.story);
         self.stage.scene.sync_review(&mut self.story);
         self.stage.scene.sync_way_in(&mut self.story);
@@ -73,11 +77,14 @@ impl Native {
             if let (DraftTarget::Scene(id), Ok(version)) = (&save.target, &result) {
                 stage.keep_draft(id, serde_json::json!({ "content": save.content.clone(), "version": { "id": version } }));
             }
+            if let Ok(version) = &result {
+                crate::autosave::remember(*version);
+            }
             self.story.finish_timeline_save(save, result);
             false
         });
         for save in self.story.take_timeline_saves() {
-            let api = api::Api::new(base.into());
+            let api = make_api();
             let (send, receive) = mpsc::channel();
             let target = save.target.clone();
             let content = save.content.clone();
@@ -396,6 +403,14 @@ impl App {
         }
         let native = &mut self.story_editor;
         match event {
+            Event::Release if native.story.compose_dragging() => { let (x, y) = self.cursor;
+                let surface = native.controls.page.iter().find_map(|(r, press)| match press {
+                    deck_ui::story_editor::PagePress::Compose(deck_ui::story_editor::ComposePress::Surface(i, art)) if r.has(x, y) => Some((*i, *art)),
+                    _ => None,
+                });
+                native.story.compose_release_on(self.cursor, surface); true }
+            Event::Leave if native.story.compose_dragging() => native.story.compose_cancel_gesture(),
+            Event::Cancel if native.story.compose_cancel_gesture() => true,
             Event::Move(x, y) if native.canvas.held() => native.canvas.move_to((x, y)),
             Event::Release if native.canvas.held() => {
                 let library = self.library.spore_sources();
@@ -416,6 +431,7 @@ impl App {
         {
             return false;
         }
+        if matches!(event.logical_key, winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape)) && self.story_editor.story.compose_cancel() { return true; }
         if self.story_script_key(event) { return true; }
         let Some(Event::Key {
             key,

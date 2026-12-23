@@ -110,12 +110,21 @@ impl Story {
 
     pub fn draw_inspector(&self, d: &mut DrawList, t: &Tokens, area: Rect, hits: &mut Vec<(Rect, InspectorPress)>) {
         hits.clear();
-        if let Some(view) = self.canvas_inspector() {
+        if self.composing() {
+            self.draw_compose_inspector(d, t, area, hits);
+        } else if let Some(view) = self.canvas_inspector() {
             view.draw(d, t, area, hits);
         } else if let Some(view) = self.shot_inspector() {
             view.draw(d, t, area, hits);
         } else if let Some(view) = self.inspector() {
-            view.draw(d, t, area, hits);
+            let mut view_area = area;
+            if self.page().is_some() {
+                let r = controls::button(d, t, (area.x, area.y, t.size.row), "Compose page", "button_plain", "rest");
+                hits.push((r, InspectorPress::Compose(super::ComposePress::Start)));
+                view_area.y += t.size.row;
+                view_area.h -= t.size.row;
+            }
+            view.draw(d, t, view_area, hits);
         }
     }
 
@@ -345,7 +354,7 @@ pub fn script_hit(hits: &[(Rect, ScriptPress)], x: f32, y: f32) -> Option<Script
 }
 
 pub fn hit(hits: &Hits, x: f32, y: f32) -> Option<Pick> {
-    hits.iter().find(|(r, _)| r.has(x, y)).map(|(_, pick)| pick.clone())
+    hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, pick)| pick.clone())
 }
 
 #[cfg(test)]

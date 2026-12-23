@@ -1,5 +1,5 @@
 import { setContext, getContext, type Snippet } from 'svelte';
-import type { Character, VNChoice, VNEvent, Message, VNCharacterRef, SceneCharacter } from '@scutoons/content';
+import type { Group, Character, VNChoice, VNEvent, Message, VNCharacterRef, SceneCharacter } from '@scutoons/content';
 import { LEGACY_CHARACTER_IDS, REGULAR_PERSONA, legacyTransition, normalizeSceneRef } from '@scutoons/content';
 import type { FxParams, ShowTextBoxParams } from '@scutoons/content';
 import { FX_IMPACTS, FX_MAX_DURATION } from '@scutoons/content';
@@ -9,6 +9,7 @@ import type { ActiveTextBox } from '@scutoons/reader';
 import type { JumpToTarget } from '@scutoons/content';
 import { createBox, createBoxData, type BoxQuestion } from '$lib/visual-novel/box-state.ts';
 import { jumpProblem as jumpProblemAt, type JumpPlace } from '$lib/visual-novel/jump-to.ts';
+import type { RevealBinding, SequenceModule } from '$lib/sequence-core.ts';
 import { showChrome } from '$lib/chrome.ts';
 
 const VN_KEY = Symbol('visual-novel');
@@ -47,12 +48,14 @@ export function createVisualNovelContext() {
 	const isProcessingEvents = $state(false);
 	const activeTextBoxes = $state<VNActiveTextBox[]>([]);
 	const textBoxQueue = $state<VNActiveTextBox[]>([]);
-	/**
-	 * Text boxes that showTextBox events reveal (`params.dialog`, agents/DESIGN.md "Onomatopoeia → text box"): the ids a
-	 * group script refers to (hidden until revealed; slice events are known by their slice) and the ids already revealed
-	 * on this page view (they stay).
-	 */
-	const dialogRefs = $state<Record<string, true>>({});
+	let revealModule = $state.raw<SequenceModule | null>(null);
+	let revealReady: Promise<SequenceModule | null> = Promise.resolve(null);
+	const revealPlans = new WeakMap<object, RevealBinding[]>();
+	function prepareReveals(ready: Promise<SequenceModule | null>) {
+		revealModule = null;
+		revealReady = ready;
+		void ready.then((module) => { if (revealReady === ready) revealModule = module; });
+	}
 	const revealedDialogs = $state<Record<string, true>>({});
 	/**
 	 * The box's waiting state (owner 2026-10-06: no dead ends – lib/visual-novel/box-state.ts, pure and tested in node):
@@ -257,12 +260,16 @@ export function createVisualNovelContext() {
 		return best;
 	}
 
-	/** Reveals the event's text box (`params.dialog`); an event without one shows nothing (the validation flags it). */
-	function showTextBox(params: ShowTextBoxParams, scope = ''): boolean {
-		if (typeof params?.dialog !== 'string' || !params.dialog) {
-			console.warn('showTextBox without params.dialog – nothing to reveal');
-			return false;
-		}
+	async function showTextBox(params: ShowTextBoxParams, scope = '', event?: VNEvent, group?: Group, origin?: string): Promise<boolean> {
+		const current = revealReady;
+		const owner = page;
+		const module = await current;
+		if (!module || current !== revealReady || owner !== page || !group || !event) return false;
+		const placement = origin?.startsWith('item/') ? origin.slice(5) : undefined;
+		const bindings = JSON.parse(module.reveal_bindings(JSON.stringify(group), JSON.stringify(event), placement)) as RevealBinding[];
+		const binding = bindings[0];
+		if (!binding) return false;
+		params = { ...params, dialog: binding.boxId };
 		const id = `box-${Date.now()}-${Math.random()}`;
 		const { wait = false, mode = 'poly' as TriggerMode, ...data } = params;
 
@@ -296,15 +303,15 @@ export function createVisualNovelContext() {
 		setTimeout(() => handleTextBoxComplete(item.id), Math.min(Math.max(time, 0), 10_000) + 1500);
 	}
 
-	/** a group script's text box refs (hidden until an event reveals them), per group (`scope`) */
-	function registerDialogRefs(ids: string[], scope = ''): void {
-		for (const id of ids) dialogRefs[boxKey(scope, id)] = true;
-	}
-
-	/** a text box waits for its showTextBox event (`sliceRefs` = the refs of its group's slices' events; `scope` = its group) */
-	function dialogHidden(id: string | undefined, sliceRefs?: ReadonlySet<string>, scope = ''): boolean {
+	function dialogHidden(id: string | undefined, group: Pick<Group, 'events' | 'slices'>, scope = ''): boolean {
 		if (!id || revealedDialogs[boxKey(scope, id)]) return false;
-		return !!dialogRefs[boxKey(scope, id)] || !!sliceRefs?.has(id);
+		if (!revealModule) return !!(group.events?.length || group.slices?.some((slice) => slice.events?.length || slice.items?.some((item) => item.events?.length)));
+		let bindings = revealPlans.get(group);
+		if (!bindings) {
+			bindings = JSON.parse(revealModule.reveal_bindings(JSON.stringify(group))) as RevealBinding[];
+			revealPlans.set(group, bindings);
+		}
+		return bindings.some((binding) => binding.boxId === id);
 	}
 
 	/** the showTextBox event revealing this text box (of group `scope`) right now */
@@ -378,7 +385,6 @@ export function createVisualNovelContext() {
 		textBoxQueue.length = 0;
 		// a script waiting for a text box goes on (its page is gone – it is cancelled there)
 		for (const resolve of textBoxResolvers.splice(0)) resolve();
-		for (const key of Object.keys(dialogRefs)) delete dialogRefs[key];
 		for (const key of Object.keys(revealedDialogs)) delete revealedDialogs[key];
 		box.reset();
 	}
@@ -472,7 +478,7 @@ export function createVisualNovelContext() {
 		isNavigationTriggered: box.isNavigationTriggered,
 		showTextBox,
 		playFx,
-		registerDialogRefs,
+		prepareReveals,
 		dialogHidden,
 		dialogPlaying,
 		setTextBoxResolver,

@@ -120,18 +120,13 @@ impl App {
             }
             LAST => {
                 self.check_story_timeline()?;
-                let saved = self
-                    .story_editor
-                    .story
-                    .saved_fixture()
-                    .ok_or("No Story saves")?;
                 let path = self
                     .args
                     .screenshot
                     .as_ref()
                     .ok_or("Pass --screenshot in the replay directory")?
                     .with_file_name("native-saved.json");
-                std::fs::write(&path, saved).map_err(|why| why.to_string())?;
+                self.story_editor.write_saved_fixture(&path)?;
                 println!("Story timeline saved the Cat Pope cut");
             }
             _ => {}

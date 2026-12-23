@@ -1,4 +1,4 @@
-import { ASK_TEXT_LIMIT, ASK_TEXT_MAX_LENGTH, GIVE_ITEM_MAX, isStoryPath, labelIndex, testCondition, type ExprResolver, type ExprValue, type FxParams, type JumpToTarget, type VNEvent } from '@scutoons/content';
+import { ASK_TEXT_LIMIT, ASK_TEXT_MAX_LENGTH, GIVE_ITEM_MAX, isStoryPath, labelIndex, testCondition, type ExprResolver, type ExprValue, type FxParams, type Group, type JumpToTarget, type VNEvent } from '@scutoons/content';
 import { evaluateText } from '@scutoons/content/core-getters';
 import { buildJumpToUrl } from './jump-to.ts';
 
@@ -31,7 +31,7 @@ export interface RunnerVn {
 	dropUnshownChoices(count: number): void;
 	isNavigationTriggered(): boolean;
 	takePendingDivert(): string | null;
-	showTextBox(params: any, scope?: string): boolean;
+	showTextBox(params: any, scope?: string, event?: VNEvent, group?: Group, origin?: string): boolean | Promise<boolean>;
 	setTextBoxResolver(resolver: () => void): void;
 	whenNoRun(): Promise<void>;
 	runHolds(): boolean;
@@ -98,6 +98,7 @@ export interface CoreDeps {
 	currentLabel?: () => string | null;
 	/** the group of the page whose script / slice events run (its text boxes) */
 	scope?: string;
+	revealGroup?: Group;
 	/** where the events come from, for their texts' identity: `script` (default), a slice trigger, a placed item */
 	origin?: string;
 	/** a page script: pause before each event while a slice-trigger run holds the box (box-state.ts) */
@@ -145,7 +146,7 @@ export async function runEvents(events: readonly VNEvent[], start: number, deps:
 			const event = events[i];
 			i++;
 			if (!event || !testCondition(event.if, get, env.conditions)) continue;
-			env.fired?.(event);
+			if (event.type !== 'showTextBox') env.fired?.(event);
 
 			switch (event.type) {
 				case 'label':
@@ -278,7 +279,10 @@ export async function runEvents(events: readonly VNEvent[], start: number, deps:
 
 				case 'showTextBox': {
 					const { wait = false } = event.params;
-					if (!vn.showTextBox(event.params, deps.scope ?? '')) break;
+					const shown = vn.showTextBox(event.params, deps.scope ?? '', event, deps.revealGroup, deps.origin);
+					if (!(typeof shown === 'boolean' ? shown : await shown)) break;
+					if (cancelled()) return 'cancelled';
+					env.fired?.(event);
 					if (wait) {
 						jumpsWithoutWait = 0;
 						await new Promise<void>((resolve) => vn.setTextBoxResolver(resolve));
@@ -366,6 +370,7 @@ export async function runTrigger(
 			vn,
 			navigate: (to) => (url = to),
 			currentLabel: () => deps.label,
+			cancelled: () => !vn.holds(id) || !!deps.cancelled?.(),
 			origin: divert ? 'script' : deps.origin
 		});
 		if (result === 'done') vn.endOfEvents();

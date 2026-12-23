@@ -166,10 +166,11 @@ impl Story {
 
     /// The Inspector text being typed – a script's or the picked shot's action – for the host's keys.
     pub fn text_field(&self) -> Option<&Field> {
-        self.script_field().or(self.action_edit.as_ref().map(|edit| &edit.field)).or(self.own_field()).or(self.expr_field())
+        self.compose.field.as_ref().or(self.script_field()).or(self.action_edit.as_ref().map(|edit| &edit.field)).or(self.own_field()).or(self.expr_field())
     }
 
     pub fn blur_text_field(&mut self) {
+        self.finish_lettering();
         self.blur_script_text();
         self.action_edit = None;
         self.own_edit = None;
@@ -178,6 +179,7 @@ impl Story {
 
     /// The host's key on the Inspector text being typed; only a changed text makes a chapter-draft save.
     pub fn edit_text_field(&mut self, edit: impl FnOnce(&mut Field)) -> InspectorAnswer {
+        if self.compose.field.is_some() { return self.edit_compose_field(edit); }
         if self.script_field().is_some() {
             return self.edit_script_field(edit);
         }

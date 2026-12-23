@@ -12,15 +12,18 @@ mod make;
 pub(crate) mod masters;
 pub(crate) mod canvas;
 mod replay;
+mod composition_replay;
 mod stage;
 mod timeline;
 #[cfg(test)]
 mod script_tests;
+#[cfg(test)]
+mod history_tests;
 pub(crate) use stage::Paint;
 pub(crate) use replay::navigation_shot;
 
-const PANELS: [deck_kit::editor::floats::Spec; 8] = [
-    view::STORY_PANEL, view::INSPECTOR_PANEL, view::SCRIPT_PANEL, view::CANVAS_PANEL, view::PAGE_PANEL, panels::HOME[0], panels::HOME[1],
+const PANELS: [deck_kit::editor::floats::Spec; 9] = [
+    view::STORY_PANEL, view::INSPECTOR_PANEL, view::SCRIPT_PANEL, view::CANVAS_PANEL, view::PAGE_PANEL, panels::HOME[0], panels::HOME[1], panels::BUILD[8],
     // the Inspector's Attach opens it as the full-screen pick of an existing file (closed else)
     deck_kit::editor::floats::Spec {
         id: crate::library::PANEL,
@@ -40,6 +43,7 @@ pub struct Native {
     pub(crate) story: Story,
     pub panels: panels::Panels,
     controls: Controls,
+    preview_reader: Option<std::process::Child>,
     reads: Vec<Reading>,
     script_reads: Vec<ScriptReading>,
     script_seen: u64,
@@ -83,7 +87,33 @@ impl Native {
                 story.status = Some(format!("Story fixture: {why}"));
             }
         }
-        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, canvas: canvas::StoryCanvas::default(), far_sources: None, canvas_seen: 0, next_loop_turn: std::time::Instant::now(), masters, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
+        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), preview_reader: None, reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, canvas: canvas::StoryCanvas::default(), far_sources: None, canvas_seen: 0, next_loop_turn: std::time::Instant::now(), masters, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
+    }
+
+    pub(crate) fn history_doc(&self) -> Option<(show::api::Route, Option<u64>)> {
+        if self.fixture {
+            return None;
+        }
+        let key = self.story.chapter_key()?;
+        Some((show::api::Route::Entity(key.address()), self.story.chapter_draft_version(&key)))
+    }
+
+    pub(crate) fn history_settled(&self) -> bool {
+        self.story.chapter_key().is_none_or(|key| {
+            self.story.chapter_history_settled(&key)
+                && !self.reads.iter().any(|(read, _)| read == &Read::Chapter(key.clone()))
+        })
+    }
+
+    pub(crate) fn history_reopen(&mut self, key: &ChapterKey, api: &show::api::Api) -> Result<(), String> {
+        let draft = api.read_story(&Read::Chapter(key.clone()))?;
+        let version = draft.version.ok_or("Chapter draft has no version ID")?;
+        self.story.receive_history_chapter(key, draft.content, version)
+    }
+
+    pub(super) fn write_saved_fixture(&self, path: &Path) -> Result<(), String> {
+        let saved = self.story.saved_fixture().ok_or("No Story saves")?;
+        std::fs::write(path, saved).map_err(|why| why.to_string())
     }
 
     pub(crate) fn cancel_scene_link(&mut self) {
@@ -254,6 +284,7 @@ impl Native {
             self.story.cancel_script();
             self.controls.script.clear();
         }
+        self.poll_composition_preview();
         self.poll();
         self.poll_loops();
         self.poll_scripts();
@@ -276,9 +307,14 @@ impl Native {
         if paint.picking {
             shown.push((crate::library::PANEL, crate::library::WIDTH, None));
         }
+        let previous_stage = self.panels.stage.clone();
+        if self.story.composing() {
+            self.panels.stage = deck_ui::stage::StageState::default().add(view::PAGE_PANEL.id).add(view::STORY_PANEL.id).add(view::INSPECTOR_PANEL.id);
+        }
         self.panels.layout(d, t, ((w, h), top), self.controls.timeline_area().as_slice(), &shown);
+        self.panels.stage = previous_stage;
         self.stage.look_hits.clear();
-        if paint.dark {
+        if paint.dark || self.story.composing() {
             self.stage.hits.clear();
         } else {
             let backdrop = Rect { x: 0.0, y: 0.0, w, h };
@@ -320,7 +356,7 @@ impl Native {
                     self.canvas.draw(&self.story, d, t, open.area, pointer);
                     self.panels.close(d, open, &mut self.canvas.host.hits);
                 } else if id == view::PAGE_PANEL.id {
-                    self.story.draw_page(d, t, open.area, pointer, &mut self.controls.page);
+                    self.story.draw_page(d, t, if self.story.composing() { open.visible_area() } else { open.area }, pointer, &mut self.controls.page);
                     self.panels.close(d, open, &mut self.controls.page);
                 } else {
                     self.story.draw_inspector(d, t, open.area, &mut self.controls.inspector);
@@ -340,6 +376,12 @@ impl Native {
     }
 
     pub fn wheel(&mut self, at: (f32, f32), delta: (f32, f32), zoom: bool) -> bool {
+        if self.story.composing() {
+            if let Some(page) = self.panels.floats.view(view::PAGE_PANEL.id).filter(|v| v.content.has(at.0, at.1)) {
+                self.story.compose_wheel(delta, zoom, page.content, at);
+                return true;
+            }
+        }
         self.canvas.wheel(at, delta)
             || self.controls.native_wheel(&mut self.story, at, delta, zoom, self.panels.floats.covers(at.0, at.1))
     }
@@ -410,6 +452,26 @@ impl App {
     }
 
     pub(crate) fn story_press(&mut self, x: f32, y: f32) -> bool {
+        if self.story_editor.story.composing() && self.story_editor.panels.full.is_none() {
+            if let Some(view::InspectorPress::Compose(action)) = self.story_editor.inspector_at((x,y)) {
+                if action == view::ComposePress::Library {
+                    self.pick_story_placement();
+                } else {
+                    self.story_editor.story.inspector_press(view::InspectorPress::Compose(action.clone()));
+                    if action == view::ComposePress::Preview && self.args.gesture.is_none() {
+                        self.story_editor.open_composition_preview();
+                    } else if action == view::ComposePress::Return {
+                        self.story_editor.close_composition_preview();
+                    }
+                }
+                return true;
+            }
+            if self.story_editor.controls.page.iter().any(|(r, _)| r.has(x,y)) {
+                let native = &mut self.story_editor;
+                native.controls.press_at(&mut native.story, (x, y), true, self.started.elapsed().as_nanos() as u64);
+                return true;
+            }
+        }
         if !matches!(view::inspector_hit(&self.story_editor.controls.inspector, x, y), Some(view::InspectorPress::EditScript | view::InspectorPress::ScriptCursor(_) | view::InspectorPress::EditAction | view::InspectorPress::ActionCursor(_) | view::InspectorPress::OwnCursor { .. })) {
             self.story_editor.story.blur_text_field();
         }
@@ -500,6 +562,35 @@ impl App {
     }
 
     /// a key on the Inspector text being typed: a script's, or the picked shot's action (#1184)
+    pub(crate) fn story_ime_active(&self) -> bool {
+        self.workspace == show::Workspace::Story && !self.panel.field.focused
+            && self.main_menu.is_none() && !self.tab_list && !self.switcher && self.panels().full.is_none()
+            && self.history.asking.is_none() && self.scene_prompt.is_none() && self.edit.is_none()
+            && self.menu.is_none() && self.library.browser.typing.is_none()
+            && self.story_editor.story.text_field().is_some()
+    }
+
+    pub(crate) fn story_ime_cursor(&self) -> Option<Rect> {
+        if !self.story_ime_active() || !self.story_editor.story.lettering_typing() { return None; }
+        let cursor = self.story_editor.story.text_field()?.cursor;
+        self.story_editor.controls.page.iter().find_map(|(rect, press)| match press {
+            view::PagePress::Compose(view::ComposePress::Cursor(byte)) if *byte == cursor => Some(*rect),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn story_ime(&mut self, ime: winit::event::Ime) {
+        use winit::event::Ime;
+        let typing = self.story_editor.story.lettering_typing();
+        self.lettering_latency.event(typing && matches!(ime, Ime::Preedit(..) | Ime::Commit(_)));
+        self.story_editor.story.edit_text_field(|field| match ime {
+            Ime::Preedit(s, cursor) => field.preedit(s, cursor),
+            Ime::Commit(s) => field.insert(&s),
+            Ime::Disabled => field.preedit(String::new(), None),
+            Ime::Enabled => {},
+        });
+    }
+
     pub(crate) fn story_script_key(&mut self, event: &winit::event::KeyEvent) -> bool {
         use winit::keyboard::{Key, NamedKey};
         if self.story_editor.story.text_field().is_none() { return false; }
@@ -511,6 +602,11 @@ impl App {
             return true;
         }
         let character = match key { Key::Character(c) => c.to_ascii_lowercase(), _ => String::new() };
+        if command && character == "s" && self.story_editor.story.lettering_typing() {
+            self.story_editor.story.finish_lettering();
+            return true;
+        }
+        self.lettering_latency.event(self.story_editor.story.lettering_typing() && (!command || matches!(character.as_str(), "v" | "x")));
         if command && matches!(character.as_str(), "c" | "x") {
             let selected = self.story_editor.story.text_field().unwrap().selected().to_string();
             if !selected.is_empty() {
@@ -587,6 +683,8 @@ impl App {
         let representation = representation.clone();
         if self.exit == 0 {
             let result = match representation.as_str() {
+                "composition" => self.replay_composition(),
+                "lettering-latency" => self.replay_lettering_latency(),
                 "looks" => self.replay_story_looks(frames),
                 "keys" => self.replay_story_keys(frames),
                 "navigation" => self.replay_story_navigation(frames),
