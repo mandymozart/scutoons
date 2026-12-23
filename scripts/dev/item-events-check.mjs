@@ -218,9 +218,17 @@ try {
 	s = await until(`(${STATE}).choices.length >= 2 ? (${STATE}) : null`, 8000);
 	check(s && s.choices.length === 2 && s.choices[0] === 'stay' && s.choices[1] === 'go', 'the question offers exactly the two unconditional choices, in script order', JSON.stringify(s));
 	check(s && !s.choices.includes('hidden'), 'the conditioned option is hidden (its event never fires)', JSON.stringify(s));
+	await pick('hidden');
+	await sleep(250);
+	s = await state();
+	check(s.choices.join(',') === 'stay,go' && !s.dialogs.includes('REVEAL-B'), 'attempting the hidden answer leaves the question open', JSON.stringify(s));
 	await pick('stay');
 	s = await until(`(${STATE}).text === 'STAYED' ? (${STATE}) : null`, 8000);
 	check(s?.text === 'STAYED' && s.dialogs.includes('REVEAL-B'), 'fresh state, "stay" → p-stay: its box reveals and the story message follows', JSON.stringify(s));
+	await pick('stay');
+	await sleep(250);
+	s = await state();
+	check(s.text === 'STAYED' && s.dialogs.filter((d) => d === 'REVEAL-B').length === 1 && s.choices.length === 0, 'repeating the selected answer leaves the destination unchanged', JSON.stringify(s));
 	// a repeat tap on the same visit: events run again (the placement's default repeat)
 	await js('document.querySelector(".vn-message.visible .continue-overlay")?.click(), true').catch(() => {});
 	await tapItem(1);
