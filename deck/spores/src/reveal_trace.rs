@@ -140,7 +140,24 @@ pub fn project(doc: &Value, chapter: &str, scene: &str, representation: &str) ->
                 .push(thread(&event.key, &box_key, "reveal", source));
         }
     }
+    for (id, text) in deck_space::flow::reveal_targets(doc, scene, representation)? {
+        let key = format!("dialog:{id}");
+        if !weave.spores.iter().any(|spore| spore.id == key) {
+            weave.spores.push(card(&context, key, "dialog", Family::Entity, text, id, true, false));
+        }
+    }
     Some(weave)
+}
+
+pub fn retarget(
+    doc: &mut Value, chapter: &str, scene: &str, representation: &str, thread: &str, to: &End,
+) -> Option<()> {
+    let weave = project(doc, chapter, scene, representation)?;
+    let link = weave.threads.iter().find(|link| link.id == thread && link.home.is_some())?;
+    if to.port != "in" { return None; }
+    let old = link.to.spore.strip_prefix("dialog:")?;
+    let target = to.spore.strip_prefix("dialog:")?;
+    deck_space::flow::retarget_saved_reveal(doc, scene, representation, &link.from.spore, old, target)
 }
 
 pub fn is_projection(weave: &Weave) -> bool {
@@ -170,6 +187,34 @@ pub fn selected_threads(weave: &Weave, selected: &[String]) -> Vec<String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn retarget_only_the_saved_event() {
+        let mut doc = json!({"scenes":[{"id":"encounter","representations":[{"id":"page","kind":"webtoon","slices":[{"items":[{"id":"first","item":"asset"},{"id":"second","item":"asset","action":"events","events":[{"id":"before","type":"label"},{"id":"reveal","type":"showTextBox","params":{"dialog":"a"}},{"id":"after","type":"label"}]}]},{"dialog":[{"id":"a","text":{"en":"A","de":"A"}},{"id":"b","text":{"en":"B","de":"B"}}]}]}]}]});
+        let before = doc.clone();
+        let link = "item:second/event:reveal>dialog:a";
+        let target = End { spore: "dialog:b".into(), port: "in".into() };
+        assert!(project(&doc, "chapter", "encounter", "page").unwrap().spores.iter().any(|spore| spore.id == target.spore));
+        retarget(&mut doc, "chapter", "encounter", "page", link, &target).unwrap();
+        let mut expected = before.clone();
+        expected["scenes"][0]["representations"][0]["slices"][0]["items"][1]["events"][1]["params"]["dialog"] = json!("b");
+        assert_eq!(doc, expected);
+        assert!(retarget(&mut doc, "chapter", "encounter", "page", link, &target).is_none());
+        assert_eq!(doc, expected);
+        let link = "item:second/event:reveal>dialog:b";
+        for target in ["dialog:missing", "item:first"] {
+            assert!(retarget(&mut doc, "chapter", "encounter", "page", link, &End { spore: target.into(), port: "in".into() }).is_none());
+            assert_eq!(doc, expected);
+        }
+        let target = End { spore: "dialog:a".into(), port: "in".into() };
+        let mut ambiguous = doc.clone();
+        ambiguous["scenes"][0]["representations"][0]["slices"][1]["dialog"].as_array_mut().unwrap().push(json!({"id":"a"}));
+        let unchanged = ambiguous.clone();
+        assert!(retarget(&mut ambiguous, "chapter", "encounter", "page", link, &target).is_none());
+        assert_eq!(ambiguous, unchanged);
+        retarget(&mut doc, "chapter", "encounter", "page", link, &target).unwrap();
+        assert_eq!(doc, before);
+    }
 
     #[test]
     fn saved_reveal_projection() {

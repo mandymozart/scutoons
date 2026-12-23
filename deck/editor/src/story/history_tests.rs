@@ -526,3 +526,53 @@ fn story_history_refuses_partial_revert_across_a_newer_chapter_save() {
     assert_document(&native, &newer);
     assert_eq!(server.store.newest_of(CHAPTER).0, newer);
 }
+
+#[test]
+fn saved_reveal_history_undo_and_recovery_project_the_restored_target() {
+    let mut before = fixture()["chapters"][CHAPTER].clone();
+    let page = before.pointer_mut(PAGE).unwrap();
+    page.as_object_mut().unwrap().remove("events");
+    page["slices"][0]["items"] = json!([
+        {"id":"asset-1","item":"asset","rect":{"x":20,"y":20,"width":18,"height":10}},
+        {"id":"asset-2","item":"asset","rect":{"x":60,"y":20,"width":18,"height":10},"action":"events","events":[{"id":"asset-2-reveal","type":"showTextBox","params":{"dialog":"a"}}]}
+    ]);
+    let server = Server::new(before.clone(), FIRST_VERSION + 600);
+    let mut native = live_native(&server);
+    assert!(native.story.open_canvas());
+    let mut draw = DrawList::new(0.6);
+    let tokens = Tokens::new(deck_kit::base::tokens::Theme::Night, 16.0);
+    let area = Rect { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 };
+    native.canvas.draw(&native.story, &mut draw, &tokens, area, (-1.0, -1.0));
+    let from = native.canvas.pin_on("dialog:a", "in", false).unwrap();
+    let to = native.canvas.pin_on("dialog:b", "in", false).unwrap();
+    assert!(native.canvas.press(&mut native.story, from, false));
+    assert!(native.canvas.move_to(to));
+    assert!(native.canvas.release_with_library(&mut native.story, &[]));
+    let mut expected = before.clone();
+    expected.pointer_mut(PAGE).unwrap()["slices"][0]["items"][1]["events"][0]["params"]["dialog"] = json!("b");
+    assert_document(&native, &expected);
+    poll_save(&mut native, &server);
+    let (route, version) = native.history_doc().unwrap();
+    let version = version.unwrap();
+    assert_eq!(server.store.newest_of(CHAPTER).0, expected);
+    let mut history = History::new(Arc::new(server.api.clone()));
+    history.show(Some(&route), Some(version));
+    history.settle();
+    history.undo(&route, version);
+    let done = history.settle();
+    let [Done::Stored(_, undo, _)] = done.as_slice() else { panic!("Undo did not store") };
+    let key = ChapterKey::parse(CHAPTER).unwrap();
+    native.history_reopen(&key, &server.api).unwrap();
+    assert_document(&native, &before);
+    let verify = |native: &Native, target: &str| {
+        let doc = native.story.canvas_doc().unwrap();
+        let weave = deck_spores::reveal_trace::project(doc, CHAPTER, "story-25", "scene-25").unwrap();
+        assert_eq!(weave.threads.iter().find(|thread| thread.home.is_some()).unwrap().to.spore, target);
+    };
+    verify(&native, "dialog:a");
+    assert_eq!(history.redo(&route, *undo), None);
+    assert!(matches!(history.settle().as_slice(), [Done::Stored(..)]));
+    native.history_reopen(&key, &server.api).unwrap();
+    assert_document(&native, &expected);
+    verify(&native, "dialog:b");
+}

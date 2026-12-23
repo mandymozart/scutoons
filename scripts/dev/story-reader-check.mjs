@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-// #1111 unit 7 — the proof, live on the local stack: a chapter's slices are placed and ordered in Story and read
-// the same in the reader. One chapter (default catpope 3, the seed's story scene 25): its draft gains the proof
-// from-slices Story places (a from-scene through its camera, a from-still, a from-script with nothing to serve),
-// saved through the API like the editor's Save and swept afterwards (creator-reader-check's restore pattern);
-// then the reader (the viewer's draft preview) is read slice by slice in headless Chrome and compared with the
-// page Story reads — the same rule the core's page()/from_picture pin (the shared vectors' `servedPage` case,
-// pinned by deck-story and StoryScenesTest):
-//   - the served form (GET /library/toons/<toon>/chapters/<n>?draft=1): per slice in reading order the resolved
-//     picture (a from-slice shows the file of what it names, never its own poster), its size, no `from` when
-//     resolved — the reading `servedPage` records;
-//   - the rendered reader: the group's flow (.renderer--vertical / a strip), the slices in order
-//     (`data-slice-index`), each slice's img src (the resolved file), the reserved box (data-w/data-h) and the
-//     lettering (the slice's dialog boxes);
-//   - a screenshot of the reader (READER_SHOTS=<dir>, the night picture).
-// The stack must be up (npm run dev): the viewer :8000, the API :9000 on the lane's own database
-// (SCUTOONS_DB_NAME), the cdn :8001; the sweep needs the MariaDB container (docker exec).
-//   SCUTOONS_STORY_TOON / SCUTOONS_STORY_CHAPTER (default catpope 3), SCUTOONS_STORY_SCENE (default story-25),
-//   SCUTOONS_STORY_WEBTOON (default scene-25), SCUTOONS_STORY_SHOT (default sb-25-1)
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -25,7 +7,7 @@ import { tempProfile } from './chrome-profile.mjs';
 import { local } from './ports.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-async function openCompositionReader(snapshotFile, interactive, width = 1024, language) {
+async function openCompositionReader(snapshotFile, interactive, width = 1024, language, targetId = "line-1") {
 	const { createRequire } = await import('node:module');
 	const { chromium } = createRequire(
 		resolve(dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim()), 'package.json')
@@ -154,9 +136,13 @@ async function openCompositionReader(snapshotFile, interactive, width = 1024, la
 				await items.first().scrollIntoViewIfNeeded({ timeout: 10000 });
 				await page.screenshot({path: snapshotFile.replace(/\.json$/, '-reader.png'), timeout: 10000});
 			}
-			const expected = rep.slices.flatMap((slice) => slice.dialog ?? []).find((box) => box.id === 'line-1')?.text;
+			const expected = rep.slices.flatMap((slice) => slice.dialog ?? []).find((box) => box.id === targetId)?.text;
 			if (!expected) throw new Error(`Missing ${locale} lettering in revision ${saved.revision}`);
 			const line = group.locator('.dialog').filter({ hasText: expected });
+			const otherLines = rep.slices.flatMap((slice) => slice.dialog ?? [])
+				.filter((box) => box.id !== targetId && box.text !== expected)
+				.map((box) => group.locator('.dialog').filter({ hasText: box.text }));
+			const otherCounts = await Promise.all(otherLines.map((other) => other.count()));
 			if (await line.count()) throw new Error('Linked line was visible before the tap');
 			if (width === 390) {
 				await items.first().scrollIntoViewIfNeeded({ timeout: 10000 });
@@ -169,8 +155,10 @@ async function openCompositionReader(snapshotFile, interactive, width = 1024, la
 			else await items.nth(1).dispatchEvent('click');
 			await line.waitFor({ state: 'visible', timeout: 10000 });
 			if ((await line.count()) !== 1) throw new Error('Reader revealed the line more than once');
-			const slice = rep.slices.findIndex((slice) => slice.dialog?.some((box) => box.id === 'line-1'));
-			const box = rep.slices[slice].dialog.find((box) => box.id === 'line-1');
+			const afterCounts = await Promise.all(otherLines.map((other) => other.count()));
+			if (JSON.stringify(afterCounts) !== JSON.stringify(otherCounts)) throw new Error('Tap changed unrelated lettering');
+			const slice = rep.slices.findIndex((slice) => slice.dialog?.some((box) => box.id === targetId));
+			const box = rep.slices[slice].dialog.find((box) => box.id === targetId);
 			const position = await line.evaluate((el) => ({ slice: Number(el.closest('[data-slice-index]')?.getAttribute('data-slice-index')), x: Number.parseFloat(el.style.left), y: Number.parseFloat(el.style.top) }));
 			if (position.slice !== slice || Math.abs(position.x - box.rect.x) > 0.001 || Math.abs(position.y - box.rect.y) > 0.001) throw new Error(`Moved lettering position differs: ${JSON.stringify(position)} vs ${JSON.stringify(box.rect)}`);
 			console.log(`Reader moved line: slice ${position.slice}, x ${position.x}%, y ${position.y}%.`);
@@ -216,6 +204,35 @@ if (process.argv[2] === '--lettering-latency') {
 	execFileSync(editor, ['--empty', 'story', '--api', 'http://127.0.0.1:1/api', '--story-fixture', input,
 		'--size', '1440,860', '--theme', 'night', '--gesture', 'story,lettering-latency', '--frames', '105',
 		'--screenshot', join(output, 'lettering-latency.png')], { stdio: 'inherit', timeout: 120000, env: { ...process.env, DECK_LATENCY: '1' } });
+	process.exit(0);
+}
+if (process.argv[2] === '--retarget') {
+	const [editor, output] = process.argv.slice(3);
+	if (!editor || !output) throw new Error('Expected --retarget EDITOR OUTPUT_DIRECTORY');
+	const { mkdirSync } = await import('node:fs');
+	mkdirSync(output, { recursive: true });
+	const fixture = JSON.parse(readFileSync(resolve(ROOT, 'deck/ui/src/story_editor/fixtures/reveal-trace.json'), 'utf8'));
+	const before = fixture.chapters['chapter:catpope:2'];
+	const slices = before.scenes[0].representations[0].slices;
+	slices[0].image = 's1c2-slice-38.webp';
+	slices[1].image = 's1c2-slice-39.webp';
+	slices[0].dialog.push({ id: 'line-2', text: { en: 'Two steps.', de: 'Zwei Schritte.' }, rect: { x: 10, y: 25, width: 30, height: 10 } });
+	const input = join(output, 'retarget-fixture.json');
+	writeFileSync(input, JSON.stringify(fixture));
+	execFileSync(editor, ['--empty', 'story', '--api', 'http://127.0.0.1:1/api', '--story-fixture', input,
+		'--size', '1440,860', '--theme', 'night', '--gesture', 'story,reveal-retarget', '--frames', '32',
+		'--screenshot', join(output, 'retarget-final.png')], { stdio: 'inherit', timeout: 120000 });
+	const first = JSON.parse(readFileSync(join(output, 'retarget-b.json'), 'utf8'));
+	const second = JSON.parse(readFileSync(join(output, 'retarget-a.json'), 'utf8'));
+	const expected = structuredClone(before);
+	expected.scenes[0].representations[0].slices[1].items[1].events[0].params.dialog = 'line-2';
+	const sorted = (value) => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
+		? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])])) : value;
+	if (JSON.stringify(sorted(first.chapter)) !== JSON.stringify(sorted(expected)) || JSON.stringify(sorted(second.chapter)) !== JSON.stringify(sorted(before)) || second.revision <= first.revision)
+		throw new Error('Saved retarget changed unrelated chapter content or failed to advance the revision');
+	for (const [phase, id] of [['b', 'line-2'], ['a', 'line-1']])
+		for (const locale of ['de', 'en'])
+			await openCompositionReader(join(output, `retarget-${phase}.json`), false, 390, locale, id);
 	process.exit(0);
 }
 if (process.argv[2] === '--composition') {
@@ -322,7 +339,7 @@ const CHAPTER = Number(process.env.SCUTOONS_STORY_CHAPTER ?? 3);
 const SCENE = process.env.SCUTOONS_STORY_SCENE ?? 'story-25';
 const WEBTOON = process.env.SCUTOONS_STORY_WEBTOON ?? 'scene-25';
 const SHOT = process.env.SCUTOONS_STORY_SHOT ?? 'sb-25-1';
-/** the files the proof slices name: the from-scene's shot still, the still's file, the slice's own poster (index by use) */
+
 const FILES = { shotAsset: 's1/c3/v2/s1c3-slice-01.webp', still: 's1/c3/v2/s1c3-slice-07.webp' };
 const { token } = JSON.parse(readFileSync(resolve(ROOT, 'logs/dev/test-user.json'), 'utf8'));
 const DB = process.env.SCUTOONS_DB_NAME ?? 'scutoons';
@@ -334,7 +351,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (ok, what, detail = '') => (results.push(!!ok), console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${!ok && detail ? `  — ${detail}` : ''}`));
 
-// ── API ──
 async function api(method, path, body) {
 	const res = await fetch(`${API}${path}`, {
 		method,
@@ -354,9 +370,6 @@ const sweep = () => {
 	return ids.length;
 };
 
-/** the from-resolution as the core reads it (deck-story `StoryScene::from_picture`, the shared vectors' rule):
- *  a still/sketch rep shows its `image:` file, a scene through `from.camera` the still of the first shot holding
- *  that camera (its `asset` slot); anything else names nothing with a file to serve. */
 const fromPicture = (scene, slice) => {
 	const from = slice?.from;
 	if (!from?.rep) return null;
@@ -375,7 +388,6 @@ let restoreNeeded = false;
 let before = null;
 const proof = [];
 try {
-	// ── the proof draft: the chapter's slices placed as Story places them (its own picture, the from-slices) ──
 	before = await api('GET', `/entities/${KEY}?draft=1&wrap=1`);
 	const draft = structuredClone(before.content);
 	const scene = draft.scenes.find((s) => s.id === SCENE);
@@ -383,11 +395,9 @@ try {
 	const webtoon = scene.representations.find((r) => r.kind === 'webtoon' && r.id === WEBTOON);
 	const shot = (scene.shots ?? []).find((s) => s.id === SHOT);
 	if (!webtoon || !shot) throw new Error(`no webtoon scene ${WEBTOON} or shot ${SHOT} in ${SCENE}`);
-	// the shot's still (what a from-scene through its camera shows) and a still the slice can name
 	if (!shot.asset) shot.asset = `image:${FILES.shotAsset}`;
 	if (!scene.representations.some((r) => r.id === 'story-25-still'))
 		scene.representations.push({ kind: 'still', id: 'story-25-still', ref: `image:${FILES.still}` });
-	// the from-slices: keep their own poster (the proof shows the reader serves the resolved file, not it)
 	const froms = [
 		{ at: 1, from: { rep: scene.canon, camera: SHOT } },
 		{ at: 4, from: { rep: 'story-25-still' } },
@@ -401,7 +411,6 @@ try {
 	restoreNeeded = true;
 	check(saved?.version?.id > before.version.id, `the proof draft saved (v${before.version.id} → v${saved.version.id}), swept after the run`);
 
-	// ── the Story reading of the page (what the Page panel's cells show; page() per slice) ──
 	const flow = webtoon.renderer?.type === 'horizontal' ? 'horizontal' : 'vertical';
 	const page = webtoon.slices.map((slice, index) => {
 		const shown = fromPicture(scene, slice) ?? slice.image ?? null;
@@ -413,7 +422,6 @@ try {
 			JSON.stringify(page[at]));
 	}
 
-	// ── the served form: the reader is served the same reading (forReader, the `servedPage` vectors' rule) ──
 	const served = await (await fetch(`${API.replace(/\/api$/, '')}/api/library/toons/${TOON}/chapters/${CHAPTER}?draft=1`, { headers: { Authorization: `Bearer ${token}` } })).json();
 	const servedScene = served.scenes.find((s) => s.id === SCENE);
 	const servedWebtoon = (servedScene?.representations ?? []).find((r) => r.id === WEBTOON);
@@ -429,10 +437,9 @@ try {
 		if (want.from && fromPicture(scene, webtoon.slices[i]) === null) check('from' in slice, `served slice ${i + 1} keeps its inert from (nothing to serve)`);
 	});
 
-	// ── the rendered reader in headless Chrome ──
 	const CHROME = process.env.CHROME || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome'].find((p) => existsSync(p));
 	const port = 9750 + Math.floor(Math.random() * 150);
-	const profile = tempProfile('story-reader-'); // removed on exit (chrome-profile.mjs)
+	const profile = tempProfile('story-reader-');
 	const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--disable-extensions', '--window-size=1440,1000', 'about:blank'], { stdio: 'ignore' });
 	let wsUrl;
 	for (let i = 0; i < 50 && !wsUrl; i++) {
@@ -475,16 +482,12 @@ try {
 	await js(`location.href = ${JSON.stringify(`${VIEWER}/${TOON}/chapter/${CHAPTER}?draft=1`)}, true`);
 	let ready = await until(`document.querySelectorAll('[data-group-id="${WEBTOON}"] [data-slice-index]').length >= ${page.length} ? true : null`, 60000);
 	if (!ready) {
-		// a cold dev page (the whole chapter compiles and loads on first visit) gets one reload before it fails
 		await js('location.reload(), true').catch(() => null);
 		ready = await until(`document.querySelectorAll('[data-group-id="${WEBTOON}"] [data-slice-index]').length >= ${page.length} ? true : null`, 60000);
 	}
 	check(!!ready, `the reader opens ${TOON} ch${CHAPTER} in the draft preview and shows ${WEBTOON}`,
 		ready ? '' : String(await js('document.body?.innerText?.slice(0, 200) ?? "no page"').catch(() => 'no page')));
 
-	// the rendered page: flow, order, src, box, lettering — slice by slice, the reading Story places
-	// (the img src carries the reader's quality variant of the served file, `<file>.2x.webp`; the flow's
-	// `data-group-id` sits on the renderer element itself)
 	const group = await js(`(() => { const g = document.querySelector('[data-group-id="${WEBTOON}"]'); if (!g) return null; return { vertical: !!(g.matches('.renderer--vertical') || g.querySelector('.renderer--vertical')), strip: !!(g.matches('.strip') || g.querySelector('.strip')), slices: [...g.querySelectorAll('[data-slice-index]')].map((el) => ({ index: Number(el.dataset.sliceIndex), src: el.querySelector('img')?.getAttribute('src') ?? null, w: Number(el.dataset.w), h: Number(el.dataset.h), dialogs: el.querySelectorAll('.dialog').length })), firstText: g.querySelector('.dialog')?.textContent?.trim() ?? null }; })()`);
 	check(!!group && (flow === 'vertical' ? group.vertical : group.strip), `the reader renders ${WEBTOON} in its flow (${flow})`, JSON.stringify(group?.slices?.length));
 	check((group?.slices?.length ?? 0) === page.length, `the reader renders all ${page.length} slices of ${WEBTOON}`, `${group?.slices?.length}`);
@@ -493,7 +496,6 @@ try {
 		check(!!got, `slice ${i + 1} reads at its place (data-slice-index ${i})`, JSON.stringify(got));
 		if (!got) return;
 		if (want.shown) {
-			// the src may carry the reader's quality variant of the same served file (`.2x`/`.3x` before the extension)
 			const served = (got.src ?? '').replace(/%\d+x(?=\.webp$)/, '').replace(/\.\d+x(?=\.webp$)/, '');
 			check(decodeURIComponent(served).endsWith(`/${TOON}/${want.shown}`), `slice ${i + 1}'s img is the served file ${want.shown}${want.own && want.own !== want.shown ? ' (not its own poster ' + want.own + ')' : ''}`, got.src);
 		} else check(got.src === null, `slice ${i + 1} has no picture to show`, got.src);
@@ -502,20 +504,14 @@ try {
 	});
 	const sample = page.find((want, i) => want.dialogs > 0 && webtoon.slices[i].dialog?.[0]?.text);
 	if (sample && group) {
-		// the reader resolves the lettering for its locale: the text is one of the slice's translations
 		const said = (group.firstText ?? '').replace(/\s+/g, ' ').trim();
 		const texts = Object.values(webtoon.slices[page.indexOf(sample)].dialog[0].text).map((t) => String(t).replace(/\s+/g, ' ').trim());
 		check(texts.includes(said), `the first lettering reads the slice's text ("${said.slice(0, 40)}…")`, JSON.stringify(texts));
 	}
 
 	if (SHOTS) {
-		// the picture shows the chapter's slices: bring the group into the viewport (the chapter's earlier scenes
-		// may sit above it) and let its pictures load
 		await js(`document.querySelector('[data-group-id="${WEBTOON}"]')?.scrollIntoView({ block: 'start' }), true`).catch(() => null);
 		await until(`document.querySelectorAll('[data-group-id="${WEBTOON}"] img').length >= ${Math.max(1, page.filter((p) => p.shown).length - 2)}`, 15000);
-		// reading the chapter can open the map overlay over the slices (a place unlocked by the story's events,
-		// map-reveal.ts): a picture taken under the open overlay proves nothing about them — close it (the ✕ ends
-		// a reveal at once) and keep it closed until the shot; a queued reveal may open it again
 		const overlayHidden = `(() => { const o = document.querySelector('[data-testid="map-overlay"]'); return !o || !o.classList.contains('visible') ? true : null; })()`;
 		const closeOverlay = async () => {
 			for (let i = 0; i < 10 && !(await js(overlayHidden).catch(() => null)); i++) {

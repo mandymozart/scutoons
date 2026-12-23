@@ -685,6 +685,7 @@ impl App {
                 "way-in" => self.replay_story_way_in(frames),
                 "canvas" => self.replay_story_canvas(frames),
                 "reveal-trace" => self.replay_reveal_trace(frames),
+                "reveal-retarget" => self.replay_reveal_retarget(frames),
                 "masters" => self.replay_story_masters(frames),
                 "bundles" => self.replay_story_bundles(frames),
                 "proof" => self.replay_story_proof(frames),

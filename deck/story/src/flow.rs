@@ -2019,4 +2019,4 @@ mod tests {
 
 #[path = "reveal_trace.rs"]
 mod reveal_trace;
-pub use reveal_trace::{saved_reveals, EventTrace, PlacementTrace};
+pub use reveal_trace::{reveal_targets, retarget_saved_reveal, saved_reveals, EventTrace, PlacementTrace};

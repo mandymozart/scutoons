@@ -248,3 +248,58 @@ fn saved_reveal_canvas_selects_placement_without_saving() {
     assert_eq!(story.chapter_draft_version(&key), revision);
     assert!(story.take_timeline_saves().is_empty());
 }
+
+#[test]
+fn saved_reveal_retarget_gesture_and_story_pick_round_trip() {
+    use deck_ui::story_editor::{ComposePress, PagePress, Read};
+    let mut fixture: Value = serde_json::from_str(include_str!("../../../ui/src/story_editor/fixtures/reveal-trace.json")).unwrap();
+    let key = ChapterKey { toon: "catpope".into(), number: 2 };
+    let chapter = &mut fixture["chapters"][key.address()];
+    let page = &mut chapter["scenes"][0]["representations"][0]["slices"];
+    page[0]["dialog"].as_array_mut().unwrap().push(serde_json::json!({"id":"line-2","text":{"en":"Two steps.","de":"Zwei Schritte."},"rect":{"x":10,"y":25,"width":30,"height":10}}));
+    let before = chapter.clone();
+    let open = |fixture: &str| {
+        let mut story = Story::default();
+        story.load_fixture(fixture).unwrap();
+        story.open_chapter(key.clone());
+        story.pick(Pick::Scene("cathedral".into()));
+        story.pick(Pick::Representation("cathedral-page".into()));
+        assert!(story.open_canvas());
+        story
+    };
+    let mut story = open(&fixture.to_string());
+    let mut canvas = StoryCanvas::default();
+    let t = Tokens::new(deck_kit::base::tokens::Theme::Night, 16.0);
+    let mut d = DrawList::new(0.6);
+    let area = Rect { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 };
+    canvas.draw(&story, &mut d, &t, area, (-1.0, -1.0));
+    let from = canvas.pin_on("dialog:line-1", "in", false).unwrap();
+    let to = canvas.pin_on("dialog:line-2", "in", false).unwrap();
+    assert!(canvas.press(&mut story, from, false));
+    assert!(canvas.held());
+    assert!(canvas.move_to(to));
+    assert!(canvas.release_with_library(&mut story, &[]));
+    let mut expected = before.clone();
+    expected["scenes"][0]["representations"][0]["slices"][1]["items"][1]["events"][0]["params"]["dialog"] = serde_json::json!("line-2");
+    assert_eq!(story.canvas_doc(), Some(&expected));
+    story.finish_fixture_timeline_saves();
+    let mut story = open(&story.saved_fixture().unwrap());
+    assert_eq!(story.canvas_doc(), Some(&expected));
+    story.page_press(PagePress::Compose(ComposePress::Start));
+    story.page_press(PagePress::Compose(ComposePress::Item("catpope-2".into())));
+    story.page_press(PagePress::Compose(ComposePress::Reveal));
+    story.page_press(PagePress::Compose(ComposePress::Pick));
+    story.page_press(PagePress::Compose(ComposePress::Box("line-1".into())));
+    assert_eq!(story.canvas_doc(), Some(&before));
+    story.finish_fixture_timeline_saves();
+    let mut story = open(&story.saved_fixture().unwrap());
+    canvas.draw(&story, &mut d, &t, area, (-1.0, -1.0));
+    let from = canvas.pin_on("dialog:line-1", "in", false).unwrap();
+    let to = canvas.pin_on("dialog:line-2", "in", false).unwrap();
+    assert!(canvas.press(&mut story, from, false));
+    story.receive_versioned(&Read::Chapter(key.clone()), before.clone(), Some(5)).unwrap();
+    canvas.move_to(to);
+    canvas.release_with_library(&mut story, &[]);
+    assert_eq!(story.canvas_doc(), Some(&before));
+    assert!(story.take_timeline_saves().is_empty());
+}
