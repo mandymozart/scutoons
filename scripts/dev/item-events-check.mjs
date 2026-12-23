@@ -211,6 +211,10 @@ try {
 	s = await until(`(${STATE}).dialogs.includes('REVEAL-A') ? (${STATE}) : null`, 8000);
 	check(s?.dialogs.includes('REVEAL-A'), 'item tap → showTextBox: the item’s own box is revealed', JSON.stringify(await state()));
 	check(s && !s.dialogs.includes('REVEAL-B'), 'no cross-instance firing: the other box stays hidden', JSON.stringify(s));
+	await tapItem(0);
+	await sleep(250);
+	s = await state();
+	check(s.dialogs.filter((d) => d === 'REVEAL-A').length === 1 && !s.dialogs.includes('REVEAL-B'), 'repeated item tap leaves exactly one own box visible', JSON.stringify(s));
 
 	// 2 – the question: two visible choices (the conditioned one never arrives); 'stay' reveals box-b + STAYED
 	s = await fresh();
