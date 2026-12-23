@@ -1,23 +1,3 @@
-//! One Live session (LIVE.md B.6): its clients, the replay log, the snapshot state (the last `state`, the current cell
-//! and the last media preload per outlet, the last instruction per group, the open vote, every deck's being), presence.
-//! Synchronous and clock-free – the caller passes `now` (relay time, ms) – so every rule here is a unit test; lib.rs
-//! owns the sockets and the timers.
-//!
-//! The decks' stream (#188 phase 4): `deck.graph` (a deck's being – kept per client, logged, to the conductor) and
-//! `deck.values` (only what changed, ≤ 30 / s per deck – more is dropped; folded into the deck's state and never
-//! logged – a stream would push the cues out of the replay buffer; to the conductor, and to `to` as well when a deck
-//! sets one). Presence names the decks and every sender → receiver route their values took.
-//!
-//! The scene sync (#195): `scene.sync` (conductor only) goes to the group `decks` – or only the client ids in its
-//! `decks` – is logged and kept, so a deck that joins later finds it in its snapshot; a new one forgets the decks'
-//! answers to the old one. `deck.synced` (a deck's progress and result) goes to the conductor, is kept per deck for the
-//! conductor's snapshot (`synced`), and a deck whose state is ready counts as ready in presence.
-//!
-//! The tree (#90, SHOW.md §4): each conductor has its own session, on its own relay. A child's relay is a client of its
-//! parent's session (role `seat`, its group the seat's id) and holds one client in its own session, the `up` end. Down: the
-//! parent's messages reach the child's conductor(s) and nobody else, the conductor decides what comes of them (RULES A1). Up:
-//! values and readiness pass on their own, everything else only when the child's conductor sends it. `from` grows a path on
-//! the way up (`foyer/c3`).
 use std::collections::{BTreeSet, HashMap, VecDeque};
 
 use subtle::ConstantTimeEq;
@@ -35,59 +15,41 @@ use crate::roles;
 use crate::token::Facts;
 use crate::vote::OpenVote;
 
-/// B.6: `resume` within the last 500 messages / 5 minutes replays; older gets the snapshot.
 pub const REPLAY_MESSAGES: usize = 500;
 pub const REPLAY_MS: i64 = 5 * 60 * 1000;
-/// B.6: audience messages are rate-limited to 5 / s (a bucket of 5, refilled at 5 / s).
 pub const AUDIENCE_RATE: f64 = 5.0;
-/// B.6: nicknames are trimmed to 24 characters.
+const READER_STORY_RATE: f64 = 12.0;
+const READER_STORY_BURST: f64 = 16.0;
 pub const NICK_MAX: usize = 24;
-/// #188: a deck's `deck.values` at most 30 / s (a bucket of 15 – a frame's jitter is no reason to drop one).
 pub const VALUES_RATE: f64 = 30.0;
 const VALUES_BURST: f64 = 15.0;
-/// #469: a handheld's `hand.pose` at most 120 / s (a phone's sensor or WebXR frame: 60, some 90 or 120)
 pub const POSE_RATE: f64 = 120.0;
 const POSE_BURST: f64 = 30.0;
-/// #1214: a handheld's `hand.motion` at most 60 / s (the phone page samples at most that)
 pub const MOTION_RATE: f64 = 60.0;
 const MOTION_BURST: f64 = 15.0;
-/// the decks' group (deck-native's space/link.rs, @scutoons/live-deck's client.ts): where a `scene.sync` goes
 pub const DECKS: &str = "decks";
 
-/// What the relay knows about one connected client.
 #[derive(Debug, Clone)]
 pub struct Client {
     pub role: Role,
     pub group: Option<String>,
     pub nick: Option<String>,
     pub ready: bool,
-    /// #223: its send queue (outbox.rs) – the latest value wins, ordered messages stay in order
     pub outbox: Arc<Outbox>,
-    /// #438: its secret for a `resume` (in its `welcome` only); empty: it cannot be resumed
     pub key: String,
-    /// #90: this client is the link to this session's parent (tree.rs): it never sends through `handle`
     pub up: bool,
     bucket: Bucket,
-    /// #188: the deck's values stream (#469: a handheld's poses)
+    reader_story: Bucket,
     values: Bucket,
-    /// #469: a handheld's newest pose (its `t`): one not newer is late and dropped
     pose_t: Option<f64>,
-    /// #1214: a handheld's motion stream and its newest sample's `t`
     motion: Bucket,
     motion_t: Option<f64>,
-    /// #478: what it says it is (`hello.device`: native, browser, phone …) and the group it joined with – facts a role's
-    /// filter tests (roles.rs)
     pub device: Option<String>,
     pub came: Option<String>,
-    /// #478: what its proof states (`hello.proof`, checked when it joined: token.rs `proof`) – none for a guest
     pub facts: Facts,
-    /// #478: the conductor put it in its role with a lock from above – it cannot leave by itself
     pub locked: bool,
-    /// #478: the roles it was last told it may take (a change is told again)
     offered: Option<Vec<ShowRole>>,
-    /// whether a conductor is in, as it was last told (a deck only; a change is told again)
     told_conductor: Option<bool>,
-    /// the cameras it was last told (a change is told again)
     told_cameras: Option<Vec<protocol::LiveCamera>>,
 }
 
@@ -98,14 +60,14 @@ impl Client {
 
     pub fn new(role: Role, group: Option<String>, nick: Option<String>, outbox: Arc<Outbox>, now: i64) -> Self {
         let bucket = Bucket { tokens: AUDIENCE_RATE, at: now, rate: AUDIENCE_RATE, burst: AUDIENCE_RATE };
+        let reader_story = Bucket { tokens: READER_STORY_BURST, at: now, rate: READER_STORY_RATE, burst: READER_STORY_BURST };
         let values = match role {
-            // a reader's phone holding a live camera streams its pose like a handheld
             Role::Handheld | Role::Reader => Bucket { tokens: POSE_BURST, at: now, rate: POSE_RATE, burst: POSE_BURST },
             _ => Bucket { tokens: VALUES_BURST, at: now, rate: VALUES_RATE, burst: VALUES_BURST },
         };
         let came = group.clone();
         let motion = Bucket { tokens: MOTION_BURST, at: now, rate: MOTION_RATE, burst: MOTION_BURST };
-        Client { role, group, nick, ready: false, outbox, key: String::new(), up: false, bucket, values, pose_t: None, motion, motion_t: None, device: None, came, facts: Facts::default(), locked: false, offered: None, told_conductor: None, told_cameras: None }
+        Client { role, group, nick, ready: false, outbox, key: String::new(), up: false, bucket, reader_story, values, pose_t: None, motion, motion_t: None, device: None, came, facts: Facts::default(), locked: false, offered: None, told_conductor: None, told_cameras: None }
     }
 }
 
@@ -113,7 +75,6 @@ impl Client {
 struct Bucket {
     tokens: f64,
     at: i64,
-    /// tokens per second, at most `burst`
     rate: f64,
     burst: f64,
 }
@@ -132,7 +93,6 @@ impl Bucket {
     }
 }
 
-/// A routed message kept for `resume`: who sent it to whom, and the message as it went out.
 #[derive(Debug)]
 struct Logged {
     seq: u64,
@@ -140,11 +100,9 @@ struct Logged {
     from: String,
     to: Option<To>,
     frame: Arc<Frame>,
-    /// #547: for the open vote's voters only (a vote with a filter) – tested when it is sent and when it is replayed
     voters: bool,
 }
 
-/// A client that left – its id can be taken again by a `resume` (its vote stays counted).
 #[derive(Debug)]
 struct Departed {
     role: Role,
@@ -153,14 +111,10 @@ struct Departed {
     at: i64,
 }
 
-/// Does `resume` carry the key of the client it names? An id proves nothing: ids are `c<n>`, and most roles need no token.
 fn proves(key: &str, resume: &Resume) -> bool {
     !key.is_empty() && resume.key.as_deref().is_some_and(|k| bool::from(key.as_bytes().ct_eq(k.as_bytes())))
 }
 
-/// Does a message from `from` addressed `to` reach the client `id` (role, group)? B.6: `to` narrows by role, group,
-/// client; missing = everyone the sender may reach – everyone else in the session. A client without a group never
-/// matches a group filter; a sender may address itself only by its client id.
 pub fn reaches(id: &str, role: Role, group: Option<&str>, from: &str, to: Option<&To>) -> bool {
     let Some(to) = to else { return id != from };
     if let Some(client) = &to.client {
@@ -172,8 +126,6 @@ pub fn reaches(id: &str, role: Role, group: Option<&str>, from: &str, to: Option
     to.role.is_none_or(|r| r == role) && to.group.as_deref().is_none_or(|g| group == Some(g))
 }
 
-/// #90: does a link of the tree take this message? The `up` end carries what is sent to the role `seat` and what passes on
-/// its own; a child's relay in its parent's session only what goes down a tree.
 fn link_takes(c: &Client, role_seat: bool, message: &Message) -> bool {
     match c.up {
         true => role_seat || passes_up(message),
@@ -181,28 +133,22 @@ fn link_takes(c: &Client, role_seat: bool, message: &Message) -> bool {
     }
 }
 
-/// #90: values and readiness pass up the tree without the child's conductor (SHOW.md §4: up are values, readiness, events).
 fn passes_up(m: &Message) -> bool {
     matches!(m, Message::DeckGraph(_) | Message::DeckValues(_) | Message::DeckSynced(_) | Message::MediaReady(_))
 }
 
-/// #90: what goes down a tree: rows, cells, events, the clock, the flash; `panic` because it is `panic`.
 fn goes_down(m: &Message) -> bool {
     matches!(m, Message::Seat(_) | Message::Cell(_) | Message::Story(_) | Message::Address(_) | Message::Tempo(_) | Message::Flash(_) | Message::Panic(_))
 }
 
-/// #90: what a child's relay may send its parent.
 fn comes_up(m: &Message) -> bool {
     passes_up(m) || matches!(m, Message::Story(_) | Message::SeatState(_) | Message::FlashReport(_) | Message::AddressAnswer(_) | Message::Ping(_))
 }
 
-/// Who a message reaches, as client ids.
 pub fn targets<'a>(clients: impl Iterator<Item = (&'a String, &'a Client)>, from: &str, to: Option<&To>) -> Vec<String> {
     clients.filter(|(id, c)| reaches(id, c.role, c.group.as_deref(), from, to)).map(|(id, _)| id.clone()).collect()
 }
 
-/// The kinds only the conductor (or the uplink, which carries the conductor's messages to the hosted relay) may send –
-/// B.6: "only conductor-role messages can change state".
 fn conductor_only(m: &Message) -> bool {
     matches!(
         m,
@@ -236,7 +182,6 @@ fn conductor_only(m: &Message) -> bool {
     )
 }
 
-/// The relay's own kinds: no client sends them, except the uplink (the hosted relay's messages come down through it).
 fn relay_only(m: &Message) -> bool {
     matches!(
         m,
@@ -250,7 +195,6 @@ fn relay_only(m: &Message) -> bool {
     )
 }
 
-/// Trim a nickname to 24 characters; empty or blocklisted (a case-insensitive substring) → none.
 pub fn clean_nick(nick: Option<&str>, blocklist: &[String]) -> Option<String> {
     let nick: String = nick?.trim().chars().filter(|c| !c.is_control()).take(NICK_MAX).collect();
     let lower = nick.to_lowercase();
@@ -260,7 +204,6 @@ pub fn clean_nick(nick: Option<&str>, blocklist: &[String]) -> Option<String> {
     Some(nick)
 }
 
-/// The string field `outlet` of a loose payload (cell, say, line, fx, colour, a B.5.2 action's body).
 fn outlet_of(p: &Loose) -> Option<String> {
     p.get("outlet").and_then(Value::as_str).map(str::to_owned)
 }
@@ -274,7 +217,6 @@ fn chapter_toon(chapter: &str) -> Option<&str> {
     Some(toon)
 }
 
-/// What `handle` asks the caller to do besides delivering: start the vote timer.
 #[derive(Debug, PartialEq, Eq)]
 pub enum After {
     Nothing,
@@ -286,53 +228,32 @@ pub struct Session {
     pub seq: u64,
     pub clients: HashMap<String, Client>,
     log: VecDeque<Logged>,
-    /// the highest seq dropped from the log – a resume from before it gets the snapshot
     trimmed: u64,
     departed: HashMap<String, Departed>,
     state: Option<State>,
     cells: HashMap<String, Cell>,
-    /// the last `media.preload` per outlet (#186: a reconnecting output resolves its cell's media ids with it)
     media: HashMap<String, MediaPreload>,
     say: HashMap<String, Loose>,
     pub vote: Option<OpenVote>,
-    /// relay time when the last client left (the session is kept for a resume, then pruned)
     pub empty_since: Option<i64>,
-    /// #188: every deck's being (its graph, its latest values) by client id
     decks: HashMap<String, DeckState>,
-    /// Hosted draft names are visible only through the per-client toon grant check.
     draft_sources: HashMap<String, protocol::DeckDraft>,
-    /// #188: who sent values to whom (sender, receiver)
     routes: BTreeSet<(String, String)>,
-    /// `deck.values` dropped over the rate
     pub dropped: u64,
-    /// #195: the last `scene.sync` (a deck that joins later gets it in its snapshot)
     sync: Option<SceneSync>,
-    /// #195: each deck's last `deck.synced` for it, by client id
     synced: HashMap<String, DeckSynced>,
-    /// #220: each deck's last `deck.quality` (its render level, scale, frame time), by client id – in presence
     quality: HashMap<String, DeckQuality>,
-    /// #321: the show clock's last anchor (every snapshot but a bridge's) and who sent it – the leader
     tempo: Option<Tempo>,
     leader: Option<String>,
-    /// #90: the last word per seat of this session's children, by seat id
     words: HashMap<String, SeatWord>,
-    /// #90: each seat's readout, by seat id
     seats: HashMap<String, SeatState>,
-    /// #90: the last flash (sent here or come down)
     flash: Option<Flash>,
-    /// #471: each deck's and sub conductor's last flash.report by its path, for a conductor that joins later
     reports: HashMap<String, protocol::FlashReport>,
-    /// #90: the parent's last word to this subtree
     parent_word: Option<SeatWord>,
-    /// #90: this session's link to its parent (`None`: it has none)
     parent_link: Option<bool>,
-    /// #478: the conductor's roles (roles.rs)
     roles: Vec<ShowRole>,
-    /// #517: the decks that asked for the readers' story (`deck.story`) and when they last did, by client id
     story_asks: HashMap<String, i64>,
-    /// #527: the reader who drives the session's story – the newest `reader.drive`; only its `story` goes on
     driver: Option<String>,
-    /// the live cameras and who holds each (cameras.rs)
     cameras: Cameras,
 }
 
@@ -342,13 +263,10 @@ impl Session {
         self.seq
     }
 
-    /// Stamp `seq` + `from`, deliver by `to`, not kept (a stream: a deck's MIDI outputs, #211). Returns the frame and
-    /// how many clients got it.
     fn deliver(&mut self, from: &str, envelope: Envelope) -> (u64, Option<To>, Arc<Frame>, usize) {
         self.deliver_to(from, envelope, false)
     }
 
-    /// `deliver`; with `voters` only to the open vote's voters (#547), whatever `to` says.
     fn deliver_to(&mut self, from: &str, mut envelope: Envelope, voters: bool) -> (u64, Option<To>, Arc<Frame>, usize) {
         envelope.seq = self.next_seq();
         envelope.from = from.to_owned();
@@ -360,7 +278,6 @@ impl Session {
         let t = Instant::now();
         let mut delivered = 0;
         for ((id, c), linked) in self.clients.iter().zip(linked) {
-            // the `up` end has no group: what passes up on its own goes past `to`
             let reached = if voters { self.is_voter(c) } else { reaches(id, c.role, c.group.as_deref(), from, to.as_ref()) || (c.up && passes) };
             if reached && linked && c.outbox.push(frame.clone(), t) {
                 delivered += 1;
@@ -369,12 +286,10 @@ impl Session {
         (seq, to, frame, delivered)
     }
 
-    /// Stamp `seq` + `from`, keep it for replay, deliver by `to`. Returns how many clients got it.
     pub fn publish(&mut self, from: &str, envelope: Envelope, now: i64) -> usize {
         self.publish_to(from, envelope, now, false)
     }
 
-    /// `publish`; with `voters` only to the open vote's voters (#547), and so when it is replayed.
     fn publish_to(&mut self, from: &str, envelope: Envelope, now: i64, voters: bool) -> usize {
         let (seq, to, frame, delivered) = self.deliver_to(from, envelope, voters);
         self.log.push_back(Logged { seq, t: now, from: from.to_owned(), to, frame, voters });
@@ -385,24 +300,20 @@ impl Session {
         delivered
     }
 
-    /// A relay-authored message routed like any other (and kept for replay): vote.open, vote.result.
     fn relay_publish(&mut self, message: Message, to: Option<To>, now: i64) -> usize {
         let mut e = Envelope::new("relay", message);
         e.to = to;
         self.publish("relay", e, now)
     }
 
-    /// #547: a relay-authored message to the open vote's voters and nobody else (kept for replay, tested again then).
     fn publish_voters(&mut self, message: Message, now: i64) -> usize {
         self.publish_to("relay", Envelope::new("relay", message), now, true)
     }
 
-    /// Does the logged message `l` reach client `id` (B.6 resume)? Its `to`, and a voters-only one only a voter (#547).
     fn replays(&self, l: &Logged, id: &str, c: &Client) -> bool {
         reaches(id, c.role, c.group.as_deref(), &l.from, l.to.as_ref()) && (!l.voters || self.is_voter(c))
     }
 
-    /// A relay-authored message to exactly one client, not kept (welcome, pong, error, snapshot, presence, tally).
     pub fn send_to(&mut self, id: &str, message: Message) {
         let seq = self.next_seq();
         let envelope = Envelope { seq, ..Envelope::new("relay", message).to(To::client(id)) };
@@ -415,13 +326,10 @@ impl Session {
         self.send_to(id, Message::Error(ProtocolError { code: code.into(), message: message.into() }));
     }
 
-    /// #478: the conductor's roles
     pub fn roles(&self) -> &[ShowRole] {
         &self.roles
     }
 
-    /// #478: every client the roles it may take, with how many are in each – only when that changed for it; a deck
-    /// also whether a conductor is in, when that changed for it (a rejoining deck whose conductor is gone waits)
     pub fn tell_roles(&mut self) {
         let here = self.clients.values().any(|c| matches!(c.role, Role::Conductor | Role::Uplink));
         let mut tell = vec![];
@@ -442,7 +350,6 @@ impl Session {
         }
     }
 
-    /// A client joins. #478: a group that is a role it may not take is not given (it joins in no role).
     pub fn join(&mut self, id: String, mut client: Client) {
         if client.draft_discovery() {
             client.group = None;
@@ -459,21 +366,17 @@ impl Session {
 
     pub fn leave(&mut self, id: &str, now: i64) {
         if let Some(c) = self.clients.remove(id) {
-            // #90: a child's relay went away: the seat stays, the parent sees it offline
             if let Some(seat) = c.group.as_ref().filter(|_| c.role == Role::Seat && !c.up) {
                 self.seats.entry(seat.clone()).or_default().online = Some(false);
             }
             self.departed.insert(id.to_owned(), Departed { role: c.role, group: c.group, key: c.key, at: now });
         }
-        // a deck that left takes its being and its routes along (it sends its graph again when it comes back)
         self.decks.remove(id);
         self.draft_sources.remove(id);
         self.story_asks.remove(id);
-        // #527: a driver that left frees the place (a resume claims again, relay.rs `Client::drive`)
         if self.driver.as_deref() == Some(id) {
             self.drive(None, now);
         }
-        // a holder that dropped keeps its camera, away, for its return
         if self.cameras.gone(id, now) {
             self.tell_cameras();
         }
@@ -481,7 +384,6 @@ impl Session {
         self.reports.remove(id);
         self.quality.remove(id);
         self.routes.retain(|(a, b)| a != id && b != id);
-        // the leader left: the last anchor stays (a line goes on), another deck may lead
         if self.leader.as_deref() == Some(id) {
             self.leader = None;
         }
@@ -494,17 +396,12 @@ impl Session {
         }
     }
 
-    /// #438: a `resume` with the client's key whose old link the relay has not seen go yet (QUIC to WebSocket and back): that
-    /// link is ended and the client counts as left, so `resume` gives the new link its id. Its own leave then finds another
-    /// link (`Relay::leave`). Without the key nothing happens to the client it names.
     pub fn take_over(&mut self, resume: &Resume, role: Role, now: i64) {
         let Some(old) = self.clients.get(&resume.client).filter(|c| c.role == role && proves(&c.key, resume)).map(|c| c.outbox.clone()) else { return };
         self.leave(&resume.client, now);
         old.end();
     }
 
-    /// A `resume { client, seq, key }`: may the client take its old id again (it left, same role, its key)? Then `Some(replay)` –
-    /// `replay` = whether the missed messages are still in the log (else it gets the snapshot).
     pub fn resume(&self, resume: &Resume, role: Role) -> Option<bool> {
         let d = self.departed.get(&resume.client)?;
         if d.role != role || !proves(&d.key, resume) {
@@ -513,17 +410,14 @@ impl Session {
         Some(resume.seq >= 0 && resume.seq as u64 >= self.trimmed)
     }
 
-    /// Every deck's being and latest values (the settle, doors/mod.rs).
     pub fn deck_states(&self) -> &HashMap<String, DeckState> {
         &self.decks
     }
 
-    /// The group a resumed client had (its QR's group stays unless the hello names another).
     pub fn departed_group(&self, id: &str) -> Option<String> {
         self.departed.get(id).and_then(|d| d.group.clone())
     }
 
-    /// The logged messages after `seq` that reach the client `id`, in order (B.6 resume).
     pub fn missed(&self, id: &str, after: u64) -> Vec<tokio_tungstenite::tungstenite::Utf8Bytes> {
         let Some(c) = self.clients.get(id) else { return vec![] };
         self.log
@@ -533,7 +427,6 @@ impl Session {
             .collect()
     }
 
-    /// Replay `missed` to the client (after its welcome).
     pub fn replay(&mut self, id: &str, after: u64) {
         let Some(c) = self.clients.get(id) else { return };
         let t = Instant::now();
@@ -542,9 +435,6 @@ impl Session {
         }
     }
 
-    /// May `c` vote in the open vote? #547: a vote with a filter (`where`) – every client that takes a role (decks too) sitting
-    /// in a listed group (none listed: any) that passes it with the facts the relay holds (roles.rs `facts`). Without one:
-    /// no groups – the audience; groups – audience, performers and musicians in them, never an output.
     fn is_voter(&self, c: &Client) -> bool {
         if c.draft_discovery() { return false; }
         let Some(v) = &self.vote else { return false };
@@ -556,22 +446,16 @@ impl Session {
         }
     }
 
-    /// The connected clients that may vote in the open vote.
     fn voter_ids(&self) -> Vec<String> {
         self.clients.iter().filter(|(_, c)| self.is_voter(c)).map(|(id, _)| id.clone()).collect()
     }
 
-    /// Has every connected voter cast (and is the countdown running – a held vote waits)? Then the vote closes
-    /// (owner 2026-11-01: "voting closed either every connected device voted or the timer is up").
     fn all_voted(&self) -> bool {
         let Some(v) = self.vote.as_ref().filter(|v| v.held_at.is_none()) else { return false };
         let ids = self.voter_ids();
         !ids.is_empty() && ids.iter().all(|id| v.casts.contains_key(id))
     }
 
-    /// What a client shows now (B.6 snapshot): the conductor (and the uplink) everything; an output / phone its own
-    /// outlet's cell and its group's last instruction; the audience the position without the story variables (no
-    /// spoilers); the open vote to the conductor (a voter's: `snapshot_of`).
     pub fn snapshot_for(&self, role: Role, group: Option<&str>) -> Snapshot {
         let all = matches!(role, Role::Conductor | Role::Uplink);
         let state = self.state.clone().map(|mut s| {
@@ -590,7 +474,6 @@ impl Session {
             (!picked.is_empty()).then_some(picked)
         }
         let bridge = role == Role::Bridge;
-        // #90: a child's relay finds its word and the clock, a conductor what came down to it and its seats
         let seat = if role == Role::Seat { group.and_then(|g| self.words.get(g).cloned()) } else if all { self.parent_word.clone() } else { None };
         Snapshot {
             state,
@@ -604,7 +487,6 @@ impl Session {
             tempo: if bridge { None } else { self.tempo.clone() },
             seat,
             seats: if all && !self.seats.is_empty() { Some(self.seats.clone()) } else { None },
-            // #471: a deck too – one that was not here when the flash went out takes it when it joins (unless left out)
             flash: if all || matches!(role, Role::Seat | Role::Output) { self.flash.clone() } else { None },
             reports: if all && !self.reports.is_empty() { Some(self.reports.clone()) } else { None },
             driver: self.driver_for(role),
@@ -612,8 +494,6 @@ impl Session {
         }
     }
 
-    /// Client `id`'s snapshot: what its role and group show (`snapshot_for`), and the open vote when it is a voter (#547: by
-    /// its facts, so a client that does not pass a vote's filter never hears it).
     pub fn snapshot_of(&self, id: &str) -> Snapshot {
         let Some(c) = self.clients.get(id) else { return Snapshot::default() };
         let mut snap = self.snapshot_for(c.role, c.group.as_deref());
@@ -623,20 +503,15 @@ impl Session {
         snap
     }
 
-    /// #527: the driving reader as a snapshot shows it – to a reader (also on a resume: lib.rs `join`) and the conductor
     pub fn driver_for(&self, role: Role) -> Option<String> {
         matches!(role, Role::Reader | Role::Conductor | Role::Uplink).then(|| self.driver.clone()).flatten()
     }
 
-    /// #527: `who` drives the session's story from now on (None: nobody) – every reader hears it, kept for a resume (the
-    /// reader before hears it was taken over, a newcomer that a claim would take over); the conductor sees it in presence
     fn drive(&mut self, who: Option<String>, now: i64) {
         self.driver.clone_from(&who);
         self.relay_publish(Message::ReaderDrive(protocol::ReaderDrive { driver: who }), Some(To::role(Role::Reader)), now);
     }
 
-    /// #195: the last `scene.sync`, if it reaches this client – the conductor (and the uplink) always, a deck of the
-    /// group `decks` when it went to every deck, a listed client by its id (`id`: known at the welcome).
     pub fn sync_for(&self, id: Option<&str>, role: Role, group: Option<&str>) -> Option<SceneSync> {
         let sync = self.sync.as_ref()?;
         let reaches = match &sync.decks {
@@ -647,8 +522,6 @@ impl Session {
         reaches.then(|| sync.clone())
     }
 
-    /// B.6 presence to the conductor(s): clients per group (phones and outputs; `-` = no group) and who is ready; each
-    /// link but the audience's (#223 – outbox.rs: round trip, rate, values replaced); each deck's render quality (#220).
     pub fn presence(&self) -> Presence {
         let mut groups: HashMap<String, i64> = HashMap::new();
         let mut ready = vec![];
@@ -658,7 +531,6 @@ impl Session {
             if !matches!(c.role, Role::Conductor | Role::Bridge | Role::Uplink | Role::Seat) {
                 *groups.entry(c.group.clone().unwrap_or_else(|| "-".into())).or_default() += 1;
             }
-            // #223: every link but the audience phones' (hundreds of them; they get cues, not streams)
             if c.role != Role::Audience && !c.up {
                 links.insert(id.clone(), c.outbox.quality());
             }
@@ -672,7 +544,6 @@ impl Session {
         let routes = self.routes.iter().map(|(from, to)| Route { from: from.clone(), to: to.clone() }).collect();
         let seats = (!self.seats.is_empty()).then(|| self.seats.clone());
         let who = Some(roles::who(self)).filter(|w| !w.is_empty());
-        // #527: the linked readers by name, and which one drives
         let readers: HashMap<String, protocol::Present> = self
             .clients
             .iter()
@@ -696,22 +567,22 @@ impl Session {
         ids
     }
 
-    /// One message from client `id`: authority, rate limit, fold into the snapshot, votes, the clock's lead, routing.
-    /// `lead` = ms added to `at` for timed kinds that come without one (B.6: 50 LAN, 150 hosted).
     pub fn handle(&mut self, id: &str, mut e: Envelope, now: i64, lead: i64) -> After {
-        // a camera without a pose for its release time returns to its owner (checked as messages come)
         if self.cameras.expire(now) {
             self.tell_cameras();
         }
         let Some(sender) = self.clients.get_mut(id) else { return After::Nothing };
         let role = sender.role;
-        // a camera holder's pose has its own bucket (`hand_pose`)
-        let pose = matches!(e.message, Message::HandPose(_));
-        if matches!(role, Role::Audience | Role::Reader) && !pose && !sender.bucket.take(now) {
-            self.error(id, "rate", "5 messages per second");
+        let exceeded = match (role, &e.message) {
+            (Role::Reader, Message::Story(_)) => (!sender.reader_story.take(now)).then_some(READER_STORY_RATE),
+            (Role::Audience | Role::Reader, Message::HandPose(_)) => None,
+            (Role::Audience | Role::Reader, _) => (!sender.bucket.take(now)).then_some(AUDIENCE_RATE),
+            _ => None,
+        };
+        if let Some(rate) = exceeded {
+            self.error(id, "rate", &format!("{rate} messages per second"));
             return After::Nothing;
         }
-        // Keep private draft messages inside this session, including if they carry a `to` or come from an uplink.
         match e.message {
             Message::DeckDraft(draft) => {
                 if matches!(role, Role::Musician | Role::Conductor) && sender.group.as_deref() == Some(DECKS) {
@@ -746,9 +617,6 @@ impl Session {
             self.child_says(id, e, now);
             return After::Nothing;
         }
-        // #90: a reader's whole say is its story events, and they are for the conductor (SHOW.md §7); #517: and for each
-        // deck whose ask stands (`deck.story`), one copy each, in order, not kept – nobody else. #527: one reader drives
-        // at a time – the newest claim (`reader.drive`) wins; another reader's story reaches nobody
         if role == Role::Reader {
             if self.camera_says(id, &e, now) {
                 return After::Nothing;
@@ -778,7 +646,6 @@ impl Session {
                 return After::Nothing;
             }
         }
-        // #469: a handheld's whole say is its pose, state and controls, and they are for the conductor (the editor)
         let from_hand = matches!(e.message, Message::HandPose(_) | Message::HandMotion(_) | Message::HandState(_) | Message::HandRecord(_) | Message::HandRecenter(_));
         if role == Role::Handheld {
             if !(from_hand || matches!(e.message, Message::Ping(_) | Message::Ready(_))) {
@@ -786,7 +653,6 @@ impl Session {
                 return After::Nothing;
             }
             if from_hand {
-                // #1214: its motion is for the decks too
                 if matches!(e.message, Message::HandMotion(_)) {
                     self.hand_motion(id, e, now);
                     return After::Nothing;
@@ -807,13 +673,11 @@ impl Session {
             self.error(id, "authority", "only a reader takes a camera");
             return After::Nothing;
         }
-        // #527: who drives is the relay's word to the readers; only a reader claims
         if matches!(e.message, Message::ReaderDrive(_)) {
             self.error(id, "authority", "only a reader drives the story");
             return After::Nothing;
         }
         let uplink = role == Role::Uplink;
-        // #478: a deck takes a role itself, and says its own name
         if !(role == Role::Conductor || uplink) {
             if let Message::Assign(a) = &e.message {
                 let a = a.clone();
@@ -849,7 +713,6 @@ impl Session {
             self.error(id, "authority", "only a deck streams a being");
             return After::Nothing;
         }
-        // #321: the show clock has one leader – the conductor whenever it sends, a deck while no other connected client leads
         if matches!(e.message, Message::Tempo(_)) {
             if matches!(role, Role::Audience | Role::Bridge) {
                 self.error(id, "authority", "only a deck or the conductor leads the show clock");
@@ -862,7 +725,6 @@ impl Session {
             }
         }
 
-        // B.6 clock: an effect without `at` happens `lead` ms from now, so every client can play it together
         let timed = matches!(
             e.message,
             Message::Cue(_)
@@ -883,7 +745,6 @@ impl Session {
         if let Message::Device(d) = &mut e.message {
             d.at = d.at.or(e.at);
         }
-        // the anchor's moment: its own, else the envelope's (a leader that sends none says "lead ms from now")
         if let Message::Tempo(t) = &mut e.message {
             t.at = t.at.or(e.at);
         }
@@ -901,7 +762,6 @@ impl Session {
             Message::Cell(c) => {
                 self.cells.insert(c.outlet.clone(), c.cell.clone());
                 if e.to.is_none() {
-                    // #90: `foyer/wall` is the outlet `wall` of the child in the seat `foyer`
                     e.to = Some(match c.outlet.split_once('/') {
                         Some((seat, _)) => To::role_group(Role::Seat, seat),
                         None => To::group(c.outlet.clone()),
@@ -954,10 +814,8 @@ impl Session {
                 let v = v.clone();
                 let groups = v.groups.clone();
                 self.vote = Some(OpenVote::new(v.clone(), now));
-                // the conductor(s) see the vote open too (a second screen, a reload: the panel follows the relay)
                 self.relay_publish(Message::VoteOpen(v.clone()), Some(To::role(Role::Conductor)), now);
                 match groups {
-                    // #547: a vote with a filter goes to its voters only – nobody hears it to ask "does this concern me"
                     _ if v.r#where.is_some() => {
                         self.publish_voters(Message::VoteOpen(v), now);
                     }
@@ -1022,7 +880,6 @@ impl Session {
                 self.tell_presence();
             }
             Message::Roles(r) => {
-                // #478: kept for the session (how many are in each is the relay's count), each client told what it may take
                 self.roles = r.roles.iter().map(|x| ShowRole { here: None, ..x.clone() }).collect();
                 self.tell_roles();
             }
@@ -1033,8 +890,6 @@ impl Session {
                 self.tell_presence();
             }
             Message::MediaReady(m) => {
-                // #186: an output's preload answer – ready (for presence) once nothing is missing; the details to the
-                // conductor (its ready light per outlet)
                 let complete = m.missing.is_empty();
                 if let Some(c) = self.clients.get_mut(id) {
                     c.ready = complete;
@@ -1055,14 +910,12 @@ impl Session {
             }
             Message::DeckValues(_) => self.deck_values(id, e, now),
             Message::HandView(_) => {
-                // #469: the editor's word to its phones – kept in the log, so a phone that resumes has the latest
                 if e.to.is_none() {
                     e.to = Some(To::role(Role::Handheld));
                 }
                 self.publish(id, e, now);
             }
             Message::Tempo(t) => {
-                // #321: kept for the snapshot (a deck joining later follows at once), to everyone else
                 self.tempo = Some(t.clone());
                 self.leader = Some(id.to_owned());
                 self.publish(id, e, now);
@@ -1092,8 +945,6 @@ impl Session {
                 self.scene_sync(id, e, sync, now);
             }
             Message::DeckSynced(d) => {
-                // #195: a deck's answer – kept for the conductor's snapshot (when it answers the sync the relay keeps),
-                // ready in presence once everything is there; to the conductor
                 let ready = d.state == SyncState::Ready;
                 if self.sync.as_ref().is_none_or(|s| s.scene == d.scene) {
                     self.synced.insert(id.to_owned(), d.clone());
@@ -1108,31 +959,24 @@ impl Session {
                 }
             }
             Message::DeckQuality(q) => {
-                // #220: kept, not logged or forwarded – the conductor sees it in presence (sent again when it changed;
-                // a deck reports at most every 2 s unless its level changes)
                 if self.quality.get(id) != Some(q) {
                     self.quality.insert(id.to_owned(), q.clone());
                     self.tell_presence();
                 }
             }
             Message::DeckMidi(_) => {
-                // #211: a deck's parameters as MIDI – to the conductor (and `to`), in order, never replayed
                 if e.to.is_none() {
                     e.to = Some(To::role(Role::Conductor));
                 }
                 self.deliver(id, e);
             }
             Message::DeckListen(_) | Message::DeckEvents(_) => {
-                // #442: a deck's far asks and the events answering them – to `to` (the decks' group, one subscriber), in
-                // order, never logged or replayed; the relay reads no address
                 if e.to.is_none() {
                     e.to = Some(To::group(DECKS));
                 }
                 self.deliver(id, e);
             }
             Message::DeckStory(_) => {
-                // #517: a deck's playing scene listens to the readers' story: the ask stands until it lapses (`LAPSE_MS`)
-                // or the deck leaves; it goes nowhere
                 if self.clients.get(id).is_some_and(|c| c.group.as_deref() == Some(DECKS)) {
                     self.story_asks.insert(id.to_owned(), now);
                 } else {
@@ -1140,8 +984,6 @@ impl Session {
                 }
             }
             Message::React(_) | Message::Pickup(_) | Message::Devices(_) | Message::DeviceIn(_) => {
-                // to the conductor (B.6: pickups are checked against the API there, like the reader does – TODO with
-                // the session API; reacts feed its meter; device input is mapped to actions there)
                 if e.to.is_none() {
                     e.to = Some(To::role(Role::Conductor));
                 }
@@ -1154,8 +996,6 @@ impl Session {
         After::Nothing
     }
 
-    /// #188: a deck's values – over the rate: dropped; folded into its state; delivered (not logged) to the
-    /// conductor(s) and to `to`; a new sender → receiver pair is a new route (presence).
     fn deck_values(&mut self, id: &str, mut e: Envelope, now: i64) {
         let Some(c) = self.clients.get_mut(id) else { return };
         if !c.values.take(now) {
@@ -1180,7 +1020,6 @@ impl Session {
         let t = Instant::now();
         let mut new_route = false;
         for (cid, c) in &self.clients {
-            // #90: up the tree as well; a route is between this session's own clients
             if c.up {
                 c.outbox.push(frame.clone(), t);
                 continue;
@@ -1198,9 +1037,6 @@ impl Session {
         }
     }
 
-    /// a reader's camera words – Some: handled. A claim (refused when the camera's filter does not admit the phone,
-    /// or a resume another phone overtook), Leave; and while it holds a camera its pose, state, Recenter and Record go to
-    /// the conductor and the decks (an external pose source of deck-space's camera), and #1214 its motion samples too.
     fn camera_says(&mut self, id: &str, e: &Envelope, now: i64) -> bool {
         match &e.message {
             Message::CameraClaim(c) => {
@@ -1218,7 +1054,6 @@ impl Session {
                         }
                     }
                     Err(Refused::Unknown) => self.error(id, "camera", "no such camera"),
-                    // it learns who holds it now from the list, told again
                     Err(Refused::TakenOver) => {
                         if let Some(c) = self.clients.get_mut(id) {
                             c.told_cameras = None;
@@ -1238,7 +1073,6 @@ impl Session {
                 let pose = matches!(e.message, Message::HandPose(_));
                 let held = if pose { self.cameras.pose(id, now).is_some() } else { self.cameras.held_by(id).is_some() };
                 if !held {
-                    // a phone that holds no camera (any more): its pose goes nowhere, quietly – a take-over races its stream
                     return true;
                 }
                 let to = self.decks_and_conductors();
@@ -1255,8 +1089,6 @@ impl Session {
                 }
                 true
             }
-            // #1214: the phone that holds a camera sends its motion the way it sends its pose. A reader without a
-            // camera falls through to the reader branch's refusal, so U11's rule still names it.
             Message::HandMotion(_) => {
                 if self.cameras.held_by(id).is_none() {
                     return false;
@@ -1268,8 +1100,6 @@ impl Session {
         }
     }
 
-    /// the conductor's camera words – true: handled. Its cameras, a forced assignment (the forced phone gets its
-    /// camera's flash), a flash to a camera's holder (kept for the next).
     fn conductor_cameras(&mut self, id: &str, m: &Message, now: i64) -> bool {
         match m {
             Message::Cameras(c) => {
@@ -1308,8 +1138,6 @@ impl Session {
         true
     }
 
-    /// every client the cameras it sees, with who holds each – only when that changed for it: the conductor every
-    /// camera with its filter, a deck every camera, a reader those it may take.
     pub fn tell_cameras(&mut self) {
         let mut tell = vec![];
         for (id, c) in &self.clients {
@@ -1332,7 +1160,6 @@ impl Session {
         }
     }
 
-    /// #469 a pose is 3 + 4 finite numbers (else refused) newer than this client's last and within its rate
     fn fresh_pose(&mut self, id: &str, e: &Envelope, now: i64) -> bool {
         let Message::HandPose(p) = &e.message else { return false };
         let finite = |v: &[f64], n: usize| v.len() == n && v.iter().all(|x| x.is_finite());
@@ -1352,16 +1179,12 @@ impl Session {
         true
     }
 
-    /// #469: a handheld's pose – not 3 + 4 finite numbers: refused; not newer than its last one (a datagram overtaken)
-    /// or over the rate: dropped; to the conductor(s), latest wins (outbox.rs), never logged.
     fn hand_pose(&mut self, id: &str, e: Envelope, now: i64) {
         if self.fresh_pose(id, &e, now) {
             self.deliver(id, e);
         }
     }
 
-    /// #1214: a handheld's motion – malformed: refused; not newer than its last or over the rate: dropped; to every deck
-    /// and conductor, latest wins (outbox.rs), never logged.
     fn hand_motion(&mut self, id: &str, e: Envelope, now: i64) {
         let Message::HandMotion(m) = &e.message else { return };
         if !m.well_formed() {
@@ -1383,15 +1206,12 @@ impl Session {
         }
     }
 
-    /// who takes a phone's stream: the conductors (and the link up) and every deck, in id order
     fn decks_and_conductors(&self) -> Vec<String> {
         let mut ids: Vec<String> = self.clients.iter().filter(|(_, c)| matches!(c.role, Role::Conductor | Role::Uplink | Role::Output | Role::Performer | Role::Musician)).map(|(k, _)| k.clone()).collect();
         ids.sort();
         ids
     }
 
-    /// #90: a child's relay (role `seat`, its group the seat's id) said something: to this session's conductor(s), `from` a
-    /// path that starts with the seat. What is kept is kept per seat. Never touches this session's own decks or clock.
     fn child_says(&mut self, id: &str, mut e: Envelope, now: i64) {
         if !comes_up(&e.message) {
             self.error(id, "authority", &format!("a seat does not send {}", e.message.kind()));
@@ -1416,7 +1236,6 @@ impl Session {
                 self.publish(&from, e, now);
                 self.tell_presence();
             }
-            // not folded (a deck's being is this session's own), and never logged: a stream
             Message::DeckValues(_) => {
                 self.deliver(&from, e);
             }
@@ -1426,8 +1245,6 @@ impl Session {
         }
     }
 
-    /// #90: a message that came down the link from the parent's relay: to this session's conductor(s) and nobody else – what
-    /// comes of it is theirs to decide (the word, the lock, the own clock). What must survive a reboot is kept.
     pub fn parent_says(&mut self, mut e: Envelope, now: i64) {
         match &e.message {
             Message::Seat(w) => self.parent_word = Some(w.clone()),
@@ -1438,19 +1255,15 @@ impl Session {
         self.publish(protocol::PARENT, e, now);
     }
 
-    /// #90: the parent's last word to this subtree.
     pub fn parent_word(&self) -> Option<&SeatWord> {
         self.parent_word.as_ref()
     }
 
-    /// #90: the parent link came up or went away. Nothing else happens: whoever plays keeps playing.
     pub fn parent_online(&mut self, online: bool) {
         self.parent_link = Some(online);
         self.tell_presence();
     }
 
-    /// #195: the conductor's push – logged and kept (the snapshot of a deck that joins later), the decks' answers to the
-    /// one before forgotten; to the group `decks`, or one copy per listed client id. An explicit `to` is kept as it is.
     fn scene_sync(&mut self, from: &str, mut e: Envelope, sync: SceneSync, now: i64) {
         let list = |v: &Option<Vec<String>>, none: &str| v.as_ref().map_or_else(|| none.to_string(), |v| v.join(","));
         tracing::info!(
@@ -1488,8 +1301,6 @@ impl Session {
         }
     }
 
-    /// B.6 cue: "the relay splits actions per outlet → `to`". A B.5.2 action is `{ <verb>: { outlet, … } }` (or a
-    /// flat `{ outlet, … }`); actions per outlet go to that outlet's group, actions without one to everyone.
     fn split_cue(&mut self, from: &str, e: &Envelope, cue: Cue, now: i64) {
         let mut by_outlet: Vec<(Option<String>, Vec<Loose>)> = vec![];
         for action in cue.actions {
@@ -1522,8 +1333,6 @@ impl Session {
         }
     }
 
-    /// B.6 assign: move a client to another group – it gets the assign and its new snapshot; the conductor presence.
-    /// #478: "" = no group (no role); `lock` from the conductor holds it there (a lock from above), any other assign frees it.
     fn assign(&mut self, a: &Assign) {
         let Some(c) = self.clients.get_mut(&a.client) else { return };
         c.group = (!a.group.is_empty()).then(|| a.group.clone());
@@ -1535,7 +1344,6 @@ impl Session {
         self.tell_roles();
     }
 
-    /// #478: a deck's own `assign` – itself, into a role it may take or none, unless the conductor locked it
     fn take_role(&mut self, id: &str, a: &Assign) {
         let Some(c) = self.clients.get(id) else { return };
         match roles::refusal(self, id, c, &a.client, &a.group, a.lock) {
@@ -1544,9 +1352,6 @@ impl Session {
         }
     }
 
-    /// Every 250 ms while a vote is open: the tally to the conductor (with the counts per group and how many devices
-    /// are expected) and – when the vote shows it – to each voter who has voted, never before (owner 2026-11-01); closes
-    /// the vote when its countdown ran out or every connected voter has cast. Returns whether a vote is still open.
     pub fn tick(&mut self, now: i64) -> bool {
         let Some(v) = &self.vote else { return false };
         if v.expired(now) || self.all_voted() {
@@ -1697,7 +1502,6 @@ mod tests {
         assert!(ask(&mut r, "a1", destination, 6_000).is_empty(), "a departed deck disappears");
     }
 
-    /// a deck is told whether a conductor is in – when it joins, when the conductor leaves and comes back; the phones are not
     #[test]
     fn decks_hear_whether_a_conductor_is_in() {
         let told = |r: &mut Room, id: &str| r.inbox(id).into_iter().filter_map(|e| if let Message::Roles(x) = e.message { Some(x.conductor) } else { None }).collect::<Vec<_>>();
@@ -1716,7 +1520,6 @@ mod tests {
         assert_eq!(told(&mut r, "outR"), [Some(true)], "a conductor is back");
     }
 
-    /// the cameras each client was last told, by client id
     fn cams(r: &mut Room, id: &str) -> Vec<Vec<protocol::LiveCamera>> {
         r.inbox(id).into_iter().filter_map(|e| if let Message::Cameras(c) = e.message { Some(c.cameras) } else { None }).collect()
     }
@@ -1725,9 +1528,6 @@ mod tests {
         r.s.cameras.holder(id).map(str::to_owned)
     }
 
-    /// one holder per camera – the newest claim wins and the holder before hears it; the filter refuses; a dropped
-    /// holder keeps the camera (away) and takes it again by its key, unless someone claimed it meanwhile; its pose reaches
-    /// the conductor and the decks only while it holds a camera; the conductor forces and flashes.
     #[test]
     fn a_camera_has_one_holder_who_comes_back_by_its_key() {
         let mut r = room();
@@ -1756,7 +1556,6 @@ mod tests {
         r.send("ben", claim("scene:duet", "kb", false), 5);
         assert_eq!(cams(&mut r, "maya").last().unwrap()[0].holder.as_deref(), Some("ben"), "taken over: the holder before hears it");
 
-        // the pose: only the holder's, to the conductor and the decks
         let pose = |t: f64| Message::HandPose(protocol::HandPose { t, p: vec![0.0, 1.5, 0.0], q: vec![0.0, 0.0, 0.0, 1.0] });
         r.drain();
         r.send("maya", pose(1.0), 6);
@@ -1771,7 +1570,6 @@ mod tests {
         assert!(r.inbox("ben").iter().all(|e| !matches!(&e.message, Message::Error(x) if x.code == "rate")), "a pose stream is not the 5 / s bucket");
         assert!(r.kinds("a1").is_empty() && r.kinds("maya").is_empty());
 
-        // Take it back; then maya drops: the camera stays hers, away, and her reload takes it again by its key
         r.send("maya", claim("scene:duet", "km", false), 20);
         r.drain();
         r.s.leave("maya", 21);
@@ -1780,7 +1578,6 @@ mod tests {
         r.add("maya2", Role::Reader, None);
         r.send("maya2", claim("scene:duet", "km", true), 22);
         assert_eq!(holder_of(&r, "scene:duet").as_deref(), Some("maya2"), "back by itself, no question");
-        // she drops again; ben claims meanwhile; her return is refused and she hears who holds it
         r.s.leave("maya2", 23);
         r.send("ben", claim("scene:duet", "kb", false), 24);
         r.add("maya3", Role::Reader, None);
@@ -1789,13 +1586,11 @@ mod tests {
         assert_eq!(holder_of(&r, "scene:duet").as_deref(), Some("ben"));
         assert_eq!(cams(&mut r, "maya3").last().unwrap()[0].holder.as_deref(), Some("ben"), "told again: taken over");
 
-        // the conductor flashes (kept for the next holder) and forces ben onto the crew camera
         let flash = Message::CameraFlash(protocol::CameraFlash { camera: "scene:duet > shot:crew".into(), settings: serde_json::from_str(r#"{"label":"Crew"}"#).unwrap() });
         r.send("cond", flash, 26);
         r.send("cond", Message::CameraForce(protocol::CameraForce { client: "ben".into(), camera: "scene:duet > shot:crew".into(), r#where: None }), 27);
         assert_eq!((holder_of(&r, "scene:duet"), holder_of(&r, "scene:duet > shot:crew").as_deref()), (None, Some("ben")));
         assert!(r.kinds("ben").contains(&"camera.flash"), "the forced phone hears what it now is");
-        // a show row's camera word names no phone: the relay picks the one holding another camera that passes the filter
         let phone = Some(protocol::Filter { device: Some("phone".into()), ..Default::default() });
         r.send("cond", Message::CameraForce(protocol::CameraForce { client: String::new(), camera: "scene:duet".into(), r#where: phone }), 27);
         assert!(r.inbox("cond").iter().any(|e| matches!(&e.message, Message::Error(x) if x.code == "camera")), "nobody says it is a phone");
@@ -1808,7 +1603,6 @@ mod tests {
         assert!(r.inbox("outL").iter().any(|e| matches!(&e.message, Message::Error(x) if x.code == "authority")), "only a reader takes a camera");
     }
 
-    /// #469: a handheld talks to the editor (the conductor) only; its newest pose wins, a late or malformed one never passes
     #[test]
     fn a_handheld_talks_to_the_conductor_and_hears_its_view() {
         let mut r = room();
@@ -1816,8 +1610,8 @@ mod tests {
         r.drain();
         let pose = |t: f64, p: Vec<f64>| Message::HandPose(protocol::HandPose { t, p, q: vec![0.0, 0.0, 0.0, 1.0] });
         r.send("hand", pose(10.0, vec![0.0, 1.5, 0.0]), 1);
-        r.send("hand", pose(5.0, vec![9.0, 9.0, 9.0]), 2); // late
-        r.send("hand", pose(20.0, vec![0.0, 1.5]), 3); // malformed
+        r.send("hand", pose(5.0, vec![9.0, 9.0, 9.0]), 2);
+        r.send("hand", pose(20.0, vec![0.0, 1.5]), 3);
         r.send("hand", Message::HandRecord(protocol::HandRecord { on: true }), 4);
         let got = r.inbox("cond");
         assert_eq!(got.iter().map(|e| e.message.kind()).collect::<Vec<_>>(), ["hand.pose", "hand.record"]);
@@ -1838,8 +1632,6 @@ mod tests {
         assert!(r.kinds("a1").is_empty());
     }
 
-    /// #1214: a phone's motion reaches every deck and the conductor, the newest waiting one wins, a late one is dropped,
-    /// a state other than live arrives in order, and only a handheld (it joined with a token) sends it
     #[test]
     fn a_phone_s_motion_reaches_the_decks_and_only_a_handheld_sends_it() {
         let mut r = room();
@@ -1861,8 +1653,8 @@ mod tests {
         }
         assert!(r.kinds("a1").is_empty() && r.kinds("maya").is_empty() && r.kinds("bridge").is_empty(), "nobody else hears the phone");
 
-        r.send("hand", live(9.0, 9.0), 3); // late
-        r.send("hand", live(11.0, 9.0), 4); // not newer
+        r.send("hand", live(9.0, 9.0), 3);
+        r.send("hand", live(11.0, 9.0), 4);
         assert!(r.kinds("outL").is_empty(), "a stale sample is dropped");
         r.send("hand", Message::HandMotion(protocol::HandMotion { t: 12.0, status: protocol::MotionStatus::Live, v: vec![0.0; 3] }), 5);
         r.send("hand", Message::HandMotion(protocol::HandMotion { t: 13.0, status: protocol::MotionStatus::Denied, v: vec![0.0; 10] }), 5);
@@ -1870,14 +1662,12 @@ mod tests {
         assert_eq!(r.inbox("hand").iter().filter(|e| matches!(&e.message, Message::Error(x) if x.code == "motion")).count(), 3, "malformed: refused");
         assert!(r.kinds("outL").is_empty());
 
-        // denied is a word that must arrive: in order behind the sample before it, not merged away
         r.send("hand", live(14.0, 0.1), 6);
         r.send("hand", Message::HandMotion(protocol::HandMotion { t: 15.0, status: protocol::MotionStatus::Denied, v: vec![] }), 7);
         let got: Vec<_> = r.inbox("outL").iter().filter_map(motion).collect();
         assert_eq!(got, [(14.0, protocol::MotionStatus::Live, Some(0.1)), (15.0, protocol::MotionStatus::Denied, None)]);
         assert!(r.s.log.iter().all(|l| !l.frame.text.as_str().contains("hand.motion")), "motion is never logged");
 
-        // a role without the handheld's token is refused
         for who in ["maya", "a1", "outL", "cond"] {
             r.drain();
             r.send(who, live(100.0, 0.0), 8);
@@ -1885,7 +1675,6 @@ mod tests {
             assert!(r.kinds("outR").is_empty() && r.kinds("perf").is_empty(), "{who}'s motion reaches no deck");
         }
 
-        // over 60 / s: dropped, counted
         r.drain();
         let before = r.s.dropped;
         for i in 0..40 {
@@ -1901,7 +1690,6 @@ mod tests {
         r.add("ben", Role::Reader, None);
         r.drain();
         let live = |t: f64, x: f64| Message::HandMotion(protocol::HandMotion { t, status: protocol::MotionStatus::Live, v: vec![x, 9.8, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0] });
-        // a reader that holds nothing is refused, as U11 says
         r.send("maya", live(5.0, 0.9), 1);
         assert!(r.inbox("maya").iter().any(|e| matches!(&e.message, Message::Error(x) if x.code == "authority")), "no camera: no motion");
         assert!(r.kinds("outL").is_empty());
@@ -1923,11 +1711,9 @@ mod tests {
                 .collect();
             assert_eq!(heard, [(11.0, 0.7)], "{who}: the newest waiting sample");
         }
-        // a state has no channels and still arrives
         r.send("maya", Message::HandMotion(protocol::HandMotion { t: 12.0, status: protocol::MotionStatus::Denied, v: vec![] }), 6);
         assert!(r.inbox("outL").iter().any(|e| matches!(&e.message, Message::HandMotion(m) if m.status == protocol::MotionStatus::Denied && m.v.is_empty())));
 
-        // another reader, holding nothing, is refused
         r.drain();
         r.send("ben", live(13.0, 0.0), 7);
         assert!(r.inbox("ben").iter().any(|e| matches!(&e.message, Message::Error(x) if x.code == "authority")), "ben holds no camera");
@@ -1947,23 +1733,81 @@ mod tests {
     }
 
     #[test]
-    fn a_reader_sends_its_story_to_the_conductor_and_is_limited_like_the_audience() {
+    fn reader_question_burst_reaches_the_conductor_and_asked_deck_in_order() {
+        let mut r = room();
+        r.add("phone", Role::Reader, None);
+        r.add("asks", Role::Musician, Some(DECKS));
+        r.send("phone", drive(), 0);
+        r.send("asks", Message::DeckStory(protocol::Empty {}), 0);
+        r.drain();
+        let burst = [
+            ("catpope-1-reveal", "showTextBox"),
+            ("catpope-2-question-entry", "label"),
+            ("catpope-2-question-answer-1", "addChoice"),
+            ("catpope-2-question-answer-2", "addChoice"),
+            ("catpope-2-question-show", "showChoices"),
+            ("stay", "label"),
+            ("stayed", "showMessage"),
+            ("stay-end", "divert"),
+            ("end", "label"),
+            ("catpope-2-question-skip", "divert"),
+            ("catpope-2-question-end", "label"),
+        ];
+        for (id, kind) in burst {
+            let event = serde_json::json!({"id": id, "type": kind}).as_object().unwrap().clone();
+            r.send("phone", Message::Story(event), 1000);
+        }
+        for recipient in ["cond", "asks"] {
+            let received: Vec<(String, String)> = r.inbox(recipient).into_iter().filter_map(|envelope| match envelope.message {
+                Message::Story(event) => Some((event["id"].as_str().unwrap().to_string(), event["type"].as_str().unwrap().to_string())),
+                _ => None,
+            }).collect();
+            assert_eq!(received, burst.map(|(id, kind)| (id.to_string(), kind.to_string())), "{recipient}");
+        }
+        assert!(r.inbox("phone").iter().all(|e| !matches!(&e.message, Message::Error(x) if x.code == "rate")));
+        assert!(r.kinds("outL").is_empty());
+    }
+
+    #[test]
+    fn reader_story_and_control_budgets_are_independent_and_bounded() {
         let mut r = room();
         r.add("phone", Role::Reader, None);
         r.send("phone", drive(), 0);
         r.drain();
-        let story = || Message::Story(loose(r#"{ "type": "showMessage", "id": "ch3.start" }"#));
-        r.send("phone", story(), 1);
-        assert_eq!(r.kinds("cond"), ["story"]);
-        assert!(r.kinds("outL").is_empty(), "the outlets do not hear a reader");
-        for _ in 0..AUDIENCE_RATE as i32 {
-            r.send("phone", story(), 2);
+        for _ in 0..5 {
+            r.send("phone", Message::Ping(protocol::Ping { t0: 1 }), 1_000);
         }
-        assert!(r.inbox("phone").iter().any(|e| matches!(&e.message, Message::Error(x) if x.code == "rate")));
+        assert_eq!(r.kinds("phone"), ["pong"; 5]);
+        r.send("phone", Message::Ping(protocol::Ping { t0: 1 }), 1_000);
+        assert!(matches!(&r.inbox("phone")[0].message, Message::Error(x) if x.code == "rate"));
+
+        let story = || Message::Story(loose(r#"{ "type": "showMessage", "id": "ch3.start" }"#));
+        for _ in 0..16 {
+            r.send("phone", story(), 1_000);
+        }
+        assert_eq!(r.kinds("cond"), ["story"; 16]);
+        assert!(r.kinds("phone").is_empty());
+        assert!(r.kinds("outL").is_empty());
+        for _ in 0..4 {
+            r.send("phone", story(), 1_000);
+        }
+        assert!(r.kinds("cond").is_empty());
+        let refused = r.inbox("phone");
+        assert_eq!(refused.len(), 4);
+        assert!(refused.iter().all(|e| matches!(&e.message, Message::Error(x) if x.code == "rate")));
+        r.send("phone", story(), 1_083);
+        assert!(r.kinds("cond").is_empty());
+        assert!(matches!(&r.inbox("phone")[0].message, Message::Error(x) if x.code == "rate"));
+        r.send("phone", story(), 1_084);
+        assert_eq!(r.kinds("cond"), ["story"]);
+        assert!(r.kinds("phone").is_empty());
+
+        r.send("phone", Message::Ping(protocol::Ping { t0: 1 }), 1_084);
+        assert!(matches!(&r.inbox("phone")[0].message, Message::Error(x) if x.code == "rate"));
+        r.send("phone", Message::Ping(protocol::Ping { t0: 1 }), 1_200);
+        assert_eq!(r.kinds("phone"), ["pong"]);
     }
 
-    /// #517: a reader's joinScene reaches the deck that asked (`deck.story`) besides the conductor – not a deck that did not
-    /// ask, not the outlets; an ask lapses after `LAPSE_MS` and goes with its deck; only a deck asks
     #[test]
     fn a_reader_s_story_reaches_the_decks_that_asked() {
         let mut r = room();
@@ -1983,7 +1827,6 @@ mod tests {
         assert_eq!(r.kinds("cond"), ["story"], "the conductor still hears it");
         assert!(r.kinds("quiet").is_empty(), "a deck that did not ask gets nothing");
         assert!(r.kinds("outL").is_empty() && r.kinds("a1").is_empty());
-        // the ask lapses unless asked again
         let lapse = protocol::LAPSE_MS as i64;
         r.send("phone", join(), lapse - 1);
         assert_eq!(r.kinds("asks"), ["story"]);
@@ -1992,7 +1835,6 @@ mod tests {
         r.send("asks", Message::DeckStory(protocol::Empty {}), lapse + 2);
         r.send("phone", join(), lapse + 1000);
         assert_eq!(r.kinds("asks"), ["story"], "asked again");
-        // only a deck asks; a deck that left takes its ask along
         r.send("a1", Message::DeckStory(protocol::Empty {}), lapse + 2000);
         assert!(r.inbox("a1").iter().any(|e| matches!(&e.message, Message::Error(x) if x.code == "authority")));
         r.s.leave("asks", lapse + 3000);
@@ -2006,14 +1848,10 @@ mod tests {
         Message::ReaderDrive(protocol::ReaderDrive::default())
     }
 
-    /// the drivers the reader `id` heard (`reader.drive`), in order – None: nobody drives
     fn drivers(r: &mut Room, id: &str) -> Vec<Option<String>> {
         r.inbox(id).into_iter().filter_map(|e| if let Message::ReaderDrive(d) = e.message { Some(d.driver) } else { None }).collect()
     }
 
-    /// #527: one reader drives at a time. A reader joins without driving – its story reaches nobody; the newest claim
-    /// drives, the reader before hears it was taken over and its later story reaches nobody; the driver leaves → nobody
-    /// drives, in presence and to the readers
     #[test]
     fn the_newest_reader_drives_and_the_one_before_reaches_nobody() {
         let mut r = room();
@@ -2024,13 +1862,11 @@ mod tests {
         r.send("asks", Message::DeckStory(protocol::Empty {}), 0);
         r.drain();
         let join = || Message::Story(loose(r#"{ "type": "joinScene", "params": { "characters": [{ "character": "catpope" }] }, "id": "e1" }"#));
-        // unclaimed: nobody hears it, and it is no error
         r.send("first", join(), 10);
         assert!(r.kinds("cond").is_empty() && r.kinds("asks").is_empty(), "an unclaimed reader's story reaches nobody");
         assert!(r.kinds("first").is_empty());
         assert_eq!(r.s.presence().driver, None);
         assert_eq!(r.s.snapshot_for(Role::Reader, None).driver, None);
-        // the first claims: every reader hears who drives, its story goes on
         r.send("first", drive(), 1000);
         assert_eq!(drivers(&mut r, "first"), [Some("first".to_string())]);
         assert_eq!(drivers(&mut r, "second"), [Some("first".to_string())], "a newcomer knows a claim would take over");
@@ -2039,7 +1875,6 @@ mod tests {
         r.send("first", join(), 1100);
         assert_eq!(r.kinds("cond"), ["story"]);
         assert_eq!(r.kinds("asks"), ["story"]);
-        // the second claims: the first hears it was taken over; its later story reaches nobody, the second's goes on
         r.send("second", drive(), 2000);
         assert_eq!(drivers(&mut r, "first"), [Some("second".to_string())], "taken over");
         assert_eq!(drivers(&mut r, "second"), [Some("second".to_string())]);
@@ -2053,14 +1888,12 @@ mod tests {
         r.send("second", join(), 2200);
         assert_eq!((r.kinds("cond"), r.kinds("asks")), (vec!["story"], vec!["story"]));
         assert!(r.kinds("outL").is_empty() && r.kinds("a1").is_empty(), "nobody else hears who drives");
-        // the one before does not take the place back by its story; the driver leaves → nobody drives
         r.s.leave("second", 3000);
         assert_eq!(drivers(&mut r, "first"), [None]);
         assert_eq!(r.s.presence().driver, None, "presence shows no driver");
         assert!(r.inbox("cond").iter().any(|e| matches!(&e.message, Message::Presence(p) if p.driver.is_none() && p.readers.as_ref().is_some_and(|x| x.len() == 1))));
         r.send("first", join(), 3100);
         assert!(r.kinds("cond").is_empty(), "nobody drives: nobody hears");
-        // a non-driver leaving changes nothing; only a reader claims
         r.send("first", drive(), 4000);
         r.add("third", Role::Reader, None);
         r.drain();
@@ -2115,8 +1948,6 @@ mod tests {
         Message::Tempo(Tempo { bpm, per_bar: 4, beat: 8.0, running: true, at, domain: None })
     }
 
-    /// #321: the show clock's anchor – the lead when it comes without a moment, everyone else gets it, the snapshot keeps
-    /// it (a deck joining later follows at once); a bridge and the audience never send it
     #[test]
     fn the_show_clocks_anchor_is_scheduled_kept_and_routed() {
         let mut r = room();
@@ -2130,7 +1961,6 @@ mod tests {
         assert_eq!(r.kinds("cond"), ["tempo"]);
         assert_eq!(r.kinds("a1"), ["tempo"], "phones follow the show too");
         assert!(r.inbox("d1").is_empty(), "not back to the leader");
-        // a leader's own moment stays
         r.send("d1", tempo(130.0, Some(5_000)), 1_100);
         assert_eq!(r.inbox("d2")[0].at, Some(1_150));
         assert_eq!(r.s.snapshot_for(Role::Musician, Some(DECKS)).tempo.unwrap().at, Some(5_000));
@@ -2144,8 +1974,6 @@ mod tests {
         assert_eq!(r.s.snapshot_for(Role::Conductor, None).tempo.unwrap().bpm, 130.0);
     }
 
-    /// #321: one leader – a second deck is refused while the first is connected, takes over once it left; the conductor
-    /// may always lead
     #[test]
     fn the_show_clock_has_one_leader() {
         let mut r = room();
@@ -2177,10 +2005,8 @@ mod tests {
         let e = r.inbox("a1");
         assert!(matches!(&e[0].message, Message::Error(x) if x.code == "authority"), "{e:?}");
         assert!(r.inbox("outL").is_empty());
-        // relay kinds come from nobody but the uplink
         r.send("outL", Message::Snapshot(Snapshot::default()), 0);
         assert_eq!(r.kinds("outL"), ["error"]);
-        // device input only from the bridge
         r.send("cond", Message::Devices(protocol::Devices { ports: vec![] }), 0);
         assert_eq!(r.kinds("cond"), ["error"]);
     }
@@ -2194,10 +2020,8 @@ mod tests {
         assert_eq!(r.kinds("cond"), ["react"; 5], "reacts go to the conductor");
         r.send("a1", Message::React(protocol::React { kind: "applause".into() }), 1_000);
         assert_eq!(r.kinds("a1"), ["error"]);
-        // 200 ms later one token is back
         r.send("a1", Message::React(protocol::React { kind: "applause".into() }), 1_200);
         assert_eq!(r.kinds("cond"), ["react"]);
-        // the conductor is never limited
         for _ in 0..20 {
             r.send("cond", Message::Ping(protocol::Ping { t0: 1 }), 1_200);
         }
@@ -2212,7 +2036,6 @@ mod tests {
         assert_eq!(e[0].at, Some(1_050));
         assert!(r.inbox("outR").is_empty(), "a cell goes to its outlet only");
         r.drain();
-        // an explicit `at` stays
         let mut env = Envelope::new("", Message::Say(loose(r#"{"outlet":"right","text":"stand up"}"#)));
         env.at = Some(5_000);
         r.s.handle("cond", env, 1_000, 50);
@@ -2235,7 +2058,6 @@ mod tests {
         assert_eq!(c.actions.len(), 2, "both left actions in one message");
         assert_eq!(r.inbox("outR").len(), 1);
         assert_eq!(r.inbox("a3").len(), 1, "the right audience is group right too");
-        // the last say per group is in the snapshot
         let s = r.s.snapshot_for(Role::Audience, Some("left"));
         assert_eq!(s.say.unwrap()["left"]["text"]["de"], "Klatschen");
     }
@@ -2256,14 +2078,11 @@ mod tests {
         let a = r.s.snapshot_for(Role::Audience, Some("right"));
         assert!(a.state.as_ref().unwrap().vars.is_empty(), "no story variables on phones");
         assert_eq!(a.state.unwrap().slice, 12);
-        // panic black turns every known cell black
         r.send("cond", Message::Panic(Panic { black: Some(true), stop: None }), 0);
         let o = r.s.snapshot_for(Role::Output, Some("left"));
         assert_eq!(o.cells.unwrap()["left"].mode, CellMode::Black);
     }
 
-    /// The editor (the top conductor) panics: every deck of the session hears it at once and a deck that joins now is black;
-    /// its resume (the core's cells again) brings the cells back, also for a deck that joins after.
     #[test]
     fn the_conductors_panic_reaches_every_deck_and_its_cells_bring_them_back() {
         let mut r = room();
@@ -2284,8 +2103,6 @@ mod tests {
         assert_eq!(r.s.snapshot_for(Role::Output, Some("left")).cells.unwrap()["left"].mode, CellMode::Own, "a deck joining now plays again");
     }
 
-    /// #186: the outlet's preload stays for its snapshot (a deck that reconnects resolves its cell's media ids); the
-    /// output's `media.ready` reaches the conductor, and the output counts as ready once nothing is missing
     #[test]
     fn media_preload_and_ready() {
         let mut r = room();
@@ -2311,7 +2128,6 @@ mod tests {
         assert!(r.kinds("outR").is_empty(), "the answer goes to the conductor only");
         r.send("outL", Message::MediaReady(ready(&[])), 0);
         assert_eq!(r.s.presence().ready, ["outL"]);
-        // an audience phone may not preload for others
         assert_eq!(r.send("a1", Message::MediaPreload(preload), 0), After::Nothing);
         assert!(r.kinds("a1").contains(&"error"));
     }
@@ -2413,7 +2229,6 @@ mod tests {
         assert_eq!((v.option, v.how), (1, VoteHow::Override));
     }
 
-    /// #547: a vote with a filter, as the cell gives it
     fn vote_where(groups: Option<Vec<&str>>, filter: &str) -> VoteOpen {
         VoteOpen { r#where: Some(serde_json::from_str(filter).unwrap()), show: Some(true), ..vote(VoteRule::Majority, groups) }
     }
@@ -2423,7 +2238,6 @@ mod tests {
     }
 
     impl Room {
-        /// a client with the device it says and the account facts its proof states (lib.rs `join` takes them so)
         fn add_as(&mut self, id: &str, role: Role, group: &str, device: &str, account: &[protocol::Account]) {
             let outbox = Outbox::new();
             let mut c = Client::new(role, Some(group.into()), None, outbox.clone(), 0);
@@ -2442,8 +2256,6 @@ mod tests {
         }
     }
 
-    /// #547: a member filter – only a proven member hears the vote, is counted and may cast; a guest (the room's phones,
-    /// the outputs) never hears it, not on a replay nor in a snapshot, and its cast is refused; the conductor hears it all
     #[test]
     fn a_vote_with_a_filter_reaches_counts_and_takes_only_who_passes() {
         let mut r = room();
@@ -2473,8 +2285,6 @@ mod tests {
         assert_eq!((v.option, v.counts.clone()), (1, vec![0, 1]), "the result goes to everyone, as before");
     }
 
-    /// #547: decks vote when the filter lets them (today's "never an output" is the rule without a filter): every client
-    /// that takes a role in the listed groups and passes – a native deck in it, not a browser deck nor a phone
     #[test]
     fn a_deck_that_passes_the_filter_votes_and_one_that_does_not_is_refused() {
         let mut r = room();
@@ -2499,7 +2309,6 @@ mod tests {
         assert!(r.s.vote.is_none(), "both decks cast: closed");
     }
 
-    /// #547: a client moved into a listed group mid-vote finds the vote in its new snapshot when it passes
     #[test]
     fn a_client_assigned_into_the_vote_finds_it_in_its_snapshot() {
         let mut r = room();
@@ -2544,7 +2353,6 @@ mod tests {
             r.send("cond", Message::Say(loose(r#"{"outlet":"left","text":"x"}"#)), i);
         }
         assert_eq!(r.s.resume(&Resume { client: "a1".into(), seq: 1, key: Some("k".into()) }, Role::Audience), Some(false), "too old: snapshot");
-        // and by time: one message 5 min later drops the rest
         r.send("cond", Message::Say(loose(r#"{"outlet":"left","text":"late"}"#)), REPLAY_MS + 1_000);
         assert_eq!(r.s.log.len(), 1);
     }
@@ -2562,8 +2370,6 @@ mod tests {
         assert_eq!(r.s.presence().groups["right"], 3);
     }
 
-    /// #211: a deck's MIDI outputs reach the conductor in order, never the other decks, are not kept; the audience and
-    /// the bridge may not send them
     #[test]
     fn deck_midi_goes_to_the_conductor() {
         let mut r = room();
@@ -2594,9 +2400,6 @@ mod tests {
         Message::DeckValues(protocol::DeckValues { values, mood: mood.map(str::to_owned) })
     }
 
-    /// #188 phase 4: a deck's graph reaches the conductor and stays for its snapshot; its values go to the conductor
-    /// only (and to `to`), are folded, never logged; presence names the decks and the routes; a deck that leaves takes
-    /// its being and its routes along
     #[test]
     fn decks_stream_their_beings() {
         let mut r = room();
@@ -2621,12 +2424,10 @@ mod tests {
         assert_eq!(r.s.log.len(), logged, "values are not kept for replay");
         r.send("d1", values(&[("space.hue", 0.4)], None), 20);
         assert_eq!(r.kinds("cond"), ["deck.values"], "a known route: no presence");
-        // the snapshot folds every value and the last mood – the conductor's only
         let snap = r.s.snapshot_for(Role::Conductor, None);
         let d1 = &snap.decks.as_ref().unwrap()["d1"];
         assert_eq!((d1.values["lfo.rate"].clone(), d1.values["space.hue"].clone(), d1.mood.as_deref()), (vec![2.0], vec![0.4], Some("happy")));
         assert!(r.s.snapshot_for(Role::Output, Some("left")).decks.is_none());
-        // a deck may send its values to another deck as well: a route between decks
         r.send("d2", Message::DeckGraph(graph()), 30);
         r.drain();
         r.s.handle("d2", Envelope::new("", values(&[("lfo.depth", 0.5)], None)).to(To::client("d1")), 40, 50);
@@ -2635,23 +2436,19 @@ mod tests {
         let routes = r.s.presence().routes.unwrap();
         assert_eq!(routes.len(), 3, "{routes:?}");
         assert!(routes.contains(&Route { from: "d2".into(), to: "d1".into() }));
-        // the rate: a burst of 15, then 30 / s
         r.drain();
         let skipped = r.rx["cond"].skipped();
         for i in 0..40 {
             r.send("d1", values(&[("space.hue", i as f64 / 40.0)], None), 1_000);
         }
         assert_eq!(r.s.dropped, 25);
-        // #223: the 15 that passed wait in the conductor's outbox as one – the newest (14 / 40) wins
         let got = r.inbox("cond");
         assert!(matches!(&got[..], [e] if matches!(&e.message, Message::DeckValues(v) if v.values["space.hue"] == [14.0 / 40.0])), "{got:?}");
         assert_eq!(r.rx["cond"].skipped() - skipped, 14);
         r.send("d1", values(&[("space.hue", 0.9)], None), 1_100);
         assert_eq!(r.inbox("cond").len(), 1, "100 ms later: three tokens back");
-        // audience phones and the bridge don't stream beings
         r.send("a1", Message::DeckGraph(graph()), 2_000);
         assert_eq!(r.kinds("a1"), ["error"]);
-        // a deck that leaves
         r.s.leave("d1", 3_000);
         let p = r.s.presence();
         assert_eq!(p.decks.unwrap(), ["d2"]);
@@ -2683,8 +2480,6 @@ mod tests {
         }
     }
 
-    /// #195: only the conductor pushes; the push reaches every deck (the group `decks`), not the outlets or the
-    /// audience; it is kept for the snapshot of a deck that joins later, and for the conductor's
     #[test]
     fn scene_sync_reaches_the_decks_and_later_ones() {
         let mut r = room();
@@ -2706,14 +2501,12 @@ mod tests {
             assert!(r.kinds(other).is_empty(), "{other}");
         }
         assert_eq!(r.s.log.back().map(|l| l.frame.text.contains("scene.sync")), Some(true), "logged for a resume");
-        // a deck that joins later: in its snapshot; an outlet's screen and the audience: not
         assert_eq!(r.s.snapshot_for(Role::Musician, Some(DECKS)).sync, Some(push(None)));
         assert!(r.s.snapshot_for(Role::Output, Some("left")).sync.is_none());
         assert!(r.s.snapshot_for(Role::Audience, Some(DECKS)).sync.is_none());
         assert_eq!(r.s.snapshot_for(Role::Conductor, None).sync, Some(push(None)));
     }
 
-    /// #195: a push to a `decks` list reaches only those decks (one copy each); a later deck isn't listed
     #[test]
     fn scene_sync_to_a_list() {
         let mut r = room();
@@ -2729,8 +2522,6 @@ mod tests {
         assert!(r.s.sync_for(Some("d3"), Role::Musician, Some(DECKS)).is_some(), "a listed one by its id");
     }
 
-    /// #195: a deck's answers go to the conductor, the last one is kept for its snapshot, ready shows in presence; a
-    /// new push forgets the answers to the old one; a deck that leaves takes its answer along
     #[test]
     fn deck_synced_folds_for_the_conductor() {
         let mut r = room();
@@ -2749,25 +2540,19 @@ mod tests {
         let snap = r.s.snapshot_for(Role::Conductor, None).synced.unwrap();
         assert_eq!((snap["d1"].state, snap["d2"].missing.clone()), (SyncState::Ready, vec!["character:catpope".to_string()]));
         assert!(r.s.snapshot_for(Role::Musician, Some(DECKS)).synced.is_none(), "the conductor's view only");
-        // the audience can't answer
         r.send("a1", Message::DeckSynced(synced(SyncState::Ready, &[])), 0);
         assert!(r.kinds("a1").contains(&"error"));
-        // a deck leaves: its answer goes
         r.s.leave("d2", 1);
         assert!(!r.s.snapshot_for(Role::Conductor, None).synced.unwrap().contains_key("d2"));
-        // a new push: the old answers are forgotten, nobody is ready for it yet
         r.send("cond", Message::SceneSync(SceneSync { scene: "sermon".into(), ..push(None) }), 2);
         assert!(r.s.snapshot_for(Role::Conductor, None).synced.is_none());
         assert!(r.s.presence().ready.is_empty());
-        // a late answer to the old scene still reaches the conductor but isn't kept
         r.drain();
         r.send("d1", Message::DeckSynced(synced(SyncState::Ready, &[])), 3);
         assert_eq!(r.kinds("cond").first(), Some(&"deck.synced"));
         assert!(r.s.snapshot_for(Role::Conductor, None).synced.is_none());
     }
 
-    /// #220: a deck's quality is kept and reaches the conductor in presence – again only when it changed; it goes when
-    /// the deck leaves; the audience can't send one
     #[test]
     fn deck_quality_shows_in_presence() {
         let mut r = room();
@@ -2791,8 +2576,6 @@ mod tests {
         assert!(r.s.presence().quality.unwrap().is_empty());
     }
 
-    /// #478: the conductor's roles – each client is offered only those it may take, with how many are in each; a deck takes one
-    /// or none itself and says its name; the conductor sees who sits where; a lock from above holds a deck there
     #[test]
     fn roles_are_offered_counted_taken_and_locked() {
         use protocol::{Account, Admits, Roles, ShowRole};
@@ -2821,7 +2604,6 @@ mod tests {
         assert_eq!(offered(&mut r, "cond").len(), 3, "the conductor sees every role");
         assert!(r.kinds("bridge").is_empty(), "a machine takes no role");
 
-        // the phone takes click and says its name; the conductor sees `role: name`
         let take = |client: &str, group: &str| Message::Assign(Assign { client: client.into(), group: group.into(), lock: None });
         r.send("phone", take("phone", "click"), 1);
         assert_eq!(r.kinds("phone"), ["assign", "snapshot", "roles"]);
@@ -2833,7 +2615,6 @@ mod tests {
         assert!(!who.contains_key("bridge") && !who.contains_key("cond"));
         r.drain();
 
-        // what it may not take, and no one else's name
         r.send("phone", take("phone", "baritone"), 3);
         r.send("deck", take("deck", "click"), 3);
         r.send("deck", take("phone", "tenor"), 3);
@@ -2843,13 +2624,11 @@ mod tests {
         assert_eq!(codes(&mut r, "deck"), ["role", "role"]);
         assert_eq!(r.s.clients["phone"].group.as_deref(), Some("click"));
 
-        // no role: the deck stays in the session in no group
         r.send("deck", take("deck", ""), 4);
         assert_eq!(r.kinds("deck"), ["assign", "snapshot", "roles"]);
         assert_eq!(r.s.clients["deck"].group, None);
         assert!(r.s.presence().who.unwrap()["deck"].group.is_none());
 
-        // the conductor puts it in tenor with a lock: it cannot leave; an assign without the lock frees it
         r.send("cond", Message::Assign(Assign { client: "deck".into(), group: "tenor".into(), lock: Some(true) }), 5);
         r.drain();
         r.send("deck", take("deck", ""), 6);
@@ -2859,11 +2638,9 @@ mod tests {
         r.send("deck", take("deck", ""), 8);
         assert_eq!(r.s.clients["deck"].group, None, "free again");
 
-        // a hello's group that is a role it may not take is not given; one it may is
         r.add("late", Role::Output, Some("baritone"));
         r.add("tenor2", Role::Output, Some("tenor"));
         assert_eq!((r.s.clients["late"].group.as_deref(), r.s.clients["tenor2"].group.as_deref()), (None, Some("tenor")));
-        // only the conductor says the roles
         r.send("deck", Message::Roles(Roles { roles: vec![], conductor: None }), 9);
         assert_eq!(codes(&mut r, "deck"), ["authority"]);
         assert_eq!(r.s.roles().len(), 3);

@@ -1,0 +1,110 @@
+{
+  "toons": [
+    {
+      "id": "catpope",
+      "title": {
+        "en": "Cat Pope"
+      }
+    }
+  ],
+  "details": {
+    "catpope": {
+      "entry": {
+        "sourceLanguage": "en",
+        "languages": [
+          "en",
+          "de"
+        ]
+      },
+      "seasons": [
+        {
+          "number": 1,
+          "chapters": [
+            {
+              "number": 2
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "chapters": {
+    "chapter:catpope:2": {
+      "number": 2,
+      "scenes": [
+        {
+          "id": "cathedral",
+          "title": {
+            "en": "Cathedral"
+          },
+          "canon": "cathedral-page",
+          "representations": [
+            {
+              "id": "cathedral-page",
+              "kind": "webtoon",
+              "slices": [
+                {
+                  "width": 390,
+                  "height": 625,
+                  "image": "top",
+                  "dialog": [
+                    {
+                      "id": "line-1",
+                      "text": {
+                        "en": "One step.",
+                        "de": "Ein Schritt."
+                      },
+                      "rect": {
+                        "x": 55,
+                        "y": 25,
+                        "width": 30,
+                        "height": 10
+                      }
+                    }
+                  ]
+                },
+                {
+                  "width": 390,
+                  "height": 625,
+                  "image": "bottom",
+                  "items": [
+                    {
+                      "id": "catpope-1",
+                      "item": "catpope",
+                      "rect": {
+                        "x": 10,
+                        "y": 50,
+                        "width": 20,
+                        "height": 25
+                      }
+                    },
+                    {
+                      "id": "catpope-2",
+                      "item": "catpope",
+                      "rect": {
+                        "x": 60,
+                        "y": 50,
+                        "width": 20,
+                        "height": 25
+                      },
+                      "action": "events",
+                      "events": [
+                        {
+                          "id": "catpope-2-reveal",
+                          "type": "showTextBox",
+                          "params": {
+                            "dialog": "line-1"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
