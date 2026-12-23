@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 /// a pressable control of the Inspector
 #[derive(Clone, Debug, PartialEq)]
 pub enum InspectorPress {
+    Compose(super::ComposePress),
     /// move the origin mark to the shown representation; nothing else moves
     MakeOrigin,
     Rendering { by: String, look: deck_story::story::Look },
@@ -499,6 +500,7 @@ impl Story {
     /// piece's deck address in `open_request`, a refusal lands in the status.
     pub fn inspector_press(&mut self, press: InspectorPress) -> InspectorAnswer {
         match press {
+            InspectorPress::Compose(action) => { self.compose_press(action); InspectorAnswer::Ignored }
             InspectorPress::Open => self.inspector_open(),
             InspectorPress::ScriptCursor(cursor) => {
                 if self.script_edit.is_none() { self.inspector_press(InspectorPress::EditScript); }
@@ -1047,16 +1049,16 @@ impl InspectorView {
 /// An editable text in the Inspector (a script's, a shot's action): its wrapped lines in a field, the selection and
 /// the cursor drawn, a press on each character placing the cursor (`at`), the field's whole place focusing it (`focus`).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn text_area(
+pub(super) fn text_area<H>(
     d: &mut DrawList,
     t: &Tokens,
     area: Rect,
     y: &mut f32,
     text: &str,
     (cursor, selection): (Option<usize>, Option<(usize, usize)>),
-    hits: &mut Vec<(Rect, InspectorPress)>,
-    at: impl Fn(usize) -> InspectorPress,
-    focus: InspectorPress,
+    hits: &mut Vec<(Rect, H)>,
+    at: impl Fn(usize) -> H,
+    focus: H,
 ) {
     let top = *y;
     let mut lines = controls::text_lines(d, t.size.font, text, t.size.rem(13.0).min(area.w) - 2.0 * t.size.pad);

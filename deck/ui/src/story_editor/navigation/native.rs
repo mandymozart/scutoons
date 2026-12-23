@@ -190,6 +190,7 @@ impl Controls {
         self.items.clear();
         self.timeline = None;
         self.errors.clear();
+        if story.composing() { self.native.navigation_changed(); return area; }
         let Some(mut widget) = StoryLine::for_story(story, self.native.line.take(), t) else {
             self.native.navigation_changed();
             return area;
@@ -229,6 +230,11 @@ impl Controls {
             return Some(None);
         }
         if let Some(press) = crate::story_editor::page_hit(&self.page, x, y) {
+            let art = self.page.iter().find_map(|(r, action)| match action {
+                crate::story_editor::PagePress::Compose(crate::story_editor::ComposePress::Surface(i, art)) if r.has(x, y) => Some((*i, *art)),
+                _ => None,
+            });
+            if story.compose_pointer_press(&press, art, (x, y)) { return Some(None); }
             return Some(story.page_press(press));
         }
         if let Some(pick) = hit(&self.tree, x, y) {

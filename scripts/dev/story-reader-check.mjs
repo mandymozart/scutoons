@@ -25,6 +25,225 @@ import { tempProfile } from './chrome-profile.mjs';
 import { local } from './ports.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+async function openCompositionReader(snapshotFile, interactive, width = 1024) {
+	const { createRequire } = await import('node:module');
+	const { chromium } = createRequire(
+		resolve(dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim()), 'package.json')
+	)('playwright-core');
+	const { basename } = await import('node:path');
+	const viewer = new URL(process.env.SCUTOONS_VIEWER ?? local('viewer'));
+	if (!['localhost', '127.0.0.1'].includes(viewer.hostname)) throw new Error('The fixture reader needs the local viewer');
+	const chrome =
+		process.env.CHROME ||
+		[
+			'C:/Program Files/Google/Chrome/Application/chrome.exe',
+			'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+			'/usr/bin/google-chrome'
+		].find(existsSync);
+	const saved = typeof snapshotFile === 'string' ? JSON.parse(readFileSync(snapshotFile, 'utf8')) : snapshotFile;
+	const scene = saved.chapter.scenes.find((s) => s.id === saved.scene);
+	const rep = structuredClone(scene.representations.find((r) => r.id === saved.representation));
+	const locale = saved.locale;
+	for (const slice of rep.slices)
+		for (const dialog of slice.dialog ?? []) {
+			if (typeof dialog.text === 'object' && !Array.isArray(dialog.text)) dialog.text = dialog.text[locale];
+		}
+	const chapter = {
+		...saved.chapter,
+		isPreview: true,
+		number: 2,
+		title: 'Cathedral',
+		language: locale,
+		description: '',
+		author: '',
+		thumbnail: '',
+		scenes: [{ ...scene, title: 'Cathedral', representations: [rep], picks: [{ by: 'webtoon', rep: rep.id }] }]
+	};
+	const entry = { id: 'catpope', uri: 'catpope', title: 'Cat Pope', language: locale, status: 'published' };
+	const chapterEntry = { number: 2, status: 'published', title: 'Cathedral', chapter };
+	const season = { number: 1, title: 'Cat Pope', sequence: [chapterEntry] };
+	const catalog = {
+		version: 1,
+		items: [{ id: 'catpope', name: { en: 'Cat Pope', de: 'Cat Pope' }, icon: 'full-catpope.webp', kind: 'object' }],
+		slots: [],
+		recipes: []
+	};
+	const browser = await chromium.launch({ executablePath: chrome, headless: !interactive, timeout: 25000 });
+	try {
+		const ctx = await browser.newContext({ locale: 'de-DE', serviceWorkers: 'block', viewport: { width, height: 860 } });
+		const page = await ctx.newPage();
+		const problems = [];
+		const fixturePaths = new Set();
+		page.on('console', (message) => {
+			if (message.type() === 'error') problems.push(message.text().slice(0, 250));
+		});
+		page.on('response', (response) => {
+			if (response.status() >= 400) problems.push(`${response.status()} ${new URL(response.url()).pathname}`);
+		});
+		page.on('pageerror', (e) => problems.push(e.message));
+		await ctx.route('**/*', async (route) => {
+			const url = new URL(route.request().url()),
+				path = decodeURIComponent(url.pathname);
+			const name = basename(path);
+			const headers = {
+				'access-control-allow-origin': viewer.origin,
+				'access-control-allow-credentials': 'true',
+				'access-control-allow-headers': route.request().headers()['access-control-request-headers'] ?? 'content-type',
+				'access-control-allow-methods': 'GET, POST, OPTIONS'
+			};
+			if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+			if (url.origin !== viewer.origin || path.startsWith('/api/')) fixturePaths.add(path);
+			if (path.includes('/library/toons/catpope/chapters/2')) return route.fulfill({ json: chapter, headers });
+			if (path.endsWith('/library/toons/catpope'))
+				return route.fulfill({ json: { entry, toon: entry, seasons: [{ number: 1, season, chapters: [chapterEntry] }] }, headers });
+			if (path.endsWith('/library/map')) return route.fulfill({ json: { width: 1, height: 1, layers: [], locations: [], routes: [] }, headers });
+			if (path.endsWith('/cast')) return route.fulfill({ json: { cast: null, registry: null }, headers });
+			if (path.endsWith('/library/toons')) return route.fulfill({ json: [entry], headers });
+			if (/\/items\/?$/.test(path)) return route.fulfill({ json: catalog, headers });
+			if (/^s1c2-slice-(38|39|40)\.webp$/.test(name) || name === 'full-catpope.webp') {
+				return route.fulfill({
+					path: join(ROOT, 'agents/research', name.startsWith('s1c2') ? 'strip-editor/img' : 'character-page/img', name),
+					headers
+				});
+			}
+			if (url.origin === viewer.origin && route.request().method() === 'GET' && !path.startsWith('/api/')) {
+				return route.continue();
+			}
+			return route.fulfill({ json: [], headers });
+		});
+		await page.goto(new URL(`/${encodeURIComponent(locale)}/catpope/chapter/2?draft=1`, viewer).href, {
+			waitUntil: 'domcontentloaded',
+			timeout: 30000
+		});
+		const group = page.locator('[data-group-id="cathedral-page"]');
+		const items = group.locator('[data-item="catpope"]');
+		try {
+			await (interactive ? group : items.nth(1)).waitFor({ state: 'attached', timeout: 40000 });
+		} catch (error) {
+			throw new Error(
+				'Reader did not render the saved placements. ' +
+					(await page.locator('body').innerText()).slice(0, 400) +
+					' ' +
+					problems.slice(-12).join(' / ') +
+					'; fixture requests ' +
+					[...fixturePaths].slice(0, 24).join(', '),
+				{ cause: error }
+			);
+		}
+		if (interactive) {
+			await Promise.race([
+				page.waitForEvent('close', { timeout: 300000 }).catch(() => {}),
+				new Promise((resolve) => (process.stdin.readableEnded ? resolve() : process.stdin.once('end', resolve)))
+			]);
+		} else {
+			const line = group.locator('.dialog').filter({ hasText: 'Ein Schritt.' });
+			if (await line.count()) throw new Error('Linked line was visible before the tap');
+			await items.first().dispatchEvent('click');
+			if (await line.count()) throw new Error('Unlinked placement revealed the line');
+			await items.nth(1).dispatchEvent('click');
+			await line.waitFor({ state: 'visible', timeout: 10000 });
+			if ((await line.count()) !== 1) throw new Error('Reader revealed the line more than once');
+			console.log(`Reader revision ${saved.revision}, ${locale}: unlinked tap kept the box hidden, linked tap revealed it once.`);
+		}
+	} finally {
+		await browser.close();
+	}
+}
+
+if (process.argv[2] === '--fixture-preview') {
+	if (process.argv[3]) {
+		await openCompositionReader(process.argv[3], false);
+		process.exit(0);
+	}
+	const { createInterface } = await import('node:readline');
+	const input = createInterface({ input: process.stdin });
+	const snapshot = await new Promise((resolve) => input.once('line', resolve));
+	await openCompositionReader(JSON.parse(snapshot), true);
+	input.close();
+	process.exit(0);
+}
+if (process.argv[2] === '--composition') {
+	const [editor, output] = process.argv.slice(3);
+	if (!editor || !output) throw new Error('Expected --composition EDITOR OUTPUT_DIRECTORY');
+	const { mkdirSync } = await import('node:fs');
+	mkdirSync(output, { recursive: true });
+	const study = resolve(ROOT, 'agents/research');
+	const art = ['s1c2-slice-38.webp', 's1c2-slice-39.webp', 's1c2-slice-40.webp'];
+	const portrait = 'full-catpope.webp';
+	const pictures = {};
+	for (const file of [...art, portrait]) {
+		const isPortrait = file === portrait;
+		const path = resolve(study, isPortrait ? 'character-page/img' : 'strip-editor/img', file);
+		const width = isPortrait ? 96 : 312;
+		const height = isPortrait ? 192 : 500;
+		const pixels = execFileSync(
+			'ffmpeg',
+			['-loglevel', 'error', '-i', path, '-vf', `scale=${width}:${height}`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'],
+			{ timeout: 20000, maxBuffer: width * height * 4 + 4096 }
+		);
+		pictures[file] = { width, height, rgba: [...pixels] };
+	}
+	const box = (id, x, de) => ({
+		id,
+		rect: { x, y: 24, width: 35, height: 8 },
+		text: { en: 'No sound.', de },
+		frame: true,
+		variant: 'caption',
+		size: 4
+	});
+	const slices = art.map((image) => ({ image, width: 390, height: 625 }));
+	slices[1].dialog = [box('dialog-a', 8, 'Kein Laut.'), box('dialog-b', 52, 'Still.')];
+	const rep = { kind: 'webtoon', id: 'cathedral-page', slices };
+	const cue = { kind: 'webtoon', id: 'cathedral-cue', slices: [], events: [{ id: 'group-start', type: 'label', params: { name: 'start' } }] };
+	const fixture = {
+		toons: [{ id: 'catpope', title: { en: 'Cat Pope' } }],
+		details: {
+			catpope: {
+				toon: { language: 'en' },
+				entry: { sourceLanguage: 'en', languages: ['en', 'de'] },
+				seasons: [{ number: 1, chapters: [{ number: 2 }] }]
+			}
+		},
+		chapters: {
+			'chapter:catpope:2': { number: 2, scenes: [{ id: 'cathedral', title: { en: 'Cathedral' }, canon: rep.id, representations: [rep, cue] }] }
+		},
+		composition: { scene: 'cathedral', representation: rep.id, library: { catpope: portrait } },
+		pagePictures: pictures
+	};
+	const input = join(output, 'cathedral.json');
+	writeFileSync(input, JSON.stringify(fixture));
+	for (const width of [1440, 744]) {
+		const screenshot = join(output, `story-${width}.png`);
+		execFileSync(
+			editor,
+			[
+				'--empty',
+				'story',
+				'--api',
+				'http://127.0.0.1:1/api',
+				'--story-fixture',
+				input,
+				'--size',
+				`${width},860`,
+				'--theme',
+				'night',
+				'--gesture',
+				'story,composition',
+				'--frames',
+				'120',
+				'--screenshot',
+				screenshot
+			],
+			{ stdio: 'inherit', timeout: 120000 }
+		);
+		const png = readFileSync(screenshot);
+		if (png.readUInt32BE(16) !== width || png.readUInt32BE(20) !== 860) throw new Error(`Unexpected capture dimensions for ${screenshot}`);
+	}
+	for (const width of [1440, 744]) {
+		await openCompositionReader(join(output, `story-${width}.json`), false, width);
+	}
+	process.exit(0);
+}
 const VIEWER = (process.env.SCUTOONS_VIEWER ?? local('viewer')).replace(/\/$/, '');
 const API = (process.env.SCUTOONS_API ?? local('api', '/api')).replace(/\/$/, '');
 for (const url of [VIEWER, API]) {

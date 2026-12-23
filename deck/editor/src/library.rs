@@ -220,6 +220,7 @@ const SEEN: usize = 60;
 /// what an open pick answers: a scene layer's picture, or the Story Inspector's piece (an existing file
 /// of the piece's kind – song `audio:`, sketch and still `image:`, video `video:`)
 enum PickTarget {
+    StoryPlacement,
     Layer(crate::slots::LayerTarget),
     StoryPiece(crate::slots::StoryTarget),
     /// an experience item's printed picture (a target's `image:`)
@@ -231,6 +232,7 @@ impl PickTarget {
     /// (`generator:` tiles – canvases are Library things, TRANSFORMS §6)
     fn kinds(&self) -> Vec<Kind> {
         match self {
+            Self::StoryPlacement => vec![Kind::Item],
             Self::Layer(_) | Self::Item(_) => vec![Kind::Image],
             Self::StoryPiece(target) => match target.piece {
                 deck_ui::story_editor::Piece::Song => vec![Kind::Audio, Kind::Generator],
@@ -245,6 +247,7 @@ impl PickTarget {
     /// the pick's headline over the cards
     fn what(&self) -> String {
         match self {
+            Self::StoryPlacement => "Place an item".into(),
             Self::Layer(t) => format!("Layer {} · Pictures", t.layer + 1),
             Self::Item(t) => format!("{} · Printed picture", t.name),
             Self::StoryPiece(t) => match t.shot() {
@@ -625,7 +628,7 @@ impl Library {
 
     /// the open pick is the Story Inspector's (the Story workspace keeps it fed)
     pub fn story_picking(&self) -> bool {
-        matches!(self.pick.as_ref().map(|p| &p.target), Some(PickTarget::StoryPiece(_)))
+        matches!(self.pick.as_ref().map(|p| &p.target), Some(PickTarget::StoryPiece(_) | PickTarget::StoryPlacement))
     }
 
     /// an upload came back and the Library is asked again after it
@@ -1025,6 +1028,20 @@ impl crate::App {
         tracing::debug!("Library picture pick opened for item {}", part + 1);
     }
 
+    pub(crate) fn pick_story_placement(&mut self) {
+        let panels = &mut self.story_editor.panels;
+        let Some(place) = panels.floats.places().get(PANEL).copied() else { return };
+        self.library.pick = Some(AssetPick {
+            target: PickTarget::StoryPlacement,
+            browse: std::mem::take(&mut self.library.browser),
+            full: panels.full.replace(PANEL.into()),
+            stage: panels.stage.clone(), place, clone_canvas: false, show_all: false,
+        });
+        panels.floats.reopen(PANEL);
+        self.session.set_full(deck_ui::workspaces::Workspace::Story, Some(PANEL));
+        self.library.dirty = true;
+    }
+
     /// The Story Inspector asked for an existing file of `piece`'s kind: the same full Library pick, answered
     /// to `story.attach_piece` (the shared model writes the draft; the usual save and reload follow).
     pub(crate) fn pick_story_piece(&mut self, piece: deck_ui::story_editor::Piece) {
@@ -1098,6 +1115,8 @@ impl crate::App {
 
     fn pick_live(&self, pick: &AssetPick) -> bool {
         match &pick.target {
+            PickTarget::StoryPlacement => self.workspace == crate::show::Workspace::Story && self.story_editor.story.composing()
+                && self.session.full.get(&deck_ui::workspaces::Workspace::Story).map(String::as_str) == Some(PANEL),
             PickTarget::Layer(target) => {
                 self.workspace == crate::show::Workspace::Stage && !self.play.playing()
                     && self.build.full.as_deref() == Some(PANEL)
@@ -1125,7 +1144,7 @@ impl crate::App {
         // Escape takes the full panel back to a float. Restore the layout of the workspace which opened it.
         let (panels, ws) = match &pick.target {
             PickTarget::Layer(_) | PickTarget::Item(_) => (&mut self.build, deck_ui::workspaces::Workspace::Scene),
-            PickTarget::StoryPiece(_) => (&mut self.story_editor.panels, deck_ui::workspaces::Workspace::Story),
+            PickTarget::StoryPiece(_) | PickTarget::StoryPlacement => (&mut self.story_editor.panels, deck_ui::workspaces::Workspace::Story),
         };
         panels.floats.restore(&[(PANEL.to_string(), pick.place)].into());
         panels.stage = pick.stage.clone();
@@ -1139,10 +1158,20 @@ impl crate::App {
     fn use_pick(&mut self) {
         let Some(pick) = self.library.pick.as_ref() else { return };
         if !self.pick_live(pick) {
+            tracing::debug!("Pick window or target left before Use; full {:?}, composing {}", self.story_editor.panels.full, self.story_editor.story.composing());
             return self.end_pick();
+        }
+        if matches!(pick.target, PickTarget::StoryPlacement) {
+            let [address] = self.library.browser.chosen.as_slice() else { return };
+            let Some(asset) = address.strip_prefix("item:").map(str::to_owned) else { return };
+            if !self.story_editor.story.composition_library().contains(&asset) { return; }
+            self.end_pick();
+            self.story_editor.story.page_press(deck_ui::story_editor::PagePress::Compose(deck_ui::story_editor::ComposePress::Place(asset)));
+            return;
         }
         enum Picked { Layer(usize), StoryPiece(deck_ui::story_editor::Piece), Shot(deck_ui::story_editor::ShotKey), Item(usize) }
         let usage = match &pick.target {
+            PickTarget::StoryPlacement => return,
             PickTarget::Layer(t) => Picked::Layer(t.layer),
             PickTarget::StoryPiece(t) => t.shot().map_or(Picked::StoryPiece(t.piece), Picked::Shot),
             PickTarget::Item(t) => Picked::Item(t.part),
@@ -1437,6 +1466,13 @@ impl crate::App {
             Workspace::Stage if self.scene.as_ref().is_some_and(|v| v.inside.is_none()) => Purpose::Scene,
             Workspace::Stage => Purpose::Build,
             Workspace::Show => Purpose::Show,
+            Workspace::Story if self.library.pick.as_ref().is_some_and(|p| matches!(p.target, PickTarget::StoryPlacement)) => {
+                let entries = self.story_editor.story.composition_library().into_iter().map(|id| Entry {
+                    address: format!("item:{id}"), label: id, detail: String::new(), kind: Kind::Item, preview: Preview::Kind, made_for: Vec::new(),
+                }).collect();
+                self.library.set(Purpose::Scene, entries);
+                return;
+            }
             Workspace::Story if self.library.story_picking() => {
                 // the Story Inspector's pick lists the toon's files like any other Library: the server's
                 // entries of the chapter and its toon, the assets' shelf for the kind check at Use

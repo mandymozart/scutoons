@@ -12,6 +12,7 @@ mod make;
 pub(crate) mod masters;
 pub(crate) mod canvas;
 mod replay;
+mod composition_replay;
 mod stage;
 mod timeline;
 #[cfg(test)]
@@ -42,6 +43,7 @@ pub struct Native {
     pub(crate) story: Story,
     pub panels: panels::Panels,
     controls: Controls,
+    preview_reader: Option<std::process::Child>,
     reads: Vec<Reading>,
     script_reads: Vec<ScriptReading>,
     script_seen: u64,
@@ -85,7 +87,7 @@ impl Native {
                 story.status = Some(format!("Story fixture: {why}"));
             }
         }
-        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, canvas: canvas::StoryCanvas::default(), far_sources: None, canvas_seen: 0, next_loop_turn: std::time::Instant::now(), masters, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
+        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), preview_reader: None, reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, canvas: canvas::StoryCanvas::default(), far_sources: None, canvas_seen: 0, next_loop_turn: std::time::Instant::now(), masters, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
     }
 
     pub(crate) fn history_doc(&self) -> Option<(show::api::Route, Option<u64>)> {
@@ -282,6 +284,7 @@ impl Native {
             self.story.cancel_script();
             self.controls.script.clear();
         }
+        self.poll_composition_preview();
         self.poll();
         self.poll_loops();
         self.poll_scripts();
@@ -304,9 +307,14 @@ impl Native {
         if paint.picking {
             shown.push((crate::library::PANEL, crate::library::WIDTH, None));
         }
+        let previous_stage = self.panels.stage.clone();
+        if self.story.composing() {
+            self.panels.stage = deck_ui::stage::StageState::default().add(view::PAGE_PANEL.id).add(view::STORY_PANEL.id).add(view::INSPECTOR_PANEL.id);
+        }
         self.panels.layout(d, t, ((w, h), top), self.controls.timeline_area().as_slice(), &shown);
+        self.panels.stage = previous_stage;
         self.stage.look_hits.clear();
-        if paint.dark {
+        if paint.dark || self.story.composing() {
             self.stage.hits.clear();
         } else {
             let backdrop = Rect { x: 0.0, y: 0.0, w, h };
@@ -348,7 +356,7 @@ impl Native {
                     self.canvas.draw(&self.story, d, t, open.area, pointer);
                     self.panels.close(d, open, &mut self.canvas.host.hits);
                 } else if id == view::PAGE_PANEL.id {
-                    self.story.draw_page(d, t, open.area, pointer, &mut self.controls.page);
+                    self.story.draw_page(d, t, if self.story.composing() { open.visible_area() } else { open.area }, pointer, &mut self.controls.page);
                     self.panels.close(d, open, &mut self.controls.page);
                 } else {
                     self.story.draw_inspector(d, t, open.area, &mut self.controls.inspector);
@@ -368,6 +376,12 @@ impl Native {
     }
 
     pub fn wheel(&mut self, at: (f32, f32), delta: (f32, f32), zoom: bool) -> bool {
+        if self.story.composing() {
+            if let Some(page) = self.panels.floats.view(view::PAGE_PANEL.id).filter(|v| v.content.has(at.0, at.1)) {
+                self.story.compose_wheel(delta.1, zoom, page.content, at.1);
+                return true;
+            }
+        }
         self.canvas.wheel(at, delta)
             || self.controls.native_wheel(&mut self.story, at, delta, zoom, self.panels.floats.covers(at.0, at.1))
     }
@@ -438,6 +452,26 @@ impl App {
     }
 
     pub(crate) fn story_press(&mut self, x: f32, y: f32) -> bool {
+        if self.story_editor.story.composing() && self.story_editor.panels.full.is_none() {
+            if let Some(view::InspectorPress::Compose(action)) = self.story_editor.inspector_at((x,y)) {
+                if action == view::ComposePress::Library {
+                    self.pick_story_placement();
+                } else {
+                    self.story_editor.story.inspector_press(view::InspectorPress::Compose(action.clone()));
+                    if action == view::ComposePress::Preview && self.args.gesture.is_none() {
+                        self.story_editor.open_composition_preview();
+                    } else if action == view::ComposePress::Return {
+                        self.story_editor.close_composition_preview();
+                    }
+                }
+                return true;
+            }
+            if self.story_editor.controls.page.iter().any(|(r, _)| r.has(x,y)) {
+                let native = &mut self.story_editor;
+                native.controls.press_at(&mut native.story, (x, y), true, self.started.elapsed().as_nanos() as u64);
+                return true;
+            }
+        }
         if !matches!(view::inspector_hit(&self.story_editor.controls.inspector, x, y), Some(view::InspectorPress::EditScript | view::InspectorPress::ScriptCursor(_) | view::InspectorPress::EditAction | view::InspectorPress::ActionCursor(_) | view::InspectorPress::OwnCursor { .. })) {
             self.story_editor.story.blur_text_field();
         }
@@ -615,6 +649,7 @@ impl App {
         let representation = representation.clone();
         if self.exit == 0 {
             let result = match representation.as_str() {
+                "composition" => self.replay_composition(),
                 "looks" => self.replay_story_looks(frames),
                 "keys" => self.replay_story_keys(frames),
                 "navigation" => self.replay_story_navigation(frames),

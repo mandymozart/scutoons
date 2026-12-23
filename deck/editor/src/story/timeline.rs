@@ -403,6 +403,9 @@ impl App {
         }
         let native = &mut self.story_editor;
         match event {
+            Event::Release if native.story.compose_dragging() => { native.story.compose_release(self.cursor); true }
+            Event::Leave if native.story.compose_dragging() => native.story.compose_cancel(),
+            Event::Cancel if native.story.compose_cancel() => true,
             Event::Move(x, y) if native.canvas.held() => native.canvas.move_to((x, y)),
             Event::Release if native.canvas.held() => {
                 let library = self.library.spore_sources();
@@ -423,6 +426,7 @@ impl App {
         {
             return false;
         }
+        if matches!(event.logical_key, winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape)) && self.story_editor.story.compose_cancel() { return true; }
         if self.story_script_key(event) { return true; }
         let Some(Event::Key {
             key,
