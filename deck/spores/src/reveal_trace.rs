@@ -10,8 +10,7 @@ fn card(
     family: Family,
     label: String,
     detail: String,
-    input: bool,
-    output: bool,
+    (input, output): (bool, bool),
 ) -> Spore {
     let ports = [
         (input, "in", Direction::In),
@@ -96,8 +95,7 @@ pub fn project(doc: &Value, chapter: &str, scene: &str, representation: &str) ->
             Family::Entity,
             trace.placement,
             trace.asset,
-            false,
-            !trace.events.is_empty(),
+            (false, !trace.events.is_empty()),
         ));
         for event in trace.events {
             let box_key = format!("dialog:{}", event.box_id);
@@ -117,8 +115,7 @@ pub fn project(doc: &Value, chapter: &str, scene: &str, representation: &str) ->
                 Family::Action,
                 event.event,
                 detail.into(),
-                true,
-                true,
+                (true, true),
             ));
             if !weave.spores.iter().any(|spore| spore.id == box_key) {
                 weave.spores.push(card(
@@ -128,8 +125,7 @@ pub fn project(doc: &Value, chapter: &str, scene: &str, representation: &str) ->
                     Family::Entity,
                     event.text,
                     event.box_id,
-                    true,
-                    false,
+                    (true, false),
                 ));
             }
             weave
@@ -143,7 +139,7 @@ pub fn project(doc: &Value, chapter: &str, scene: &str, representation: &str) ->
     for (id, text) in deck_space::flow::reveal_targets(doc, scene, representation)? {
         let key = format!("dialog:{id}");
         if !weave.spores.iter().any(|spore| spore.id == key) {
-            weave.spores.push(card(&context, key, "dialog", Family::Entity, text, id, true, false));
+            weave.spores.push(card(&context, key, "dialog", Family::Entity, text, id, (true, false)));
         }
     }
     Some(weave)
