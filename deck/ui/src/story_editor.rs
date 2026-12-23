@@ -28,6 +28,8 @@ mod stage;
 mod look;
 mod navigation;
 mod page;
+mod composition;
+pub use composition::ComposePress;
 mod shot;
 mod way_in;
 #[cfg(not(target_arch = "wasm32"))]
@@ -169,6 +171,7 @@ pub enum Pick {
 pub enum StoryFilter {
     /// the story scene's origin: the mark new work starts from (its canon)
     Origin,
+    Events,
     /// a representation a storyfront picks
     Storyfront,
     /// one representation kind (`Representation::kind`)
@@ -178,6 +181,7 @@ pub enum StoryFilter {
 impl StoryFilter {
     pub fn label(self) -> &'static str {
         match self {
+            Self::Events => "Events",
             Self::Origin => "Origin",
             Self::Storyfront => "Storyfront",
             Self::Kind(kind) => kind_label(kind),
@@ -205,11 +209,13 @@ pub(super) fn kind_label(kind: &'static str) -> &'static str {
 #[derive(Debug, Clone, Copy)]
 pub(super) enum RowKind {
     Plain,
+    Event,
     Rep { kind: &'static str, origin: bool, picked: bool },
 }
 
 #[derive(Default)]
 pub struct Story {
+    compose: composition::Composition,
     toons: Option<Vec<Toon>>,
     details: BTreeMap<String, ToonDetail>,
     chapters: BTreeMap<ChapterKey, StoryChapter>,
@@ -809,6 +815,28 @@ impl Story {
                             let (icon, detail) = if origin { ("star", "Canon") } else { (icon, "") };
                             let picked = scene.picks.iter().any(|p| p.rep == rep.id());
                             row(4, format!("{label} ({})", rep.id()), icon, None, self.representation.as_deref() == Some(rep.id()), detail.into(), Some(Pick::Representation(rep.id().into())), RowKind::Rep { kind: rep.kind(), origin, picked });
+                            if let Some(group) = rep.group() {
+                                let group_events = group.get("events").and_then(Value::as_array);
+                                if group_events.is_some_and(|events| !events.is_empty()) {
+                                    row(5, "Group events".into(), "entry", None, false, String::new(),
+                                        Some(Pick::Representation(rep.id().into())), RowKind::Event);
+                                }
+                                for (index, slice) in group.get("slices").and_then(Value::as_array).into_iter().flatten().enumerate() {
+                                    let pick = Pick::Slice(SliceKey {
+                                        scene: scene.id.clone(), representation: rep.id().into(), index,
+                                        shot: slice["shot"].as_str().map(str::to_owned),
+                                    });
+                                    if slice["events"].as_array().is_some_and(|events| !events.is_empty()) {
+                                        row(5, format!("Slice {} events", index + 1), "entry", None, false, String::new(), Some(pick.clone()), RowKind::Event);
+                                    }
+                                    for item in slice["items"].as_array().into_iter().flatten() {
+                                        if item["events"].as_array().is_some_and(|events| !events.is_empty()) {
+                                            let label = item["id"].as_str().or_else(|| item["item"].as_str()).unwrap_or("Item");
+                                            row(5, format!("{label} tap"), "entry", None, false, String::new(), Some(pick.clone()), RowKind::Event);
+                                        }
+                                    }
+                                }
+                            }
                         }
                         if !scene.shots.is_empty() {
                             row(4, "Shots".into(), "list", Some(self.shots), false, scene.shots.len().to_string(), Some(Pick::Shots), RowKind::Plain);
@@ -840,6 +868,9 @@ impl Story {
         if rows.iter().any(|(_, _, k)| matches!(k, RowKind::Rep { picked: true, .. })) {
             held.push(StoryFilter::Storyfront);
         }
+        if rows.iter().any(|(_, _, kind)| matches!(kind, RowKind::Event)) {
+            held.push(StoryFilter::Events);
+        }
         for (kind, _) in KINDS {
             if rows.iter().any(|(_, _, k)| matches!(k, RowKind::Rep { kind: held_kind, .. } if *held_kind == kind)) {
                 held.push(StoryFilter::Kind(kind));
@@ -865,7 +896,8 @@ impl Story {
             (StoryFilter::Origin, RowKind::Rep { origin, .. }) => *origin,
             (StoryFilter::Storyfront, RowKind::Rep { picked, .. }) => *picked,
             (StoryFilter::Kind(kind), RowKind::Rep { kind: held, .. }) => held == &kind,
-            (_, RowKind::Plain) => false,
+            (StoryFilter::Events, RowKind::Event) => true,
+            _ => false,
         }
     }
 }

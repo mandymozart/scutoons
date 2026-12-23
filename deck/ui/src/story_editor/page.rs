@@ -18,6 +18,7 @@ use std::hash::{Hash, Hasher};
 /// a pressable control of the Page panel
 #[derive(Clone, Debug, PartialEq)]
 pub enum PagePress {
+    Compose(super::ComposePress),
     /// focus slice n (0-based)
     Slice(usize),
     /// the page's renderer flow
@@ -172,6 +173,11 @@ impl Story {
                 }
             }
         }
+        if self.composing() {
+            if let Some(library) = self.binding.fixture.as_ref().and_then(|f| f["composition"]["library"].as_object()) {
+                refs.extend(library.values().filter_map(Value::as_str).map(str::to_owned));
+            }
+        }
         refs
     }
 
@@ -208,6 +214,7 @@ impl Story {
     /// draft edit (the same save and reload path as every chapter edit)
     pub fn page_press(&mut self, press: PagePress) -> Option<Read> {
         match press {
+            PagePress::Compose(action) => { self.compose_press(action); None }
             PagePress::Slice(index) => {
                 let (scene, rep) = self.selection()?;
                 let slice = scene.page(rep.id())?.slices.into_iter().find(|s| s.index == index)?;
@@ -327,7 +334,7 @@ impl Story {
 
     /// a slice text box's picture key in the kit atlas: its own range, clear of the media book's
     /// `u64::MAX - serial * 12 - i` keys and the library's stills
-    fn lettering_key(slice: usize, dialog: usize) -> u64 {
+    pub(super) fn lettering_key(slice: usize, dialog: usize) -> u64 {
         0x7E00_0000_0000_0000 | ((slice as u64) << 20) | dialog as u64
     }
 
@@ -337,6 +344,7 @@ impl Story {
     pub fn refresh_lettering(&mut self) -> bool {
         let doc = self.page().map(|page| {
             let mut hasher = DefaultHasher::new();
+            self.compose.locale.hash(&mut hasher);
             for slice in &page.slices {
                 slice.index.hash(&mut hasher);
                 slice.value.to_string().hash(&mut hasher);
@@ -358,7 +366,7 @@ impl Story {
             }).collect()
         }).unwrap_or_default();
         for (key, dialog, w, h) in dialogs {
-            if let Some(pixels) = deck_story::text_box::render(&mut self.lettering, &dialog, (w, h), None) {
+            if let Some(pixels) = deck_story::text_box::render(&mut self.lettering, &dialog, (w, h), self.compose.locale.as_deref()) {
                 self.lettering_sets.insert(key, (w, h, pixels));
             }
         }
@@ -374,6 +382,7 @@ impl Story {
     /// panel's content; what does not fit is left out, the panel scrolls.
     pub fn draw_page(&self, d: &mut DrawList, t: &Tokens, area: Rect, pointer: (f32, f32), hits: &mut Vec<(Rect, PagePress)>) {
         hits.clear();
+        if self.composing() { self.draw_composition(d, t, area, pointer, hits); return; }
         let Some(page) = self.page() else { return };
         let (pad, row) = (t.size.pad, t.size.tree_row);
         let mut y = area.y + pad;

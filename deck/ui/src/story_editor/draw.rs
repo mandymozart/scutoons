@@ -110,7 +110,9 @@ impl Story {
 
     pub fn draw_inspector(&self, d: &mut DrawList, t: &Tokens, area: Rect, hits: &mut Vec<(Rect, InspectorPress)>) {
         hits.clear();
-        if let Some(view) = self.canvas_inspector() {
+        if self.composing() {
+            self.draw_compose_inspector(d, t, area, hits);
+        } else if let Some(view) = self.canvas_inspector() {
             view.draw(d, t, area, hits);
         } else if let Some(view) = self.shot_inspector() {
             view.draw(d, t, area, hits);
@@ -345,7 +347,7 @@ pub fn script_hit(hits: &[(Rect, ScriptPress)], x: f32, y: f32) -> Option<Script
 }
 
 pub fn hit(hits: &Hits, x: f32, y: f32) -> Option<Pick> {
-    hits.iter().find(|(r, _)| r.has(x, y)).map(|(_, pick)| pick.clone())
+    hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, pick)| pick.clone())
 }
 
 #[cfg(test)]
