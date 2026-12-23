@@ -26,6 +26,7 @@ pub mod pin;
 pub mod text_box;
 // a chapter's reachability graph + the toon's variable/label facts (@scutoons/content reach.ts, #1169)
 pub mod reach;
+pub mod reveal;
 pub mod script;
 // a story shot's own words (#1184): its action in the chapter's languages and its view – the one writer of both
 pub mod shot;

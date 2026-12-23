@@ -255,7 +255,6 @@ impl Story {
                     return;
                 };
                 if self.edit_page("Link placement to lettering", |slices| {
-                    find(slices, "dialog", &id)?;
                     link(slices, &item, &id)
                 }) {
                     self.compose.tool = Tool::Select;
@@ -621,19 +620,7 @@ fn aspect(slice: &Value) -> f32 {
 }
 
 fn link(slices: &mut [Value], item: &str, id: &str) -> Option<()> {
-    let value = find(slices, "items", item)?;
-    let event = json!({"type":"showTextBox","id":format!("{item}-reveal"),"params":{"dialog":id}});
-    if let Some(existing) = value
-        .get_mut("events")
-        .and_then(Value::as_array_mut)
-        .and_then(|e| e.iter_mut().find(|v| v["type"] == "showTextBox"))
-    {
-        existing["params"]["dialog"] = id.into();
-    } else {
-        append(value, "events", event)?;
-    }
-    value["action"] = "events".into();
-    Some(())
+    deck_story::reveal::link(slices, item, id).map(|_| ())
 }
 
 #[cfg(test)]
@@ -645,10 +632,10 @@ mod tests {
     fn first_link_and_retarget_only_change_the_chosen_copy() {
         let first = json!({"id":"asset-1","item":"asset"});
         let second = json!({"id":"asset-2","item":"asset"});
-        let mut slices = vec![json!({"image":"top"}), json!({"items":[first,second]})];
+        let mut slices = vec![json!({"image":"top","dialog":[{"id":"same-words-a"},{"id":"same-words-b"}]}), json!({"items":[first,second]})];
         link(&mut slices, "asset-2", "same-words-b").unwrap();
         link(&mut slices, "asset-2", "same-words-a").unwrap();
-        assert_eq!(slices[0], json!({"image":"top"}));
+        assert_eq!(slices[0], json!({"image":"top","dialog":[{"id":"same-words-a"},{"id":"same-words-b"}]}));
         assert_eq!(slices[1]["items"][0], first);
         assert_eq!(
             slices[1]["items"][1]["events"],

@@ -36,6 +36,7 @@ test('the core is asked for only after the first screen and at idle', async () =
 	let release!: () => void;
 	const first = new Promise<void>((r) => (release = r));
 	const fake: SequenceModule = {
+		reveal_bindings: () => '[]',
 		ChapterSequence: class {
 			constructor(chapter: string) {
 				const input = JSON.parse(chapter);
@@ -184,4 +185,20 @@ test('the real core walks the served chapter', { skip: existsSync(built) ? false
 	assert.deepEqual(seq.next(2), { to: { away: 'chapter:5' }, why: 'sequenceEnd', auto: false });
 	assert.deepEqual(seq.window(2, { ahead: 1, behind: 0 }), { prepare: [2], keep: [], release: [], away: 'chapter:5' });
 	seq.free();
+});
+
+
+test('the real reveal operation resolves the exact placement and translated box across slices', { skip: !existsSync(built) }, async () => {
+	const wasm = readFileSync(built);
+	const module = await loadSequenceCore(new URL('../static/live/', import.meta.url).href, wasm);
+	const event = { type: 'showTextBox', id: 'linked-reveal', params: { dialog: 'seam' } };
+	const group = { slices: [
+		{ width: 390, height: 500, items: [{ id: 'other', action: 'events', events: [] }, { id: 'linked', action: 'events', events: [event] }] },
+		{ width: 390, height: 625, dialog: [{ id: 'seam', text: { de: 'Ein Schritt.', en: 'One step.' } }] }
+	] };
+	const json = JSON.stringify(group);
+	const expected = [{ placement: 'linked', event: 'linked-reveal', boxId: 'seam' }];
+	assert.deepEqual(JSON.parse(module.reveal_bindings(json)), expected);
+	assert.deepEqual(JSON.parse(module.reveal_bindings(json, JSON.stringify(event), 'other')), []);
+	assert.deepEqual(JSON.parse(module.reveal_bindings(json, JSON.stringify(event), 'linked')), expected);
 });

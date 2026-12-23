@@ -44,7 +44,7 @@
 	import { isReadable } from '$lib/draft-preview.svelte.ts';
 	import { wakeLock } from '$lib/wake-lock.svelte.ts';
 	import { atIdle, observeChapterEnd, prepareImage, setPreparedScenes, sliceImage, sliceSounds } from '$lib/lookahead.ts';
-	import { chapterSequence, letteringFn, loadSequenceCore, type ReaderSequence } from '$lib/sequence-core.ts';
+	import { chapterSequence, letteringFn, loadSequenceCore, type ReaderSequence, type SequenceModule } from '$lib/sequence-core.ts';
 	import { provideLettering } from '@scutoons/reader';
 	import { firstScreenFor } from '$lib/reading/first-slices.ts';
 	import { followingChapter, nextAction } from '$lib/reading/next-action.ts';
@@ -289,6 +289,7 @@
 		: undefined);
 	const nextChapter = $derived(following ? Number(following.number) : undefined);
 	let sequence = $state.raw<ReaderSequence | null>(null);
+	let revealRetry = $state.raw<(() => void) | null>(null);
 	function coreBehind(node: HTMLElement) {
 		const chapter = data.chapter;
 		if (!chapter) return;
@@ -297,16 +298,32 @@
 		// the slice text boxes' lettering, the core's (#1112): the same Parley layout the Story cells
 		// draw; the reader lays its DOM lines to it once the wasm is there
 		let lettering: { free: () => void } | null = null;
-		void loadSequenceCore().then((mod) => {
+		let resolveModule!: (module: SequenceModule | null) => void;
+		const ready = new Promise<SequenceModule | null>((resolve) => (resolveModule = resolve));
+		vn.prepareReveals(ready);
+		async function start() {
 			if (lifetime.signal.aborted) return;
-			const provided = letteringFn(mod);
-			lettering = provided;
-			provideLettering(provided.fn as Parameters<typeof provideLettering>[0]);
-		});
+			revealRetry = null;
+			try {
+				const mod = await loadSequenceCore();
+				if (lifetime.signal.aborted) return;
+				const provided = letteringFn(mod);
+				lettering = provided;
+				provideLettering(provided.fn as Parameters<typeof provideLettering>[0]);
+				resolveModule(mod);
+			} catch {
+				if (!lifetime.signal.aborted) revealRetry = start;
+			}
+		}
+		void firstScreenFor(node).then(() => atIdle(() => void start()));
 		void chapterSequence({ number: chapter.number, language: chapter.language, scenes: chapter.scenes, nextChapter }, {
 			firstScreen: () => firstScreenFor(node),
 			idle: atIdle,
-			load: loadSequenceCore,
+			load: async () => {
+				const module = await ready;
+				if (!module) throw new Error('Reader page closed');
+				return module;
+			},
 			signal: lifetime.signal
 		}).then((built) => {
 			if (lifetime.signal.aborted) built?.free();
@@ -314,6 +331,8 @@
 		});
 		return () => {
 			lifetime.abort();
+			resolveModule(null);
+			revealRetry = null;
 			owned?.free();
 			lettering?.free();
 			provideLettering(null);
@@ -412,6 +431,9 @@
 <MembershipBlocker isPreview={data.chapter.isPreview} saved={savedChapters.readable(page.params.toonId ?? '', data.chapter.number)}>
 	<!-- data-highlight: how "Show hints" marks the tap areas (the chapter's highlighter – components/toon/fireflies.ts) -->
 	<div class="chapter-view" data-highlight={data.chapter.highlight ?? 'fireflies'} data-sequence={next?.why} use:audio={data.chapter.audio} {@attach trackReading(spot)} {@attach coreBehind}>
+		{#if revealRetry}
+			<div role="alert" class="reveal-retry"><button onclick={revealRetry}>{m['pwa.retry']()}</button></div>
+		{/if}
 		<!-- another chain, another group of it (`?label=` – also a jump back into the same chain) or another chapter starts
 		     the page from scratch (scripts, stage, the follow-up bar) -->
 		{#key `${data.chapter.number}:${chain?.start ?? currentLabel}:${chain?.at ?? ''}:${replays}`}
@@ -456,6 +478,7 @@
 {/if}
 
 <style>
+	.reveal-retry { position: sticky; top: 0; z-index: 20; text-align: center; }
 	.chapter-gate {
 		padding: 6rem 1rem 2rem;
 		text-align: center;

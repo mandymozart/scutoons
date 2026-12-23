@@ -37,7 +37,14 @@ interface CoreLettering {
 	free(): void;
 }
 
+export interface RevealBinding {
+	placement: string | null;
+	event: string | null;
+	boxId: string;
+}
+
 export interface SequenceModule {
+	reveal_bindings(group: string, event?: string, placement?: string): string;
 	ChapterSequence: new (chapter: string) => CoreChapter;
 	Lettering: new () => CoreLettering;
 }
@@ -107,20 +114,24 @@ export class ReaderSequence {
 }
 
 const modules = new Map<string, Promise<SequenceModule>>();
+const failures = new Map<string, number>();
 
 /** sequence-web from `base` (sequence_web.js + sequence_web_bg.wasm), once per page; `wasm`: its bytes (Node can't
  *  fetch a file URL) */
 export function loadSequenceCore(base: string = WASM_BASE, wasm?: BufferSource): Promise<SequenceModule> {
 	let m = modules.get(base);
 	if (!m) {
-		modules.set(base, (m = load(base, wasm)));
-		m.catch(() => modules.delete(base));
+		const attempt = failures.get(base) ?? 0;
+		let timer: ReturnType<typeof setTimeout>;
+		const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Sequence module load timed out')), 15000); });
+		modules.set(base, (m = Promise.race([load(base, wasm, attempt), timeout]).finally(() => clearTimeout(timer))));
+		m.catch(() => { modules.delete(base); failures.set(base, attempt + 1); });
 	}
 	return m;
 }
 
-async function load(base: string, wasm?: BufferSource): Promise<SequenceModule> {
-	const mod = (await import(/* @vite-ignore */ `${base}sequence_web.js`)) as SequenceModule & {
+async function load(base: string, wasm: BufferSource | undefined, attempt: number): Promise<SequenceModule> {
+	const mod = (await import(/* @vite-ignore */ `${base}sequence_web.js${attempt ? `?retry=${attempt}` : ''}`)) as SequenceModule & {
 		default: (o: { module_or_path: string | BufferSource }) => Promise<unknown>;
 	};
 	await mod.default({ module_or_path: wasm ?? `${base}sequence_web_bg.wasm` });
